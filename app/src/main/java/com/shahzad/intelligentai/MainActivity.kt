@@ -181,6 +181,15 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var routedSection by remember { mutableStateOf("") }
     var privacyPending by remember { mutableStateOf("") }
     var privacyConfirmed by remember { mutableStateOf("") }
+    var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault)) }
+    var lastSavedReply by remember { mutableStateOf("") }
+    LaunchedEffect(reply) {
+        if (reply.isNotBlank() && reply != lastSavedReply) {
+            ChatHistoryStore.append(vault, "assistant", reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim())
+            chatHistory = ChatHistoryStore.load(vault)
+            lastSavedReply = reply
+        }
+    }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val active = vault.has("agent_key")
@@ -206,6 +215,20 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         Spacer(Modifier.width(8.dp))
                         Text("Public web fallback available for eligible topics", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+            }
+        }
+
+        items(chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0).takeLast(40), key = { it.id }) { message ->
+            Surface(
+                color = if (message.role == "user") Color(0xFF17372F) else MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (message.role == "user") Teal.copy(alpha = 0.45f) else Accent.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Teal else Accent, fontWeight = FontWeight.Bold)
+                    Text(message.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
                 }
             }
         }
@@ -285,6 +308,10 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     } else if (prompt.isBlank()) {
                         error = "Pehle apna message enter karein."
                     } else if (!busy) {
+                        val submittedPrompt = prompt
+                        prompt = ""
+                        ChatHistoryStore.append(vault, "user", submittedPrompt)
+                        chatHistory = ChatHistoryStore.load(vault)
                         busy = true
                         error = ""
                         reply = ""
@@ -298,7 +325,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         val route = if (manualTool != null) {
                             ToolRoute(manualTool, 100, "User manually selected this tool.")
                         } else {
-                            SmartToolRouter.select(prompt)
+                            SmartToolRouter.select(submittedPrompt)
                         }
 
                         if (route == null) {
@@ -309,11 +336,11 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
-                                val localResult = runCatching { runLocalTool(tool, prompt, vault) }
+                                val localResult = runCatching { runLocalTool(tool, submittedPrompt, vault) }
                                 if (localResult.isSuccess) {
                                     reply = localResult.getOrThrow()
                                 } else if (tool.number in 51..60) {
-                                    val publicFallback = runCatching { PublicWebClient.answer(prompt, PrivacyFilter.enabled(vault)) }
+                                    val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, PrivacyFilter.enabled(vault)) }
                                     if (publicFallback.isSuccess) {
                                         reply = GeminiClient.PUBLIC_WEB_PREFIX + "\n" + publicFallback.getOrThrow()
                                     } else {
@@ -331,7 +358,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         reply = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-2.0-flash",
-                                            tool.buildPrompt(prompt),
+                                            tool.buildPrompt(submittedPrompt),
                                             responseLanguage = vault.get("chat_language").orEmpty()
                                         )
                                     } catch (e: Exception) {
