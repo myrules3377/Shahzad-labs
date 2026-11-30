@@ -36,8 +36,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 
-private val Accent = Color(0xFF8B7CFF)
-private val Teal = Color(0xFF39D6C5)
+private val Accent = Color(0xFFD9BD82) // champagne gold
+private val Teal = Color(0xFF43B889) // emerald green
+private val RoyalInk = Color(0xFF07151B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,9 +56,11 @@ private fun ShahzadApp(vault: SecureVault) {
     var manualToolId by remember { mutableStateOf<String?>(null) }
     var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
     val colors = if (dark) darkColorScheme(
-        primary = Accent, secondary = Teal, background = Color(0xFF0B0D14),
-        surface = Color(0xFF151925), surfaceVariant = Color(0xFF202638)
-    ) else lightColorScheme(primary = Color(0xFF5A4BD8), secondary = Color(0xFF087F78))
+        primary = Accent, secondary = Teal, background = RoyalInk,
+        surface = Color(0xFF10252A), surfaceVariant = Color(0xFF1A3435),
+        onBackground = Color(0xFFF5EBDD), onSurface = Color(0xFFF5EBDD),
+        onSurfaceVariant = Color(0xFFB9C8BE)
+    ) else lightColorScheme(primary = Color(0xFF9A7940), secondary = Color(0xFF177A57))
     MaterialTheme(colorScheme = colors) {
         if (!unlocked && vault.pinEnabled()) {
             PinGate(vault) { unlocked = true }
@@ -103,19 +106,31 @@ private fun ShahzadApp(vault: SecureVault) {
 private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, settings: () -> Unit) {
     val active = vault.has("agent_key")
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("Shahzad premium", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).background(if (active) Teal else Color.Gray, CircleShape))
-                Spacer(Modifier.width(7.dp))
-                Text(if (active) "AI KEY SAVED" else "AI INACTIVE", fontSize = 10.sp, color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFF122B2B),
+            border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
+            modifier = Modifier.size(54.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("SP", color = Accent, fontSize = 23.sp, fontWeight = FontWeight.Black)
             }
         }
-        IconButton(onClick = toggleTheme) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Theme") }
-        IconButton(onClick = settings) { Icon(Icons.Default.Lock, "Settings and lock") }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Shahzad premium", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(if (active) Teal else Accent, CircleShape))
+                Spacer(Modifier.width(7.dp))
+                Text(if (active) "AI KEY SAVED" else "AI INACTIVE • PUBLIC WEB READY", fontSize = 9.sp,
+                    color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.6.sp)
+            }
+        }
+        IconButton(onClick = toggleTheme) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Theme", tint = Accent) }
+        IconButton(onClick = settings) { Icon(Icons.Default.Lock, "Settings and lock", tint = Accent) }
     }
 }
 
@@ -154,6 +169,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
 @Composable
 private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
+    var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var videoUrl by remember { mutableStateOf("") }
@@ -170,19 +186,48 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         item {
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("Your AI workspace", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("Ask, learn, create and build from one private space.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Your private smart workspace", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Accent)
+                    Text("AI assistant • 50 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Champagne Gold  •  Emerald Green", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusPill(if (active) "Text API saved" else "Add Text API key", active)
                         Spacer(Modifier.width(8.dp))
                         Text("Keys stay on this device", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (reply.isNotBlank() || error.isNotBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(praise, color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
+                            StatusPill("AI INACTIVE -> PUBLIC WEB", false)
+                            Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
+                        }
+                        if (reply.isNotBlank()) Text(reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), color = MaterialTheme.colorScheme.onSurface)
+                        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-        }
-        item {
+            if (routedTool != null) {
+                Surface(color = Color(0xFF17372F), shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(if (manualToolId != null) "MANUAL TOOL SELECTED" else "SMART AUTO-SELECT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
+                        Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold, color = Color(0xFFF5EBDD))
+                        Text("Section: $routedSection", fontSize = 12.sp, color = Color(0xFFD5E1D9))
+                        Text("Status: ${if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) "AI Inactive -> Public Web" else if (error.isNotBlank()) "Error • request failed" else routedTool!!.statusLabel(vault)}", fontSize = 11.sp, color = Teal)
+                        if (manualToolId != null) TextButton(onClick = clearManualSelection) { Text("Use automatic routing", color = Accent) }
+                    }
+                }
+            }
             SectionTitle("AI AGENT CHAT")
+            
             OutlinedTextField(
                 value = prompt, onValueChange = { prompt = it },
                 modifier = Modifier.fillMaxWidth(), minLines = 3,
@@ -224,6 +269,9 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 else { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Send message") }
             }
+           if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Send message") }
+            }
             if (routedTool != null) {
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
@@ -236,14 +284,6 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     }
                 }
             }
-            if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
-                StatusPill("AI INACTIVE -> PUBLIC WEB", false)
-                Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
-            }
-            if (reply.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
-                Text(reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), Modifier.padding(16.dp))
-            }
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         }
         item {
             SectionTitle("VIDEO PREVIEW")
