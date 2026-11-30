@@ -179,6 +179,8 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var error by remember { mutableStateOf("") }
     var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
     var routedSection by remember { mutableStateOf("") }
+    var privacyPending by remember { mutableStateOf("") }
+    var privacyConfirmed by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val active = vault.has("agent_key")
@@ -269,6 +271,10 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
+                    if (PrivacyFilter.enabled(vault) && PrivacyFilter.needsConfirmation(prompt) && privacyConfirmed != prompt) {
+                        privacyPending = prompt
+                    } else {
+                    privacyConfirmed = ""
                     val languageInstruction = Regex("(?i)^(?:(?:always\\s+(?:talk(?:ing)?|reply|respond|speak)(?:\\s+with me)?|from now on\\s+(?:talk|reply|respond|speak))(?:\\s+in)?|(?:switch|change)\\s+to)\\s+(roman urdu|english|urdu|hindi)(?:\\s+language)?$").matchEntire(prompt.trim())
                     if (languageInstruction != null) {
                         val selectedLanguage = languageInstruction.groupValues[1].replaceFirstChar { it.uppercase() }
@@ -337,6 +343,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             }
                         }
                     }
+                    }
                 },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
@@ -348,6 +355,17 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Spacer(Modifier.width(8.dp))
                     Text("Send message")
                 }
+            }
+            if (privacyPending.isNotBlank()) {
+                AlertDialog(
+                    onDismissRequest = { privacyPending = "" },
+                    title = { Text("Sensitive-looking content") },
+                    text = { Text("This message appears to contain a credential or personal identifier. Review it. Continue only if you intend to send it to the selected service.") },
+                    confirmButton = {
+                        TextButton(onClick = { privacyConfirmed = privacyPending; privacyPending = "" }) { Text("Confirm, then tap Send") }
+                    },
+                    dismissButton = { TextButton(onClick = { privacyPending = "" }) { Text("Cancel") } }
+                )
             }
             if (busy) Text("Preparing your answer…", fontSize = 11.sp, color = Teal)
         }
