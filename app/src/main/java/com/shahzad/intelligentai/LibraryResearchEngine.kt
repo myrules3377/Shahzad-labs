@@ -64,7 +64,7 @@ object LibraryResearchEngine {
             val key = item.optString("key")
             "$title — $author ($year)\nhttps://openlibrary.org$key"
         }
-        "OPEN LIBRARY SEARCH • ${json.optInt("numFound")} results\n\n" + lines.joinToString("\n\n").ifBlank { "No matching books found." } +
+        return "OPEN LIBRARY SEARCH • ${json.optInt("numFound")} results\n\n" + lines.joinToString("\n\n").ifBlank { "No matching books found." } +
             "\n\nSource: https://openlibrary.org"
     }
 
@@ -84,7 +84,7 @@ object LibraryResearchEngine {
                 (if (textUrl.startsWith("https://")) "Read text: $textUrl" else "Online text link not listed") +
                 "\nDetails: https://www.gutenberg.org/ebooks/${item.optInt("id")}"
         }
-        "PROJECT GUTENBERG PUBLIC-DOMAIN CATALOG\n\n" + lines.joinToString("\n\n").ifBlank { "No matching public-domain books found." } +
+        return "PROJECT GUTENBERG PUBLIC-DOMAIN CATALOG\n\n" + lines.joinToString("\n\n").ifBlank { "No matching public-domain books found." } +
             "\n\nSource: https://www.gutenberg.org"
     }
 
@@ -108,7 +108,7 @@ object LibraryResearchEngine {
             if (name.isBlank()) return@mapNotNull null
             "$name • ${item.optInt("work_count")} catalogued works\nhttps://openlibrary.org${item.optString("key")}"
         }
-        "AUTHOR SEARCH\n\n" + lines.joinToString("\n\n").ifBlank { "No matching authors." } + "\n\nSource: Open Library"
+        return "AUTHOR SEARCH\n\n" + lines.joinToString("\n\n").ifBlank { "No matching authors." } + "\n\nSource: Open Library"
     }
 
     private fun searchSubject(query: String): String {
@@ -121,7 +121,7 @@ object LibraryResearchEngine {
             if (title.isBlank()) return@mapNotNull null
             "$title\nhttps://openlibrary.org${item.optString("key")}"
         }
-        "SUBJECT: $query\n\n" + lines.joinToString("\n\n").ifBlank { "No books listed for this subject." } + "\n\nSource: Open Library"
+        return "SUBJECT: $query\n\n" + lines.joinToString("\n\n").ifBlank { "No books listed for this subject." } + "\n\nSource: Open Library"
     }
 
     private fun searchPublicDomain(query: String): String = searchGutenberg(query)
@@ -138,7 +138,7 @@ object LibraryResearchEngine {
         if (!address.startsWith("https://")) return "A catalogue record exists for $title, but a plain-text reading file is not listed.\nhttps://www.gutenberg.org/ebooks/$id"
         val text = get(address).replace(Regex("(?is)^.*?\\*\\*\\* START OF (THE|THIS) PROJECT GUTENBERG EBOOK.*?\\*\\*\\*"), "")
             .replace(Regex("(?is)\\*\\*\\* END OF (THE|THIS) PROJECT GUTENBERG EBOOK.*$"), "").trim()
-        "PUBLIC-DOMAIN READING PREVIEW\n$title\n\n" + text.take(4500) +
+        return "PUBLIC-DOMAIN READING PREVIEW\n$title\n\n" + text.take(4500) +
             if (text.length > 4500) "\n\n[Preview limited to 4,500 characters. Continue reading at https://www.gutenberg.org/ebooks/$id]" else "\n\nFull text: https://www.gutenberg.org/ebooks/$id"
     }
 
@@ -150,7 +150,7 @@ object LibraryResearchEngine {
         val title = item.optString("title", query)
         val year = item.optInt("first_publish_year", 0).takeIf { it > 0 }?.toString() ?: "n.d."
         val url = "https://openlibrary.org${item.optString("key")}"
-        "DRAFT APA-STYLE BOOK REFERENCE\n$author. ($year). *$title*. Open Library. $url\n\nVerify the edition, publisher and publication year before using this as a final academic citation."
+        return "DRAFT APA-STYLE BOOK REFERENCE\n$author. ($year). *$title*. Open Library. $url\n\nVerify the edition, publisher and publication year before using this as a final academic citation."
     }
 
     private fun readingPlan(query: String): String =
