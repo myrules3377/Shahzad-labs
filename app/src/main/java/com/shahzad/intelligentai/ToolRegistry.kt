@@ -13,14 +13,17 @@ data class ToolDefinition(
     val parameters: List<ToolParameter>,
     val studyInstruction: String? = null
 ) {
-    fun statusLabel(vault: SecureVault): String =
+    fun statusLabel(vault: SecureVault): String {
         if (sectionId == "study" || sectionId == "code") {
-            if (vault.has("agent_key")) if (sectionId == "code") "AI-ready • Gemini analysis only" else "AI-ready • Gemini key saved" else "Needs Agent & Text API key"
-        } else "Planned • integration not connected"
+            if (!vault.has("agent_key")) return "Needs Agent & Text API key"
+            return if (sectionId == "code") "AI-ready • Gemini analysis/proposals only" else "AI-ready • Gemini key saved"
+        }
+        return "Planned • integration not connected"
+    }
 
     fun buildPrompt(userInput: String): String {
         val instruction = studyInstruction ?: "Help with the user's request."
-        return """You are Shahzad premium's study and writing assistant.
+        return """You are Shahzad premium's AI assistant.
 Task: $instruction
 Requirements: Be accurate, clear, age-appropriate, and distinguish facts from uncertainty.
 User input:
