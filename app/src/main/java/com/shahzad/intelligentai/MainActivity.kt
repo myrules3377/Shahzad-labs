@@ -226,7 +226,8 @@ private fun HomeScreen(vault: SecureVault) {
                         Text("AUTO-SELECTED TOOL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
                         Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold)
                         Text("Section: $routedSection", fontSize = 12.sp)
-                        Text("Selected automatically from your message • confidence score: ${SmartToolRouter.select(prompt)?.confidence ?: 0}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Status: ${routedTool!!.statusLabel(vault)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Selected automatically from your message • intent match score: ${SmartToolRouter.select(prompt)?.confidence ?: 0} (heuristic, not probability)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
