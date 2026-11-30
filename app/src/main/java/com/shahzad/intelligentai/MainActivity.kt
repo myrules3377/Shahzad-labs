@@ -196,7 +196,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your private smart workspace", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Accent)
-                    Text("AI assistant • 50 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text("AI assistant • 80 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Text("Champagne Gold  •  Emerald Green", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusPill(if (active) "AI KEY SAVED" else "AI INACTIVE", active)
@@ -912,7 +912,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
                     Text(
-                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Audio extraction, transcription upload aur thumbnail extraction adapters pending hain." else if (section.id == "visual") "Visual Studio mein on-device planners aur Gemini text helpers hain. Actual image upload/vision aur image rendering pending hain." else if (section.id == "developer") "Developer section ke tools 41–50 workflow planning, summarization, decision analysis, formatting, handoff aur local Vault readiness check karte hain. Gemini-backed review tools ke liye Agent & Text API key required hai. Vault diagnostic secret values reveal nahi karta." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai.",
+                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Audio extraction, transcription upload aur thumbnail extraction adapters pending hain." else if (section.id == "visual") "Visual Studio mein on-device planners aur Gemini text helpers hain. Actual image upload/vision aur image rendering pending hain." else if (section.id == "developer") "Developer section ke tools 41–50 workflow planning, summarization, decision analysis, formatting, handoff aur local Vault readiness check karte hain. Gemini-backed review tools ke liye Agent & Text API key required hai. Vault diagnostic secret values reveal nahi karta." else if (section.id == "library") "Library section ke tools 51–60 public book catalogues aur public-domain reading preview use karte hain. Tools 61–80 ke liye Gemini AI key chahiye. Public catalogue availability request ke waqt check hoti hai." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
