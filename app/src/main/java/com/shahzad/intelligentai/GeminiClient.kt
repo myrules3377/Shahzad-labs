@@ -14,15 +14,23 @@ object GeminiClient {
     private val modelFallbackChain = listOf("gemini-3.8-flash", "gemini-flash-latest", "gemini-2.0-flash")
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
-    suspend fun ask(apiKey: String, model: String, prompt: String): String = withContext(Dispatchers.IO) {
+    suspend fun ask(apiKey: String, model: String, prompt: String, responseLanguage: String = ""): String = withContext(Dispatchers.IO) {
         appGuideAnswer(prompt)?.let { return@withContext "APP GUIDE • Shahzad premium\\n\\n" + it }
+        val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(prompt.substringAfterLast("User input:", prompt).trim())
+        if (translation != null) {
+            val translated = InternetAssistant.translate(translation.groupValues[1], translation.groupValues[2])
+            return@withContext "ONLINE TRANSLATION • Free public service\\nTarget: ${translation.groupValues[2]}\\n\\n$translated\\n\\nSource: MyMemory public translation endpoint"
+        }
+        val preparedPrompt = if (responseLanguage.isNotBlank())
+            prompt + "\\n\\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
+        else prompt
         var lastFailure: String? = null
         if (apiKey.isNotBlank()) {
             val models = (modelFallbackChain + model.trim()).filter { it.isNotBlank() }.distinct()
             modelLoop@ for (candidate in models) {
                 for (attempt in 0..2) {
                     try {
-                        return@withContext request(apiKey, candidate, prompt)
+                        return@withContext request(apiKey, candidate, preparedPrompt)
                     } catch (failure: Exception) {
                         lastFailure = failure.message ?: failure.javaClass.simpleName
                         val code = (failure as? GeminiRequestException)?.httpCode
@@ -38,7 +46,7 @@ object GeminiClient {
         } else {
             lastFailure = "No Gemini API key is saved (AI inactive)."
         }
-        val publicAnswer = PublicWebClient.answer(prompt)
+        val publicAnswer = PublicWebClient.answer(prompt).let { answer ->\n            if (responseLanguage.isNotBlank()) runCatching { InternetAssistant.translate(answer, responseLanguage) + "\\n\\nTranslated public-source answer; original source links are retained." }.getOrDefault(answer) else answer\n        }
         "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: " + (lastFailure ?: "No model responded.") + "\n\n" + publicAnswer
     }
 
