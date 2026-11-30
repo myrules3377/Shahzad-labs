@@ -163,7 +163,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         47 -> DeveloperToolEngine.convertFormat(input)
         49 -> DeveloperToolEngine.handoff(input)
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
-        in 51..60 -> if (tool.number == 51) KnowledgeCatalogue.search(input, 100) else LibraryResearchEngine.run(tool.number, input)
+        in 51..60 -> if (tool.number == 51) KnowledgeCatalogue.search(input.removePrefix("all:").trim(), if (input.trim().startsWith("all:", true)) 1500 else 100) else LibraryResearchEngine.run(tool.number, input)
         in 81..85 -> LanguageToolEngine.run(tool.number, input, vault)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
     }
@@ -340,7 +340,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 if (localResult.isSuccess) {
                                     reply = localResult.getOrThrow()
                                 } else if (tool.number in 51..60) {
-                                    val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, PrivacyFilter.enabled(vault)) }
+                                    val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, false, vault.get("chat_language").orEmpty()) }
                                     if (publicFallback.isSuccess) {
                                         reply = GeminiClient.PUBLIC_WEB_PREFIX + "\n" + publicFallback.getOrThrow()
                                     } else {
@@ -908,18 +908,22 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Status: ${if (error.isNotBlank()) "Error • check message below" else selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else Accent)
-                if (section.id in setOf("study", "code", "media", "visual", "developer", "library")) {
+                if (section.id in setOf("study", "code", "media", "visual", "developer", "library", "language")) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(), minLines = 3,
-                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; "visual" -> "Visual brief / prompt / screen requirements"; "library" -> "Book title / author / research topic / notes"; else -> "Workflow goal / notes / task / raw text" }) }
+                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; "visual" -> "Visual brief / prompt / screen requirements"; "library" -> "Book title / author / research topic / notes"; "language" -> "Language command / text to translate / output to verify"; else -> "Workflow goal / notes / task / raw text" }) }
                     )
                     Button(
                         onClick = {
                             if (input.isBlank()) error = "Pehle required input enter karein."
                             else if (!busy) {
                                 busy = true; error = ""; output = ""
-                                if (section.id == "developer") {
+                                if (section.id == "language" && selectedTool.localOnly) {
+                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
+                                        .onFailure { error = it.message ?: "Language tool failed." }
+                                    busy = false
+                                } else if (section.id == "developer") {
                                     if (selectedTool.localOnly) {
                                         runCatching { output = runLocalTool(selectedTool, input, vault) }
                                             .onFailure { error = it.message ?: "Developer tool failed." }
@@ -1028,7 +1032,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; else -> "Run developer tool" })
+                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; "language" -> "Run language tool"; else -> "Run developer tool" })
                     }
                     if (output.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
                         StatusPill("AI INACTIVE -> PUBLIC WEB", false)
