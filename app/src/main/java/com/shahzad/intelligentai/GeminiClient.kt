@@ -60,7 +60,6 @@ object GeminiClient {
         if (identityQuestion.matches(input) || input.contains("who is your ower")) {
             return "Is app ke owner aur creator Shahzad hain."
         }
-        val input = prompt.substringAfterLast("User input:", prompt).lowercase().trim()
         val terms = listOf("about this app", "about app", "what is this app", "what does this app", "who owns this app", "who is the owner", "who made this app", "how this app works", "app ke bare", "app kya hai", "owner kaun", "is app mein kya", "app features")
         return if (terms.any { input.contains(it) }) InternetAssistant.appGuide() else null
     }
