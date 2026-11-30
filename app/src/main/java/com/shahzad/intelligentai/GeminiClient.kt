@@ -15,6 +15,7 @@ object GeminiClient {
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
     suspend fun ask(apiKey: String, model: String, prompt: String): String = withContext(Dispatchers.IO) {
+        appGuideAnswer(prompt)?.let { return@withContext "APP GUIDE • Shahzad premium\\n\\n" + it }
         var lastFailure: String? = null
         if (apiKey.isNotBlank()) {
             val models = (modelFallbackChain + model.trim()).filter { it.isNotBlank() }.distinct()
@@ -39,6 +40,26 @@ object GeminiClient {
         }
         val publicAnswer = PublicWebClient.answer(prompt)
         "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: " + (lastFailure ?: "No model responded.") + "\n\n" + publicAnswer
+    }
+
+    private fun appGuideAnswer(prompt: String): String? {
+        val input = prompt.substringAfterLast("User input:", prompt).lowercase().trim()
+        val aboutTerms = listOf("about this app", "about app", "what is this app", "what does this app", "who owns this app", "who is the owner", "how this app works", "app ke bare", "app kya hai", "owner kaun", "is app mein kya")
+        if (aboutTerms.none { input.contains(it) }) return null
+        return """
+Shahzad premium ek Android smart-workspace app hai. Iska maqsad study, writing, code assistance, media planning, visual design aur developer workflows ko ek jagah par lana hai.
+
+Is app mein 5 sections aur 50 tool entries ka catalogue hai:
+1. Study & Writing (1–10)
+2. VIP Code & Change History (11–20)
+3. Media (21–30)
+4. Visual Studio (31–40)
+5. Developer (41–50)
+
+SmartToolRouter user ke message ke mutabiq relevant tool suggest karta hai; user manual selection bhi kar sakta hai. Gemini AI key save ho to supported AI requests chal sakti hain. AI inactive ya unavailable ho to eligible public-topic questions ke liye public web fallback try hota hai.
+
+Settings mein API Vault, theme aur app lock options milte hain. Media preview direct accessible MP4/stream URL par depend karta hai. Har tool fully active nahi: kuch entries abhi planning ya integration-pending state mein hain. App fake unlimited usage ka wada nahi karti.
+        """.trimIndent()
     }
 
     private fun request(apiKey: String, model: String, prompt: String): String {
