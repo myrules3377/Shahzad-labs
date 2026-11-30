@@ -10,9 +10,9 @@ object PublicWebClient {
     fun answer(prompt: String): String {
         val marker = "User input:"
         val markerIndex = prompt.lastIndexOf(marker)
-        val query = (if (markerIndex >= 0) prompt.substring(markerIndex + marker.length) else prompt)
-            .trim().lineSequence().take(8).joinToString(" ").replace(Regex("\\s+"), " ").take(220)
-        require(query.isNotBlank()) { "No searchable question was supplied." }
+        val rawInput = (if (markerIndex >= 0) prompt.substring(markerIndex + marker.length) else prompt).trim()
+        val query = publicQuery(rawInput)
+            ?: throw IllegalStateException("Public web fallback skipped: this request may contain private or non-public text, so user-supplied content was not sent to a search service.")
 
         val wiki = runCatching { wikipediaResults(query) }.getOrNull().orEmpty()
         if (wiki.isNotEmpty()) return buildString {
@@ -27,6 +27,16 @@ object PublicWebClient {
         val instant = runCatching { duckDuckGoResult(query) }.getOrNull()
         if (!instant.isNullOrBlank()) return "AI is unavailable or inactive. Public web result:\n\n$instant"
         throw IllegalStateException("AI unavailable and no usable public web source could be reached. Check your internet connection and try again.")
+    }
+
+    private fun publicQuery(raw: String): String? {
+        if (raw.isBlank() || raw.length > 140 || raw.contains('\n')) return null
+        val privatePattern = Regex("(?i)\\b(my|i am|i'm|my name|email|password|token|secret|api key|address|phone|pin|account|private|confidential)\\b")
+        if (privatePattern.containsMatchIn(raw) || Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE).containsMatchIn(raw)) return null
+        val isQuestion = raw.contains("?") || Regex("(?i)^(what|who|when|where|why|how|define|explain|tell me about|information about|essay on|write an essay on)\\b").containsMatchIn(raw)
+        val isShortTopic = raw.split(Regex("\\s+")).size <= 4
+        if (!isQuestion && !isShortTopic) return null
+        return raw.replace(Regex("(?i)^(what is|who is|define|explain|tell me about|information about)\\s+"), "").trim().takeIf { it.isNotBlank() }
     }
 
     private fun wikipediaResults(query: String): List<Triple<String, String, String>> {
