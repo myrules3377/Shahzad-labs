@@ -139,7 +139,7 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, s
 
 
 private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault): String {
-    return when (tool.number) {
+    val rawResult = when (tool.number) {
         21 -> {
             val r = MediaToolEngine.analyzeVideoSource(input)
             "Source: ${r.normalizedUrl}\nScheme: ${r.scheme}\nExtension: ${r.extension}\nLikely compatible: ${r.likelyStreamable}\n${r.note}"
@@ -174,6 +174,11 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         in 86..89 -> ReasoningToolEngine.run(tool.number, input)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
     }
+    if (tool.number in 81..85) return rawResult
+    val targetLanguage = vault.get("chat_language").orEmpty()
+    return if (targetLanguage.isBlank()) rawResult else runCatching {
+        LanguageToolEngine.verifyAndRewrite(rawResult, targetLanguage)
+    }.getOrDefault(rawResult)
 }
 
 @Composable
