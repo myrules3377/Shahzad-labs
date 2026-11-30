@@ -90,6 +90,6 @@ object ChatAnswerSanitizer {
             if (Regex("(?i).*(no matching books found|public web answer|public sources|ai inactive|source:|https?://|www\\.).*").containsMatchIn(t)) continue
             out.add(line)
         }
-        return out.joinToString("\\n").trim().replace(Regex("\\n{3,}"), "\\n\\n")
+        return FinalAnswerPolisher.polish(out.joinToString("\n"))
     }
 }
