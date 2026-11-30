@@ -1,9 +1,9 @@
 package com.shahzad.intelligentai
 
 object PublicWebClient {
-    fun answer(prompt: String): String {
+    fun answer(prompt: String, privacyFilterOn: Boolean = false): String {
         val raw = prompt.substringAfterLast("User input:", prompt).trim()
-        if (containsClearPrivateData(raw)) {
+        if (privacyFilterOn && containsClearPrivateData(raw)) {
             throw IllegalStateException("Public web fallback paused because this message contains a credential or personal identifier. Remove that detail and ask the public topic separately.")
         }
         val query = extractPublicQuery(raw)
