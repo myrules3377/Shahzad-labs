@@ -21,8 +21,9 @@ data class ToolDefinition(
             return if (sectionId == "code") "Active • Gemini analysis/proposals" else "Active • Gemini key saved"
         }
         if (sectionId == "media") {
+            if (number in setOf(22, 23, 28, 29)) return "Not Set • media adapter pending"
             if (localOnly) return "Active • on-device utility"
-            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; provider call required"
+            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
             return "Not Set"
         }
         return "Not Set • integration pending"
