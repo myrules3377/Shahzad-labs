@@ -28,16 +28,16 @@ object MathQuestionSolver {
             d > 0 -> {
                 val x1 = (-b + sqrt(d)) / (2.0 * a)
                 val x2 = (-b - sqrt(d)) / (2.0 * a)
-                "Discriminant D = b² - 4ac = $d. Do alag haqeeqi roots hain: x₁ = \${fmt(x1)} aur x₂ = \${fmt(x2)}."
+                "Discriminant D = b² - 4ac = $d. Do alag haqeeqi roots hain: x₁ = ${fmt(x1)} aur x₂ = ${fmt(x2)}."
             }
-            d == 0.0 -> "Discriminant D = 0. Is equation ka aik repeated haqeeqi root hai: x = \${fmt(-b / (2.0 * a))}."
+            d == 0.0 -> "Discriminant D = 0. Is equation ka aik repeated haqeeqi root hai: x = ${fmt(-b / (2.0 * a))}."
             else -> "Discriminant D = $d. Is equation ke haqeeqi (real) roots nahi hain; complex roots maujood hain."
         }
         val roman = language.equals("Roman Urdu", true) || language.isBlank()
         return if (roman) {
-            "Yeh quadratic equation hai: ax² + bx + c = 0.\n1. a = \${fmt(a)}, b = \${fmt(b)}, c = \${fmt(c)}.\n2. Discriminant nikaalein: D = b² - 4ac = $d.\n3. $result\n4. Formula x = (-b ± √D) / 2a se roots milte hain.\n\nJawab: $result"
+            "Yeh quadratic equation hai: ax² + bx + c = 0.\n1. a = ${fmt(a)}, b = ${fmt(b)}, c = ${fmt(c)}.\n2. Discriminant nikaalein: D = b² - 4ac = $d.\n3. $result\n4. Formula x = (-b ± √D) / 2a se roots milte hain.\n\nJawab: $result"
         } else {
-            "This is a quadratic equation in standard form ax² + bx + c = 0.\n1. a = \${fmt(a)}, b = \${fmt(b)}, c = \${fmt(c)}.\n2. Discriminant: D = b² - 4ac = $d.\n3. $result\n4. Use x = (-b ± √D) / 2a.\n\nAnswer: $result"
+            "This is a quadratic equation in standard form ax² + bx + c = 0.\n1. a = ${fmt(a)}, b = ${fmt(b)}, c = ${fmt(c)}.\n2. Discriminant: D = b² - 4ac = $d.\n3. $result\n4. Use x = (-b ± √D) / 2a.\n\nAnswer: $result"
         }
     }
 
