@@ -19,6 +19,7 @@ object MathQuestionSolver {
                 if (value.isBlank() || value == "+") default else if (value == "-") -default else value.toDouble()
             val bCoefficient = num(parameterMatch.groupValues[1], 1.0)
             val constant = num(parameterMatch.groupValues[2], 0.0)
+            if (bCoefficient == 0.0) return null
             val threshold = -constant / bCoefficient
             val relation = if (bCoefficient > 0) "b ≤ ${fmt(threshold)}" else "b ≥ ${fmt(threshold)}"
             return if (language.equals("English", true)) {
