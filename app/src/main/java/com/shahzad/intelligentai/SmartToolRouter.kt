@@ -66,10 +66,26 @@ object SmartToolRouter {
         86 to listOf("turn question into logical questions", "make this question analytical", "question converter", "logical question"),
         87 to listOf("what why how", "structure this information", "organize information", "information structurer"),
         88 to listOf("psychology biases", "human psychology", "dark psychology awareness", "cognitive bias", "persuasion awareness"),
-        89 to listOf("map this argument", "premise evidence conclusion", "logic argument map", "check logical argument")
+        89 to listOf("map this argument", "premise evidence conclusion", "logic argument map", "check logical argument"),
+        90 to listOf("context memory", "thread memory", "weave context", "carry forward decisions"),
+        91 to listOf("exam quick synth", "study exam synthesizer", "exam study sheet", "quick revision sheet"),
+        92 to listOf("follow-up builder", "next step builder", "smart follow up"),
+        93 to listOf("classic logic puzzle", "deduction puzzle", "solve this puzzle"),
+        94 to listOf("three switches three bulbs", "3 switches 3 bulbs", "switches and bulbs riddle"),
+        95 to listOf("truth teller liar", "knight and knave", "liar puzzle"),
+        96 to listOf("number sequence puzzle", "pattern solver", "missing number sequence"),
+        97 to listOf("constraint puzzle", "seating arrangement puzzle", "logic grid puzzle"),
+        98 to listOf("probability puzzle", "conditional probability puzzle", "monty hall"),
+        99 to listOf("lateral thinking puzzle", "brain teaser", "riddle solver"),
+        100 to listOf("multi step task decomposer", "decompose this task", "split task into steps"),
+        101 to listOf("answer quality checker", "contradiction checker", "audit this answer"),
+        102 to listOf("fast explanation", "compress this explanation", "shorten answer"),
+        103 to listOf("decision matrix", "compare options matrix", "compare and decide"),
+        104 to listOf("edge case auditor", "assumption auditor", "find edge cases")
     )
 
     fun select(message: String): ToolRoute? {
+        SmartQuestionToolSelector.select(message)?.let { return it }
         val text = message.lowercase().trim()
         if (text.isBlank()) return null
         val genericTerms = setOf("explain", "question", "answer", "help", "summarize", "translate", "review", "what is", "how does", "teach me", "concept")
