@@ -46,11 +46,7 @@ object GeminiClient {
         } else {
             lastFailure = "No Gemini API key is saved (AI inactive)."
         }
-        val publicAnswer = PublicWebClient.answer(prompt).let { answer ->
-            if (responseLanguage.isNotBlank() && !responseLanguage.equals("Roman Urdu", true)) runCatching {
-                InternetAssistant.translate(answer, responseLanguage) + "\\n\\nTranslated public-source answer; original source links are retained."
-            }.getOrDefault(answer) else answer
-        }
+        val publicAnswer = PublicWebClient.answer(prompt, responseLanguage = responseLanguage)
         "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: " + (lastFailure ?: "No model responded.") + "\n\n" + publicAnswer
     }
 
