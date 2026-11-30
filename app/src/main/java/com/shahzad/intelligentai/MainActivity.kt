@@ -308,7 +308,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 } else if (tool.number in 51..60) {
                                     val publicFallback = runCatching { PublicWebClient.answer(prompt) }
                                     if (publicFallback.isSuccess) {
-                                        reply = GeminiClient.PUBLIC_WEB_PREFIX + "\\n" + publicFallback.getOrThrow()
+                                        reply = GeminiClient.PUBLIC_WEB_PREFIX + "\n" + publicFallback.getOrThrow()
                                     } else {
                                         error = publicFallback.exceptionOrNull()?.message
                                             ?: "Public library and web sources are temporarily unavailable."
