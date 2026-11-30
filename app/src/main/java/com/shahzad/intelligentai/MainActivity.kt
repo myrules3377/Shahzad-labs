@@ -351,6 +351,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     if (languageInstruction != null) {
                         val selectedLanguage = languageInstruction.groupValues[1].replaceFirstChar { it.uppercase() }
                         vault.put("chat_language", selectedLanguage)
+                        prompt = ""
                         reply = "Chat language preference saved: $selectedLanguage. You can change it any time by giving a new language instruction."
                         error = ""
                         routedTool = null
@@ -1067,7 +1068,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         }
                                     }
                                 } else if (section.id == "library" && selectedTool.localOnly) {
-                                    runCatching { output = LibraryResearchEngine.run(selectedTool.number, input) }
+                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
                                         .onFailure { error = it.message ?: "Public library lookup failed." }
                                     busy = false
                                 } else {
