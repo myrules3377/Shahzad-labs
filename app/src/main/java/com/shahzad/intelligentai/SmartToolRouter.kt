@@ -58,7 +58,7 @@ object SmartToolRouter {
         78 to listOf("research workflow", "research agent workflow", "research checkpoints"),
         79 to listOf("synthesize research notes", "combine reading notes", "research notes summary"),
         80 to listOf("learning mentor", "guided learning path", "study roadmap"),
-        81 to listOf("always reply in", "always talk in", "switch language", "change language", "language command", "roman urdu mein baat"),
+        81 to listOf("always reply in", "always talk in", "reply in", "answer in", "talk in", "respond in", "speak in", "switch language", "change language", "language command", "roman urdu mein baat"),
         82 to listOf("active language", "current reply language", "show chat language"),
         83 to listOf("translate this", "translate into my language", "language translator"),
         84 to listOf("verify output language", "rewrite in my language", "check reply language"),
