@@ -46,7 +46,11 @@ object GeminiClient {
         } else {
             lastFailure = "No Gemini API key is saved (AI inactive)."
         }
-        val publicAnswer = PublicWebClient.answer(prompt).let { answer ->\n            if (responseLanguage.isNotBlank()) runCatching { InternetAssistant.translate(answer, responseLanguage) + "\\n\\nTranslated public-source answer; original source links are retained." }.getOrDefault(answer) else answer\n        }
+        val publicAnswer = PublicWebClient.answer(prompt).let { answer ->
+            if (responseLanguage.isNotBlank()) runCatching {
+                InternetAssistant.translate(answer, responseLanguage) + "\\n\\nTranslated public-source answer; original source links are retained."
+            }.getOrDefault(answer) else answer
+        }
         "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: " + (lastFailure ?: "No model responded.") + "\n\n" + publicAnswer
     }
 
@@ -55,7 +59,7 @@ object GeminiClient {
         val aboutTerms = listOf("about this app", "about app", "what is this app", "what does this app", "who owns this app", "who is the owner", "how this app works", "app ke bare", "app kya hai", "owner kaun", "is app mein kya")
         if (aboutTerms.none { input.contains(it) }) return null
         return """
-Shahzad premium ek Android smart-workspace app hai. Iska maqsad study, writing, code assistance, media planning, visual design aur developer workflows ko ek jagah par lana hai.
+Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain. Iska maqsad study, writing, code assistance, media planning, visual design aur developer workflows ko ek jagah par lana hai.
 
 Is app mein 5 sections aur 50 tool entries ka catalogue hai:
 1. Study & Writing (1–10)
