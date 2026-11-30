@@ -598,11 +598,18 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         runCatching { output = runLocalTool(selectedTool, input, vault) }
                                             .onFailure { error = it.message ?: "Developer tool failed." }
                                         busy = false
-                                    scope.launch {
-                                            try { output = GeminiClient.ask(vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", selectedTool.buildPrompt(input)) }
-                                            catch (e: Exception) { error = e.message ?: "Developer AI request failed." }
+                                    } else {
+                                        scope.launch {
+                                            try {
+                                                output = GeminiClient.ask(
+                                                    vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
+                                                    vault.get("agent_model") ?: "gemini-2.0-flash",
+                                                    selectedTool.buildPrompt(input)
+                                                )
+                                            } catch (e: Exception) { error = e.message ?: "Developer AI request failed." }
                                             finally { busy = false }
                                         }
+                                    }
                                 } else if (section.id == "visual") {
                                     if (selectedTool.localOnly) {
                                         runCatching {
@@ -620,17 +627,23 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                     } else {
                                         val keyName = selectedTool.requiredVaultKey
                                         scope.launch {
-                                                try {
-                                                    output = GeminiClient.ask(vault.get(keyName) ?: "", "gemini-2.0-flash", selectedTool.buildPrompt(input))
-                                                } catch (e: Exception) { error = e.message ?: "Visual AI request failed." }
-                                                finally { busy = false }
-                                            }
+                                            try {
+                                                output = GeminiClient.ask(
+                                                    keyName?.let { vault.get(it) }.orEmpty(),
+                                                    "gemini-2.0-flash",
+                                                    selectedTool.buildPrompt(input)
+                                                )
+                                            } catch (e: Exception) { error = e.message ?: "Visual AI request failed." }
+                                            finally { busy = false }
+                                        }
                                     }
                                 } else if (section.id == "media") {
                                     when (selectedTool.number) {
                                         21 -> runCatching {
                                             val report = MediaToolEngine.analyzeVideoSource(input)
-                                            output = "Source: ${report.normalizedUrl}\nScheme: ${report.scheme}\nExtension: ${report.extension}\nLikely compatible: ${report.likelyStreamable}\n${report.note}"
+                                            output = "Source: " + report.normalizedUrl + "\nScheme: " + report.scheme +
+                                                "\nExtension: " + report.extension + "\nLikely compatible: " +
+                                                report.likelyStreamable + "\n" + report.note
                                         }.onFailure { error = it.message ?: "Source analysis failed." }.also { busy = false }
                                         24 -> runCatching {
                                             output = MediaToolEngine.buildSrt(input.lines())
@@ -639,7 +652,9 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         27 -> { output = MediaToolEngine.bitrateSuggestion(input); busy = false }
                                         29 -> runCatching {
                                             val report = MediaToolEngine.analyzeVideoSource(input)
-                                            output = "Source format: ${report.extension}\nProtocol: ${report.scheme}\n${report.note}\nDuration and resolution require a readable media file/stream; these values were not measured from this URL."
+                                            output = "Source format: " + report.extension + "\nProtocol: " + report.scheme +
+                                                "\n" + report.note +
+                                                "\nDuration and resolution require a readable media file/stream; these values were not measured from this URL."
                                         }.onFailure { error = it.message ?: "Metadata inspection failed." }.also { busy = false }
                                         22, 23, 28 -> {
                                             error = when (selectedTool.number) {
@@ -652,19 +667,29 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         else -> {
                                             val keyName = selectedTool.requiredVaultKey
                                             scope.launch {
-                                                    try {
-                                                        output = GeminiClient.ask(vault.get(keyName) ?: "", "gemini-2.0-flash", selectedTool.buildPrompt(input))
-                                                    } catch (e: Exception) { error = e.message ?: "Media AI request failed." }
-                                                    finally { busy = false }
-                                                }
+                                                try {
+                                                    output = GeminiClient.ask(
+                                                        keyName?.let { vault.get(it) }.orEmpty(),
+                                                        "gemini-2.0-flash",
+                                                        selectedTool.buildPrompt(input)
+                                                    )
+                                                } catch (e: Exception) { error = e.message ?: "Media AI request failed." }
+                                                finally { busy = false }
+                                            }
                                         }
                                     }
-                                scope.launch {
+                                } else {
+                                    scope.launch {
                                         try {
-                                            output = GeminiClient.ask(vault.get("agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", selectedTool.buildPrompt(input))
+                                            output = GeminiClient.ask(
+                                                vault.get("agent_key") ?: "",
+                                                vault.get("agent_model") ?: "gemini-2.0-flash",
+                                                selectedTool.buildPrompt(input)
+                                            )
                                         } catch (e: Exception) { error = e.message ?: "Tool request failed." }
                                         finally { busy = false }
                                     }
+                                }
                             }
                         },
                         enabled = !busy,
