@@ -204,6 +204,9 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
     "roman urdu" -> "Maazrat, is waqt tarjuma service dastiyab nahi. Is liye jawab ko ghalat zaban mein dikhane ke bajaye rok diya gaya hai."
     "urdu" -> "معذرت، اس وقت ترجمہ سروس دستیاب نہیں۔ غلط زبان میں جواب دکھانے کے بجائے اسے روک دیا گیا ہے۔"
     "hindi" -> "क्षमा करें, अभी अनुवाद सेवा उपलब्ध नहीं है। गलत भाषा में उत्तर दिखाने के बजाय इसे रोक दिया गया है।"
+    "arabic" -> "عذراً، خدمة الترجمة غير متاحة حالياً. تم إيقاف الرد بدلاً من عرضه بلغة غير مطلوبة."
+    "spanish" -> "Lo sentimos, el servicio de traducción no está disponible. Se retuvo la respuesta para evitar mostrarla en el idioma incorrecto."
+    "french" -> "Désolé, le service de traduction est indisponible. La réponse a été retenue plutôt que présentée dans la mauvaise langue."
     else -> "Translation service is unavailable right now; the response was withheld rather than shown in the wrong language."
 }
 
