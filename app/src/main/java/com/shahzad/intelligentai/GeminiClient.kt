@@ -4,21 +4,53 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 
 object GeminiClient {
+    const val PUBLIC_WEB_PREFIX = "PUBLIC_WEB_FALLBACK:"
+    private val modelFallbackChain = listOf("gemini-3.8-flash", "gemini-flash-latest", "gemini-2.0-flash")
+
+    /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
     suspend fun ask(apiKey: String, model: String, prompt: String): String = withContext(Dispatchers.IO) {
-        require(apiKey.isNotBlank()) { "Agent & Text API key is not set." }
-        val safeModel = model.trim().ifBlank { "gemini-2.0-flash" }
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent?key=$apiKey"
+        var lastFailure: String? = null
+        if (apiKey.isNotBlank()) {
+            val models = (modelFallbackChain + model.trim()).filter { it.isNotBlank() }.distinct()
+            for (candidate in models) {
+                for (attempt in 0..2) {
+                    try {
+                        return@withContext request(apiKey, candidate, prompt)
+                    } catch (failure: Exception) {
+                        lastFailure = failure.message ?: failure.javaClass.simpleName
+                        val code = (failure as? GeminiRequestException)?.httpCode
+                        val retryable = failure is IOException || failure is SocketTimeoutException ||
+                            code in setOf(408, 429, 500, 502, 503, 504)
+                        if (code == 401 || code == 403) break
+                        if (retryable && attempt < 2) {
+                            try { Thread.sleep(650L * (1L shl attempt)) }
+                            catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+                        } else break
+                    }
+                }
+            }
+        } else {
+            lastFailure = "No Gemini API key is saved (AI inactive)."
+        }
+        val publicAnswer = PublicWebClient.answer(prompt)
+        "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: \${lastFailure ?: "No model responded."}\n\n$publicAnswer"
+    }
+
+    private fun request(apiKey: String, model: String, prompt: String): String {
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val body = JSONObject().put("contents", JSONArray().put(
             JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
         )).toString()
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 60_000
+            connectTimeout = 15_000
+            readTimeout = 35_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
         }
@@ -26,16 +58,18 @@ object GeminiClient {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream.bufferedReader().use { it.readText() }
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching { JSONObject(response).optJSONObject("error")?.optString("message") }.getOrNull()
-                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "AI request failed (HTTP $code).")
+                throw GeminiRequestException(code, message?.takeIf { it.isNotBlank() } ?: "AI request failed (HTTP $code).")
             }
             val root = JSONObject(response)
-            root.optJSONArray("candidates")?.optJSONObject(0)
+            return root.optJSONArray("candidates")?.optJSONObject(0)
                 ?.optJSONObject("content")?.optJSONArray("parts")
                 ?.optJSONObject(0)?.optString("text")
-                ?.takeIf { it.isNotBlank() } ?: "No text response was returned."
+                ?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("AI returned no text.")
         } finally { connection.disconnect() }
     }
+
+    private class GeminiRequestException(val httpCode: Int, message: String) : IOException(message)
 }
