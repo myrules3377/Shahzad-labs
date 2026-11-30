@@ -150,6 +150,8 @@ private fun HomeScreen(vault: SecureVault) {
     var busy by remember { mutableStateOf(false) }
     var videoUrl by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
+    var routedSection by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val active = vault.has("agent_key")
@@ -182,13 +184,33 @@ private fun HomeScreen(vault: SecureVault) {
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
-                    if (!active) { error = "Settings > Agent & Text API mein apni Gemini key save karein." }
-                    else if (prompt.isNotBlank() && !busy) {
-                        busy = true; error = ""; reply = ""
-                        scope.launch {
-                            try { reply = GeminiClient.ask(vault.get("agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", prompt) }
-                            catch (e: Exception) { error = e.message ?: "Request failed." }
-                            finally { busy = false }
+                    if (prompt.isBlank()) { error = "Pehle apna message enter karein." }
+                    else if (!busy) {
+                        busy = true; error = ""; reply = ""; routedTool = null; routedSection = ""
+                        val route = SmartToolRouter.select(prompt)
+                        if (route == null) {
+                            error = "Request ki intention clear nahi hui ya multiple tools match ho rahe hain. Apna goal thora specific likhein, misal: code error explain karo ya image prompt banao."
+                            busy = false
+                        } else {
+                            routedTool = route.tool
+                            routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
+                            val tool = route.tool
+                            if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
+                                runCatching { reply = runLocalTool(tool, prompt, vault) }.onFailure { error = it.message ?: "Selected tool failed." }
+                                busy = false
+                            } else {
+                                val keyName = tool.requiredVaultKey ?: "agent_key"
+                                if (!vault.has(keyName)) {
+                                    error = "Not Set: ${keyName} missing hai. Settings > API Vault mein mapped Gemini-compatible key save karein."
+                                    busy = false
+                                } else {
+                                    scope.launch {
+                                        try { reply = GeminiClient.ask(vault.get(keyName) ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", tool.buildPrompt(prompt)) }
+                                        catch (e: Exception) { error = e.message ?: "Request failed." }
+                                        finally { busy = false }
+                                    }
+                                }
+                            }
                         }
                     }
                 },
@@ -197,6 +219,16 @@ private fun HomeScreen(vault: SecureVault) {
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 else { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Send message") }
+            }
+            if (routedTool != null) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("AUTO-SELECTED TOOL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
+                        Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold)
+                        Text("Section: $routedSection", fontSize = 12.sp)
+                        Text("Selected automatically from your message • confidence score: ${SmartToolRouter.select(prompt)?.confidence ?: 0}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             if (reply.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
                 Text(reply, Modifier.padding(16.dp))
