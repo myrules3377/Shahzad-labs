@@ -10,14 +10,15 @@ data class GrammarSuggestion(
 /** Stores the user's explicit language choice in the encrypted device vault. */
 object LanguagePreferencePolicy {
     private val romanLockPhrases = listOf(
-        "tell me always in roman", "always reply in roman urdu",
+        "tell me always in roman", "tell me always all messages in roman urdu", "always reply in roman urdu",
         "hamesha roman urdu mein jawab do", "always answer in roman urdu",
         "reply always in roman urdu", "from now on roman urdu"
     )
 
     fun captureInstruction(input: String, vault: SecureVault): String? {
         val normalized = input.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim()
-        if (romanLockPhrases.any { normalized.contains(it) }) {
+        val broadRomanLock = normalized.contains("roman urdu") && (normalized.contains("always") || normalized.contains("all messages") || normalized.contains("hamesha"))
+        if (romanLockPhrases.any { normalized.contains(it) } || broadRomanLock) {
             vault.put("chat_language", "Roman Urdu")
             vault.put("roman_urdu_lock", "true")
             return "Roman Urdu"
