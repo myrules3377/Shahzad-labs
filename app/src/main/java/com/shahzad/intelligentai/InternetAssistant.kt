@@ -32,25 +32,43 @@ object InternetAssistant {
     }
 
     fun translate(text: String, target: String): String {
-        val code = when (target.lowercase()) {
-            "english" -> "en"; "urdu" -> "ur"; "hindi" -> "hi"; "spanish" -> "es"; "french" -> "fr"; "arabic" -> "ar"
-            else -> throw IllegalArgumentException("Supported languages: English, Urdu, Hindi, Spanish, French and Arabic. Roman Urdu is a chat reply style, not a separate MyMemory language code.")
+        val romanTarget = target.equals("roman urdu", true)
+        val code = when {
+            romanTarget -> "ur";
+            target.equals("english", true) -> "en"; target.equals("urdu", true) -> "ur"; target.equals("hindi", true) -> "hi";
+            target.equals("spanish", true) -> "es"; target.equals("french", true) -> "fr"; target.equals("arabic", true) -> "ar";
+            else -> throw IllegalArgumentException("Supported languages: Roman Urdu, English, Urdu, Hindi, Spanish, French and Arabic.")
         }
-        val source = detectLanguage(text).let { if (it == "roman-ur") "en" else it }
+        val source = detectLanguage(text).let { if (it == "roman-ur") "ur" else it }
         val q = URLEncoder.encode(text.take(450), "UTF-8")
         val json = JSONObject(get("https://api.mymemory.translated.net/get?q=$q&langpair=$source|$code"))
         val translated = json.optJSONObject("responseData")?.optString("translatedText").orEmpty()
         if (translated.isBlank()) throw IllegalStateException("Free translation service ne result nahi diya. Thori dair baad try karein.")
-        return translated
+        return if (romanTarget) romanizeUrdu(translated) else translated
+    }
+
+    /** Best-effort Urdu-script transliteration; spelling variants are normal and should be reviewed. */
+    fun romanizeUrdu(value: String): String {
+        val map = mapOf(
+            "ا" to "a", "آ" to "aa", "ب" to "b", "پ" to "p", "ت" to "t", "ٹ" to "t", "ث" to "s",
+            "ج" to "j", "چ" to "ch", "ح" to "h", "خ" to "kh", "د" to "d", "ڈ" to "d", "ذ" to "z",
+            "ر" to "r", "ڑ" to "r", "ز" to "z", "ژ" to "zh", "س" to "s", "ش" to "sh", "ص" to "s",
+            "ض" to "z", "ط" to "t", "ظ" to "z", "ع" to "", "غ" to "gh", "ف" to "f", "ق" to "q",
+            "ک" to "k", "گ" to "g", "ل" to "l", "م" to "m", "ن" to "n", "ں" to "n", "و" to "w",
+            "ہ" to "h", "ھ" to "h", "ء" to "", "ی" to "i", "ے" to "e", "ئ" to "e", "۔" to ".", "،" to ","
+        )
+        return value.map { ch -> map[ch.toString()] ?: ch.toString() }.joinToString("")
+            .replace(Regex("\\s+"), " ").trim()
     }
 
     fun appGuide(): String = """
-Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain. Iska maqsad study, writing, code, media, visual aur workflow madad ko ek jagah rakhna hai. Ismein 5 sections aur 50 tool entries hain:
+Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain. Iska maqsad study, writing, code, media, visual aur workflow madad ko ek jagah rakhna hai. Ismein 6 sections aur 80 tool entries hain:
 1. Study & Writing (1–10)
 2. Code & Change History (11–20)
 3. Media (21–30)
 4. Visual Studio (31–40)
 5. Developer & Workflow (41–50)
+6. Library, Research & Deep Analysis (51–80), jisme public book catalogues, public-domain reading previews, research planning aur AI-assisted analysis shamil hain.
 
 SmartToolRouter relevant tool suggest karta hai aur manual selection bhi available hai. Gemini key save ho to supported AI requests chalti hain; AI unavailable ho to eligible public questions ke liye public web fallback try hota hai. Kuch tools ke adapters abhi pending ho sakte hain; status ko Active tabhi samjhein jab service verify ho.
     """.trimIndent()
