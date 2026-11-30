@@ -111,7 +111,7 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, s
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).background(if (active) Teal else Color.Gray, CircleShape))
                 Spacer(Modifier.width(7.dp))
-                Text(if (active) "AGENT ACTIVE" else "AGENT INACTIVE", fontSize = 10.sp, color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
+                Text(if (active) "AI KEY SAVED" else "AI INACTIVE", fontSize = 10.sp, color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
             }
         }
         IconButton(onClick = toggleTheme) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Theme") }
@@ -209,16 +209,11 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 busy = false
                             } else {
                                 val keyName = tool.requiredVaultKey ?: "agent_key"
-                                if (!vault.has(keyName)) {
-                                    error = "Not Set: ${keyName} missing hai. Settings > API Vault mein mapped Gemini-compatible key save karein."
-                                    busy = false
-                                } else {
-                                    scope.launch {
+                                scope.launch {
                                         try { reply = GeminiClient.ask(vault.get(keyName) ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", tool.buildPrompt(prompt)) }
                                         catch (e: Exception) { error = e.message ?: "Request failed." }
                                         finally { busy = false }
                                     }
-                                }
                             }
                         }
                     }
@@ -241,8 +236,12 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     }
                 }
             }
+            if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
+                StatusPill("AI INACTIVE -> PUBLIC WEB", false)
+                Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
+            }
             if (reply.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
-                Text(reply, Modifier.padding(16.dp))
+                Text(reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), Modifier.padding(16.dp))
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         }
@@ -599,16 +598,11 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         runCatching { output = runLocalTool(selectedTool, input, vault) }
                                             .onFailure { error = it.message ?: "Developer tool failed." }
                                         busy = false
-                                    } else if (!vault.has(selectedTool.requiredVaultKey ?: "agent_key")) {
-                                        error = "Not Set: Settings > Agent & Text API mein Gemini-compatible key save karein."
-                                        busy = false
-                                    } else {
-                                        scope.launch {
+                                    scope.launch {
                                             try { output = GeminiClient.ask(vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", selectedTool.buildPrompt(input)) }
                                             catch (e: Exception) { error = e.message ?: "Developer AI request failed." }
                                             finally { busy = false }
                                         }
-                                    }
                                 } else if (section.id == "visual") {
                                     if (selectedTool.localOnly) {
                                         runCatching {
@@ -625,17 +619,12 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         busy = false
                                     } else {
                                         val keyName = selectedTool.requiredVaultKey
-                                        if (keyName.isNullOrBlank() || !vault.has(keyName)) {
-                                            error = if (keyName == "image_key") "Settings > API Vault > Picture & Image API mein Gemini-compatible key save karein." else "Settings > Agent & Text API mein Gemini API key save karein."
-                                            busy = false
-                                        } else {
-                                            scope.launch {
+                                        scope.launch {
                                                 try {
                                                     output = GeminiClient.ask(vault.get(keyName) ?: "", "gemini-2.0-flash", selectedTool.buildPrompt(input))
                                                 } catch (e: Exception) { error = e.message ?: "Visual AI request failed." }
                                                 finally { busy = false }
                                             }
-                                        }
                                     }
                                 } else if (section.id == "media") {
                                     when (selectedTool.number) {
@@ -662,29 +651,20 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         }
                                         else -> {
                                             val keyName = selectedTool.requiredVaultKey
-                                            if (keyName == null || !vault.has(keyName)) {
-                                                error = "Settings > API Vault mein required media API key save karein."
-                                                busy = false
-                                            } else {
-                                                scope.launch {
+                                            scope.launch {
                                                     try {
                                                         output = GeminiClient.ask(vault.get(keyName) ?: "", "gemini-2.0-flash", selectedTool.buildPrompt(input))
                                                     } catch (e: Exception) { error = e.message ?: "Media AI request failed." }
                                                     finally { busy = false }
                                                 }
-                                            }
                                         }
                                     }
-                                } else if (!vault.has("agent_key")) {
-                                    error = "Settings > Agent & Text API mein Gemini key save karein."; busy = false
-                                } else {
-                                    scope.launch {
+                                scope.launch {
                                         try {
                                             output = GeminiClient.ask(vault.get("agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", selectedTool.buildPrompt(input))
                                         } catch (e: Exception) { error = e.message ?: "Tool request failed." }
                                         finally { busy = false }
                                     }
-                                }
                             }
                         },
                         enabled = !busy,
@@ -693,8 +673,12 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; else -> "Run developer tool" })
                     }
+                    if (output.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
+                        StatusPill("AI INACTIVE -> PUBLIC WEB", false)
+                        Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
+                    }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
-                        Text(output, Modifier.padding(13.dp))
+                        Text(output.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), Modifier.padding(13.dp))
                     }
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
