@@ -1,7 +1,7 @@
 package com.shahzad.intelligentai
 
 object PublicWebClient {
-    fun answer(prompt: String, privacyFilterOn: Boolean = false): String {
+    fun answer(prompt: String, privacyFilterOn: Boolean = false, responseLanguage: String = ""): String {
         val raw = prompt.substringAfterLast("User input:", prompt).trim()
         if (privacyFilterOn && containsClearPrivateData(raw)) {
             throw IllegalStateException("Public web fallback paused because this message contains a credential or personal identifier. Remove that detail and ask the public topic separately.")
@@ -21,6 +21,9 @@ object PublicWebClient {
                 ?: runCatching { LibraryResearchEngine.run(51, query) }.getOrNull()
         } ?: throw IllegalStateException("Public sources abhi respond nahi kar rahe. Internet check karke dobara try karein.")
 
+        val finalResult = if (responseLanguage.isBlank()) result else runCatching {
+            LanguageToolEngine.verifyAndRewrite(result, responseLanguage)
+        }.getOrDefault(result)
         val detected = InternetAssistant.detectLanguage(raw)
         val followUps = InternetAssistant.followUps(query).joinToString("\n") { "• " + it }
         return buildString {
@@ -29,7 +32,7 @@ object PublicWebClient {
             append("Language detected: " + detected + "\n")
             append("Public topic searched: " + query + "\n\n")
             append("Answer from public sources\n")
-            append(result)
+            append(finalResult)
             append("\n\nSuggested follow-up questions\n")
             append(followUps)
             append("\n\nSource note: Public summaries and catalogue records may be incomplete; verify important information at the cited source.")
