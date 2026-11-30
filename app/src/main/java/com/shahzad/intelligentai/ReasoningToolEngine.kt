@@ -34,15 +34,15 @@ object ReasoningToolEngine {
         val how = sentences.filter { Regex("(?i)\\b(works|process|method|steps|how|through|using)\\b").containsMatchIn(it) }
         val key = sentences.take(8)
         fun section(title: String, lines: List<String>, fallback: String): String {
-            val body = lines.distinct().take(5).joinToString("\\n") { "• " + it }.ifBlank { fallback }
-            return title + "\\n" + body
+            val body = lines.distinct().take(5).joinToString("\n") { "• " + it }.ifBlank { fallback }
+            return title + "\n" + body
         }
         return listOf(
             section("WHAT", what, "No clear definition appears in the supplied text."),
             section("WHY", why, "The reason or purpose is not explicit in the supplied text."),
             section("HOW", how, "The process is not explicit in the supplied text."),
             section("KEY POINTS", key, "No key points could be extracted.")
-        ).joinToString("\\n\\n") + "\\n\\nNote: Missing details are not guessed."
+        ).joinToString("\n\n") + "\n\nNote: Missing details are not guessed."
     }
 
     private fun psychologyLiteracy(topic: String): String {
@@ -58,7 +58,7 @@ object ReasoningToolEngine {
 
     private fun argumentMap(raw: String): String {
         val parts = raw.split(Regex("(?<=[.!?])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }
-        val premises = parts.take(4).joinToString("\\n") { "• " + it }.ifBlank { "• No distinct premise was identified." }
+        val premises = parts.take(4).joinToString("\n") { "• " + it }.ifBlank { "• No distinct premise was identified." }
         return "LOGIC & ARGUMENT MAP\nSupplied material:\n" + raw +
             "\n\nPossible premises:\n" + premises +
             "\n\nConclusion:\n• Identify the statement the author wants the reader to accept; it is not verified automatically." +
