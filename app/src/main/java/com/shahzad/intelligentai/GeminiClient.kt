@@ -18,16 +18,15 @@ object GeminiClient {
         var lastFailure: String? = null
         if (apiKey.isNotBlank()) {
             val models = (modelFallbackChain + model.trim()).filter { it.isNotBlank() }.distinct()
-            for (candidate in models) {
+            modelLoop@ for (candidate in models) {
                 for (attempt in 0..2) {
                     try {
                         return@withContext request(apiKey, candidate, prompt)
                     } catch (failure: Exception) {
                         lastFailure = failure.message ?: failure.javaClass.simpleName
                         val code = (failure as? GeminiRequestException)?.httpCode
-                        val retryable = failure is IOException || failure is SocketTimeoutException ||
-                            (code != null && code in setOf(408, 429, 500, 502, 503, 504))
-                        if (code == 401 || code == 403) break
+                        val retryable = if (failure is GeminiRequestException) code in setOf(408, 429, 500, 502, 503, 504) else failure is IOException || failure is SocketTimeoutException
+                        if (code == 401 || code == 403) break@modelLoop
                         if (retryable && attempt < 2) {
                             try { Thread.sleep(650L * (1L shl attempt)) }
                             catch (_: InterruptedException) { Thread.currentThread().interrupt() }
