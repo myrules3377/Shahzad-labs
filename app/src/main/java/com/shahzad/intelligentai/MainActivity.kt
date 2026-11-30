@@ -502,18 +502,46 @@ private fun ToolsScreen(vault: SecureVault) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Status: ${selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = Accent)
-                if (section.id == "study" || section.id == "code" || section.id == "media") {
+                if (section.id in setOf("study", "code", "media", "visual")) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(), minLines = 3,
-                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; else -> "Media URL / transcript / captions / use case" }) }
+                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; else -> "Visual brief / prompt / screen requirements" }) }
                     )
                     Button(
                         onClick = {
                             if (input.isBlank()) error = "Pehle required input enter karein."
                             else if (!busy) {
                                 busy = true; error = ""; output = ""
-                                if (section.id == "media") {
+                                if (section.id == "visual") {
+                                    if (selectedTool.localOnly) {
+                                        runCatching {
+                                            output = when (selectedTool.number) {
+                                                31 -> VisualToolEngine.buildImagePrompt(input)
+                                                32 -> VisualToolEngine.planStyleComposition(input)
+                                                35 -> VisualToolEngine.planColorTokens(input)
+                                                36 -> VisualToolEngine.designIconBadge(input)
+                                                37 -> VisualToolEngine.buildDiagramText(input)
+                                                39 -> VisualToolEngine.makeAssetChecklist(input)
+                                                else -> error("Is visual tool ka local handler available nahi.")
+                                            }
+                                        }.onFailure { error = it.message ?: "Visual planning failed." }
+                                        busy = false
+                                    } else {
+                                        val keyName = selectedTool.requiredVaultKey
+                                        if (keyName.isNullOrBlank() || !vault.has(keyName)) {
+                                            error = if (keyName == "image_key") "Settings > API Vault > Picture & Image API mein Gemini-compatible key save karein." else "Settings > Agent & Text API mein Gemini API key save karein."
+                                            busy = false
+                                        } else {
+                                            scope.launch {
+                                                try {
+                                                    output = GeminiClient.ask(vault.get(keyName) ?: "", "gemini-2.0-flash", selectedTool.buildPrompt(input))
+                                                } catch (e: Exception) { error = e.message ?: "Visual AI request failed." }
+                                                finally { busy = false }
+                                            }
+                                        }
+                                    }
+                                } else if (section.id == "media") {
                                     when (selectedTool.number) {
                                         21 -> runCatching {
                                             val report = MediaToolEngine.analyzeVideoSource(input)
@@ -567,7 +595,7 @@ private fun ToolsScreen(vault: SecureVault) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; else -> "Run media tool" })
+                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; else -> "Run visual tool" })
                     }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
                         Text(output, Modifier.padding(13.dp))
@@ -575,7 +603,7 @@ private fun ToolsScreen(vault: SecureVault) {
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
                     Text(
-                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Local URL/SRT/bitrate utilities available hain; audio extraction, transcription upload aur thumbnail extraction ke provider/media-processing adapters abhi pending hain." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai. Direct GitHub repository read/write, durable archive, actual rollback aur device build execution abhi connected nahi hain.",
+                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Local URL/SRT/bitrate utilities available hain; audio extraction, transcription upload aur thumbnail extraction ke provider/media-processing adapters abhi pending hain." else if (section.id == "visual") "Visual Studio selected section ke sirf 10 tools load karta hai. Prompt, composition, palette, icon, flowchart aur asset checklist helpers on-device hain. AI caption, wireframe, copy aur review ke liye configured Gemini key chahiye. Image file upload/vision aur actual image rendering abhi connected nahi." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai. Direct GitHub repository read/write, durable archive, actual rollback aur device build execution abhi connected nahi hain.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
