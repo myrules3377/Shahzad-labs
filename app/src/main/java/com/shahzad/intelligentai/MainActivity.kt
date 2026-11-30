@@ -2,6 +2,7 @@ package com.shahzad.intelligentai
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
@@ -303,7 +304,8 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         reply = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-2.0-flash",
-                                            tool.buildPrompt(prompt)
+                                            tool.buildPrompt(prompt),
+                                            responseLanguage = vault.get("chat_language").orEmpty()
                                         )
                                     } catch (e: Exception) {
                                         error = e.message ?: "Request failed."
@@ -497,6 +499,8 @@ private fun VaultScreen(vault: SecureVault) {
         items(sections) { section ->
             VaultCard(section, vault, showSecrets) { refresh++ }
         }
+        item { GitHubConnectCard(vault) }
+        item { ChatLanguageCard(vault) }
         item {
             var securityRefresh by remember { mutableIntStateOf(0) }
             Card(shape = RoundedCornerShape(20.dp)) {
@@ -525,6 +529,94 @@ private fun VaultScreen(vault: SecureVault) {
             }
         }
         item { Text("Key status means saved locally; provider validity is checked when that service is called.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
+private fun GitHubConnectCard(vault: SecureVault) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var clientId by remember { mutableStateOf(vault.get("github_client_id").orEmpty()) }
+    var userCode by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf(if (vault.has("github_token") && vault.has("github_login")) "Connected as @${vault.get("github_login")}" else "Not connected") }
+    var detail by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Code, null, tint = Accent)
+                Spacer(Modifier.width(8.dp))
+                Text("GitHub Browser Sign-In", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+            StatusPill(if (status.startsWith("Connected")) "Active • verified" else if (busy) "Waiting for approval" else "Not Set", status.startsWith("Connected"))
+            Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(clientId, { clientId = it.trim(); vault.put("github_client_id", it.trim()) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("GitHub OAuth App Client ID") })
+            Text("GitHub OAuth App mein Device Flow enable karein. Client ID public hoti hai; Client Secret app mein kabhi enter na karein.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (userCode.isNotBlank()) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("Enter this code on GitHub", fontSize = 11.sp)
+                        Text(userCode, fontSize = 25.sp, fontWeight = FontWeight.Black, color = Accent)
+                        Text("github.com/login/device", fontSize = 11.sp, color = Teal)
+                    }
+                }
+            }
+            Button(onClick = {
+                if (!busy) scope.launch {
+                    busy = true; detail = "Opening GitHub sign-in…"
+                    try {
+                        val code = GitHubDeviceFlow.requestCode(clientId.trim())
+                        userCode = code.userCode
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(code.verificationUri)))
+                        detail = "Browser open ho gaya. GitHub page par code enter karke authorize karein."
+                        val token = GitHubDeviceFlow.awaitToken(clientId.trim(), code) { detail = it }
+                        val identity = GitHubDeviceFlow.verify(token)
+                        vault.put("github_token", token)
+                        vault.put("github_login", identity.login)
+                        status = "Connected as @${identity.login}"
+                        detail = "GitHub account verified. Token encrypted local Vault mein save hai."
+                    } catch (e: Exception) {
+                        status = if (vault.has("github_token")) "Connection error • previous token retained" else "Not connected"
+                        detail = e.message ?: "GitHub sign-in failed."
+                    } finally { busy = false }
+                }
+            }, enabled = !busy && clientId.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text(if (status.startsWith("Connected")) "Reconnect GitHub" else "Continue with GitHub")
+            }
+            if (vault.has("github_token")) {
+                OutlinedButton(onClick = {
+                    vault.remove("github_token"); vault.remove("github_login")
+                    status = "Not connected"; detail = "GitHub connection removed from this device."
+                }, modifier = Modifier.fillMaxWidth()) { Text("Disconnect GitHub") }
+            }
+            if (detail.isNotBlank()) Text(detail, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ChatLanguageCard(vault: SecureVault) {
+    var language by remember { mutableStateOf(vault.get("chat_language") ?: "Auto-detect") }
+    var saved by remember { mutableStateOf(false) }
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Chat Language & Style", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("Apni preferred reply language save karein. Auto-detect mein app message ki language pehchanne ki koshish karegi.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = language,
+                onValueChange = { language = it.take(32); saved = false },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Auto-detect / Roman Urdu / English / Urdu / Hindi") }
+            )
+            Button(onClick = {
+                vault.put("chat_language", if (language.equals("Auto-detect", true)) "" else language.trim())
+                saved = true
+            }, modifier = Modifier.fillMaxWidth()) { Text("Save chat language") }
+            if (saved) Text("Preference saved securely on this device.", fontSize = 11.sp, color = Teal)
+        }
     }
 }
 
@@ -695,7 +787,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 output = GeminiClient.ask(
                                                     vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
                                                     vault.get("agent_model") ?: "gemini-2.0-flash",
-                                                    selectedTool.buildPrompt(input)
+                                                    selectedTool.buildPrompt(input),
+                                                    responseLanguage = vault.get("chat_language").orEmpty()
                                                 )
                                             } catch (e: Exception) { error = e.message ?: "Developer AI request failed." }
                                             finally { busy = false }
@@ -775,7 +868,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             output = GeminiClient.ask(
                                                 vault.get("agent_key") ?: "",
                                                 vault.get("agent_model") ?: "gemini-2.0-flash",
-                                                selectedTool.buildPrompt(input)
+                                                selectedTool.buildPrompt(input),
+                                                responseLanguage = vault.get("chat_language").orEmpty()
                                             )
                                         } catch (e: Exception) { error = e.message ?: "Tool request failed." }
                                         finally { busy = false }
