@@ -33,20 +33,26 @@ object SmartToolRouter {
     fun select(message: String): ToolRoute? {
         val text = message.lowercase().trim()
         if (text.isBlank()) return null
-        val ranked = signals.mapNotNull { (number, phrases) ->
-            val genericTerms = setOf("explain", "question", "answer", "help", "summarize", "translate", "review")
-            val score = phrases.sumOf { phrase ->
-                when {
+        val genericTerms = setOf("explain", "question", "answer", "help", "summarize", "translate", "review")
+        val ranked = mutableListOf<Pair<ToolDefinition, Int>>()
+        for ((number, phrases) in signals) {
+            var score = 0
+            for (phrase in phrases) {
+                score += when {
                     text.contains(phrase) -> if (phrase in genericTerms) 1 else phrase.split(" ").size * 3 + 3
                     phrase.split(" ").size == 1 && text.split(Regex("[^a-z0-9]+")).contains(phrase) -> if (phrase in genericTerms) 1 else 2
                     else -> 0
                 }
             }
-            if (score == 0) null else ToolRegistry.allTools.firstOrNull { it.number == number }?.let { it to score }
-        }.sortedByDescending { it.second }
-        val first = ranked.firstOrNull() ?: return null
-        val second = ranked.getOrNull(1)
-        if (first.second < 2 || (second != null && second.second == first.second)) return null
-        return ToolRoute(first.first, first.second, "Prompt intent matched ${first.first.name}.")
+            if (score > 0) {
+                val definition = ToolRegistry.allTools.firstOrNull { it.number == number }
+                if (definition != null) ranked.add(definition to score)
+            }
+        }
+        val sorted = ranked.sortedByDescending { it.second }
+        val best = sorted.firstOrNull() ?: return null
+        val runnerUp = sorted.getOrNull(1)
+        if (best.second < 2 || (runnerUp != null && runnerUp.second == best.second)) return null
+        return ToolRoute(best.first, best.second, "Prompt intent matched ${best.first.name}.")
     }
 }
