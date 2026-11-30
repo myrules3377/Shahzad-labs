@@ -86,7 +86,7 @@ object ChatAnswerSanitizer {
                 if (out.isNotEmpty() && out.last().isNotBlank()) out.add("")
                 continue
             }
-            if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status)\\s*[:：]?.*$").matches(t)) continue
+            if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status|how to understand it|example)\\s*[:：]?.*$").matches(t)) continue
             if (Regex("(?i).*(no matching books found|public web answer|public sources|ai inactive|source:|https?://|www\\.).*").containsMatchIn(t)) continue
             out.add(line)
         }
