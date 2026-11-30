@@ -173,7 +173,7 @@ private fun HomeScreen(vault: SecureVault) {
         }
         item {
             SectionTitle("VIDEO PREVIEW")
-            OutlinedTextField(videoUrl, { videoUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Paste a direct video URL (MP4, HLS)") })
+            OutlinedTextField(videoUrl, { videoUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Paste a direct MP4 video URL") })
             VideoPreview(videoUrl, context)
         }
         item {
@@ -279,7 +279,8 @@ private fun VaultScreen(vault: SecureVault) {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("6. Security & Private Lock", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(if (vault.hasPin()) "PIN is configured" else "PIN not set", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (securityRefresh >= 0 && vault.hasPin()) "PIN is configured" else "PIN not set", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    StatusPill(if (vault.pinEnabled()) "Active" else "Not Set", vault.pinEnabled())
                     OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("New PIN (4–8 digits)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(confirmPin, { confirmPin = it.filter(Char::isDigit).take(8) }, label = { Text("Confirm PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(onClick = {
