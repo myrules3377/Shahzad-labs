@@ -19,7 +19,7 @@ object PublicWebClient {
             append("AI is unavailable or inactive. This answer uses public web information only.\n\n")
             append("Answer based on public sources:\n")
             wiki.forEachIndexed { index, item ->
-                append("\n\${index + 1}. \${item.first}\n\${item.second}\nSource: \${item.third}\n")
+                append("\n${index + 1}. ${item.first}\n${item.second}\nSource: ${item.third}\n")
             }
             append("\nNote: Public-source summaries may be incomplete. Verify important facts with the linked source.")
         }
