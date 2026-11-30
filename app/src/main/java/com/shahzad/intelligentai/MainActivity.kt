@@ -235,7 +235,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         Text(if (manualToolId != null) "MANUALLY SELECTED TOOL" else "AUTO-SELECTED TOOL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
                         Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold)
                         Text("Section: $routedSection", fontSize = 12.sp)
-                        Text("Status: ${routedTool!!.statusLabel(vault)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Status: ${if (error.isNotBlank()) "Error • request failed" else routedTool!!.statusLabel(vault)}", fontSize = 11.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(if (manualToolId != null) "Manual selection is being respected." else "Selected automatically from your message • intent match score: ${SmartToolRouter.select(prompt)?.confidence ?: 0} (heuristic, not probability)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (manualToolId != null) TextButton(onClick = clearManualSelection) { Text("Use automatic routing") }
                     }
