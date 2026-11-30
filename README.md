@@ -36,7 +36,7 @@ GitHub token entry is local storage only in this phase; no remote GitHub action 
 - Study & Writing (tools 1–10) run through the user's saved Gemini text API key.
 - VIP Code & Change History (tools 11–20) run Gemini analysis on user-supplied code, errors, diffs and build logs, and generate code-change, audit, rollback and release-note proposals.
 - Direct GitHub repository reads/writes, persistent change archives, actual snapshot/rollback operations and running Android builds from inside the app are not connected; these tools do not claim to perform those actions.
-- Sections 3–5 reserve the remaining 30 tool slots for future media, productivity and developer workflows.
+- Sections 3–5 contain Media (21–30), Visual Studio (31–40) and Developer (41–50) tools.
 - Tool status is honest: a saved API key is not proof of provider validity; tools marked planned are not presented as live.
 - No backend server or pairing code is introduced. API calls remain direct from the Android client. Avoid embedding keys in source code or commits.
 
