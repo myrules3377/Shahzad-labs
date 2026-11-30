@@ -185,6 +185,10 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var privacyConfirmed by remember { mutableStateOf("") }
     var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault)) }
     var lastSavedReply by remember { mutableStateOf("") }
+    var showQuickTest by remember { mutableStateOf(false) }
+    var testTopic by remember { mutableStateOf("") }
+    var selectedTestOption by remember { mutableIntStateOf(-1) }
+    var testSubmitted by remember { mutableStateOf(false) }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
             ChatHistoryStore.append(vault, "assistant", reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim())
@@ -231,6 +235,49 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Teal else Accent, fontWeight = FontWeight.Bold)
                     Text(message.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (showQuickTest) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.7f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("QUICK TEST • 1 QUESTION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("Topic: $testTopic", color = Teal, fontSize = 12.sp)
+                        Text("A reliable answer about this topic should be based on:", fontWeight = FontWeight.SemiBold)
+                        listOf("Clear evidence and trustworthy sources", "A guess without checking", "A popular claim without evidence").forEachIndexed { index, option ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    if (!testSubmitted) selectedTestOption = index
+                                }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selectedTestOption == index, onClick = {
+                                    if (!testSubmitted) selectedTestOption = index
+                                }, enabled = !testSubmitted)
+                                Text(option, fontSize = 13.sp)
+                            }
+                        }
+                        Button(onClick = { testSubmitted = true }, enabled = selectedTestOption >= 0 && !testSubmitted, modifier = Modifier.fillMaxWidth()) {
+                            Text("Submit Answer")
+                        }
+                        if (testSubmitted) {
+                            Text(
+                                if (selectedTestOption == 0) "Correct! Evidence and reliable sources support a stronger answer." else "Not quite. The correct answer is: Clear evidence and trustworthy sources.",
+                                color = if (selectedTestOption == 0) Teal else MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            TextButton(onClick = {
+                                selectedTestOption = -1; testSubmitted = false; showQuickTest = false
+                            }) { Text("Close test") }
+                        }
+                    }
                 }
             }
         }
@@ -312,6 +359,10 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     } else if (!busy) {
                         val submittedPrompt = prompt
                         prompt = ""
+                        showQuickTest = Regex("(?i)\\b(test|quiz|mcq|practice questions?)\\b").containsMatchIn(submittedPrompt)
+                        testTopic = submittedPrompt.replace(Regex("(?i)\\b(make|create|give|prepare)\\b"), "").take(90).ifBlank { "General reasoning" }
+                        selectedTestOption = -1
+                        testSubmitted = false
                         ChatHistoryStore.append(vault, "user", submittedPrompt)
                         chatHistory = ChatHistoryStore.load(vault)
                         busy = true
