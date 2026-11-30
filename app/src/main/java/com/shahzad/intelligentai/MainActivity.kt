@@ -735,7 +735,13 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Loaded now: ${tools.size}/80 total tools", fontSize = 11.sp, color = Accent)
                         val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
-                        Text("Section status: ${if (error.isNotBlank()) "Error" else if (sectionReady) "Active" else "Not Set"}", fontSize = 11.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        val sectionStatus = when {
+                            error.isNotBlank() -> "Error"
+                            section.id == "library" -> "Public catalogue tools available • live check on use"
+                            sectionReady -> "Available • local tools or saved configuration"
+                            else -> "Not Set"
+                        }
+                        Text("Section status: $sectionStatus", fontSize = 11.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
