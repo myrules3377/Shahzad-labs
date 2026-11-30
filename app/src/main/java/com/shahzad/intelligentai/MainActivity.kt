@@ -163,7 +163,8 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         47 -> DeveloperToolEngine.convertFormat(input)
         49 -> DeveloperToolEngine.handoff(input)
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
-        else -> throw IllegalStateException("Is tool ka on-device adapter available nahi.")
+        in 51..60 -> LibraryResearchEngine.run(tool.number, input)
+        else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
     }
 }
 
@@ -267,7 +268,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
-                    val languageInstruction = Regex("(?i)^(?:always reply|always talk|speak|reply) in (roman urdu|english|urdu|hindi)$").matchEntire(prompt.trim())
+                    val languageInstruction = Regex("(?i)^(?:(?:always\\s+(?:talk(?:ing)?|reply|respond|speak)(?:\\s+with me)?|from now on\\s+(?:talk|reply|respond|speak))(?:\\s+in)?|(?:switch|change)\\s+to)\\s+(roman urdu|english|urdu|hindi)(?:\\s+language)?$").matchEntire(prompt.trim())
                     if (languageInstruction != null) {
                         val selectedLanguage = languageInstruction.groupValues[1].replaceFirstChar { it.uppercase() }
                         vault.put("chat_language", selectedLanguage)
@@ -708,8 +709,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     val canRunWithTextApi = section.id in setOf("study", "code") && vault.has("agent_key")
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("50 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Mode-wise loader • sirf selected section ke 10 tools load hote hain", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("80 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("6 sections • sirf selected section ke tools load hote hain", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         ScrollableTabRow(selectedTabIndex = selectedSection) {
             sections.forEachIndexed { index, item ->
@@ -732,7 +733,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     Column(Modifier.fillMaxWidth().padding(13.dp)) {
                         Text(section.title, fontWeight = FontWeight.Bold)
                         Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Loaded now: ${tools.size}/50 total tools", fontSize = 11.sp, color = Accent)
+                        Text("Loaded now: ${tools.size}/80 total tools", fontSize = 11.sp, color = Accent)
                         val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
                         Text("Section status: ${if (error.isNotBlank()) "Error" else if (sectionReady) "Active" else "Not Set"}", fontSize = 11.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -773,11 +774,11 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Status: ${if (error.isNotBlank()) "Error • check message below" else selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else Accent)
-                if (section.id in setOf("study", "code", "media", "visual", "developer")) {
+                if (section.id in setOf("study", "code", "media", "visual", "developer", "library")) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(), minLines = 3,
-                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; "visual" -> "Visual brief / prompt / screen requirements"; else -> "Workflow goal / notes / task / raw text" }) }
+                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; "visual" -> "Visual brief / prompt / screen requirements"; "library" -> "Book title / author / research topic / notes"; else -> "Workflow goal / notes / task / raw text" }) }
                     )
                     Button(
                         onClick = {
@@ -870,11 +871,15 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             }
                                         }
                                     }
+                                } else if (section.id == "library" && selectedTool.localOnly) {
+                                    runCatching { output = LibraryResearchEngine.run(selectedTool.number, input) }
+                                        .onFailure { error = it.message ?: "Public library lookup failed." }
+                                    busy = false
                                 } else {
                                     scope.launch {
                                         try {
                                             output = GeminiClient.ask(
-                                                vault.get("agent_key") ?: "",
+                                                vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
                                                 vault.get("agent_model") ?: "gemini-2.0-flash",
                                                 selectedTool.buildPrompt(input),
                                                 responseLanguage = vault.get("chat_language").orEmpty()
