@@ -56,14 +56,26 @@ SmartToolRouter relevant tool suggest karta hai aur manual selection bhi availab
     """.trimIndent()
 
     fun getWikipediaSummary(topic: String): String? {
-        val slug = URLEncoder.encode(cleanQuery(topic), "UTF-8").replace("+", "%20")
+        val cleaned = cleanQuery(topic)
+        val direct = runCatching {
+            val slug = URLEncoder.encode(cleaned, "UTF-8").replace("+", "%20")
+            val json = JSONObject(get("https://en.wikipedia.org/api/rest_v1/page/summary/$slug"))
+            val extract = json.optString("extract").trim()
+            val title = json.optString("title", cleaned)
+            val page = json.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
+            extract.takeIf { it.isNotBlank() }?.let { "$title\n$it\nSource: ${page.ifBlank { "https://en.wikipedia.org/wiki/$slug" }}" }
+        }.getOrNull()
+        if (direct != null) return direct
+        val q = URLEncoder.encode(cleaned, "UTF-8")
+        val search = JSONObject(get("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$q&srlimit=1&format=json"))
+        val title = search.optJSONObject("query")?.optJSONArray("search")?.optJSONObject(0)?.optString("title").orEmpty()
+        if (title.isBlank()) return null
+        val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
         val json = JSONObject(get("https://en.wikipedia.org/api/rest_v1/page/summary/$slug"))
         val extract = json.optString("extract").trim()
-        val title = json.optString("title", topic)
         val page = json.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
-        return extract.takeIf { it.isNotBlank() }?.let { "$title\n$it\nSource: ${page.ifBlank { "https://en.wikipedia.org/wiki/$slug" }}" }
+        return extract.takeIf { it.isNotBlank() }?.let { "$title\n$it\nSource: $page" }
     }
-
     fun quickFacts(topic: String): String? {
         val q = URLEncoder.encode(cleanQuery(topic), "UTF-8")
         val json = JSONObject(get("https://api.duckduckgo.com/?q=$q&format=json&no_html=1&skip_disambig=1"))
