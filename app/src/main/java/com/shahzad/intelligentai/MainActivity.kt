@@ -179,27 +179,38 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val active = vault.has("agent_key")
+
     LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp)) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your private smart workspace", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Accent)
                     Text("AI assistant • 50 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
                     Text("Champagne Gold  •  Emerald Green", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusPill(if (active) "Text API saved" else "Add Text API key", active)
+                        StatusPill(if (active) "AI KEY SAVED" else "AI INACTIVE", active)
                         Spacer(Modifier.width(8.dp))
-                        Text("Keys stay on this device", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (reply.isNotBlank() || error.isNotBlank()) {
+                        Text("Public web fallback available for eligible topics", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        if (reply.isNotBlank() || error.isNotBlank()) {
+            item {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.65f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.7f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,88 +219,128 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             StatusPill("AI INACTIVE -> PUBLIC WEB", false)
                             Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
                         }
-                        if (reply.isNotBlank()) Text(reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), color = MaterialTheme.colorScheme.onSurface)
+                        if (reply.isNotBlank()) {
+                            Text(reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), color = MaterialTheme.colorScheme.onSurface)
+                        }
                         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-            if (routedTool != null) {
-                Surface(color = Color(0xFF17372F), shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.6f)),
-                    modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
+        }
+
+        if (routedTool != null) {
+            item {
+                Surface(
+                    color = Color(0xFF17372F),
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (manualToolId != null) "MANUAL TOOL SELECTED" else "SMART AUTO-SELECT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
                         Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold, color = Color(0xFFF5EBDD))
                         Text("Section: $routedSection", fontSize = 12.sp, color = Color(0xFFD5E1D9))
-                        Text("Status: ${if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) "AI Inactive -> Public Web" else if (error.isNotBlank()) "Error • request failed" else routedTool!!.statusLabel(vault)}", fontSize = 11.sp, color = Teal)
-                        if (manualToolId != null) TextButton(onClick = clearManualSelection) { Text("Use automatic routing", color = Accent) }
+                        Text(
+                            "Status: ${if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) "AI Inactive -> Public Web" else if (error.isNotBlank()) "Error • request failed" else routedTool!!.statusLabel(vault)}",
+                            fontSize = 11.sp,
+                            color = Teal
+                        )
+                        if (manualToolId != null) {
+                            TextButton(onClick = clearManualSelection) { Text("Use automatic routing", color = Accent) }
+                        }
                     }
                 }
             }
+        }
+
+        item {
             SectionTitle("AI AGENT CHAT")
-            
             OutlinedTextField(
-                value = prompt, onValueChange = { prompt = it },
-                modifier = Modifier.fillMaxWidth(), minLines = 3,
-                placeholder = { Text("Message Shahzad premium...") },
+                value = prompt,
+                onValueChange = { prompt = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
-                    if (prompt.isBlank()) { error = "Pehle apna message enter karein." }
-                    else if (!busy) {
-                        busy = true; error = ""; reply = ""; routedTool = null; routedSection = ""
-                        val manualTool = ToolRegistry.allTools.firstOrNull { it.id == manualToolId && it.sectionId == manualSectionId }
-                        val route = if (manualTool != null) ToolRoute(manualTool, 100, "User manually selected this tool.") else SmartToolRouter.select(prompt)
+                    if (prompt.isBlank()) {
+                        error = "Pehle apna message enter karein."
+                    } else if (!busy) {
+                        busy = true
+                        error = ""
+                        reply = ""
+                        routedTool = null
+                        routedSection = ""
+                        praise = listOf("Bohat acha sawal!", "Shandar!", "Acha topic chuna hai!", "Excellent question!", "Zabardast!").random()
+
+                        val manualTool = ToolRegistry.allTools.firstOrNull {
+                            it.id == manualToolId && it.sectionId == manualSectionId
+                        }
+                        val route = if (manualTool != null) {
+                            ToolRoute(manualTool, 100, "User manually selected this tool.")
+                        } else {
+                            SmartToolRouter.select(prompt)
+                        }
+
                         if (route == null) {
-                            error = "Request ki intention clear nahi hui ya multiple tools match ho rahe hain. Apna goal thora specific likhein, misal: code error explain karo ya image prompt banao."
+                            error = "General question mode: apna sawal dobara likhein."
                             busy = false
                         } else {
                             routedTool = route.tool
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
-                                runCatching { reply = runLocalTool(tool, prompt, vault) }.onFailure { error = it.message ?: "Selected tool failed." }
+                                runCatching { reply = runLocalTool(tool, prompt, vault) }
+                                    .onFailure { error = it.message ?: "Selected tool failed." }
                                 busy = false
                             } else {
                                 val keyName = tool.requiredVaultKey ?: "agent_key"
                                 scope.launch {
-                                        try { reply = GeminiClient.ask(vault.get(keyName) ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", tool.buildPrompt(prompt)) }
-                                        catch (e: Exception) { error = e.message ?: "Request failed." }
-                                        finally { busy = false }
+                                    try {
+                                        reply = GeminiClient.ask(
+                                            vault.get(keyName) ?: "",
+                                            vault.get("agent_model") ?: "gemini-2.0-flash",
+                                            tool.buildPrompt(prompt)
+                                        )
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Request failed."
+                                    } finally {
+                                        busy = false
                                     }
+                                }
                             }
                         }
                     }
                 },
-                enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Send message") }
-            }
-           if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Send message") }
-            }
-            if (routedTool != null) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(if (manualToolId != null) "MANUALLY SELECTED TOOL" else "AUTO-SELECTED TOOL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
-                        Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold)
-                        Text("Section: $routedSection", fontSize = 12.sp)
-                        Text("Status: ${if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) "AI Inactive -> Public Web" else if (error.isNotBlank()) "Error • request failed" else routedTool!!.statusLabel(vault)}", fontSize = 11.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (manualToolId != null) "Manual selection is being respected." else "Selected automatically from your message • intent match score: ${SmartToolRouter.select(prompt)?.confidence ?: 0} (heuristic, not probability)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (manualToolId != null) TextButton(onClick = clearManualSelection) { Text("Use automatic routing") }
-                    }
+                else {
+                    Icon(Icons.Default.Send, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Send message")
                 }
             }
+            if (busy) Text("Preparing your answer…", fontSize = 11.sp, color = Teal)
         }
+
         item {
-            SectionTitle("VIDEO PREVIEW")
-            OutlinedTextField(videoUrl, { videoUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Paste a direct MP4 video URL") })
+            SectionTitle("INLINE MEDIA PREVIEW")
+            OutlinedTextField(
+                value = videoUrl,
+                onValueChange = { videoUrl = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Paste a direct MP4 video URL") }
+            )
             VideoPreview(videoUrl, context)
         }
+
         item {
             SectionTitle("QUICK ACCESS")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
