@@ -33,7 +33,7 @@ object SmartToolRouter {
     fun select(message: String): ToolRoute? {
         val text = message.lowercase().trim()
         if (text.isBlank()) return null
-        val genericTerms = setOf("explain", "question", "answer", "help", "summarize", "translate", "review")
+        val genericTerms = setOf("explain", "question", "answer", "help", "summarize", "translate", "review", "what is", "how does", "teach me", "concept")
         val ranked = mutableListOf<Pair<ToolDefinition, Int>>()
         for ((number, phrases) in signals) {
             var score = 0
