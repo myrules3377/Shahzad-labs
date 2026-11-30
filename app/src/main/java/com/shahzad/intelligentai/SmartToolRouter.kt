@@ -62,7 +62,11 @@ object SmartToolRouter {
         82 to listOf("active language", "current reply language", "show chat language"),
         83 to listOf("translate this", "translate into my language", "language translator"),
         84 to listOf("verify output language", "rewrite in my language", "check reply language"),
-        85 to listOf("polish language", "make wording clear", "improve clarity and tone")
+        85 to listOf("polish language", "make wording clear", "improve clarity and tone"),
+        86 to listOf("turn question into logical questions", "make this question analytical", "question converter", "logical question"),
+        87 to listOf("what why how", "structure this information", "organize information", "information structurer"),
+        88 to listOf("psychology biases", "human psychology", "dark psychology awareness", "cognitive bias", "persuasion awareness"),
+        89 to listOf("map this argument", "premise evidence conclusion", "logic argument map", "check logical argument")
     )
 
     fun select(message: String): ToolRoute? {
