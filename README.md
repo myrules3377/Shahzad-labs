@@ -67,10 +67,19 @@ The app loads one selected mode at a time (10 tools per section, 50 catalog entr
 ## Phase 5 — Smart single-chat routing and Developer tools (41–50)
 
 - Home chat now runs a local intent router across the 50 registered tool definitions. It shows the automatically selected tool, section, readiness label and a heuristic match score. The score is not a probability or an AI confidence guarantee.
-- The router uses explicit intent phrases and returns a clarification error when no tool matches or top matches are tied. It does not silently choose a random tool. Tool selection is advisory; the app then checks the tool's local adapter or mapped API Vault key before execution.
+- The router uses explicit intent phrases for specialist tools. General, short or unmatched questions fall through to Tool 5 (Q&A) instead of being blocked as unclear. Manual tool selection remains higher priority; the Home screen's “Use automatic routing” action clears it.
 - The Tools page continues to respect the section and tool manually selected by the user. Manual mode does not silently replace the selected tool.
 - Tool 41 creates an on-device workflow/tool-sequence draft; 42 creates a multi-step plan; 43 summarizes supplied context through Gemini (agent_key); 44 compares options through Gemini (agent_key); 45 creates a local action checklist; 46 reviews supplied material through Gemini (agent_key); 47 converts supplied lines to a numbered list/table locally; 48 generates clarification questions through Gemini (agent_key); 49 creates a local session handoff template; 50 reports local Vault readiness without displaying secret values.
 - Tools 41, 42, 45, 47, 49 and 50 are on-device utilities. Tools 43, 44, 46 and 48 require the Agent & Text Vault field to contain a Gemini API key. Missing keys show Not Set; provider/network failures show Error.
 - Tool 50 can only confirm whether values are saved and decryptable locally; it cannot validate provider-side key/token validity, quota, GitHub permissions or remote service availability without making a corresponding provider request. Secret values are never included in its report.
-- Automatic routing is keyword/phrase based, not a trained semantic model. Ambiguous or unsupported wording may request clarification. Users can open Tools and manually select a section/tool at any time.
+- Automatic routing is keyword/phrase based, not a trained semantic model. It uses a general Q&A fallback when specialist intent is not clear. Users can open Tools and manually select a section/tool at any time.
 - No backend server, pairing code, hidden unlimited-use setting or unlimited claim was added. Network AI calls continue directly from the Android client using the encrypted local API Vault.
+
+
+## Phase 6 — Resilient AI and public web fallback
+
+- Gemini requests try the configured model chain in this order: `gemini-3.8-flash`, `gemini-flash-latest`, then `gemini-2.0-flash`. A configured custom model is appended if it is not already in the chain. Model availability is provider-controlled; unsupported IDs fall through to the next model.
+- Transient network/HTTP errors (including 429 and 5xx such as 503) receive up to three attempts per model with increasing delay. Invalid credentials stop AI retries and proceed to the public fallback.
+- If no Agent/Text key is saved, or all AI models fail, the app attempts unauthenticated public research using the Wikipedia MediaWiki search API, then DuckDuckGo Instant Answer. Results include public source links and the UI shows `AI INACTIVE -> PUBLIC WEB` and `PUBLIC WEB ANSWER`.
+- Public web fallback is limited to short, general public-information queries. Longer or potentially private user text (including obvious personal-data/secret patterns) is not sent to search services; the fallback reports that it was skipped instead. API keys and Vault secrets are never sent to public sources.
+- Public fallback is not a replacement for a functioning AI model: public source coverage may be limited, and if both AI and public sources are unreachable the app shows an error rather than inventing an answer. The app continues to call providers directly from Android; no backend or pairing code was added.
