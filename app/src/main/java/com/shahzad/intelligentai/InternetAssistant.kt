@@ -19,7 +19,7 @@ object InternetAssistant {
 
     fun cleanQuery(text: String): String = text.trim()
         .replace(Regex("(?i)^(please|kindly|can you|could you|tell me|explain|what is|who is|define)\\s+"), "")
-        .replace(Regex("\\s+"), " ").trim().take(180)
+        .replace(Regex("\\s+"), " ").trim().take(240)
 
     fun followUps(topic: String): List<String> {
         val t = topic.take(70)
