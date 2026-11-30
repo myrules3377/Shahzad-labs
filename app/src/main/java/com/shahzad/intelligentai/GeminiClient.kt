@@ -15,7 +15,8 @@ object GeminiClient {
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
     suspend fun ask(apiKey: String, model: String, prompt: String, responseLanguage: String = ""): String = withContext(Dispatchers.IO) {
-        appGuideAnswer(prompt)?.let { return@withContext "APP GUIDE • Shahzad premium\\n\\n" + it }
+        MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
+        appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(prompt.substringAfterLast("User input:", prompt).trim())
         if (translation != null) {
             val translated = InternetAssistant.translate(translation.groupValues[1], translation.groupValues[2])
@@ -46,15 +47,33 @@ object GeminiClient {
         } else {
             lastFailure = "No Gemini API key is saved (AI inactive)."
         }
-        val publicAnswer = PublicWebClient.answer(prompt, responseLanguage = responseLanguage)
-        "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: " + (lastFailure ?: "No model responded.") + "\n\n" + publicAnswer
+        val researchIntent = Regex("(?i)\\b(search|research|look up|find online|latest|current|today|news|sources|web search)\\b").containsMatchIn(prompt)
+        if (researchIntent) {
+            return@withContext runCatching {
+                PublicWebClient.answer(prompt, responseLanguage = responseLanguage)
+            }.getOrElse {
+                if (responseLanguage.equals("Roman Urdu", true) || responseLanguage.isBlank())
+                    "Maazrat, public research service filhal dastiyab nahi. Internet check karke dobara koshish karein."
+                else "The public research service is currently unavailable. Please check your connection and try again."
+            }
+        }
+        if (responseLanguage.equals("Roman Urdu", true))
+            "AI API key abhi set nahi hai ya service se jawab nahi mila. Settings mein apni Gemini API key set karein."
+        else "No AI response is available. Add or verify your Gemini API key in Settings."
     }
 
-    private fun appGuideAnswer(prompt: String): String? {
-        val identityQuestion = Regex("(?i).*\\b(who\\s+is\\s+your\\s+o+w+n+e+r|who\\s+is\\s+your\\s+creator|who\\s+owns\\s+you|tumhara\\s+(owner|creator)\\s+kaun|is\\s+app\\s+ka\\s+(owner|creator)\\s+kaun)\\b.*")
+    private fun appGuideAnswer(prompt: String, responseLanguage: String): String? {
         val input = prompt.substringAfterLast("User input:", prompt).lowercase().trim()
-        if (identityQuestion.matches(input) || input.contains("who is your ower")) {
-            return "Is app ke owner aur creator Shahzad hain."
+            .replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ")
+        val roman = responseLanguage.equals("Roman Urdu", true)
+        val identity = Regex(".*\\b(who are you|what are you|your name|who is your owner|who is your ower|who is your creator|who owns you|who made you|who created you|tum kaun ho|aap kaun hain|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai)\\b.*")
+        if (identity.matches(input)) {
+            return if (roman) "Main Shahzad premium AI assistant hoon. Is app ke owner aur creator Shahzad hain."
+            else "I am Shahzad premium, an AI assistant. Shahzad is the owner and creator of this app."
+        }
+        if (input in setOf("hi", "hello", "hey", "salam", "assalamualaikum", "good morning", "good afternoon", "good evening")) {
+            return if (roman) "Assalam-o-alaikum! Main Shahzad premium hoon. Aap kis cheez mein madad chahte hain?"
+            else "Hello! I am Shahzad premium. How can I help you?"
         }
         val terms = listOf("about this app", "about app", "what is this app", "what does this app", "who owns this app", "who is the owner", "who made this app", "how this app works", "app ke bare", "app kya hai", "owner kaun", "is app mein kya", "app features")
         return if (terms.any { input.contains(it) }) InternetAssistant.appGuide() else null
