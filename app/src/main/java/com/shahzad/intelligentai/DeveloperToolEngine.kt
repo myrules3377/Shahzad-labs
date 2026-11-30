@@ -7,19 +7,30 @@ package com.shahzad.intelligentai
 object DeveloperToolEngine {
     fun workflow(input: String): String {
         requireInput(input)
+        val routingText = input.lowercase()
+            .replace("workflow", "").replace("tool sequence", "")
+            .replace("prompt router", "").replace("route my task", "")
+        val match = SmartToolRouter.select(routingText)?.takeIf { it.tool.number != 41 }
+        val firstTool = if (match != null) {
+            val section = ToolRegistry.sections.firstOrNull { it.id == match.tool.sectionId }?.title ?: match.tool.sectionId
+            "First relevant tool: #${match.tool.number} ${match.tool.name} (Section: $section)."
+        } else {
+            "First relevant tool: Not Set — goal ko aur specific karein; no confident match found."
+        }
         return """SMART WORKFLOW & PROMPT ROUTER
 Goal: $input
+$firstTool
 
 Suggested sequence:
-1. Clarify the desired outcome and acceptance criteria.
-2. Identify required inputs, permissions and constraints.
-3. Select the smallest relevant tool or tools.
-4. Check required API Vault keys and provider compatibility.
-5. Execute one step at a time; inspect each result.
-6. Validate facts, output quality and side effects.
-7. Record the result, limitations and next action.
+1. Confirm the goal, expected result and acceptance criteria.
+2. Gather required inputs, files, permissions and constraints.
+3. Start with the relevant tool identified above; check its API Vault status.
+4. Complete one step at a time and inspect each result.
+5. Use Tool 45 (Checklist & action-item generator) to track remaining work.
+6. Use Tool 46 (Quality & error reviewer) when an AI review is needed; Agent & Text API key is required.
+7. Validate the final result and record limitations and next action.
 
-No external action is performed by this workflow draft."""
+This is a suggested sequence only; no external action is performed automatically."""
     }
 
     fun taskPlan(input: String): String {
