@@ -21,9 +21,10 @@ object PublicWebClient {
                 ?: runCatching { LibraryResearchEngine.run(51, query) }.getOrNull()
         } ?: throw IllegalStateException("Public sources abhi respond nahi kar rahe. Internet check karke dobara try karein.")
 
-        val finalResult = if (responseLanguage.isBlank()) result else runCatching {
+        val translatedResult = if (responseLanguage.isBlank()) result else runCatching {
             LanguageToolEngine.verifyAndRewrite(result, responseLanguage)
         }.getOrDefault(result)
+        val finalResult = InternetAssistant.structured(translatedResult, query)
         val detected = InternetAssistant.detectLanguage(raw)
         val followUps = InternetAssistant.followUps(query).joinToString("\n") { "• " + it }
         return buildString {
