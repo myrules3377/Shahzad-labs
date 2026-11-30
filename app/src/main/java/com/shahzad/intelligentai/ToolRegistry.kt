@@ -51,7 +51,8 @@ object ToolRegistry {
         ToolSection("media", "Media", "Image, audio, video and translation tool slots."),
         ToolSection("visual", "Visual Studio", "Image prompts, UI planning, diagrams, visual copy and quality review."),
         ToolSection("developer", "Developer", "Research, integrations and advanced developer tool slots."),
-        ToolSection("library", "Library, Research & Deep Analysis", "Public book catalogues, reading tools, deeper analysis and research workflows.")
+        ToolSection("library", "Library, Research & Deep Analysis", "Public book catalogues, reading tools, deeper analysis and research workflows."),
+        ToolSection("language", "Language & Translation", "Language commands, active-language persistence, translation and output verification.")
     )
 
     private fun tool(
@@ -150,7 +151,12 @@ object ToolRegistry {
         tool(77, "library", "Research question refiner", "Turn a broad topic into a focused research question.", listOf(topic, style), "Refine the topic into a focused, neutral question with scope, key terms and boundaries.", requiredVaultKey = "agent_key"),
         tool(78, "library", "Research workflow agent planner", "Plan a research workflow with checkpoints and source validation.", listOf(topic, context), "Create a workflow covering query refinement, public-source search, source checking, synthesis and final verification. This planner does not run external searches by itself.", requiredVaultKey = "agent_key"),
         tool(79, "library", "Research notes synthesizer", "Turn supplied reading notes into an organized synthesis.", listOf(topic, context), "Synthesize supplied notes into themes, supporting evidence, disagreements and open questions without adding unsupported facts.", requiredVaultKey = "agent_key"),
-        tool(80, "library", "Learning and research mentor", "Create a guided learning path with milestones and review questions.", listOf(topic, style), "Build a beginner-friendly learning path with milestones, practice prompts and knowledge checks. Keep explanations age-appropriate.", requiredVaultKey = "agent_key")
+        tool(80, "library", "Learning and research mentor", "Create a guided learning path with milestones and review questions.", listOf(topic, style), "Build a beginner-friendly learning path with milestones, practice prompts and knowledge checks. Keep explanations age-appropriate.", requiredVaultKey = "agent_key"),
+        tool(81, "language", "Target Language Command Detector", "Detect and save an explicit reply-language instruction.", listOf(topic), "Detect a target language command and save it for this chat.", localOnly = true),
+        tool(82, "language", "Active Language State Enforcer", "Show the language currently saved for this chat.", listOf(topic), "Read the active chat language preference.", localOnly = true),
+        tool(83, "language", "Multi-language Translator", "Translate supplied text into the saved reply language.", listOf(topic, style), "Translate supplied text into the selected language while preserving meaning.", localOnly = true),
+        tool(84, "language", "Output Language Verifier & Rewriter", "Check whether supplied text matches the selected language and rewrite if needed.", listOf(topic), "Verify the output language against the saved preference and translate if it does not match.", localOnly = true),
+        tool(85, "language", "Tone & Clarity Polisher", "Clean spacing and improve readable formatting.", listOf(topic, style), "Polish supplied text for clarity and consistent formatting without changing meaning.", localOnly = true)
     )
 
     fun toolsFor(sectionId: String): List<ToolDefinition> = allTools.filter { it.sectionId == sectionId }
