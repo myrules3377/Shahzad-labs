@@ -167,6 +167,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
         in 51..60 -> if (tool.number == 51) KnowledgeCatalogue.search(input.removePrefix("all:").trim(), if (input.trim().startsWith("all:", true)) 1500 else 100) else LibraryResearchEngine.run(tool.number, input)
         in 81..85 -> LanguageToolEngine.run(tool.number, input, vault)
+        in 86..89 -> ReasoningToolEngine.run(tool.number, input)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
     }
 }
@@ -214,7 +215,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your private smart workspace", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Accent)
-                    Text("AI assistant • 85 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text("AI assistant • 89 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Text("Champagne Gold  •  Emerald Green", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusPill(if (active) "AI KEY SAVED" else "AI INACTIVE", active)
@@ -893,7 +894,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     val canRunWithTextApi = section.id in setOf("study", "code") && vault.has("agent_key")
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("85 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("89 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("6 sections • sirf selected section ke tools load hote hain", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         ScrollableTabRow(selectedTabIndex = selectedSection) {
@@ -917,7 +918,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     Column(Modifier.fillMaxWidth().padding(13.dp)) {
                         Text(section.title, fontWeight = FontWeight.Bold)
                         Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Loaded now: ${tools.size}/85 total tools", fontSize = 11.sp, color = Accent)
+                        Text("Loaded now: ${tools.size}/89 total tools", fontSize = 11.sp, color = Accent)
                         val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
                         val sectionStatus = when {
                             error.isNotBlank() -> "Error"
