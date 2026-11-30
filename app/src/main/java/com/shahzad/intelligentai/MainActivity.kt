@@ -382,7 +382,34 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
                                 val localResult = runCatching { runLocalTool(tool, submittedPrompt, vault) }
                                 if (localResult.isSuccess) {
-                                    reply = ChatAnswerSanitizer.clean(localResult.getOrThrow())
+                                    val localAnswer = localResult.getOrThrow()
+                                    val localKey = vault.get("agent_key").orEmpty()
+                                    if (localKey.isNotBlank() && tool.number !in 81..85) {
+                                        scope.launch {
+                                            try {
+                                                val language = vault.get("chat_language").orEmpty()
+                                                val polished = GeminiClient.ask(
+                                                    localKey,
+                                                    vault.get("agent_model") ?: "gemini-2.0-flash",
+                                                    AnswerPipeline.buildPrompt(
+                                                        "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\\n$localAnswer",
+                                                        submittedPrompt,
+                                                        tool.name,
+                                                        language,
+                                                        ChatHistoryStore.load(vault).dropLast(1)
+                                                    ),
+                                                    responseLanguage = language
+                                                )
+                                                reply = ChatAnswerSanitizer.clean(polished)
+                                            } catch (e: Exception) {
+                                                reply = ChatAnswerSanitizer.clean(localAnswer)
+                                                error = "AI verification unavailable; local specialist result shown. ${e.message ?: ""}".trim()
+                                            } finally { busy = false }
+                                        }
+                                    } else {
+                                        reply = ChatAnswerSanitizer.clean(localAnswer)
+                                        busy = false
+                                    }
                                 } else if (tool.number in 51..60) {
                                     val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, false, vault.get("chat_language").orEmpty()) }
                                     if (publicFallback.isSuccess) {
