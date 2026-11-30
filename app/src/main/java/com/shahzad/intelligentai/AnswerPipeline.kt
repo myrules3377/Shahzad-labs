@@ -71,25 +71,25 @@ $toolPrompt
 /** Removes internal routing/status panels and source/follow-up clutter from the visible chat answer. */
 object ChatAnswerSanitizer {
     fun clean(raw: String): String {
-        val lines = raw.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).lines()
         val out = mutableListOf<String>()
         var skipFollowUps = false
-        for (line in lines) {
+        for (line in raw.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).lines()) {
             val t = line.trim()
+            if (Regex("(?i)^(suggested follow[- ]?up questions?|follow[- ]?up questions?)\\s*[:：]?.*$").matches(t)) {
+                skipFollowUps = true
+                continue
+            }
+            if (skipFollowUps) {
+                if (t.startsWith("#")) skipFollowUps = false else continue
+            }
             if (t.isBlank()) {
                 if (out.isNotEmpty() && out.last().isNotBlank()) out.add("")
-                skipFollowUps = false
                 continue
             }
-            if (Regex("(?i)^(suggested follow[- ]?up questions?|follow[- ]?up questions?|sources?|source links|references|public sources|live status|ai status)\\s*[:：]?.*$").matches(t)) {
-                skipFollowUps = t.contains("follow", true)
-                continue
-            }
-            if (skipFollowUps && (t.startsWith("-") || t.startsWith("•") || Regex("^\\d+[.)]").containsMatchIn(t))) continue
-            skipFollowUps = false
+            if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status)\\s*[:：]?.*$").matches(t)) continue
             if (Regex("(?i).*(no matching books found|public web answer|public sources|ai inactive|source:|https?://|www\\.).*").containsMatchIn(t)) continue
             out.add(line)
         }
-        return out.joinToString("\n").trim().replace(Regex("\\n{3,}"), "\n\n")
+        return out.joinToString("\\n").trim().replace(Regex("\\n{3,}"), "\\n\\n")
     }
 }
