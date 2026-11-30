@@ -121,8 +121,7 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).background(if (active) Teal else Accent, CircleShape))
                 Spacer(Modifier.width(6.dp))
-                Text(if (active) "AI ACTIVE" else "AI INACTIVE", fontSize = 9.sp,
-                    color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.5.sp)
+                if (active) Text("AI ACTIVE", fontSize = 9.sp, color = Teal, letterSpacing = 0.5.sp)
             }
         }
         IconButton(onClick = toggleTheme) {
@@ -250,7 +249,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Teal else Accent, fontWeight = FontWeight.Bold)
-                    Text(message.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                    Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFF4FFF9) else MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
                 }
             }
         }
@@ -267,7 +266,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         Text("QUICK TEST • 1 QUESTION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         Text("Topic: $testTopic", color = Teal, fontSize = 12.sp)
                         Text("A reliable answer about this topic should be based on:", fontWeight = FontWeight.SemiBold)
-                        listOf("Clear evidence and trustworthy sources", "A guess without checking", "A popular claim without evidence").forEachIndexed { index, option ->
+                        listOf("Clear evidence and trustworthy sources", "A guess without checking", "A popular claim without evidence", "An unsupported assumption").forEachIndexed { index, option ->
                             Row(
                                 Modifier.fillMaxWidth().clickable {
                                     if (!testSubmitted) selectedTestOption = index
@@ -446,7 +445,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         busy = false
                                     }
                                 } else if (tool.number in 51..60) {
-                                    val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, false, vault.get("chat_language").orEmpty()) }
+                                    val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, false, LanguagePreferencePolicy.effectiveLanguage(vault)) }
                                     if (publicFallback.isSuccess) {
                                         reply = ChatAnswerSanitizer.clean(publicFallback.getOrThrow())
                                     } else {
@@ -461,7 +460,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 val keyName = tool.requiredVaultKey ?: "agent_key"
                                 scope.launch {
                                     try {
-                                        val requestedLanguage = vault.get("chat_language").orEmpty()
+                                        val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-2.0-flash",
