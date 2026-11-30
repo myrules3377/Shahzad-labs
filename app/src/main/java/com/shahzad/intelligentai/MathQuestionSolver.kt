@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 /** Deterministic helper for common school-level quadratic equations. */
 object MathQuestionSolver {
     private val equationPattern = Regex(
-        """(?i)^\s*([+-]?\s*\d*\.?\d*)?\s*x\s*(?:\^\s*2|²)\s*([+-]\s*\d*\.?\d*)?\s*x?\s*([+-]\s*\d*\.?\d*)?\s*=\s*0\s*$"""
+        """(?i)^\s*([+-]?\s*\d*\.?\d*)?\s*x\s*(?:\^\s*2|²)(?:([+-]\s*\d*\.?\d*)?\s*x)?\s*([+-]\s*\d*\.?\d*)?\s*=\s*0\s*$"""
     )
 
     fun solve(input: String, language: String = ""): String? {
