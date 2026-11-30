@@ -13,6 +13,20 @@ object MathQuestionSolver {
         val q = input.substringAfterLast("User input:", input).trim()
             .replace("X", "x").replace("²", "^2").replace(Regex("\\s+"), "")
         if (!q.contains("x", true) || !q.contains("=")) return null
+        val parameterMatch = Regex("""(?i)^x(?:\^2|²)([+-]\d*\.?\d*)b([+-]\d*\.?\d*)=0$""").matchEntire(q)
+        if (parameterMatch != null) {
+            fun num(value: String, default: Double): Double =
+                if (value.isBlank() || value == "+") default else if (value == "-") -default else value.toDouble()
+            val bCoefficient = num(parameterMatch.groupValues[1], 1.0)
+            val constant = num(parameterMatch.groupValues[2], 0.0)
+            val threshold = -constant / bCoefficient
+            val relation = if (bCoefficient > 0) "b ≤ ${fmt(threshold)}" else "b ≥ ${fmt(threshold)}"
+            return if (language.equals("English", true)) {
+                "This is a quadratic equation in x with parameter b. Rearranging gives x² = -(${fmt(bCoefficient)}b + ${fmt(constant)}), so x = ±√(-(${fmt(bCoefficient)}b + ${fmt(constant)})). Real roots exist when $relation. A numerical value for x needs a value for b."
+            } else {
+                "Yeh x mein quadratic equation hai aur b parameter hai. Rearranging karne par x² = -(${fmt(bCoefficient)}b + ${fmt(constant)}) milta hai. Is liye x = ±√(-(${fmt(bCoefficient)}b + ${fmt(constant)})). Real roots ke liye $relation zaroori hai. x ki numerical value nikalne ke liye b ki value chahiye."
+            }
+        }
         val match = equationPattern.matchEntire(q) ?: return null
         fun coefficient(raw: String?, default: Double): Double {
             if (raw.isNullOrBlank() || raw == "+") return default
