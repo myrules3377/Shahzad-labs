@@ -97,7 +97,7 @@ This is a handoff template based only on the supplied context."""
         return buildString {
             appendLine("SHAHZAD PREMIUM — API VAULT READINESS")
             keys.forEach { (label, key) ->
-                val state = if (vault.has(key)) "Active • saved locally (provider not verified)" else "Not Set"
+                val state = vault.entryStatus(key)
                 appendLine("$label: $state")
             }
             appendLine("Security & Private Lock: ${if (vault.pinEnabled()) "Active" else "Not Set"}")
