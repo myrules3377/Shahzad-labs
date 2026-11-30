@@ -252,6 +252,19 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Text("Your private smart workspace", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Accent)
                     Text("AI assistant • 104 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Text("Champagne Gold  •  Emerald Green", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "Study" to Accent,
+                            "Logic" to Teal,
+                            "Research" to Color(0xFF55B9D5),
+                            "Tools" to Color(0xFF9A83D8)
+                        ).forEach { (label, tint) ->
+                            Surface(color = tint.copy(alpha = 0.14f), shape = RoundedCornerShape(50)) {
+                                Text(label, Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    color = tint, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusPill(if (active) "AI KEY SAVED" else "AI INACTIVE", active)
                         Spacer(Modifier.width(8.dp))
