@@ -302,8 +302,20 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
-                                runCatching { reply = runLocalTool(tool, prompt, vault) }
-                                    .onFailure { error = it.message ?: "Selected tool failed." }
+                                val localResult = runCatching { runLocalTool(tool, prompt, vault) }
+                                if (localResult.isSuccess) {
+                                    reply = localResult.getOrThrow()
+                                } else if (tool.number in 51..60) {
+                                    val publicFallback = runCatching { PublicWebClient.answer(prompt) }
+                                    if (publicFallback.isSuccess) {
+                                        reply = GeminiClient.PUBLIC_WEB_PREFIX + "\\n" + publicFallback.getOrThrow()
+                                    } else {
+                                        error = publicFallback.exceptionOrNull()?.message
+                                            ?: "Public library and web sources are temporarily unavailable."
+                                    }
+                                } else {
+                                    error = localResult.exceptionOrNull()?.message ?: "Selected tool failed."
+                                }
                                 busy = false
                             } else {
                                 val keyName = tool.requiredVaultKey ?: "agent_key"
