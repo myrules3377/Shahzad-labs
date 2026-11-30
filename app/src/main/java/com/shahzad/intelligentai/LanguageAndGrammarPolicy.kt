@@ -66,7 +66,8 @@ object InputSpellingGrammarChecker {
 /** Last-stage formatting cleanup. Converts escaped newline text into actual line breaks. */
 object FinalAnswerPolisher {
     fun polish(raw: String): String {
-        return raw.replace("\\r\\n", "\n")
+        return raw.replace("\\\\n", "\n")
+            .replace("\\r\\n", "\n")
             .replace("\\n", "\n")
             .replace("\\r", "\n")
             .replace(Regex("[ \\t]+\\n"), "\n")
