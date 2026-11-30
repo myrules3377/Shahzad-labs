@@ -44,3 +44,13 @@ GitHub token entry is local storage only in this phase; no remote GitHub action 
 ## Phase 2 tool behavior
 
 The app loads one selected mode at a time (10 tools per section, 50 catalog entries total). Study and code-analysis modes use the configured Gemini text API directly from the Android app. Code tools analyze only the content the user supplies and produce reviewable proposals or audit-record drafts; they do not silently edit files, access GitHub, persist an archive, roll back commits, or run builds. Provider availability, quotas and network connectivity still apply.
+
+## Phase 3 — Media and Video Translation (tools 21–30)
+
+- The media mode contains ten named tools and loads only its own ten entries.
+- Working local utilities: HTTP/HTTPS source-format analyzer (21), estimated SRT formatter (24), and audio format/bitrate planner (27).
+- Text-based AI helpers (25 video-caption translation, 26 voiceover script preparation, and 30 bilingual caption alignment) call the Gemini text endpoint directly using the corresponding saved vault key. These keys must be Gemini API keys for this current implementation; a saved key does not prove provider validity.
+- Audio extraction (22), audio transcription/file upload (23), thumbnail/frame extraction (28), and measured media metadata extraction (29) are explicitly marked pending/not set. The current app does not claim these media-processing adapters are implemented.
+- The inline Media3 player supports play/pause, seeking, mute/volume, fullscreen, and a separate DownloadManager action. Download status is shown as idle, downloading, completed or failed, with user-facing error text.
+- Preview and downloads require a direct, accessible media URL; webpage URLs, DRM-protected streams, unsupported codecs, or server restrictions may fail. Downloading is subject to Android/system and source-server limitations.
+- No app backend or pairing code was added. Keys remain in the local encrypted vault. No unlimited-use claim is made.
