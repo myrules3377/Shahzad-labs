@@ -212,6 +212,9 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var routedSection by remember { mutableStateOf("") }
     var privacyPending by remember { mutableStateOf("") }
     var privacyConfirmed by remember { mutableStateOf("") }
+    var grammarSuggestion by remember { mutableStateOf<GrammarSuggestion?>(null) }
+    var approvedGrammarText by remember { mutableStateOf("") }
+    var awaitingCustomCorrection by remember { mutableStateOf(false) }
     var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault)) }
     var lastSavedReply by remember { mutableStateOf("") }
     var showQuickTest by remember { mutableStateOf(false) }
@@ -321,10 +324,41 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
+            if (grammarSuggestion != null) {
+                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Spelling & Grammar Suggestion", fontWeight = FontWeight.Bold, color = Accent)
+                        Text("Problem: ${grammarSuggestion!!.problem}")
+                        grammarSuggestion!!.options.take(3).forEachIndexed { index, option ->
+                            OutlinedButton(onClick = {
+                                prompt = option
+                                approvedGrammarText = option
+                                grammarSuggestion = null
+                                awaitingCustomCorrection = false
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Option ${index + 1}: $option")
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            grammarSuggestion = null
+                            approvedGrammarText = ""
+                            awaitingCustomCorrection = true
+                            prompt = ""
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Option 4: Nothing") }
+                    }
+                }
+            }
+            if (awaitingCustomCorrection) {
+                Text("Aap kaun sa exact word ya sentence likhna chahte hain? Woh likh kar bhejein.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
-                    if (PrivacyFilter.enabled(vault) && PrivacyFilter.needsConfirmation(prompt) && privacyConfirmed != prompt) {
+                    val grammarCheck = if (prompt == approvedGrammarText || awaitingCustomCorrection) null else InputSpellingGrammarChecker.check(prompt)
+                    if (grammarCheck != null) {
+                        grammarSuggestion = grammarCheck
+                    } else if (PrivacyFilter.enabled(vault) && PrivacyFilter.needsConfirmation(prompt) && privacyConfirmed != prompt) {
                         privacyPending = prompt
                     } else {
                     privacyConfirmed = ""
