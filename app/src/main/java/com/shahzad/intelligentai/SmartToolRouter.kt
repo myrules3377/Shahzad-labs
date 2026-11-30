@@ -57,7 +57,12 @@ object SmartToolRouter {
         77 to listOf("refine research question", "narrow research topic", "focused research question"),
         78 to listOf("research workflow", "research agent workflow", "research checkpoints"),
         79 to listOf("synthesize research notes", "combine reading notes", "research notes summary"),
-        80 to listOf("learning mentor", "guided learning path", "study roadmap")
+        80 to listOf("learning mentor", "guided learning path", "study roadmap"),
+        81 to listOf("always reply in", "always talk in", "switch language", "change language", "language command", "roman urdu mein baat"),
+        82 to listOf("active language", "current reply language", "show chat language"),
+        83 to listOf("translate this", "translate into my language", "language translator"),
+        84 to listOf("verify output language", "rewrite in my language", "check reply language"),
+        85 to listOf("polish language", "make wording clear", "improve clarity and tone")
     )
 
     fun select(message: String): ToolRoute? {
