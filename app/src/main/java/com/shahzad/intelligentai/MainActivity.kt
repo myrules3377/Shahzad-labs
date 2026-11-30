@@ -99,7 +99,7 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, s
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text("SHAHZAD INTELLIGENT AI", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("SHEHZAD PREMIUM", fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).background(if (active) Teal else Color.Gray, CircleShape))
                 Spacer(Modifier.width(7.dp))
@@ -144,7 +144,7 @@ private fun HomeScreen(vault: SecureVault) {
             OutlinedTextField(
                 value = prompt, onValueChange = { prompt = it },
                 modifier = Modifier.fillMaxWidth(), minLines = 3,
-                placeholder = { Text("Message SHAHZAD INTELLIGENT AI...") },
+                placeholder = { Text("Message Shehzad Premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
             Spacer(Modifier.height(8.dp))
@@ -352,7 +352,7 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
-        Text("SHAHZAD INTELLIGENT AI", fontWeight = FontWeight.Bold)
+        Text("SHEHZAD PREMIUM", fontWeight = FontWeight.Bold)
         Text("Enter your private PIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
