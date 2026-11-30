@@ -54,3 +54,13 @@ The app loads one selected mode at a time (10 tools per section, 50 catalog entr
 - The inline Media3 player supports play/pause, seeking, mute/volume, fullscreen, and a separate DownloadManager action. Download status is shown as idle, downloading, completed or failed, with user-facing error text.
 - Preview and downloads require a direct, accessible media URL; webpage URLs, DRM-protected streams, unsupported codecs, or server restrictions may fail. Downloading is subject to Android/system and source-server limitations.
 - No app backend or pairing code was added. Keys remain in the local encrypted vault. No unlimited-use claim is made.
+
+## Phase 4 — Visual Studio (tools 31–40)
+
+- Section 4 is now Visual Studio; tools 31–40 replace the former productivity placeholders. Section 5 remains Developer tools 41–50. The app loads only the selected section's ten tools.
+- On-device helpers (no API key): 31 image prompt structure, 32 style/composition plan, 35 starter light/dark theme tokens, 36 icon/badge concept, 37 Mermaid flowchart text, and 39 visual asset checklist.
+- Gemini text helpers: 33 caption/alt-text draft uses the Picture & Image API Vault key (image_key); 34 UI layout/wireframe plan, 38 poster/thumbnail copy, and 40 prompt/visual-plan review use the Agent & Text API Vault key (agent_key).
+- For tools 33, 34, 38 and 40, a saved key only means locally stored. This implementation calls the Gemini text-generation endpoint; use a Gemini API key in the mapped vault field. Missing keys show Not Set; failed requests show Error with the provider/network message where available.
+- Tool 33 currently accepts a written description of the image. Actual image-file selection, upload and vision/multimodal analysis are Pending. None of these tools renders or edits an image; tool 31 creates a prompt for a separate image-generation service. UI wireframe output is a text plan, not a live screen preview.
+- Palette values are starter tokens and require contrast/accessibility verification in the finished UI. Diagram tool 37 outputs Mermaid text; it does not render a diagram image.
+- No backend server or pairing code was added. API requests run directly from the Android client and use the existing encrypted local API Vault. No unlimited-use claim is made.
