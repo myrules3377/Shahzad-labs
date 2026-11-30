@@ -502,29 +502,64 @@ private fun ToolsScreen(vault: SecureVault) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Status: ${selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = Accent)
-                if (section.id == "study" || section.id == "code") {
+                if (section.id == "study" || section.id == "code" || section.id == "media") {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(), minLines = 3,
-                        label = { Text(if (section.id == "study") "Topic / text / question" else "Code / error / diff / change context") }
+                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; else -> "Media URL / transcript / captions / use case" }) }
                     )
                     Button(
                         onClick = {
-                            if (!vault.has("agent_key")) error = "Settings > Agent & Text API mein Gemini key save karein."
-                            else if (input.isBlank()) error = "Pehle topic ya text enter karein."
+                            if (input.isBlank()) error = "Pehle required input enter karein."
                             else if (!busy) {
                                 busy = true; error = ""; output = ""
-                                val promptText = selectedTool.buildPrompt(input)
-                                scope.launch {
-                                    try {
-                                        output = GeminiClient.ask(
-                                            vault.get("agent_key") ?: "",
-                                            vault.get("agent_model") ?: "gemini-2.0-flash",
-                                            promptText
-                                        )
-                                    } catch (e: Exception) {
-                                        error = e.message ?: "Tool request failed."
-                                    } finally { busy = false }
+                                if (section.id == "media") {
+                                    when (selectedTool.number) {
+                                        21 -> runCatching {
+                                            val report = MediaToolEngine.analyzeVideoSource(input)
+                                            output = "Source: ${report.normalizedUrl}\nScheme: ${report.scheme}\nExtension: ${report.extension}\nLikely compatible: ${report.likelyStreamable}\n${report.note}"
+                                        }.onFailure { error = it.message ?: "Source analysis failed." }.also { busy = false }
+                                        24 -> runCatching {
+                                            output = MediaToolEngine.buildSrt(input.lines())
+                                            output += "\n\nNote: timestamps estimated from equal per-line duration; review before publishing."
+                                        }.onFailure { error = it.message ?: "SRT generation failed." }.also { busy = false }
+                                        27 -> { output = MediaToolEngine.bitrateSuggestion(input); busy = false }
+                                        29 -> runCatching {
+                                            val report = MediaToolEngine.analyzeVideoSource(input)
+                                            output = "Source format: ${report.extension}\nProtocol: ${report.scheme}\n${report.note}\nDuration and resolution require a readable media file/stream; these values were not measured from this URL."
+                                        }.onFailure { error = it.message ?: "Metadata inspection failed." }.also { busy = false }
+                                        22, 23, 28 -> {
+                                            error = when (selectedTool.number) {
+                                                22 -> "Audio extraction abhi connected nahi. Audio API key save karna akela extraction/transcoding nahi karta; local media processing integration pending hai."
+                                                23 -> "Speech-to-text provider upload/recognition integration abhi connected nahi. Audio API key aur supported transcription endpoint required hain."
+                                                else -> "Thumbnail/frame extraction abhi connected nahi. Local video frame decoding and image export integration pending hai."
+                                            }
+                                            busy = false
+                                        }
+                                        else -> {
+                                            val keyName = selectedTool.requiredVaultKey
+                                            if (keyName == null || !vault.has(keyName)) {
+                                                error = "Settings > API Vault mein required media API key save karein."
+                                                busy = false
+                                            } else {
+                                                scope.launch {
+                                                    try {
+                                                        output = GeminiClient.ask(vault.get(keyName) ?: "", "gemini-2.0-flash", selectedTool.buildPrompt(input))
+                                                    } catch (e: Exception) { error = e.message ?: "Media AI request failed." }
+                                                    finally { busy = false }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (!vault.has("agent_key")) {
+                                    error = "Settings > Agent & Text API mein Gemini key save karein."; busy = false
+                                } else {
+                                    scope.launch {
+                                        try {
+                                            output = GeminiClient.ask(vault.get("agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", selectedTool.buildPrompt(input))
+                                        } catch (e: Exception) { error = e.message ?: "Tool request failed." }
+                                        finally { busy = false }
+                                    }
                                 }
                             }
                         },
@@ -532,7 +567,7 @@ private fun ToolsScreen(vault: SecureVault) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text(if (section.id == "study") "Run study tool" else "Run code analysis")
+                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; else -> "Run media tool" })
                     }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
                         Text(output, Modifier.padding(13.dp))
@@ -540,7 +575,7 @@ private fun ToolsScreen(vault: SecureVault) {
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
                     Text(
-                        "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai. Direct GitHub repository read/write, durable archive, actual rollback aur device build execution abhi connected nahi hain.",
+                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Local URL/SRT/bitrate utilities available hain; audio extraction, transcription upload aur thumbnail extraction ke provider/media-processing adapters abhi pending hain." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai. Direct GitHub repository read/write, durable archive, actual rollback aur device build execution abhi connected nahi hain.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
