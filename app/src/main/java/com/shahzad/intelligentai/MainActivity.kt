@@ -392,7 +392,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     localKey,
                                                     vault.get("agent_model") ?: "gemini-2.0-flash",
                                                     AnswerPipeline.buildPrompt(
-                                                        "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\\n$localAnswer",
+                                                        "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\n$localAnswer",
                                                         submittedPrompt,
                                                         tool.name,
                                                         language,
@@ -403,7 +403,6 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
                                                 reply = ChatAnswerSanitizer.clean(localAnswer)
-                                                error = "AI verification unavailable; local specialist result shown. ${e.message ?: ""}".trim()
                                             } finally { busy = false }
                                         }
                                     } else {
