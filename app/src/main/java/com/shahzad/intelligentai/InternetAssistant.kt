@@ -33,8 +33,8 @@ object InternetAssistant {
 
     fun translate(text: String, target: String): String {
         val code = when (target.lowercase()) {
-            "english" -> "en"; "urdu" -> "ur"; "hindi" -> "hi"; "spanish" -> "es"; "french" -> "fr"; "arabic" -> "ar"; "roman urdu" -> "ur"
-            else -> throw IllegalArgumentException("Supported languages: English, Urdu, Hindi, Spanish, French, Arabic.")
+            "english" -> "en"; "urdu" -> "ur"; "hindi" -> "hi"; "spanish" -> "es"; "french" -> "fr"; "arabic" -> "ar"
+            else -> throw IllegalArgumentException("Supported languages: English, Urdu, Hindi, Spanish, French and Arabic. Roman Urdu is a chat reply style, not a separate MyMemory language code.")
         }
         val source = detectLanguage(text).let { if (it == "roman-ur") "en" else it }
         val q = URLEncoder.encode(text.take(450), "UTF-8")
@@ -45,7 +45,7 @@ object InternetAssistant {
     }
 
     fun appGuide(): String = """
-Shahzad premium ek Android smart-workspace hai. Ismein 5 sections aur 50 tool entries hain:
+Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain. Iska maqsad study, writing, code, media, visual aur workflow madad ko ek jagah rakhna hai. Ismein 5 sections aur 50 tool entries hain:
 1. Study & Writing (1–10)
 2. Code & Change History (11–20)
 3. Media (21–30)
