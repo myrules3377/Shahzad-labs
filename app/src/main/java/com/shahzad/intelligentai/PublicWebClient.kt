@@ -24,20 +24,7 @@ object PublicWebClient {
         val translatedResult = if (responseLanguage.isBlank()) result else runCatching {
             LanguageToolEngine.verifyAndRewrite(result, responseLanguage)
         }.getOrDefault(result)
-        val finalResult = InternetAssistant.structured(translatedResult, query)
-        val detected = InternetAssistant.detectLanguage(raw)
-        val followUps = InternetAssistant.followUps(query).joinToString("\n") { "• " + it }
-        return buildString {
-            append("AI Status: Inactive\n")
-            append("Source Status: Public Web • Wikipedia / DuckDuckGo / Public Library\n")
-            append("Language detected: " + detected + "\n")
-            append("Public topic searched: " + query + "\n\n")
-            append("Answer from public sources\n")
-            append(finalResult)
-            append("\n\nSuggested follow-up questions\n")
-            append(followUps)
-            append("\n\nSource note: Public summaries and catalogue records may be incomplete; verify important information at the cited source.")
-        }
+        return FinalAnswerPolisher.polish(translatedResult)
     }
 
     private fun containsClearPrivateData(raw: String): Boolean {
