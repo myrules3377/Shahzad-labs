@@ -883,6 +883,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     var output by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var privacyPendingInput by remember { mutableStateOf("") }
+    var privacyConfirmedInput by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val section = sections[selectedSection]
     val tools = ToolRegistry.toolsFor(section.id)
@@ -970,7 +972,9 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     Button(
                         onClick = {
                             if (input.isBlank()) error = "Pehle required input enter karein."
+                            else if (PrivacyFilter.enabled(vault) && PrivacyFilter.needsConfirmation(input) && privacyConfirmedInput != input) privacyPendingInput = input
                             else if (!busy) {
+                                privacyConfirmedInput = ""
                                 busy = true; error = ""; output = ""
                                 if (section.id == "language" && selectedTool.localOnly) {
                                     runCatching { output = runLocalTool(selectedTool, input, vault) }
@@ -1093,6 +1097,15 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
                         Text(output.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), Modifier.padding(13.dp))
+                    }
+                    if (privacyPendingInput.isNotBlank()) {
+                        AlertDialog(
+                            onDismissRequest = { privacyPendingInput = "" },
+                            title = { Text("Sensitive-looking content") },
+                            text = { Text("Review this input. Continue only if you intend to send it to the selected tool or provider.") },
+                            confirmButton = { TextButton(onClick = { privacyConfirmedInput = privacyPendingInput; privacyPendingInput = "" }) { Text("Confirm, then run") } },
+                            dismissButton = { TextButton(onClick = { privacyPendingInput = "" }) { Text("Cancel") } }
+                        )
                     }
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
