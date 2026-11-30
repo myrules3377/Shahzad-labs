@@ -184,7 +184,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
     }
     if (tool.number in 81..85) return rawResult
-    val targetLanguage = vault.get("chat_language").orEmpty()
+    val targetLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
     return if (targetLanguage.isBlank()) rawResult else runCatching {
         LanguageToolEngine.verifyAndRewrite(rawResult, targetLanguage)
     }.getOrElse { languageUnavailableMessage(targetLanguage) }
@@ -328,7 +328,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         privacyPending = prompt
                     } else {
                     privacyConfirmed = ""
-                    val languageInstruction = LanguageToolEngine.detectCommand(prompt)
+                    val languageInstruction = LanguagePreferencePolicy.captureInstruction(prompt, vault)
                     if (languageInstruction != null) {
                         val selectedLanguage = when (languageInstruction.lowercase()) {
                             "roman urdu" -> "Roman Urdu"
@@ -387,7 +387,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     if (localKey.isNotBlank() && tool.number !in 81..85) {
                                         scope.launch {
                                             try {
-                                                val language = vault.get("chat_language").orEmpty()
+                                                val language = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 val polished = GeminiClient.ask(
                                                     localKey,
                                                     vault.get("agent_model") ?: "gemini-2.0-flash",
