@@ -1178,7 +1178,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; "language" -> "Run language tool"; else -> "Run developer tool" })
                     }
                     if (output.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
-                        StatusPill("AI INACTIVE -> PUBLIC WEB", false)
+                        StatusPill("PUBLIC WEB FALLBACK", false)
                         Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
                     }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
