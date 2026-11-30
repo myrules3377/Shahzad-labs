@@ -384,6 +384,8 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     } else if (!busy) {
                         val submittedPrompt = prompt
                         prompt = ""
+                        awaitingCustomCorrection = false
+                        approvedGrammarText = ""
                         showQuickTest = Regex("(?i)\\b(test|quiz|mcq|practice questions?)\\b").containsMatchIn(submittedPrompt)
                         testTopic = submittedPrompt.replace(Regex("(?i)\\b(make|create|give|prepare)\\b"), "").take(90).ifBlank { "General reasoning" }
                         selectedTestOption = -1
