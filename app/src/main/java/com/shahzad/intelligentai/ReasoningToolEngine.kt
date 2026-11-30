@@ -3,7 +3,7 @@ package com.shahzad.intelligentai
 /** Offline logic and information-structuring helpers; supplied text is not treated as verified evidence. */
 object ReasoningToolEngine {
     fun run(number: Int, input: String): String {
-        val topic = input.trim().replace(Regex("\s+"), " ").take(300)
+        val topic = input.trim().replace(Regex("\\s+"), " ").take(300)
         require(topic.isNotBlank()) { "Topic ya sawal enter karein." }
         return when (number) {
             86 -> questionConverter(topic)
