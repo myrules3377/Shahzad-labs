@@ -55,6 +55,13 @@ class SecureVault(context: android.content.Context) {
     }
 
     fun has(name: String): Boolean = !get(name).isNullOrBlank()
+
+    /** Distinguishes an absent Vault entry from a stored value that cannot be decrypted. */
+    fun entryStatus(name: String): String {
+        if (!prefs.contains(name)) return "Not Set"
+        return if (get(name).isNullOrBlank()) "Error • saved entry cannot be decrypted" else "Active • saved locally (provider not verified)"
+    }
+
     fun remove(name: String) { prefs.edit().remove(name).apply() }
 
     fun setPin(pin: CharArray) {
