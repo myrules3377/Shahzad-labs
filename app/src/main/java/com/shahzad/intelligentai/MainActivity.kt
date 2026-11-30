@@ -111,6 +111,38 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, s
     }
 }
 
+
+private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault): String {
+    return when (tool.number) {
+        21 -> {
+            val r = MediaToolEngine.analyzeVideoSource(input)
+            "Source: ${r.normalizedUrl}\nScheme: ${r.scheme}\nExtension: ${r.extension}\nLikely compatible: ${r.likelyStreamable}\n${r.note}"
+        }
+        22 -> throw IllegalStateException("Pending: audio extraction/transcoding adapter abhi connected nahi.")
+        23 -> throw IllegalStateException("Pending: audio upload aur speech recognition adapter abhi connected nahi.")
+        24 -> MediaToolEngine.buildSrt(input.lines()) + "\n\nNote: timestamps estimated hain; publishing se pehle review karein."
+        27 -> MediaToolEngine.bitrateSuggestion(input)
+        28 -> throw IllegalStateException("Pending: video frame decoding aur thumbnail export adapter abhi connected nahi.")
+        29 -> {
+            val r = MediaToolEngine.analyzeVideoSource(input)
+            "Source format: ${r.extension}\nProtocol: ${r.scheme}\n${r.note}\nDuration aur resolution URL se measure nahi kiye gaye."
+        }
+        31 -> VisualToolEngine.buildImagePrompt(input)
+        32 -> VisualToolEngine.planStyleComposition(input)
+        35 -> VisualToolEngine.planColorTokens(input)
+        36 -> VisualToolEngine.designIconBadge(input)
+        37 -> VisualToolEngine.buildDiagramText(input)
+        39 -> VisualToolEngine.makeAssetChecklist(input)
+        41 -> DeveloperToolEngine.workflow(input)
+        42 -> DeveloperToolEngine.taskPlan(input)
+        45 -> DeveloperToolEngine.actionChecklist(input)
+        47 -> DeveloperToolEngine.convertFormat(input)
+        49 -> DeveloperToolEngine.handoff(input)
+        50 -> DeveloperToolEngine.vaultDiagnostic(vault)
+        else -> throw IllegalStateException("Is tool ka on-device adapter available nahi.")
+    }
+}
+
 @Composable
 private fun HomeScreen(vault: SecureVault) {
     var prompt by remember { mutableStateOf("") }
