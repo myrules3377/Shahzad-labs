@@ -31,6 +31,11 @@ data class ToolDefinition(
             if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
             return "Not Set • required API key missing"
         }
+        if (sectionId == "developer") {
+            if (localOnly) return "Active • on-device utility"
+            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
+            return "Not Set • required API key missing"
+        }
         return "Not Set • integration pending"
     }
 
@@ -110,16 +115,16 @@ object ToolRegistry {
         tool(39, "visual", "Visual asset checklist maker", "Create a practical visual asset inventory and production checklist.", listOf(ToolParameter("project_brief", "Project, platforms and asset requirements")), "Create an organized asset checklist covering variants, formats, rights, accessibility and approvals.", localOnly = true),
         tool(40, "visual", "Visual quality & prompt reviewer", "Review a supplied prompt or visual plan for clarity and missing requirements.", listOf(ToolParameter("prompt_or_visual_plan", "Full prompt, design brief or visual plan")), "Review the supplied text for ambiguity, missing composition details, accessibility, consistency and unsupported claims.", requiredVaultKey = "agent_key"),
 
-        tool(41, "developer", "GitHub repository overview", "Summarize supplied repository metadata."),
-        tool(42, "developer", "GitHub file reader", "Review supplied repository file contents."),
-        tool(43, "developer", "GitHub file creator", "Prepare a new file proposal."),
-        tool(44, "developer", "GitHub file updater", "Prepare a targeted file update."),
-        tool(45, "developer", "Git commit planner", "Prepare a safe commit summary."),
-        tool(46, "developer", "Branch overview", "Explain supplied branch information."),
-        tool(47, "developer", "Workflow status", "Interpret supplied Actions status."),
-        tool(48, "developer", "APK build guide", "Explain Android APK build steps."),
-        tool(49, "developer", "API configuration helper", "Review API configuration without exposing secrets."),
-        tool(50, "developer", "Security checklist", "Review basic application security practices.")
+        tool(41, "developer", "Smart workflow & prompt router", "Prepare an ordered workflow and relevant tool sequence for a goal.", listOf(ToolParameter("goal", "Desired outcome, constraints and context")), "Turn the goal into a safe sequence: clarify outcome, gather inputs, select tools, check access, execute, validate and record.", localOnly = true),
+        tool(42, "developer", "Multi-step task planner", "Break complex work into small verifiable steps.", listOf(ToolParameter("task", "Complex task or goal")), "Break the task into ordered steps with a completion check for each step.", localOnly = true),
+        tool(43, "developer", "Context & memory summarizer", "Summarize supplied long conversation, notes or context.", listOf(ToolParameter("context", "Conversation, notes or source text"), ToolParameter("focus", "Important details to preserve")), "Summarize only the supplied context. Preserve decisions, constraints, open questions and next actions; do not invent memories.", requiredVaultKey = "agent_key"),
+        tool(44, "developer", "Decision & pros/cons analyzer", "Compare two or more options using stated criteria.", listOf(ToolParameter("options", "Options and relevant facts"), ToolParameter("criteria", "Priorities, constraints and trade-offs")), "Compare options fairly using the supplied criteria. Separate facts from assumptions and explain trade-offs without inventing data.", requiredVaultKey = "agent_key"),
+        tool(45, "developer", "Checklist & action-item generator", "Create practical action items and completion checks.", listOf(ToolParameter("goal", "Goal, deliverable or task")), "Create a concise actionable checklist with dependencies and verification steps.", localOnly = true),
+        tool(46, "developer", "Quality & error reviewer", "Review supplied output, logic or draft for gaps.", listOf(ToolParameter("content", "Output, logic, draft or plan to review"), ToolParameter("criteria", "Expected behavior or quality criteria")), "Review only supplied material. List confirmed issues, possible risks, missing requirements and suggested corrections.", requiredVaultKey = "agent_key"),
+        tool(47, "developer", "Format & structure converter", "Convert raw lines into a numbered list and simple table.", listOf(ToolParameter("raw_text", "Text with one item per line")), "Preserve the supplied items while formatting them into a clean numbered list and table.", localOnly = true),
+        tool(48, "developer", "Follow-up & clarification helper", "Prepare concise clarification questions for incomplete requests.", listOf(ToolParameter("request", "Incomplete or ambiguous request")), "Identify missing details and ask only the most useful clarification questions. Do not assume unknown requirements.", requiredVaultKey = "agent_key"),
+        tool(49, "developer", "Session recap & handoff notes", "Create a reusable session recap and next-step handoff template.", listOf(ToolParameter("session_notes", "Verified decisions, progress and open items")), "Prepare a handoff note with context, verified progress, open items, risks and next action. Do not claim access to chats not supplied.", localOnly = true),
+        tool(50, "developer", "API Vault & readiness diagnostic", "Report whether local API Vault entries and private lock are set.", listOf(ToolParameter("diagnostic_scope", "Optional section or all Vault entries")), "Report saved/not-set states only. Never reveal secret values or claim provider validity from local storage.", localOnly = true)
     )
 
     fun toolsFor(sectionId: String): List<ToolDefinition> = allTools.filter { it.sectionId == sectionId }
