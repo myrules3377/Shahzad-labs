@@ -165,7 +165,11 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         47 -> DeveloperToolEngine.convertFormat(input)
         49 -> DeveloperToolEngine.handoff(input)
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
-        in 51..60 -> if (tool.number == 51) KnowledgeCatalogue.search(input.removePrefix("all:").trim(), if (input.trim().startsWith("all:", true)) 1500 else 100) else LibraryResearchEngine.run(tool.number, input)
+        in 51..60 -> if (tool.number == 51) {
+            val allRecords = input.trim().startsWith("all:", true)
+            val query = if (allRecords) input.trim().substringAfter(":").trim() else input
+            KnowledgeCatalogue.search(query, if (allRecords) 1500 else 100)
+        } else LibraryResearchEngine.run(tool.number, input)
         in 81..85 -> LanguageToolEngine.run(tool.number, input, vault)
         in 86..89 -> ReasoningToolEngine.run(tool.number, input)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
