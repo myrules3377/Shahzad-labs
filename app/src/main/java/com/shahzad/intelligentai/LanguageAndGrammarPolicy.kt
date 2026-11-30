@@ -23,7 +23,7 @@ object LanguagePreferencePolicy {
             return "Roman Urdu"
         }
         val explicitEnglish = listOf(
-            "now reply in english", "from now on reply in english",
+            "now reply in english", "from now on reply in english", "always reply in english", "tell me always in english",
             "ab english mein jawab do", "switch to english", "reply in english now"
         ).any { normalized.contains(it) }
         if (explicitEnglish) {
@@ -65,9 +65,9 @@ object InputSpellingGrammarChecker {
 /** Last-stage formatting cleanup. Converts escaped newline text into actual line breaks. */
 object FinalAnswerPolisher {
     fun polish(raw: String): String {
-        return raw.replace("\\\\r\\\\n", "\n")
-            .replace("\\\\n", "\n")
-            .replace("\\\\r", "\n")
+        return raw.replace("\\r\\n", "\n")
+            .replace("\\n", "\n")
+            .replace("\\r", "\n")
             .replace(Regex("[ \\t]+\\n"), "\n")
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
