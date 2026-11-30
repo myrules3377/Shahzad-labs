@@ -24,7 +24,12 @@ data class ToolDefinition(
             if (number in setOf(22, 23, 28, 29)) return "Not Set • media adapter pending"
             if (localOnly) return "Active • on-device utility"
             if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
-            return "Not Set"
+            return "Not Set • required API key missing"
+        }
+        if (sectionId == "visual") {
+            if (localOnly) return "Active • on-device planner"
+            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
+            return "Not Set • required API key missing"
         }
         return "Not Set • integration pending"
     }
@@ -44,7 +49,7 @@ object ToolRegistry {
         ToolSection("study", "Study & Writing", "Learning, writing and language tools."),
         ToolSection("code", "VIP Code & Change History", "Code review, safe change proposals, audit records, diff and build-log analysis."),
         ToolSection("media", "Media", "Image, audio, video and translation tool slots."),
-        ToolSection("productivity", "Productivity", "Planning, notes and personal workflow tool slots."),
+        ToolSection("visual", "Visual Studio", "Image prompts, UI planning, diagrams, visual copy and quality review."),
         ToolSection("developer", "Developer", "Research, integrations and advanced developer tool slots.")
     )
 
@@ -94,16 +99,16 @@ object ToolRegistry {
         tool(29, "media", "Media metadata inspector", "Inspect media duration, dimensions, MIME type and source details.", listOf(ToolParameter("media_source", "Local media URI or direct media URL")), "Explain which metadata can be read from the provided media source and distinguish unknown values from measured values.", localOnly = true),
         tool(30, "media", "Bilingual script/caption aligner", "Align original and translated caption lines side by side.", listOf(ToolParameter("original_lines", "Original caption lines"), ToolParameter("translated_lines", "Translated caption lines")), "Align original and translated lines in a two-column table. Preserve order and flag unmatched or ambiguous lines.", requiredVaultKey = "video_key"),
 
-        tool(31, "productivity", "Task list", "Organize supplied tasks."),
-        tool(32, "productivity", "Daily planner", "Create a daily plan."),
-        tool(33, "productivity", "Reminder draft", "Prepare reminder details."),
-        tool(34, "productivity", "Checklist", "Create a task checklist."),
-        tool(35, "productivity", "Calendar notes", "Structure calendar notes."),
-        tool(36, "productivity", "Document helper", "Organize document content."),
-        tool(37, "productivity", "Email draft", "Draft an email from supplied details."),
-        tool(38, "productivity", "Meeting notes", "Structure meeting notes."),
-        tool(39, "productivity", "Calculator helper", "Explain a calculation."),
-        tool(40, "productivity", "File organizer", "Suggest a file organization plan."),
+        tool(31, "visual", "Image prompt builder", "Build a structured prompt for an external image-generation service.", listOf(ToolParameter("image_brief", "Subject, scene and intended result")), "Create a structured image prompt with subject, composition, lighting, style, background, output and constraints.", localOnly = true),
+        tool(32, "visual", "Image style & composition planner", "Plan framing, focal point, lighting, depth and style.", listOf(ToolParameter("visual_brief", "Image purpose, subject and target platform")), "Produce a practical style and composition plan with framing, focal point, lighting, palette, depth and accessibility guidance.", localOnly = true),
+        tool(33, "visual", "Image caption & alt-text generator", "Draft image descriptions from a supplied description; direct image upload/vision is not connected.", listOf(ToolParameter("image_description", "Describe the visible image content in text"), ToolParameter("purpose", "Short caption or accessibility alt text")), "Using only the supplied textual image description, produce a concise caption and factual alt text. Do not imply that you viewed an image file.", requiredVaultKey = "image_key"),
+        tool(34, "visual", "UI layout & screen wireframe planner", "Plan screen hierarchy, sections and components.", listOf(ToolParameter("screen_requirements", "Screen purpose, user tasks and required content")), "Create a screen-by-screen wireframe plan with hierarchy, components, states, navigation and responsive behavior.", requiredVaultKey = "agent_key"),
+        tool(35, "visual", "Color palette & theme token helper", "Suggest starter light/dark semantic color and spacing tokens.", listOf(ToolParameter("brand_or_theme_brief", "Brand mood, contrast needs and preferences")), "Generate starter light and dark theme tokens and explain semantic usage and contrast review.", localOnly = true),
+        tool(36, "visual", "Icon & badge concept designer", "Define icon direction, badge labels, states and accessibility notes.", listOf(ToolParameter("icon_badge_brief", "Feature or status to represent")), "Create icon and badge concepts with label, shape, states and accessibility guidance.", localOnly = true),
+        tool(37, "visual", "Diagram & flow chart text builder", "Turn process steps into Mermaid flowchart text.", listOf(ToolParameter("process_steps", "Ordered process steps, one per line")), "Convert the supplied process into clear Mermaid flowchart text; do not claim to render an image.", localOnly = true),
+        tool(38, "visual", "Poster & thumbnail copywriter", "Draft short poster or thumbnail headlines and supporting copy.", listOf(ToolParameter("campaign_brief", "Topic, audience and key message")), "Write concise poster/thumbnail copy with a strong factual headline, supporting line and call to action.", requiredVaultKey = "agent_key"),
+        tool(39, "visual", "Visual asset checklist maker", "Create a practical visual asset inventory and production checklist.", listOf(ToolParameter("project_brief", "Project, platforms and asset requirements")), "Create an organized asset checklist covering variants, formats, rights, accessibility and approvals.", localOnly = true),
+        tool(40, "visual", "Visual quality & prompt reviewer", "Review a supplied prompt or visual plan for clarity and missing requirements.", listOf(ToolParameter("prompt_or_visual_plan", "Full prompt, design brief or visual plan")), "Review the supplied text for ambiguity, missing composition details, accessibility, consistency and unsupported claims.", requiredVaultKey = "agent_key"),
 
         tool(41, "developer", "GitHub repository overview", "Summarize supplied repository metadata."),
         tool(42, "developer", "GitHub file reader", "Review supplied repository file contents."),
