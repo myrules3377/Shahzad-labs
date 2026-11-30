@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
 private fun ShahzadApp(vault: SecureVault) {
     var dark by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf("Home") }
+    var manualSectionId by remember { mutableStateOf<String?>(null) }
+    var manualToolId by remember { mutableStateOf<String?>(null) }
     var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
     val colors = if (dark) darkColorScheme(
         primary = Accent, secondary = Teal, background = Color(0xFF0B0D14),
@@ -82,8 +84,14 @@ private fun ShahzadApp(vault: SecureVault) {
                     TopBar(vault, dark, { dark = !dark }, { page = "Settings" })
                     when (page) {
                         "Settings" -> VaultScreen(vault)
-                        "Tools" -> ToolsScreen(vault)
-                        else -> HomeScreen(vault)
+                        "Tools" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
+                            manualSectionId = sectionId
+                            manualToolId = toolId
+                        }
+                        else -> HomeScreen(vault, manualSectionId, manualToolId) {
+                            manualSectionId = null
+                            manualToolId = null
+                        }
                     }
                 }
             }
@@ -144,7 +152,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
 }
 
 @Composable
-private fun HomeScreen(vault: SecureVault) {
+private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -187,7 +195,8 @@ private fun HomeScreen(vault: SecureVault) {
                     if (prompt.isBlank()) { error = "Pehle apna message enter karein." }
                     else if (!busy) {
                         busy = true; error = ""; reply = ""; routedTool = null; routedSection = ""
-                        val route = SmartToolRouter.select(prompt)
+                        val manualTool = ToolRegistry.allTools.firstOrNull { it.id == manualToolId && it.sectionId == manualSectionId }
+                        val route = if (manualTool != null) ToolRoute(manualTool, 100, "User manually selected this tool.") else SmartToolRouter.select(prompt)
                         if (route == null) {
                             error = "Request ki intention clear nahi hui ya multiple tools match ho rahe hain. Apna goal thora specific likhein, misal: code error explain karo ya image prompt banao."
                             busy = false
@@ -223,11 +232,12 @@ private fun HomeScreen(vault: SecureVault) {
             if (routedTool != null) {
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("AUTO-SELECTED TOOL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
+                        Text(if (manualToolId != null) "MANUALLY SELECTED TOOL" else "AUTO-SELECTED TOOL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
                         Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold)
                         Text("Section: $routedSection", fontSize = 12.sp)
                         Text("Status: ${routedTool!!.statusLabel(vault)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Selected automatically from your message • intent match score: ${SmartToolRouter.select(prompt)?.confidence ?: 0} (heuristic, not probability)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (manualToolId != null) "Manual selection is being respected." else "Selected automatically from your message • intent match score: ${SmartToolRouter.select(prompt)?.confidence ?: 0} (heuristic, not probability)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (manualToolId != null) TextButton(onClick = clearManualSelection) { Text("Use automatic routing") }
                     }
                 }
             }
@@ -493,10 +503,10 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
 }
 
 @Composable
-private fun ToolsScreen(vault: SecureVault) {
+private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, onManualSelection: (String, String) -> Unit) {
     val sections = ToolRegistry.sections
-    var selectedSection by remember { mutableIntStateOf(0) }
-    var selectedToolId by remember { mutableStateOf<String?>(null) }
+    var selectedSection by remember(manualSectionId) { mutableIntStateOf(sections.indexOfFirst { it.id == manualSectionId }.takeIf { it >= 0 } ?: 0) }
+    var selectedToolId by remember(manualToolId) { mutableStateOf(manualToolId) }
     var input by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -515,7 +525,9 @@ private fun ToolsScreen(vault: SecureVault) {
             sections.forEachIndexed { index, item ->
                 Tab(selected = selectedSection == index, onClick = {
                     selectedSection = index
-                    selectedToolId = null
+                    val firstTool = ToolRegistry.toolsFor(item.id).first()
+                    selectedToolId = firstTool.id
+                    onManualSelection(item.id, firstTool.id)
                     input = ""; output = ""; error = ""
                 }, text = { Text(item.title) })
             }
@@ -543,6 +555,7 @@ private fun ToolsScreen(vault: SecureVault) {
                     shape = RoundedCornerShape(13.dp),
                     modifier = Modifier.fillMaxWidth().clickable {
                         selectedToolId = tool.id
+                        onManualSelection(section.id, tool.id)
                         input = ""; output = ""; error = ""
                     }
                 ) {
