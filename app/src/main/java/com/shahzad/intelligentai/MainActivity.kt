@@ -267,7 +267,14 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
-                    if (prompt.isBlank()) {
+                    val languageInstruction = Regex("(?i)^(?:always reply|always talk|speak|reply) in (roman urdu|english|urdu|hindi)$").matchEntire(prompt.trim())
+                    if (languageInstruction != null) {
+                        val selectedLanguage = languageInstruction.groupValues[1].replaceFirstChar { it.uppercase() }
+                        vault.put("chat_language", selectedLanguage)
+                        reply = "Chat language preference saved: $selectedLanguage. You can change it any time by giving a new language instruction."
+                        error = ""
+                        routedTool = null
+                    } else if (prompt.isBlank()) {
                         error = "Pehle apna message enter karein."
                     } else if (!busy) {
                         busy = true
