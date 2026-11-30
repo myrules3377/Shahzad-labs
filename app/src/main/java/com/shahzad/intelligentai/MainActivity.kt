@@ -572,10 +572,11 @@ private fun GitHubConnectCard(vault: SecureVault) {
                         detail = "Browser open ho gaya. GitHub page par code enter karke authorize karein."
                         val token = GitHubDeviceFlow.awaitToken(clientId.trim(), code) { detail = it }
                         val identity = GitHubDeviceFlow.verify(token)
+                        val repoAccess = GitHubDeviceFlow.verifyRepositoryAccess(token, "myrules3377", "Shahzad-labs")
                         vault.put("github_token", token)
                         vault.put("github_login", identity.login)
                         status = "Connected as @${identity.login}"
-                        detail = "GitHub account verified. Token encrypted local Vault mein save hai."
+                        detail = "GitHub account verified. $repoAccess Token encrypted local Vault mein save hai."
                     } catch (e: Exception) {
                         status = if (vault.has("github_token")) "Connection error • previous token retained" else "Not connected"
                         detail = e.message ?: "GitHub sign-in failed."
