@@ -73,7 +73,7 @@ private fun ShahzadApp(vault: SecureVault) {
                     Text("SP", Modifier.align(Alignment.Center), color = Accent.copy(alpha = 0.035f),
                         fontSize = 112.sp, fontWeight = FontWeight.Black)
                     Column(Modifier.fillMaxSize()) {
-                        TopBar(vault, dark, { dark = !dark }, { page = "Settings" },
+                        TopBar(vault, dark, { dark = !dark }, { page = "Home" }, { page = "Settings" },
                             { page = "Tools" }, { page = "Archive" })
                         when (page) {
                             "Settings" -> VaultScreen(vault)
@@ -98,7 +98,7 @@ private fun ShahzadApp(vault: SecureVault) {
 }
 
 @Composable
-private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, settings: () -> Unit, tools: () -> Unit, archive: () -> Unit) {
+private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, home: () -> Unit, settings: () -> Unit, tools: () -> Unit, archive: () -> Unit) {
     val active = vault.has("agent_key")
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
@@ -133,8 +133,8 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, s
                 Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(text = { Text("New chat") }, leadingIcon = { Icon(Icons.Default.Add, null) },
-                    onClick = { menuExpanded = false })
+                DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
+                    onClick = { menuExpanded = false; home() })
                 DropdownMenuItem(text = { Text("Tools") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
                     onClick = { menuExpanded = false; tools() })
                 DropdownMenuItem(text = { Text("Private Chat Archive") }, leadingIcon = { Icon(Icons.Default.History, null) },
@@ -915,7 +915,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     val canRunWithTextApi = section.id in setOf("study", "code") && vault.has("agent_key")
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("89 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("104 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("6 sections • sirf selected section ke tools load hote hain", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         ScrollableTabRow(selectedTabIndex = selectedSection) {
