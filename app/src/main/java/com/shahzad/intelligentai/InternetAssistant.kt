@@ -41,7 +41,7 @@ object InternetAssistant {
         val json = JSONObject(get("https://api.mymemory.translated.net/get?q=$q&langpair=$source|$code"))
         val translated = json.optJSONObject("responseData")?.optString("translatedText").orEmpty()
         if (translated.isBlank()) throw IllegalStateException("Free translation service ne result nahi diya. Thori dair baad try karein.")
-        translated
+        return translated
     }
 
     fun appGuide(): String = """
