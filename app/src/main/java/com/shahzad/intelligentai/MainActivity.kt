@@ -190,59 +190,117 @@ private fun HomeScreen(vault: SecureVault) {
 @Composable
 private fun VideoPreview(url: String, context: Context) {
     var playing by remember { mutableStateOf(false) }
+    var muted by remember { mutableStateOf(false) }
+    var volume by remember { mutableFloatStateOf(1f) }
     var fullscreen by remember { mutableStateOf(false) }
-    val player = remember {
-        ExoPlayer.Builder(context).build()
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var playerError by remember { mutableStateOf("") }
+    var downloadState by remember { mutableStateOf("idle") }
+    var downloadMessage by remember { mutableStateOf("") }
+    val player = remember { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlaybackStateChanged(playbackState: Int) { durationMs = player.duration.takeIf { it > 0 } ?: 0L }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playerError = "Preview unavailable: ${error.errorCodeName}. Check URL, network and format."
+                playing = false
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
     }
-    DisposableEffect(url) {
+    LaunchedEffect(url) {
+        playerError = ""; positionMs = 0L; durationMs = 0L
         if (url.startsWith("https://") || url.startsWith("http://")) {
-            player.setMediaItem(MediaItem.fromUri(url))
-            player.prepare()
+            runCatching { player.setMediaItem(MediaItem.fromUri(url.trim())); player.prepare() }
+                .onFailure { playerError = "Video URL load nahi ho saka: ${it.message ?: "invalid source"}" }
         } else { player.stop(); player.clearMediaItems() }
-        onDispose { }
     }
-    DisposableEffect(Unit) { onDispose { player.release() } }
-    Column(Modifier.fillMaxWidth()) {
+    LaunchedEffect(player) {
+        while (true) {
+            if (player.isPlaying) positionMs = player.currentPosition.coerceAtLeast(0L)
+            durationMs = player.duration.takeIf { it > 0 } ?: durationMs
+            kotlinx.coroutines.delay(400)
+        }
+    }
+    val validUrl = url.startsWith("https://") || url.startsWith("http://")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(color = Color.Black, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().height(190.dp)) {
-            if (url.startsWith("https://") || url.startsWith("http://")) {
-                AndroidView(factory = {
-                    PlayerView(it).apply {
-                        this.player = player
-                        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                        useController = true
-                    }
-                }, modifier = Modifier.fillMaxSize())
-            } else Box(contentAlignment = Alignment.Center) {
+            if (validUrl) AndroidView(factory = {
+                PlayerView(it).apply { this.player = player; useController = false }
+            }, modifier = Modifier.fillMaxSize()) else Box(contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.PlayCircle, null, tint = Color.White, modifier = Modifier.size(44.dp))
-                    Text("Video preview appears here", color = Color.White)
+                    Text("Direct video URL enter karein", color = Color.White)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Inline player • supported direct URLs", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row {
-                IconButton(onClick = { if (player.isPlaying) player.pause() else player.play(); playing = player.isPlaying }) {
+        if (validUrl) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }, enabled = player.mediaItemCount > 0) {
                     Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause")
                 }
+                Text(if (playing) "Playing" else "Paused", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { muted = !muted; player.volume = if (muted) 0f else volume }) {
+                    Icon(if (muted || volume == 0f) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "Mute or unmute")
+                }
                 IconButton(onClick = { fullscreen = true }) { Icon(Icons.Default.Fullscreen, "Fullscreen") }
-                IconButton(onClick = {
-                    if (url.startsWith("https://") || url.startsWith("http://")) {
-                        val request = DownloadManager.Request(Uri.parse(url)).setTitle("Video download")
-                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                    }
-                }) { Icon(Icons.Default.Download, "Download") }
+            }
+            Slider(value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                onValueChange = { if (durationMs > 0) positionMs = (durationMs * it).toLong() },
+                onValueChangeFinished = { if (durationMs > 0) player.seekTo(positionMs) }, enabled = durationMs > 0)
+            Row(Modifier.fillMaxWidth()) {
+                Text("${positionMs / 60000}:${(positionMs / 1000 % 60).toString().padStart(2, '0')}", fontSize = 10.sp)
+                Spacer(Modifier.weight(1f))
+                Text("${durationMs / 60000}:${(durationMs / 1000 % 60).toString().padStart(2, '0')}", fontSize = 10.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Volume", fontSize = 11.sp)
+                Slider(value = volume, onValueChange = { volume = it; if (!muted) player.volume = it }, modifier = Modifier.weight(1f))
+                Text("${(volume * 100).toInt()}%", fontSize = 10.sp)
             }
         }
+        Button(onClick = {
+            if (!validUrl) { downloadState = "failed"; downloadMessage = "Valid direct HTTP/HTTPS URL enter karein." }
+            else if (downloadState != "downloading") {
+                runCatching {
+                    downloadState = "downloading"; downloadMessage = "Download in progress…"
+                    val request = DownloadManager.Request(Uri.parse(url.trim())).setTitle("Shahzad premium media")
+                        .setDescription("Media download")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                        var done = false
+                        while (!done) {
+                            val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+                            if (cursor != null) cursor.use {
+                                if (it.moveToFirst()) when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                                    DownloadManager.STATUS_SUCCESSFUL -> { downloadState = "completed"; downloadMessage = "Download completed."; done = true }
+                                    DownloadManager.STATUS_FAILED -> { downloadState = "failed"; downloadMessage = "Download failed. Check link/access."; done = true }
+                                }
+                            }
+                            if (!done) kotlinx.coroutines.delay(800)
+                        }
+                    }
+                }.onFailure { downloadState = "failed"; downloadMessage = "Download start nahi hua: ${it.message ?: "unknown error"}" }
+            }
+        }, enabled = downloadState != "downloading", modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
+            Text(if (downloadState == "downloading") "Downloading…" else "Download separately")
+        }
+        Text("Download state: $downloadState", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (downloadMessage.isNotBlank()) Text(downloadMessage, fontSize = 11.sp,
+            color = if (downloadState == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (playerError.isNotBlank()) Text(playerError, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
     }
-    if (fullscreen) AlertDialog(
-        onDismissRequest = { fullscreen = false },
+    if (fullscreen) AlertDialog(onDismissRequest = { fullscreen = false },
         confirmButton = { TextButton(onClick = { fullscreen = false }) { Text("Close") } },
-        text = { AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } }, modifier = Modifier.fillMaxWidth().height(260.dp)) }
-    )
+        text = { AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } },
+            modifier = Modifier.fillMaxWidth().height(260.dp)) })
 }
-
 @Composable
 private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
     Surface(modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp)) {
