@@ -583,6 +583,7 @@ private fun VaultScreen(vault: SecureVault) {
         }
         item { GitHubConnectCard(vault) }
         item { ChatLanguageCard(vault) }
+        item { PrivateArchiveCard(vault) }
         item {
             var securityRefresh by remember { mutableIntStateOf(0) }
             Card(shape = RoundedCornerShape(20.dp)) {
@@ -611,6 +612,59 @@ private fun VaultScreen(vault: SecureVault) {
             }
         }
         item { Text("Key status means saved locally; provider validity is checked when that service is called.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
+private fun PrivateArchiveCard(vault: SecureVault) {
+    var code by remember { mutableStateOf("") }
+    var unlocked by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
+    val hasCode = vault.has("archive_lock_code")
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Private Chat Archive", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
+            Text("Separate code lock • encrypted local history • works offline", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!unlocked) {
+                OutlinedTextField(
+                    value = code, onValueChange = { code = it.take(32); message = "" },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(if (hasCode) "Archive code" else "Create archive code (4+ characters)") },
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                Button(onClick = {
+                    if (code.length < 4) message = "Archive code kam az kam 4 characters ka ho."
+                    else if (!hasCode) {
+                        vault.put("archive_lock_code", code)
+                        code = ""; message = "Archive code saved securely on this device."
+                    } else if (vault.get("archive_lock_code") == code) {
+                        unlocked = true; code = ""; message = ""
+                    } else { code = ""; message = "Incorrect archive code." }
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (hasCode) "Unlock archive" else "Set archive code") }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Saved messages: ${ChatHistoryStore.load(vault).size}", Modifier.weight(1f), color = Teal)
+                    TextButton(onClick = { unlocked = false }) { Text("Lock") }
+                }
+                val messages = ChatHistoryStore.load(vault)
+                if (messages.isEmpty()) Text("Abhi chat history empty hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    messages.forEach { entry ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                Text(entry.role.uppercase(), fontSize = 9.sp, color = Accent, fontWeight = FontWeight.Bold)
+                                Text(entry.text, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    ChatHistoryStore.clear(vault); refresh++; message = "Archive cleared."
+                }) { Text("Clear saved history") }
+            }
+            if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+        }
     }
 }
 
