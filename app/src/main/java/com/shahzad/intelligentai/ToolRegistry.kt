@@ -16,6 +16,11 @@ data class ToolDefinition(
     val localOnly: Boolean = false
 ) {
     fun statusLabel(vault: SecureVault): String {
+        if (sectionId == "library" && number in 51..60) return "Available • public catalogue checked when run"
+        if (sectionId == "library" && number in 61..80) {
+            val state = vault.entryStatus("agent_key")
+            return if (state.startsWith("Not Set")) "Not Set • AI key required" else if (state.startsWith("Error")) state else "Configured • key saved; provider validation pending"
+        }
         if (sectionId == "media" && number in setOf(22, 23, 28, 29)) return "Not Set • media adapter pending"
         if (localOnly) return if (sectionId == "visual") "Active • on-device planner" else "Active • on-device utility"
         val keyName = requiredVaultKey ?: if (sectionId == "study" || sectionId == "code") "agent_key" else null
@@ -23,9 +28,9 @@ data class ToolDefinition(
         return when {
             vault.entryStatus(keyName).startsWith("Error") -> vault.entryStatus(keyName)
             vault.entryStatus(keyName).startsWith("Not Set") -> "Not Set • required API key missing"
-            sectionId == "study" -> "Active • Gemini key saved"
-            sectionId == "code" -> "Active • Gemini analysis/proposals"
-            else -> "Active • key saved; Gemini text request"
+            sectionId == "study" -> "Configured • Gemini key saved; provider validation pending"
+            sectionId == "code" -> "Configured • key saved; provider validation pending"
+            else -> "Configured • key saved; provider validation pending"
         }
     }
 
@@ -45,7 +50,8 @@ object ToolRegistry {
         ToolSection("code", "VIP Code & Change History", "Code review, safe change proposals, audit records, diff and build-log analysis."),
         ToolSection("media", "Media", "Image, audio, video and translation tool slots."),
         ToolSection("visual", "Visual Studio", "Image prompts, UI planning, diagrams, visual copy and quality review."),
-        ToolSection("developer", "Developer", "Research, integrations and advanced developer tool slots.")
+        ToolSection("developer", "Developer", "Research, integrations and advanced developer tool slots."),
+        ToolSection("library", "Library, Research & Deep Analysis", "Public book catalogues, reading tools, deeper analysis and research workflows.")
     )
 
     private fun tool(
@@ -114,7 +120,37 @@ object ToolRegistry {
         tool(47, "developer", "Format & structure converter", "Convert raw lines into a numbered list and simple table.", listOf(ToolParameter("raw_text", "Text with one item per line")), "Preserve the supplied items while formatting them into a clean numbered list and table.", localOnly = true),
         tool(48, "developer", "Follow-up & clarification helper", "Prepare concise clarification questions for incomplete requests.", listOf(ToolParameter("request", "Incomplete or ambiguous request")), "Identify missing details and ask only the most useful clarification questions. Do not assume unknown requirements.", requiredVaultKey = "agent_key"),
         tool(49, "developer", "Session recap & handoff notes", "Create a reusable session recap and next-step handoff template.", listOf(ToolParameter("session_notes", "Verified decisions, progress and open items")), "Prepare a handoff note with context, verified progress, open items, risks and next action. Do not claim access to chats not supplied.", localOnly = true),
-        tool(50, "developer", "API Vault & readiness diagnostic", "Report whether local API Vault entries and private lock are set.", listOf(ToolParameter("diagnostic_scope", "Optional section or all Vault entries")), "Report saved/not-set states only. Never reveal secret values or claim provider validity from local storage.", localOnly = true)
+        tool(50, "developer", "API Vault & readiness diagnostic", "Report whether local API Vault entries and private lock are set.", listOf(ToolParameter("diagnostic_scope", "Optional section or all Vault entries")), "Report saved/not-set states only. Never reveal secret values or claim provider validity from local storage.", localOnly = true),
+        tool(51, "library", "Open Library book search", "Search public Open Library catalogue by title, topic or keyword.", listOf(topic), "Search public catalogue records and distinguish catalogue data from verified full-text access.", localOnly = true),
+        tool(52, "library", "Project Gutenberg book search", "Find public-domain books available through Project Gutenberg.", listOf(topic), "Search the public-domain catalogue and show reading links only when a text format is listed.", localOnly = true),
+        tool(53, "library", "Book details lookup", "Look up a book record, author, first publication year and subjects.", listOf(topic), "Present catalogue metadata and mark unavailable fields as not listed.", localOnly = true),
+        tool(54, "library", "Author catalogue search", "Find author records and linked catalogue entries.", listOf(topic), "Summarize public author catalogue matches and link to their records.", localOnly = true),
+        tool(55, "library", "Subject bookshelf search", "Find books grouped under a public catalogue subject.", listOf(topic), "Return subject-linked book records with public catalogue links.", localOnly = true),
+        tool(56, "library", "Public-domain book finder", "Search for public-domain reading options.", listOf(topic), "Search the Project Gutenberg catalogue; do not assume every book is public domain in every country.", localOnly = true),
+        tool(57, "library", "Public-domain reading preview", "Retrieve a short text preview from a listed public-domain ebook.", listOf(topic), "Show a limited reading preview and the original ebook link. Do not claim to retrieve a book when no plain-text format is listed.", localOnly = true),
+        tool(58, "library", "Book citation helper", "Prepare a draft reference from a public book catalogue record.", listOf(topic), "Create a draft citation from available catalogue fields and clearly flag edition or publisher details that must be checked.", localOnly = true),
+        tool(59, "library", "Reading plan builder", "Create a practical beginner-friendly reading and note-taking plan.", listOf(topic), "Create a realistic reading plan with comprehension checks and revision steps.", localOnly = true),
+        tool(60, "library", "Book metadata inspector", "Inspect available catalogue metadata for a book.", listOf(topic), "Display only fields returned by the public catalogue and mark missing metadata clearly.", localOnly = true),
+        tool(61, "library", "Deep concept analyzer", "Break a complex concept into claims, assumptions and implications.", listOf(topic, style), "Analyze the concept systematically. Separate evidence, assumptions, uncertainty and conclusions; do not expose private chain-of-thought. Provide a concise rationale instead.", requiredVaultKey = "agent_key"),
+        tool(62, "library", "Critical thinking coach", "Evaluate arguments, evidence quality and alternative explanations.", listOf(topic, style), "Assess claims, evidence quality, counterarguments and limitations. Avoid unsupported certainty.", requiredVaultKey = "agent_key"),
+        tool(63, "library", "Compare-and-synthesize researcher", "Synthesize two or more supplied sources or positions.", listOf(topic, context), "Compare the supplied sources, preserve attribution, identify agreement and disagreement, and do not invent citations.", requiredVaultKey = "agent_key"),
+        tool(64, "library", "Evidence and claim checker", "Map factual claims to supplied evidence and confidence.", listOf(topic, context), "Create a claim/evidence table, flag unsupported claims and state what further evidence is needed. Do not claim external fact-checking unless sources are supplied.", requiredVaultKey = "agent_key"),
+        tool(65, "library", "Root-cause analysis helper", "Structure a non-harmful technical or everyday problem investigation.", listOf(topic, context), "Use observable symptoms, hypotheses, tests and verification. Distinguish confirmed root cause from possible causes.", requiredVaultKey = "agent_key"),
+        tool(66, "library", "Scenario and assumption analyst", "Explore safe scenarios and identify assumptions.", listOf(topic, style), "Build a small scenario matrix, identify assumptions and explain uncertainty without presenting speculation as fact.", requiredVaultKey = "agent_key"),
+        tool(67, "library", "Structured problem solver", "Turn a complex question into a clear, verifiable solution outline.", listOf(topic, context), "Give a concise solution rationale, steps, checks and limitations. Do not reveal hidden chain-of-thought.", requiredVaultKey = "agent_key"),
+        tool(68, "library", "Knowledge gap detector", "Identify missing information needed to answer a research question.", listOf(topic, context), "List known facts, missing facts, useful source types and the single most important next question.", requiredVaultKey = "agent_key"),
+        tool(69, "library", "Research hypothesis builder", "Draft testable research questions and hypotheses.", listOf(topic, style), "Create neutral, testable research questions and hypotheses with measurable terms and ethical considerations.", requiredVaultKey = "agent_key"),
+        tool(70, "library", "Study concept map planner", "Organize concepts and relationships into a learning map.", listOf(topic, context), "Create a hierarchical concept map in text with relationships and suggested revision order.", requiredVaultKey = "agent_key"),
+        tool(71, "library", "Public web research planner", "Plan a source-led public research task.", listOf(topic, style), "Create a source plan prioritizing primary and authoritative public sources; distinguish what has not yet been searched.", requiredVaultKey = "agent_key"),
+        tool(72, "library", "Source credibility reviewer", "Review source type, author, date, evidence and conflicts.", listOf(topic, context), "Evaluate only source details supplied. Explain credibility indicators and unresolved questions; do not claim to have opened unseen links.", requiredVaultKey = "agent_key"),
+        tool(73, "library", "Research brief writer", "Create a concise brief from supplied sources and notes.", listOf(topic, context), "Write an attributed research brief with scope, findings, limitations and source list based only on supplied material.", requiredVaultKey = "agent_key"),
+        tool(74, "library", "Multilingual glossary builder", "Build a topic glossary across English, Urdu and Roman Urdu.", listOf(topic, style), "Create a glossary with plain-language definitions and clearly labelled translations or transliterations; flag uncertain equivalents.", requiredVaultKey = "agent_key"),
+        tool(75, "library", "Roman Urdu style assistant", "Rewrite supplied text in clear, consistent Roman Urdu.", listOf(topic, style), "Write natural Roman Urdu, preserve meaning and names, avoid unnecessary Urdu script, and explain any ambiguous terms.", requiredVaultKey = "agent_key"),
+        tool(76, "library", "Language tone matcher", "Adapt explanation style to the requested language and reading level.", listOf(topic, style), "Match the explicitly requested language and reading level. Preserve technical terms with brief explanations.", requiredVaultKey = "agent_key"),
+        tool(77, "library", "Research question refiner", "Turn a broad topic into a focused research question.", listOf(topic, style), "Refine the topic into a focused, neutral question with scope, key terms and boundaries.", requiredVaultKey = "agent_key"),
+        tool(78, "library", "Research workflow agent planner", "Plan a research workflow with checkpoints and source validation.", listOf(topic, context), "Create a workflow covering query refinement, public-source search, source checking, synthesis and final verification. This planner does not run external searches by itself.", requiredVaultKey = "agent_key"),
+        tool(79, "library", "Research notes synthesizer", "Turn supplied reading notes into an organized synthesis.", listOf(topic, context), "Synthesize supplied notes into themes, supporting evidence, disagreements and open questions without adding unsupported facts.", requiredVaultKey = "agent_key"),
+        tool(80, "library", "Learning and research mentor", "Create a guided learning path with milestones and review questions.", listOf(topic, style), "Build a beginner-friendly learning path with milestones, practice prompts and knowledge checks. Keep explanations age-appropriate.", requiredVaultKey = "agent_key")
     )
 
     fun toolsFor(sectionId: String): List<ToolDefinition> = allTools.filter { it.sectionId == sectionId }
