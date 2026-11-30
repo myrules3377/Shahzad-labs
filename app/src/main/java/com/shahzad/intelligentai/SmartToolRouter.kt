@@ -50,9 +50,9 @@ object SmartToolRouter {
             }
         }
         val sorted = ranked.sortedByDescending { it.second }
-        val best = sorted.firstOrNull() ?: return null
+        val best = sorted.firstOrNull() ?: return ToolRoute(ToolRegistry.allTools.first { it.number == 5 }, 1, "General question fallback; using the Q&A flow.")
         val runnerUp = sorted.getOrNull(1)
-        if (best.second < 2 || (runnerUp != null && runnerUp.second == best.second)) return null
+        if (best.second < 2 || (runnerUp != null && runnerUp.second == best.second)) return ToolRoute(ToolRegistry.allTools.first { it.number == 5 }, 1, "General question fallback; using the Q&A flow.")
         return ToolRoute(best.first, best.second, "Prompt intent matched ${best.first.name}.")
     }
 }
