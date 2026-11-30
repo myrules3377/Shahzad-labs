@@ -11,14 +11,21 @@ data class ToolDefinition(
     val name: String,
     val description: String,
     val parameters: List<ToolParameter>,
-    val studyInstruction: String? = null
+    val studyInstruction: String? = null,
+    val requiredVaultKey: String? = null,
+    val localOnly: Boolean = false
 ) {
     fun statusLabel(vault: SecureVault): String {
         if (sectionId == "study" || sectionId == "code") {
-            if (!vault.has("agent_key")) return "Needs Agent & Text API key"
-            return if (sectionId == "code") "AI-ready • Gemini analysis/proposals only" else "AI-ready • Gemini key saved"
+            if (!vault.has("agent_key")) return "Not Set"
+            return if (sectionId == "code") "Active • Gemini analysis/proposals" else "Active • Gemini key saved"
         }
-        return "Planned • integration not connected"
+        if (sectionId == "media") {
+            if (localOnly) return "Active • on-device utility"
+            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; provider call required"
+            return "Not Set"
+        }
+        return "Not Set • integration pending"
     }
 
     fun buildPrompt(userInput: String): String {
@@ -43,8 +50,10 @@ object ToolRegistry {
     private fun tool(
         number: Int, section: String, name: String, description: String,
         parameters: List<ToolParameter> = listOf(ToolParameter("input", "Text or context")),
-        instruction: String? = null
-    ) = ToolDefinition("tool_$number", number, section, name, description, parameters, instruction)
+        instruction: String? = null,
+        requiredVaultKey: String? = null,
+        localOnly: Boolean = false
+    ) = ToolDefinition("tool_$number", number, section, name, description, parameters, instruction, requiredVaultKey, localOnly)
 
     private val topic = ToolParameter("topic", "Subject, question or source text")
     private val style = ToolParameter("style", "Optional tone, length or output format")
@@ -73,16 +82,16 @@ object ToolRegistry {
         tool(19, "code", "Build checker", "Inspect supplied build output and report errors.", listOf(context, ToolParameter("build_log", "Build output or log")), "Inspect the supplied build log. Identify the first actionable failure, likely cause, exact evidence and a minimal safe fix. Do not claim to run a build."),
         tool(20, "code", "Release notes", "Draft release notes from supplied changes.", listOf(context, ToolParameter("changes", "Change list or commit summaries")), "Draft concise release notes using only supplied changes. Separate features, fixes, known limitations and upgrade notes; do not invent shipped work."),
 
-        tool(21, "media", "Image prompt builder", "Prepare a clear image-generation prompt."),
-        tool(22, "media", "Image configuration", "Review image API configuration."),
-        tool(23, "media", "Audio transcription", "Prepare audio transcription input."),
-        tool(24, "media", "Voice output", "Prepare text for voice synthesis."),
-        tool(25, "media", "Video metadata", "Describe supported video metadata."),
-        tool(26, "media", "Video preview", "Open a direct video URL in the app player."),
-        tool(27, "media", "Video download", "Download a user-provided direct media URL."),
-        tool(28, "media", "Subtitle formatter", "Format supplied subtitle text."),
-        tool(29, "media", "Media translator", "Prepare media text for translation."),
-        tool(30, "media", "Media format helper", "Explain common media formats."),
+        tool(21, "media", "Video link/source analyzer", "Check URL format, source type and likely playback compatibility.", listOf(ToolParameter("source_url", "HTTP/HTTPS media or stream URL")), "Analyze a user-supplied video URL. Explain direct-file versus playlist versus webpage behavior and compatibility limitations.", localOnly = true),
+        tool(22, "media", "Audio/speech extractor", "Prepare a safe local-media audio extraction workflow.", listOf(ToolParameter("media_uri_or_source", "Local video URI or accessible media source"), ToolParameter("output_format", "M4A/AAC/WAV")), requiredVaultKey = "audio_key"),
+        tool(23, "media", "Speech-to-text transcriber", "Transcribe selected speech/audio using a compatible speech provider.", listOf(ToolParameter("audio_source", "Selected audio file or supported source"), ToolParameter("language", "Auto or spoken language")), requiredVaultKey = "audio_key"),
+        tool(24, "media", "Subtitle/SRT generator", "Convert transcript lines into timestamped SRT subtitles.", listOf(ToolParameter("transcript", "One subtitle line per line"), ToolParameter("seconds_per_line", "Approximate duration per line")), "Format the supplied transcript as numbered SRT cues. If precise timings are not supplied, label generated timings as estimates.", localOnly = true),
+        tool(25, "media", "Video translator", "Translate captions or scripts between Roman Urdu, Urdu and English.", listOf(ToolParameter("captions_or_script", "Original captions/script"), ToolParameter("target_language", "Roman Urdu, Urdu or English")), "Translate the supplied captions/script into the requested language. Preserve speaker labels, timestamps and meaning.", requiredVaultKey = "video_key"),
+        tool(26, "media", "Voiceover/dubbing helper", "Prepare translated voiceover scripts and dubbing guidance.", listOf(ToolParameter("translated_script", "Approved translated script"), ToolParameter("voice_style", "Tone, pace and speaker notes")), "Prepare a voiceover-ready script with pronunciation notes, timing guidance and speaker labels. Do not claim audio was generated.", requiredVaultKey = "audio_key"),
+        tool(27, "media", "Audio format/bitrate planner", "Suggest format and bitrate based on quality and file size.", listOf(ToolParameter("use_case", "Speech, music, small file or high quality")), "Recommend an audio format and bitrate based on the supplied use case and explain quality/file-size trade-offs.", localOnly = true),
+        tool(28, "media", "Thumbnail/frame extractor", "Describe a local video frame/thumbnail extraction workflow.", listOf(ToolParameter("video_source", "Local video URI or supported direct URL"), ToolParameter("timestamp", "Optional frame timestamp")), requiredVaultKey = "image_key"),
+        tool(29, "media", "Media metadata inspector", "Inspect media duration, dimensions, MIME type and source details.", listOf(ToolParameter("media_source", "Local media URI or direct media URL")), "Explain which metadata can be read from the provided media source and distinguish unknown values from measured values.", localOnly = true),
+        tool(30, "media", "Bilingual script/caption aligner", "Align original and translated caption lines side by side.", listOf(ToolParameter("original_lines", "Original caption lines"), ToolParameter("translated_lines", "Translated caption lines")), "Align original and translated lines in a two-column table. Preserve order and flag unmatched or ambiguous lines.", requiredVaultKey = "video_key"),
 
         tool(31, "productivity", "Task list", "Organize supplied tasks."),
         tool(32, "productivity", "Daily planner", "Create a daily plan."),
