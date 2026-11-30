@@ -294,7 +294,7 @@ private fun VaultScreen(vault: SecureVault) {
                         })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show masked keys", Modifier.weight(1f))
+                        Text("Reveal saved keys", Modifier.weight(1f))
                         Switch(showSecrets, { showSecrets = it })
                     }
                     if (pinMessage.isNotBlank()) Text(pinMessage, color = MaterialTheme.colorScheme.secondary)
