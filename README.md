@@ -1,32 +1,29 @@
-# SHAHZAD INTELLIGENT AI
+# Shehzad Premium
 
-Private Android client app. This repository is the standalone Phase 1 foundation for SHAHZAD INTELLIGENT AI.
+Private Android AI client — standalone Phase 1 foundation for **Shehzad Premium**.
 
-## Phase 1
-- Kotlin + Jetpack Compose Android app shell
-- Dark/light theme, Home, Tools and Settings navigation
-- Six API Vault sections with locally encrypted key storage using Android Keystore (AES-GCM)
-- PIN-based app lock (PBKDF2-HMAC-SHA256)
-- Gemini text chat integration (Gemini API key supplied by the user)
-- Inline video preview for direct media URLs, playback controls, fullscreen dialog and separate DownloadManager action
-- Five tool categories with ten planned slots each
-- GitHub Actions debug APK workflow
+## Phase 1 included
+- Kotlin + Jetpack Compose home, chat, tools and settings screens.
+- Dark/light theme toggle and active/inactive text-agent indicator.
+- Six API Vault sections: Agent & Text, Picture & Image, Audio & Voice, Video & Translation, GitHub & Build, Security & Private Lock.
+- User-supplied keys encrypted at rest with AES-GCM using a key held by Android Keystore.
+- PIN verifier using salted PBKDF2-HMAC-SHA256; optional app lock.
+- Direct Gemini text-generation requests from the Android app; no application backend or pairing server.
+- Inline Media3 video preview with player controls, fullscreen view and a separate DownloadManager action.
+- Five tool categories with ten planned slots each (50 planned slots; these are placeholders, not 50 active integrations).
+- GitHub Actions workflow builds an unsigned debug APK on pushes to `main` and manual dispatch.
 
 ## Build
-Requires JDK 17 and Gradle 8.11.1:
+The workflow uses JDK 17 and Gradle 8.11.1:
 ```bash
 gradle --no-daemon :app:assembleDebug
 ```
-APK output: `app/build/outputs/apk/debug/app-debug.apk`
-
-GitHub Actions runs on pushes to `main` and manual dispatch. Download the APK from the workflow run's Artifacts section.
+APK output: `app/build/outputs/apk/debug/app-debug.apk`. Download the artifact from the successful GitHub Actions run.
 
 ## API setup
-Open Settings > API Vault. Add your own provider key and model. The Phase 1 live chat currently supports Gemini text generation. Image, voice, video-provider and translation integrations are reserved for later phases; their keys/configuration can be stored now but those provider actions are not yet wired.
+Open Settings → Agent & Text API and save your own Gemini API key. The Phase 1 live chat supports Gemini text generation. Image, voice, video-provider, translation and GitHub automation integrations are not yet implemented; those vault sections currently store configuration only. A saved key means **saved locally**, not verified as valid or unlimited.
 
-For GitHub access, use a fine-grained personal access token limited to this repository and only the permissions needed for future actions. Never commit tokens or API keys to this repository.
+## Security and limitations
+API keys are encrypted on the device with AES-GCM and Android Keystore. PIN verification uses a salted PBKDF2-HMAC-SHA256 hash. Client-side applications cannot guarantee API-key secrecy: keys may be exposed while in use on a compromised or instrumented device. Apply provider-side restrictions and quotas, never commit keys or tokens to Git, and rotate any key that may have been exposed.
 
-## Security notes
-Keys are encrypted at rest using an AES-GCM key managed by Android Keystore. The PIN verifier is stored as a salted PBKDF2-HMAC-SHA256 hash. Device compromise, debugging, screen capture, malicious keyboards, or runtime instrumentation can still expose secrets while the app is using them. Client-side apps cannot guarantee API-key secrecy. Use provider-side quotas/restrictions and rotate exposed keys.
-
-The GitHub Actions workflow currently produces an unsigned debug APK for testing, not a signed Play Store release.
+GitHub token entry is local storage only in this phase; no remote GitHub action is wired into the app. The workflow produces an unsigned debug APK for testing, not a signed Play Store release.
