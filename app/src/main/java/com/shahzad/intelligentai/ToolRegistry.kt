@@ -16,27 +16,17 @@ data class ToolDefinition(
     val localOnly: Boolean = false
 ) {
     fun statusLabel(vault: SecureVault): String {
-        if (sectionId == "study" || sectionId == "code") {
-            if (!vault.has("agent_key")) return "Not Set"
-            return if (sectionId == "code") "Active • Gemini analysis/proposals" else "Active • Gemini key saved"
+        if (sectionId == "media" && number in setOf(22, 23, 28, 29)) return "Not Set • media adapter pending"
+        if (localOnly) return if (sectionId == "visual") "Active • on-device planner" else "Active • on-device utility"
+        val keyName = requiredVaultKey ?: if (sectionId == "study" || sectionId == "code") "agent_key" else null
+        if (keyName == null) return "Not Set • integration pending"
+        return when {
+            vault.entryStatus(keyName).startsWith("Error") -> vault.entryStatus(keyName)
+            vault.entryStatus(keyName).startsWith("Not Set") -> "Not Set • required API key missing"
+            sectionId == "study" -> "Active • Gemini key saved"
+            sectionId == "code" -> "Active • Gemini analysis/proposals"
+            else -> "Active • key saved; Gemini text request"
         }
-        if (sectionId == "media") {
-            if (number in setOf(22, 23, 28, 29)) return "Not Set • media adapter pending"
-            if (localOnly) return "Active • on-device utility"
-            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
-            return "Not Set • required API key missing"
-        }
-        if (sectionId == "visual") {
-            if (localOnly) return "Active • on-device planner"
-            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
-            return "Not Set • required API key missing"
-        }
-        if (sectionId == "developer") {
-            if (localOnly) return "Active • on-device utility"
-            if (requiredVaultKey != null && vault.has(requiredVaultKey)) return "Active • key saved; Gemini text request"
-            return "Not Set • required API key missing"
-        }
-        return "Not Set • integration pending"
     }
 
     fun buildPrompt(userInput: String): String {
