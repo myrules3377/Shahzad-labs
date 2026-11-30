@@ -1,7 +1,7 @@
 package com.shahzad.intelligentai
 object LanguageToolEngine {
     fun detectCommand(text: String): String? {
-        val match = Regex("(?i)(?:always\\s+(?:talk|reply|respond|speak)(?:ing)?(?:\\s+with me)?|from now on\\s+(?:talk|reply|respond|speak)|switch\\s+to|change\\s+to|reply\\s+in|answer\\s+in)\\s+(roman urdu|urdu|english|hindi|arabic|spanish|french)").find(text.trim())
+        val match = Regex("(?i)(?:always\\s+(?:talk|reply|respond|speak)(?:ing)?(?:\\s+with me)?|from now on\\s+(?:talk|reply|respond|speak))(?:\\s+in)?\\s+|(?:switch\\s+to|change\\s+to|reply\\s+in|answer\\s+in)\\s+(roman urdu|urdu|english|hindi|arabic|spanish|french)").find(text.trim())
         return match?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.lowercase()
     }
     fun setActiveLanguage(vault: SecureVault, language: String): String {
