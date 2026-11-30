@@ -14,8 +14,8 @@ data class ToolDefinition(
     val studyInstruction: String? = null
 ) {
     fun statusLabel(vault: SecureVault): String =
-        if (sectionId == "study") {
-            if (vault.has("agent_key")) "AI-ready • Gemini key saved" else "Needs Agent & Text API key"
+        if (sectionId == "study" || sectionId == "code") {
+            if (vault.has("agent_key")) if (sectionId == "code") "AI-ready • Gemini analysis only" else "AI-ready • Gemini key saved" else "Needs Agent & Text API key"
         } else "Planned • integration not connected"
 
     fun buildPrompt(userInput: String): String {
@@ -31,7 +31,7 @@ $userInput"""
 object ToolRegistry {
     val sections = listOf(
         ToolSection("study", "Study & Writing", "Learning, writing and language tools."),
-        ToolSection("code", "VIP Code", "Code understanding, change history and build workflow tools."),
+        ToolSection("code", "VIP Code & Change History", "Code review, safe change proposals, audit records, diff and build-log analysis."),
         ToolSection("media", "Media", "Image, audio, video and translation tool slots."),
         ToolSection("productivity", "Productivity", "Planning, notes and personal workflow tool slots."),
         ToolSection("developer", "Developer", "Research, integrations and advanced developer tool slots.")
@@ -59,16 +59,16 @@ object ToolRegistry {
         tool(9, "study", "Vocabulary builder", "Explain useful vocabulary with examples.", listOf(topic, style), "Build a vocabulary list with simple definitions and example sentences."),
         tool(10, "study", "Revision checklist", "Create a practical checklist from a topic or notes.", listOf(topic), "Create a revision checklist with clear, actionable items."),
 
-        tool(11, "code", "Codebase reader", "Review supplied code or a selected file's contents.", listOf(context, ToolParameter("file_path", "Repository-relative file path"))),
-        tool(12, "code", "Bug explainer", "Explain a supplied error and likely causes.", listOf(context, ToolParameter("error", "Exact error text"))),
-        tool(13, "code", "Targeted code editor", "Prepare a narrowly scoped code change proposal.", listOf(context, ToolParameter("file_path", "Target file"), ToolParameter("change", "Requested edit"))),
-        tool(14, "code", "Feature adder", "Plan and specify a feature implementation.", listOf(context, ToolParameter("feature", "Feature requirements"))),
-        tool(15, "code", "Cancelled / removed code archive", "Define an audit record for removed or cancelled code.", listOf(context, ToolParameter("reason", "Why code was removed or cancelled"))),
-        tool(16, "code", "Added changes log", "Define an audit record for newly added code.", listOf(context, ToolParameter("commit", "Commit or change reference"))),
-        tool(17, "code", "Diff summary", "Summarize a supplied Git diff.", listOf(context, ToolParameter("diff", "Unified diff text"))),
-        tool(18, "code", "Rollback snapshot", "Describe a reviewed rollback snapshot and its target.", listOf(context, ToolParameter("snapshot", "Snapshot or commit identifier"))),
-        tool(19, "code", "Build checker", "Inspect supplied build output and report errors.", listOf(context, ToolParameter("build_log", "Build output or log"))),
-        tool(20, "code", "Release notes", "Draft release notes from supplied changes.", listOf(context, ToolParameter("changes", "Change list or commit summaries"))),
+        tool(11, "code", "Codebase reader", "Review code text supplied by the user.", listOf(context, ToolParameter("file_path", "Repository-relative file path")), "Review only the code text supplied in this prompt. Explain architecture, important files, dependencies and limitations. Do not claim repository access unless file contents are supplied."),
+        tool(12, "code", "Bug explainer", "Explain a supplied error and likely causes.", listOf(context, ToolParameter("error", "Exact error text")), "Diagnose the supplied error. Separate confirmed facts from likely causes, then give safe, ordered troubleshooting steps."),
+        tool(13, "code", "Targeted code editor", "Prepare a narrowly scoped code change proposal.", listOf(context, ToolParameter("file_path", "Target file"), ToolParameter("change", "Requested edit")), "Propose the smallest targeted code edit. Return file path, rationale, and a unified diff or clearly marked replacement snippet. Never claim the file was changed; require human review before applying."),
+        tool(14, "code", "Feature adder", "Plan and specify a feature implementation.", listOf(context, ToolParameter("feature", "Feature requirements")), "Design an implementation plan for the requested feature. Identify affected files, interfaces, tests and risks. Provide code proposals only; do not claim implementation or commit."),
+        tool(15, "code", "Cancelled / removed code archive", "Prepare an audit entry for removed or cancelled code.", listOf(context, ToolParameter("reason", "Why code was removed or cancelled")), "Create a structured audit-record draft with timestamp placeholder, file/path, removed or cancelled change summary, reason, related commit placeholder and reviewer. Do not claim this record is persisted."),
+        tool(16, "code", "Added changes log", "Prepare a change-log entry for newly added code.", listOf(context, ToolParameter("commit", "Commit or change reference")), "Create a structured added-change log draft with file/path, summary, motivation, tests, related commit placeholder and reviewer. Do not claim this record is persisted."),
+        tool(17, "code", "Diff summary", "Summarize a supplied Git diff.", listOf(context, ToolParameter("diff", "Unified diff text")), "Summarize the supplied diff by file, behavior change, additions, removals, compatibility risks and recommended tests. Do not infer changes absent from the diff."),
+        tool(18, "code", "Rollback snapshot", "Prepare a rollback review plan for a supplied snapshot.", listOf(context, ToolParameter("snapshot", "Snapshot or commit identifier")), "Assess the supplied snapshot or commit reference and prepare a rollback checklist, affected-scope summary and verification plan. This is planning only; never claim to create or restore a snapshot."),
+        tool(19, "code", "Build checker", "Inspect supplied build output and report errors.", listOf(context, ToolParameter("build_log", "Build output or log")), "Inspect the supplied build log. Identify the first actionable failure, likely cause, exact evidence and a minimal safe fix. Do not claim to run a build."),
+        tool(20, "code", "Release notes", "Draft release notes from supplied changes.", listOf(context, ToolParameter("changes", "Change list or commit summaries")), "Draft concise release notes using only supplied changes. Separate features, fixes, known limitations and upgrade notes; do not invent shipped work."),
 
         tool(21, "media", "Image prompt builder", "Prepare a clear image-generation prompt."),
         tool(22, "media", "Image configuration", "Review image API configuration."),
