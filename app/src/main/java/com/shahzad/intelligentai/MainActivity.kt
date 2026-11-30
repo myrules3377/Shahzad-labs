@@ -108,32 +108,51 @@ private fun ShahzadApp(vault: SecureVault) {
 @Composable
 private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, settings: () -> Unit) {
     val active = vault.has("agent_key")
+    var menuExpanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(15.dp),
             color = Color(0xFF122B2B),
             border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
-            modifier = Modifier.size(54.dp)
+            modifier = Modifier.size(46.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text("SP", color = Accent, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                Text("SP", color = Accent, fontSize = 21.sp, fontWeight = FontWeight.Black)
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text("Shahzad premium", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text("Shahzad premium", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).background(if (active) Teal else Accent, CircleShape))
-                Spacer(Modifier.width(7.dp))
-                Text(if (active) "AI KEY SAVED" else "AI INACTIVE • PUBLIC WEB READY", fontSize = 9.sp,
-                    color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.6.sp)
+                Box(Modifier.size(6.dp).background(if (active) Teal else Accent, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(if (active) "AI ACTIVE" else "AI INACTIVE", fontSize = 9.sp,
+                    color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.5.sp)
             }
         }
-        IconButton(onClick = toggleTheme) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Theme", tint = Accent) }
-        IconButton(onClick = settings) { Icon(Icons.Default.Lock, "Settings and lock", tint = Accent) }
+        IconButton(onClick = toggleTheme) {
+            Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme", tint = Accent)
+        }
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurface)
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(
+                    text = { Text("Settings & API Vault") },
+                    leadingIcon = { Icon(Icons.Default.Settings, null) },
+                    onClick = { menuExpanded = false; settings() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Switch theme: " + if (dark) "Light" else "Dark") },
+                    leadingIcon = { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, null) },
+                    onClick = { menuExpanded = false; toggleTheme() }
+                )
+            }
+        }
     }
 }
 
@@ -171,14 +190,21 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
             KnowledgeCatalogue.search(query, if (allRecords) 1500 else 100)
         } else LibraryResearchEngine.run(tool.number, input)
         in 81..85 -> LanguageToolEngine.run(tool.number, input, vault)
-        in 86..89 -> ReasoningToolEngine.run(tool.number, input)
+        in 86..104 -> ReasoningToolEngine.run(tool.number, input)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
     }
     if (tool.number in 81..85) return rawResult
     val targetLanguage = vault.get("chat_language").orEmpty()
     return if (targetLanguage.isBlank()) rawResult else runCatching {
         LanguageToolEngine.verifyAndRewrite(rawResult, targetLanguage)
-    }.getOrDefault(rawResult)
+    }.getOrElse { languageUnavailableMessage(targetLanguage) }
+}
+
+private fun languageUnavailableMessage(target: String): String = when (target.lowercase()) {
+    "roman urdu" -> "Maazrat, is waqt tarjuma service dastiyab nahi. Is liye jawab ko ghalat zaban mein dikhane ke bajaye rok diya gaya hai."
+    "urdu" -> "معذرت، اس وقت ترجمہ سروس دستیاب نہیں۔ غلط زبان میں جواب دکھانے کے بجائے اسے روک دیا گیا ہے۔"
+    "hindi" -> "क्षमा करें, अभी अनुवाद सेवा उपलब्ध नहीं है। गलत भाषा में उत्तर दिखाने के बजाय इसे रोक दिया गया है।"
+    else -> "Translation service is unavailable right now; the response was withheld rather than shown in the wrong language."
 }
 
 @Composable
@@ -224,7 +250,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Your private smart workspace", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Accent)
-                    Text("AI assistant • 89 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text("AI assistant • 104 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Text("Champagne Gold  •  Emerald Green", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusPill(if (active) "AI KEY SAVED" else "AI INACTIVE", active)
@@ -357,12 +383,20 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         privacyPending = prompt
                     } else {
                     privacyConfirmed = ""
-                    val languageInstruction = Regex("(?i)^(?:(?:always\\s+(?:talk(?:ing)?|reply|respond|speak)(?:\\s+with me)?|from now on\\s+(?:talk|reply|respond|speak))(?:\\s+in)?|(?:switch|change)\\s+to)\\s+(roman urdu|english|urdu|hindi)(?:\\s+language)?$").matchEntire(prompt.trim())
+                    val languageInstruction = LanguageToolEngine.detectCommand(prompt)
                     if (languageInstruction != null) {
-                        val selectedLanguage = languageInstruction.groupValues[1].replaceFirstChar { it.uppercase() }
+                        val selectedLanguage = when (languageInstruction.lowercase()) {
+                            "roman urdu" -> "Roman Urdu"
+                            "english" -> "English"
+                            "urdu" -> "Urdu"
+                            "hindi" -> "Hindi"
+                            "arabic" -> "Arabic"
+                            "spanish" -> "Spanish"
+                            "french" -> "French"
+                            else -> languageInstruction
                         vault.put("chat_language", selectedLanguage)
                         prompt = ""
-                        reply = "Chat language preference saved: $selectedLanguage. You can change it any time by giving a new language instruction."
+                        reply = if (selectedLanguage == "Roman Urdu") "Chat ki zaban Roman Urdu save ho gayi hai. Ab aglay jawabat isi zaban mein honge." else "Chat language preference saved: $selectedLanguage. You can change it any time by giving a new language instruction."
                         error = ""
                         routedTool = null
                     } else if (prompt.isBlank()) {
@@ -419,12 +453,16 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 val keyName = tool.requiredVaultKey ?: "agent_key"
                                 scope.launch {
                                     try {
-                                        reply = GeminiClient.ask(
+                                        val requestedLanguage = vault.get("chat_language").orEmpty()
+                                        val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-2.0-flash",
                                             tool.buildPrompt(submittedPrompt),
-                                            responseLanguage = vault.get("chat_language").orEmpty()
+                                            responseLanguage = requestedLanguage
                                         )
+                                        reply = if (requestedLanguage.isBlank()) generated else runCatching {
+                                            LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
+                                        }.getOrElse { languageUnavailableMessage(requestedLanguage) }
                                     } catch (e: Exception) {
                                         error = e.message ?: "Request failed."
                                     } finally {
