@@ -82,7 +82,7 @@ private fun ShahzadApp(vault: SecureVault) {
                     TopBar(vault, dark, { dark = !dark }, { page = "Settings" })
                     when (page) {
                         "Settings" -> VaultScreen(vault)
-                        "Tools" -> ToolsScreen()
+                        "Tools" -> ToolsScreen(vault)
                         else -> HomeScreen(vault)
                     }
                 }
@@ -99,7 +99,7 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, s
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text("SHEHZAD PREMIUM", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("SHAHZAD PREMIUM", fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).background(if (active) Teal else Color.Gray, CircleShape))
                 Spacer(Modifier.width(7.dp))
@@ -144,7 +144,7 @@ private fun HomeScreen(vault: SecureVault) {
             OutlinedTextField(
                 value = prompt, onValueChange = { prompt = it },
                 modifier = Modifier.fillMaxWidth(), minLines = 3,
-                placeholder = { Text("Message Shehzad Premium...") },
+                placeholder = { Text("Message Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
             Spacer(Modifier.height(8.dp))
@@ -357,7 +357,7 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
-        Text("SHEHZAD PREMIUM", fontWeight = FontWeight.Bold)
+        Text("SHAHZAD PREMIUM", fontWeight = FontWeight.Bold)
         Text("Enter your private PIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
@@ -370,31 +370,121 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
 }
 
 @Composable
-private fun ToolsScreen() {
-    val tabs = listOf("Research", "Create", "Media", "Productivity", "Developer")
-    var selected by remember { mutableIntStateOf(0) }
-    val toolSets = listOf(
-        listOf("Web research", "Summarize", "Explain", "Fact check", "Study helper", "Translate", "Writing", "Ideas", "Q&A", "Notes"),
-        listOf("Image prompt", "Image edit", "Design brief", "Poster", "Logo concept", "Story", "Presentation", "Caption", "Diagram", "Creative draft"),
-        listOf("Video preview", "Video download", "Audio player", "Voice input", "Text to speech", "Transcription", "Subtitles", "Language convert", "Media library", "Format helper"),
-        listOf("Task list", "Planner", "Reminders", "Checklist", "Calendar notes", "Document helper", "Email draft", "Meeting notes", "Calculator", "File organizer"),
-        listOf("GitHub repos", "Read files", "Create file", "Update file", "Commit changes", "Branch overview", "Workflow status", "Build APK", "Code explain", "Debug helper")
-    )
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+private fun ToolsScreen(vault: SecureVault) {
+    val sections = ToolRegistry.sections
+    var selectedSection by remember { mutableIntStateOf(0) }
+    var selectedToolId by remember { mutableStateOf<String?>(null) }
+    var input by remember { mutableStateOf("") }
+    var output by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val section = sections[selectedSection]
+    val tools = ToolRegistry.toolsFor(section.id)
+    val selectedTool = tools.firstOrNull { it.id == selectedToolId } ?: tools.first()
+    val canRunStudy = section.id == "study" && vault.has("agent_key")
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text("50 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Five categories • ten tool slots each", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ScrollableTabRow(selectedTabIndex = selected) {
-            tabs.forEachIndexed { index, title -> Tab(selected == index, { selected = index }, text = { Text(title) }) }
+        Text("Section-wise loader • 10 tools loaded in the selected mode", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        ScrollableTabRow(selectedTabIndex = selectedSection) {
+            sections.forEachIndexed { index, item ->
+                Tab(selected = selectedSection == index, onClick = {
+                    selectedSection = index
+                    selectedToolId = null
+                    input = ""; output = ""; error = ""
+                }, text = { Text(item.title) })
+            }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 14.dp)) {
-            items(toolSets[selected]) { tool ->
-                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Build, null, tint = Accent)
-                        Spacer(Modifier.width(12.dp))
-                        Text(tool, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        Text("Planned", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            contentPadding = PaddingValues(vertical = 12.dp)
+        ) {
+            item {
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp)) {
+                        Text(section.title, fontWeight = FontWeight.Bold)
+                        Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Loaded now: ${tools.size}/50 total tools", fontSize = 11.sp, color = Accent)
                     }
+                }
+            }
+            items(tools) { tool ->
+                val chosen = tool.id == selectedTool.id
+                Surface(
+                    color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        selectedToolId = tool.id
+                        input = ""; output = ""; error = ""
+                    }
+                ) {
+                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Build, null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${tool.number}. ${tool.name}", fontWeight = FontWeight.Medium)
+                            Text(tool.statusLabel(vault), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (chosen) Icon(Icons.Default.ChevronRight, null)
+                    }
+                }
+            }
+            item {
+                Divider()
+                Text("TOOL DETAILS", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Accent)
+                Text(selectedTool.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(selectedTool.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("Parameters", fontWeight = FontWeight.SemiBold)
+                selectedTool.parameters.forEach { parameter ->
+                    Text("• ${parameter.name}: ${parameter.description}", fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Status: ${selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = Accent)
+                if (section.id == "study") {
+                    OutlinedTextField(
+                        value = input, onValueChange = { input = it },
+                        modifier = Modifier.fillMaxWidth(), minLines = 3,
+                        label = { Text("Topic / text / question") }
+                    )
+                    Button(
+                        onClick = {
+                            if (!vault.has("agent_key")) error = "Settings > Agent & Text API mein Gemini key save karein."
+                            else if (input.isBlank()) error = "Pehle topic ya text enter karein."
+                            else if (!busy) {
+                                busy = true; error = ""; output = ""
+                                val promptText = selectedTool.buildPrompt(input)
+                                scope.launch {
+                                    try {
+                                        output = GeminiClient.ask(
+                                            vault.get("agent_key") ?: "",
+                                            vault.get("agent_model") ?: "gemini-2.0-flash",
+                                            promptText
+                                        )
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Tool request failed."
+                                    } finally { busy = false }
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text("Run with Gemini")
+                    }
+                    if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
+                        Text(output, Modifier.padding(13.dp))
+                    }
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                } else {
+                    Text(
+                        "Is section ka tool catalog, parameters aur loader tayyar hain. GitHub read/write, snapshots, rollback aur build execution abhi live connect nahi kiye gaye.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
