@@ -382,11 +382,11 @@ private fun ToolsScreen(vault: SecureVault) {
     val section = sections[selectedSection]
     val tools = ToolRegistry.toolsFor(section.id)
     val selectedTool = tools.firstOrNull { it.id == selectedToolId } ?: tools.first()
-    val canRunStudy = section.id == "study" && vault.has("agent_key")
+    val canRunWithTextApi = section.id in setOf("study", "code") && vault.has("agent_key")
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text("50 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Section-wise loader • 10 tools loaded in the selected mode", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Mode-wise loader • sirf selected section ke 10 tools load hote hain", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         ScrollableTabRow(selectedTabIndex = selectedSection) {
             sections.forEachIndexed { index, item ->
@@ -444,11 +444,11 @@ private fun ToolsScreen(vault: SecureVault) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Status: ${selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = Accent)
-                if (section.id == "study") {
+                if (section.id == "study" || section.id == "code") {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(), minLines = 3,
-                        label = { Text("Topic / text / question") }
+                        label = { Text(if (section.id == "study") "Topic / text / question" else "Code / error / diff / change context") }
                     )
                     Button(
                         onClick = {
@@ -474,7 +474,7 @@ private fun ToolsScreen(vault: SecureVault) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Run with Gemini")
+                        else Text(if (section.id == "study") "Run study tool" else "Run code analysis")
                     }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
                         Text(output, Modifier.padding(13.dp))
@@ -482,7 +482,7 @@ private fun ToolsScreen(vault: SecureVault) {
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
                     Text(
-                        "Is section ka tool catalog, parameters aur loader tayyar hain. GitHub read/write, snapshots, rollback aur build execution abhi live connect nahi kiye gaye.",
+                        "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai. Direct GitHub repository read/write, durable archive, actual rollback aur device build execution abhi connected nahi hain.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
