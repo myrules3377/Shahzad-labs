@@ -410,6 +410,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             "spanish" -> "Spanish"
                             "french" -> "French"
                             else -> languageInstruction
+                        }
                         vault.put("chat_language", selectedLanguage)
                         prompt = ""
                         reply = if (selectedLanguage == "Roman Urdu") "Chat ki zaban Roman Urdu save ho gayi hai. Ab aglay jawabat isi zaban mein honge." else "Chat language preference saved: $selectedLanguage. You can change it any time by giving a new language instruction."
