@@ -310,6 +310,7 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
     var keyValue by remember { mutableStateOf(vault.get(section.keyName) ?: "") }
     var config by remember { mutableStateOf("") }
     var modelKey by remember { mutableStateOf("") }
+    var provider by remember { mutableStateOf(vault.get("agent_provider") ?: "Google Gemini") }
     var status by remember { mutableStateOf(if (vault.has(section.keyName)) "Active" else "Not Set") }
     LaunchedEffect(section.keyName) {
         keyValue = vault.get(section.keyName) ?: ""
@@ -321,6 +322,9 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(section.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 StatusPill(status, status == "Active")
+            }
+            if (section.keyName == "agent_key") {
+                OutlinedTextField(provider, { provider = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Provider (Phase 1: Google Gemini)") })
             }
             section.fields.forEachIndexed { index, field ->
                 if (index == 0) {
@@ -337,6 +341,7 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
             Text(section.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = {
                 vault.put(section.keyName, keyValue.trim())
+                if (section.keyName == "agent_key") vault.put("agent_provider", provider.trim())
                 if (modelKey.isNotBlank()) vault.put(modelKey, config.trim())
                 status = if (keyValue.isNotBlank()) "Active" else "Not Set"
                 changed()
