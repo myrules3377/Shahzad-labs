@@ -26,7 +26,7 @@ object GeminiClient {
                         lastFailure = failure.message ?: failure.javaClass.simpleName
                         val code = (failure as? GeminiRequestException)?.httpCode
                         val retryable = failure is IOException || failure is SocketTimeoutException ||
-                            code in setOf(408, 429, 500, 502, 503, 504)
+                            (code != null && code in setOf(408, 429, 500, 502, 503, 504))
                         if (code == 401 || code == 403) break
                         if (retryable && attempt < 2) {
                             try { Thread.sleep(650L * (1L shl attempt)) }
@@ -39,7 +39,7 @@ object GeminiClient {
             lastFailure = "No Gemini API key is saved (AI inactive)."
         }
         val publicAnswer = PublicWebClient.answer(prompt)
-        "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: \${lastFailure ?: "No model responded."}\n\n$publicAnswer"
+        "$PUBLIC_WEB_PREFIX\nAI Status: Inactive / Error\nAI detail: " + (lastFailure ?: "No model responded.") + "\n\n" + publicAnswer
     }
 
     private fun request(apiKey: String, model: String, prompt: String): String {
