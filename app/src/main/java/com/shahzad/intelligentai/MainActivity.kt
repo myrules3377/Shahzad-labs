@@ -307,7 +307,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 if (localResult.isSuccess) {
                                     reply = localResult.getOrThrow()
                                 } else if (tool.number in 51..60) {
-                                    val publicFallback = runCatching { PublicWebClient.answer(prompt) }
+                                    val publicFallback = runCatching { PublicWebClient.answer(prompt, PrivacyFilter.enabled(vault)) }
                                     if (publicFallback.isSuccess) {
                                         reply = GeminiClient.PUBLIC_WEB_PREFIX + "\n" + publicFallback.getOrThrow()
                                     } else {
@@ -515,8 +515,24 @@ private fun VaultScreen(vault: SecureVault) {
     var confirmPin by remember { mutableStateOf("") }
     var pinMessage by remember { mutableStateOf("") }
     var showSecrets by remember { mutableStateOf(false) }
+    var privacyEnabled by remember { mutableStateOf(PrivacyFilter.enabled(vault)) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("API VAULT", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Six private sections • encrypted on this device", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Privacy Filter", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
+                    Text(if (privacyEnabled) "On • sensitive-looking credentials require your confirmation before public sharing." else "Off • no content screening; long and multi-line messages are not blocked.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (privacyEnabled) "ON" else "OFF", Modifier.weight(1f), color = if (privacyEnabled) Teal else Accent, fontWeight = FontWeight.Bold)
+                        Switch(checked = privacyEnabled, onCheckedChange = {
+                            privacyEnabled = it
+                            vault.put("privacy_filter_enabled", it.toString())
+                        })
+                    }
+                }
+            }
+        }
         items(sections) { section ->
             VaultCard(section, vault, showSecrets) { refresh++ }
         }
