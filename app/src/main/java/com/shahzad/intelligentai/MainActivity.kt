@@ -317,7 +317,7 @@ private data class VaultSection(val title: String, val keyName: String, val fiel
 private fun VaultScreen(vault: SecureVault) {
     val sections = listOf(
         VaultSection("1. Agent & Text API", "agent_key", listOf("API key" to "agent_key", "Model" to "agent_model"), "Gemini text chat is wired in Phase 1."),
-        VaultSection("2. Picture & Image API", "image_key", listOf("API key" to "image_key", "Model / config" to "image_model"), "Image provider connection is prepared for the next phase."),
+        VaultSection("2. Picture & Image API", "image_key", listOf("API key" to "image_key", "Model / config" to "image_model"), "Visual prompt planning is on-device; image-caption AI uses a Gemini text key. Image upload, vision and image rendering remain pending."),
         VaultSection("3. Audio & Voice API", "audio_key", listOf("API key" to "audio_key", "Voice / model" to "audio_model"), "Voice provider connection is prepared for the next phase."),
         VaultSection("4. Video & Translation API", "video_key", listOf("API key" to "video_key", "Video / translation model" to "video_model"), "Video preview works with direct media URLs; provider automation comes later."),
         VaultSection("5. GitHub & Build API", "github_token", listOf("Personal access token" to "github_token"), "Target: myrules3377/shahzad-labs • branch: main"),
