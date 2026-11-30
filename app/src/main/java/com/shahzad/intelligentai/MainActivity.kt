@@ -68,35 +68,27 @@ private fun ShahzadApp(vault: SecureVault) {
         if (!unlocked && vault.pinEnabled()) {
             PinGate(vault) { unlocked = true }
         } else {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                bottomBar = {
-                    NavigationBar {
-                        listOf("Home", "Tools", "Settings").forEach { item ->
-                            NavigationBarItem(
-                                selected = page == item,
-                                onClick = { page = item },
-                                icon = { Icon(
-                                    when (item) { "Home" -> Icons.Default.Home; "Tools" -> Icons.Default.GridView; else -> Icons.Default.Settings },
-                                    contentDescription = item
-                                ) },
-                                label = { Text(item) }
-                            )
-                        }
-                    }
-                }
-            ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
-                    TopBar(vault, dark, { dark = !dark }, { page = "Settings" })
-                    when (page) {
-                        "Settings" -> VaultScreen(vault)
-                        "Tools" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
-                            manualSectionId = sectionId
-                            manualToolId = toolId
-                        }
-                        else -> HomeScreen(vault, manualSectionId, manualToolId) {
-                            manualSectionId = null
-                            manualToolId = null
+            Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    Text("SP", Modifier.align(Alignment.Center), color = Accent.copy(alpha = 0.035f),
+                        fontSize = 112.sp, fontWeight = FontWeight.Black)
+                    Column(Modifier.fillMaxSize()) {
+                        TopBar(vault, dark, { dark = !dark }, { page = "Settings" },
+                            { page = "Tools" }, { page = "Archive" })
+                        when (page) {
+                            "Settings" -> VaultScreen(vault)
+                            "Tools" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
+                                manualSectionId = sectionId
+                                manualToolId = toolId
+                            }
+                            "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                                Text("PRIVATE CHAT ARCHIVE", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                PrivateArchiveCard(vault)
+                            }
+                            else -> HomeScreen(vault, manualSectionId, manualToolId) {
+                                manualSectionId = null
+                                manualToolId = null
+                            }
                         }
                     }
                 }
@@ -106,7 +98,7 @@ private fun ShahzadApp(vault: SecureVault) {
 }
 
 @Composable
-private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, settings: () -> Unit) {
+private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, settings: () -> Unit, tools: () -> Unit, archive: () -> Unit) {
     val active = vault.has("agent_key")
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
@@ -141,16 +133,14 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, s
                 Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(
-                    text = { Text("Settings & API Vault") },
-                    leadingIcon = { Icon(Icons.Default.Settings, null) },
-                    onClick = { menuExpanded = false; settings() }
-                )
-                DropdownMenuItem(
-                    text = { Text("Switch theme: " + if (dark) "Light" else "Dark") },
-                    leadingIcon = { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, null) },
-                    onClick = { menuExpanded = false; toggleTheme() }
-                )
+                DropdownMenuItem(text = { Text("New chat") }, leadingIcon = { Icon(Icons.Default.Add, null) },
+                    onClick = { menuExpanded = false })
+                DropdownMenuItem(text = { Text("Tools") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
+                    onClick = { menuExpanded = false; tools() })
+                DropdownMenuItem(text = { Text("Private Chat Archive") }, leadingIcon = { Icon(Icons.Default.History, null) },
+                    onClick = { menuExpanded = false; archive() })
+                DropdownMenuItem(text = { Text("Settings & API Vault") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
+                    onClick = { menuExpanded = false; settings() })
             }
         }
     }
@@ -230,7 +220,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var testSubmitted by remember { mutableStateOf(false) }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
-            ChatHistoryStore.append(vault, "assistant", reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim())
+            ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply))
             chatHistory = ChatHistoryStore.load(vault)
             lastSavedReply = reply
         }
@@ -245,36 +235,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your private smart workspace", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Accent)
-                    Text("AI assistant • 104 tools • Public web fallback", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    Text("Champagne Gold  •  Emerald Green", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            "Study" to Accent,
-                            "Logic" to Teal,
-                            "Research" to Color(0xFF55B9D5),
-                            "Tools" to Color(0xFF9A83D8)
-                        ).forEach { (label, tint) ->
-                            Surface(color = tint.copy(alpha = 0.14f), shape = RoundedCornerShape(50)) {
-                                Text(label, Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                    color = tint, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusPill(if (active) "AI KEY SAVED" else "AI INACTIVE", active)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Public web fallback available for eligible topics", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            Text("Shahzad premium", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
         }
 
         items(chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0).takeLast(40), key = { it.id }) { message ->
@@ -339,44 +300,12 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.7f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(praise, color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
-                            StatusPill("AI INACTIVE -> PUBLIC WEB", false)
-                            Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Teal)
-                        }
-                        if (reply.isNotBlank()) {
-                            Text(reply.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), color = MaterialTheme.colorScheme.onSurface)
-                        }
+                    Column(Modifier.padding(15.dp)) {
+                        if (reply.isNotBlank()) Text(ChatAnswerSanitizer.clean(reply), color = MaterialTheme.colorScheme.onSurface)
                         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-
-        if (routedTool != null) {
-            item {
-                Surface(
-                    color = Color(0xFF17372F),
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (manualToolId != null) "MANUAL TOOL SELECTED" else "SMART AUTO-SELECT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
-                        Text("${routedTool!!.number}. ${routedTool!!.name}", fontWeight = FontWeight.SemiBold, color = Color(0xFFF5EBDD))
-                        Text("Section: $routedSection", fontSize = 12.sp, color = Color(0xFFD5E1D9))
-                        Text(
-                            "Status: ${if (reply.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) "AI Inactive -> Public Web" else if (error.isNotBlank()) "Error • request failed" else routedTool!!.statusLabel(vault)}",
-                            fontSize = 11.sp,
-                            color = Teal
-                        )
-                        if (manualToolId != null) {
-                            TextButton(onClick = clearManualSelection) { Text("Use automatic routing", color = Accent) }
-                        }
                     }
                 }
             }
@@ -440,7 +369,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         val route = if (manualTool != null) {
                             ToolRoute(manualTool, 100, "User manually selected this tool.")
                         } else {
-                            SmartToolRouter.select(submittedPrompt)
+                            SmartQuestionAnalyzer.analyze(submittedPrompt)
                         }
 
                         if (route == null) {
@@ -453,11 +382,11 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
                                 val localResult = runCatching { runLocalTool(tool, submittedPrompt, vault) }
                                 if (localResult.isSuccess) {
-                                    reply = localResult.getOrThrow()
+                                    reply = ChatAnswerSanitizer.clean(localResult.getOrThrow())
                                 } else if (tool.number in 51..60) {
                                     val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, false, vault.get("chat_language").orEmpty()) }
                                     if (publicFallback.isSuccess) {
-                                        reply = GeminiClient.PUBLIC_WEB_PREFIX + "\n" + publicFallback.getOrThrow()
+                                        reply = ChatAnswerSanitizer.clean(publicFallback.getOrThrow())
                                     } else {
                                         error = publicFallback.exceptionOrNull()?.message
                                             ?: "Public library and web sources are temporarily unavailable."
@@ -474,12 +403,18 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-2.0-flash",
-                                            tool.buildPrompt(submittedPrompt),
+                                            AnswerPipeline.buildPrompt(
+                                                tool.buildPrompt(submittedPrompt),
+                                                submittedPrompt,
+                                                tool.name,
+                                                requestedLanguage,
+                                                ChatHistoryStore.load(vault).dropLast(1)
+                                            ),
                                             responseLanguage = requestedLanguage
                                         )
-                                        reply = if (requestedLanguage.isBlank()) generated else runCatching {
+                                        reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
                                             LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
-                                        }.getOrElse { languageUnavailableMessage(requestedLanguage) }
+                                        }.getOrElse { languageUnavailableMessage(requestedLanguage) })
                                     } catch (e: Exception) {
                                         error = e.message ?: "Request failed."
                                     } finally {
@@ -516,26 +451,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             if (busy) Text("Preparing your answer…", fontSize = 11.sp, color = Teal)
         }
 
-        item {
-            SectionTitle("INLINE MEDIA PREVIEW")
-            OutlinedTextField(
-                value = videoUrl,
-                onValueChange = { videoUrl = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("Paste a direct MP4 video URL") }
-            )
-            VideoPreview(videoUrl, context)
-        }
 
-        item {
-            SectionTitle("QUICK ACCESS")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile("Image", Icons.Default.Image, Modifier.weight(1f))
-                QuickTile("Voice", Icons.Default.Mic, Modifier.weight(1f))
-                QuickTile("Translate", Icons.Default.Translate, Modifier.weight(1f))
-            }
-        }
     }
 }
 
@@ -740,11 +656,21 @@ private fun PrivateArchiveCard(vault: SecureVault) {
     var unlocked by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
+    var selectedChat by remember { mutableStateOf<List<ChatMessage>?>(null) }
     val hasCode = vault.has("archive_lock_code")
+    val messages = remember(refresh, unlocked) { ChatHistoryStore.load(vault) }
+    val sessions = remember(messages) {
+        val groups = mutableListOf<MutableList<ChatMessage>>()
+        messages.forEach { entry ->
+            if (entry.role == "user" || groups.isEmpty()) groups.add(mutableListOf())
+            groups.last().add(entry)
+        }
+        groups.map { it.toList() }.filter { it.isNotEmpty() }.reversed()
+    }
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Private Chat Archive", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
-            Text("Separate code lock • encrypted local history • works offline", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Encrypted local chat history • har conversation date aur time ke saath", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!unlocked) {
                 OutlinedTextField(
                     value = code, onValueChange = { code = it.take(32); message = "" },
@@ -763,17 +689,27 @@ private fun PrivateArchiveCard(vault: SecureVault) {
                 }, modifier = Modifier.fillMaxWidth()) { Text(if (hasCode) "Unlock archive" else "Set archive code") }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Saved messages: ${ChatHistoryStore.load(vault).size}", Modifier.weight(1f), color = Teal)
-                    TextButton(onClick = { unlocked = false }) { Text("Lock") }
+                    Text("Saved conversations: ${sessions.size} • Messages: ${messages.size}", Modifier.weight(1f), color = Teal)
+                    TextButton(onClick = { unlocked = false; selectedChat = null }) { Text("Lock") }
                 }
-                val messages = ChatHistoryStore.load(vault)
-                if (messages.isEmpty()) Text("Abhi chat history empty hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    messages.forEach { entry ->
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                Text(entry.role.uppercase(), fontSize = 9.sp, color = Accent, fontWeight = FontWeight.Bold)
-                                Text(entry.text, fontSize = 12.sp)
+                if (sessions.isEmpty()) Text("Abhi chat history empty hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sessions.forEachIndexed { index, session ->
+                        val firstUser = session.firstOrNull { it.role == "user" }
+                        val started = session.first().createdAt
+                        val dateTime = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
+                            .format(java.util.Date(started))
+                        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Chat ${sessions.size - index}", fontWeight = FontWeight.Bold, color = Accent)
+                                Text(dateTime, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(firstUser?.text.orEmpty().take(140), fontSize = 12.sp, maxLines = 2)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${session.size} messages", Modifier.weight(1f), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Button(onClick = { selectedChat = session }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
+                                        Text("Open")
+                                    }
+                                }
                             }
                         }
                     }
@@ -784,6 +720,27 @@ private fun PrivateArchiveCard(vault: SecureVault) {
             }
             if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         }
+    }
+    selectedChat?.let { session ->
+        val started = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date(session.first().createdAt))
+        AlertDialog(
+            onDismissRequest = { selectedChat = null },
+            title = { Text("Chat • $started") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    session.forEach { entry ->
+                        val stamp = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
+                            .format(java.util.Date(entry.createdAt))
+                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PREMIUM", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(stamp, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(entry.text, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedChat = null }) { Text("Close") }
+            }
+        )
     }
 }
 
