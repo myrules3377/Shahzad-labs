@@ -569,18 +569,33 @@ private fun ToolsScreen(vault: SecureVault) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Status: ${if (error.isNotBlank()) "Error • check message below" else selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else Accent)
-                if (section.id in setOf("study", "code", "media", "visual")) {
+                if (section.id in setOf("study", "code", "media", "visual", "developer")) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(), minLines = 3,
-                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; else -> "Visual brief / prompt / screen requirements" }) }
+                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; "visual" -> "Visual brief / prompt / screen requirements"; else -> "Workflow goal / notes / task / raw text" }) }
                     )
                     Button(
                         onClick = {
                             if (input.isBlank()) error = "Pehle required input enter karein."
                             else if (!busy) {
                                 busy = true; error = ""; output = ""
-                                if (section.id == "visual") {
+                                if (section.id == "developer") {
+                                    if (selectedTool.localOnly) {
+                                        runCatching { output = runLocalTool(selectedTool, input, vault) }
+                                            .onFailure { error = it.message ?: "Developer tool failed." }
+                                        busy = false
+                                    } else if (!vault.has(selectedTool.requiredVaultKey ?: "agent_key")) {
+                                        error = "Not Set: Settings > Agent & Text API mein Gemini-compatible key save karein."
+                                        busy = false
+                                    } else {
+                                        scope.launch {
+                                            try { output = GeminiClient.ask(vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", selectedTool.buildPrompt(input)) }
+                                            catch (e: Exception) { error = e.message ?: "Developer AI request failed." }
+                                            finally { busy = false }
+                                        }
+                                    }
+                                } else if (section.id == "visual") {
                                     if (selectedTool.localOnly) {
                                         runCatching {
                                             output = when (selectedTool.number) {
@@ -662,7 +677,7 @@ private fun ToolsScreen(vault: SecureVault) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; else -> "Run visual tool" })
+                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; else -> "Run developer tool" })
                     }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
                         Text(output, Modifier.padding(13.dp))
@@ -670,7 +685,7 @@ private fun ToolsScreen(vault: SecureVault) {
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
                     Text(
-                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Local URL/SRT/bitrate utilities available hain; audio extraction, transcription upload aur thumbnail extraction ke provider/media-processing adapters abhi pending hain." else if (section.id == "visual") "Visual Studio selected section ke sirf 10 tools load karta hai. Prompt, composition, palette, icon, flowchart aur asset checklist helpers on-device hain. AI caption, wireframe, copy aur review ke liye configured Gemini key chahiye. Image file upload/vision aur actual image rendering abhi connected nahi." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai. Direct GitHub repository read/write, durable archive, actual rollback aur device build execution abhi connected nahi hain.",
+                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Audio extraction, transcription upload aur thumbnail extraction adapters pending hain." else if (section.id == "visual") "Visual Studio mein on-device planners aur Gemini text helpers hain. Actual image upload/vision aur image rendering pending hain." else if (section.id == "developer") "Developer section ke tools 41–50 workflow planning, summarization, decision analysis, formatting, handoff aur local Vault readiness check karte hain. Gemini-backed review tools ke liye Agent & Text API key required hai. Vault diagnostic secret values reveal nahi karta." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
