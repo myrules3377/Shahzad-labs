@@ -118,10 +118,12 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text("Shahzad premium", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).background(if (active) Teal else Accent, CircleShape))
-                Spacer(Modifier.width(6.dp))
-                if (active) Text("AI ACTIVE", fontSize = 9.sp, color = Teal, letterSpacing = 0.5.sp)
+            if (active) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).background(Teal, CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                    Text("AI ACTIVE", fontSize = 9.sp, color = Teal, letterSpacing = 0.5.sp)
+                }
             }
         }
         IconButton(onClick = toggleTheme) {
