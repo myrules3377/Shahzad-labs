@@ -68,6 +68,23 @@ object GitHubDeviceFlow {
         } finally { connection.disconnect() }
     }
 
+    suspend fun verifyRepositoryAccess(token: String, owner: String, repository: String): String = withContext(Dispatchers.IO) {
+        val address = "https://api.github.com/repos/$owner/$repository"
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 10_000; readTimeout = 15_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("User-Agent", "Shahzad-premium-Android")
+        }
+        try {
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("GitHub account verified, but repository access failed (HTTP $code). Check private-repository permissions.")
+            val json = JSONObject(body)
+            if (json.optString("default_branch") != "main") "Repository access verified; default branch is ${json.optString("default_branch")}."
+            else "Repository myrules3377/Shahzad-labs access verified (main branch)."
+        } finally { connection.disconnect() }
+    }
     private fun formPost(address: String, values: Map<String, String>): JSONObject {
         val payload = values.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
