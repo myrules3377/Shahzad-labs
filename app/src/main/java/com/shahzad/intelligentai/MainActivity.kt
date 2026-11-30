@@ -1,0 +1,407 @@
+package com.shahzad.intelligentai
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.launch
+
+private val Accent = Color(0xFF8B7CFF)
+private val Teal = Color(0xFF39D6C5)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val vault = SecureVault(this)
+        setContent { ShahzadApp(vault) }
+    }
+}
+
+@Composable
+private fun ShahzadApp(vault: SecureVault) {
+    var dark by remember { mutableStateOf(true) }
+    var page by remember { mutableStateOf("Home") }
+    var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
+    val colors = if (dark) darkColorScheme(
+        primary = Accent, secondary = Teal, background = Color(0xFF0B0D14),
+        surface = Color(0xFF151925), surfaceVariant = Color(0xFF202638)
+    ) else lightColorScheme(primary = Color(0xFF5A4BD8), secondary = Color(0xFF087F78))
+    MaterialTheme(colorScheme = colors) {
+        if (!unlocked && vault.pinEnabled()) {
+            PinGate(vault) { unlocked = true }
+        } else {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    NavigationBar {
+                        listOf("Home", "Tools", "Settings").forEach { item ->
+                            NavigationBarItem(
+                                selected = page == item,
+                                onClick = { page = item },
+                                icon = { Icon(
+                                    when (item) { "Home" -> Icons.Default.Home; "Tools" -> Icons.Default.GridView; else -> Icons.Default.Settings },
+                                    contentDescription = item
+                                ) },
+                                label = { Text(item) }
+                            )
+                        }
+                    }
+                }
+            ) { padding ->
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                    TopBar(vault, dark, { dark = !dark }, { page = "Settings" })
+                    when (page) {
+                        "Settings" -> VaultScreen(vault)
+                        "Tools" -> ToolsScreen()
+                        else -> HomeScreen(vault)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, settings: () -> Unit) {
+    val active = vault.has("agent_key")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("SHAHZAD INTELLIGENT AI", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(if (active) Teal else Color.Gray, CircleShape))
+                Spacer(Modifier.width(7.dp))
+                Text(if (active) "AGENT ACTIVE" else "AGENT INACTIVE", fontSize = 10.sp, color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
+            }
+        }
+        IconButton(onClick = toggleTheme) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Theme") }
+        IconButton(onClick = settings) { Icon(Icons.Default.Lock, "Settings and lock") }
+    }
+}
+
+@Composable
+private fun HomeScreen(vault: SecureVault) {
+    var prompt by remember { mutableStateOf("") }
+    var reply by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var videoUrl by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val active = vault.has("agent_key")
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("Your AI workspace", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Ask, learn, create and build from one private space.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusPill(if (active) "Text API saved" else "Add Text API key", active)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Keys stay on this device", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        item {
+            SectionTitle("AI AGENT CHAT")
+            OutlinedTextField(
+                value = prompt, onValueChange = { prompt = it },
+                modifier = Modifier.fillMaxWidth(), minLines = 3,
+                placeholder = { Text("Message SHAHZAD INTELLIGENT AI...") },
+                shape = RoundedCornerShape(18.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    if (!active) { error = "Settings > Agent & Text API mein apni Gemini key save karein." }
+                    else if (prompt.isNotBlank() && !busy) {
+                        busy = true; error = ""; reply = ""
+                        scope.launch {
+                            try { reply = GeminiClient.ask(vault.get("agent_key") ?: "", vault.get("agent_model") ?: "gemini-2.0-flash", prompt) }
+                            catch (e: Exception) { error = e.message ?: "Request failed." }
+                            finally { busy = false }
+                        }
+                    }
+                },
+                enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else { Icon(Icons.Default.Send, null); Spacer(Modifier.width(8.dp)); Text("Send message") }
+            }
+            if (reply.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp)) {
+                Text(reply, Modifier.padding(16.dp))
+            }
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        }
+        item {
+            SectionTitle("VIDEO PREVIEW")
+            OutlinedTextField(videoUrl, { videoUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Paste a direct video URL (MP4, HLS)") })
+            VideoPreview(videoUrl, context)
+        }
+        item {
+            SectionTitle("QUICK ACCESS")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTile("Image", Icons.Default.Image, Modifier.weight(1f))
+                QuickTile("Voice", Icons.Default.Mic, Modifier.weight(1f))
+                QuickTile("Translate", Icons.Default.Translate, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoPreview(url: String, context: Context) {
+    var playing by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(false) }
+    val player = remember {
+        ExoPlayer.Builder(context).build()
+    }
+    DisposableEffect(url) {
+        if (url.startsWith("https://") || url.startsWith("http://")) {
+            player.setMediaItem(MediaItem.fromUri(url))
+            player.prepare()
+        } else { player.stop(); player.clearMediaItems() }
+        onDispose { }
+    }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+    Column(Modifier.fillMaxWidth()) {
+        Surface(color = Color.Black, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().height(190.dp)) {
+            if (url.startsWith("https://") || url.startsWith("http://")) {
+                AndroidView(factory = {
+                    PlayerView(it).apply {
+                        this.player = player
+                        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        useController = true
+                    }
+                }, modifier = Modifier.fillMaxSize())
+            } else Box(contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.PlayCircle, null, tint = Color.White, modifier = Modifier.size(44.dp))
+                    Text("Video preview appears here", color = Color.White)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Inline player • supported direct URLs", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row {
+                IconButton(onClick = { if (player.isPlaying) player.pause() else player.play(); playing = player.isPlaying }) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause")
+                }
+                IconButton(onClick = { fullscreen = true }) { Icon(Icons.Default.Fullscreen, "Fullscreen") }
+                IconButton(onClick = {
+                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                        val request = DownloadManager.Request(Uri.parse(url)).setTitle("Video download")
+                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                    }
+                }) { Icon(Icons.Default.Download, "Download") }
+            }
+        }
+    }
+    if (fullscreen) AlertDialog(
+        onDismissRequest = { fullscreen = false },
+        confirmButton = { TextButton(onClick = { fullscreen = false }) { Text("Close") } },
+        text = { AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } }, modifier = Modifier.fillMaxWidth().height(260.dp)) }
+    )
+}
+
+@Composable
+private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    Surface(modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = Accent)
+            Text(label, fontSize = 12.sp)
+        }
+    }
+}
+
+private data class VaultSection(val title: String, val keyName: String, val fields: List<Pair<String, String>>, val note: String)
+
+@Composable
+private fun VaultScreen(vault: SecureVault) {
+    val sections = listOf(
+        VaultSection("1. Agent & Text API", "agent_key", listOf("API key" to "agent_key", "Model" to "agent_model"), "Gemini text chat is wired in Phase 1."),
+        VaultSection("2. Picture & Image API", "image_key", listOf("API key" to "image_key", "Model / config" to "image_model"), "Image provider connection is prepared for the next phase."),
+        VaultSection("3. Audio & Voice API", "audio_key", listOf("API key" to "audio_key", "Voice / model" to "audio_model"), "Voice provider connection is prepared for the next phase."),
+        VaultSection("4. Video & Translation API", "video_key", listOf("API key" to "video_key", "Video / translation model" to "video_model"), "Video preview works with direct media URLs; provider automation comes later."),
+        VaultSection("5. GitHub & Build API", "github_token", listOf("Personal access token" to "github_token"), "Target: myrules3377/shahzad-labs • branch: main"),
+    )
+    var refresh by remember { mutableIntStateOf(0) }
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var pinMessage by remember { mutableStateOf("") }
+    var showSecrets by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("API VAULT", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Six private sections • encrypted on this device", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(sections) { section ->
+            VaultCard(section, vault, showSecrets) { refresh++ }
+        }
+        item {
+            var securityRefresh by remember { mutableIntStateOf(0) }
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("6. Security & Private Lock", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(if (vault.hasPin()) "PIN is configured" else "PIN not set", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("New PIN (4–8 digits)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(confirmPin, { confirmPin = it.filter(Char::isDigit).take(8) }, label = { Text("Confirm PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        if (pin.length < 4 || pin != confirmPin) pinMessage = "PIN 4–8 digits ka ho aur dono fields match karein."
+                        else { vault.setPin(pin.toCharArray()); pin = ""; confirmPin = ""; pinMessage = "PIN saved."; securityRefresh++ }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save / change PIN") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("App lock", Modifier.weight(1f))
+                        Switch(checked = vault.pinEnabled(), onCheckedChange = {
+                            if (it && !vault.hasPin()) pinMessage = "Pehle PIN set karein." else { vault.setLockEnabled(it); securityRefresh++ }
+                        })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Show masked keys", Modifier.weight(1f))
+                        Switch(showSecrets, { showSecrets = it })
+                    }
+                    if (pinMessage.isNotBlank()) Text(pinMessage, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
+        item { Text("Key status means saved locally; provider validity is checked when that service is called.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
+private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, changed: () -> Unit) {
+    var keyValue by remember { mutableStateOf(vault.get(section.keyName) ?: "") }
+    var config by remember { mutableStateOf("") }
+    var modelKey by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf(if (vault.has(section.keyName)) "Active" else "Not Set") }
+    LaunchedEffect(section.keyName) {
+        keyValue = vault.get(section.keyName) ?: ""
+        modelKey = section.fields.getOrNull(1)?.second ?: ""
+        config = if (modelKey.isNotBlank()) vault.get(modelKey) ?: "" else ""
+    }
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(section.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                StatusPill(status, status == "Active")
+            }
+            section.fields.forEachIndexed { index, field ->
+                if (index == 0) {
+                    OutlinedTextField(
+                        value = keyValue, onValueChange = { keyValue = it },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(field.first) },
+                        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation()
+                    )
+                } else {
+                    OutlinedTextField(config, { config = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(field.first) })
+                }
+            }
+            Text(section.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = {
+                vault.put(section.keyName, keyValue.trim())
+                if (modelKey.isNotBlank()) vault.put(modelKey, config.trim())
+                status = if (keyValue.isNotBlank()) "Active" else "Not Set"
+                changed()
+            }, modifier = Modifier.fillMaxWidth()) { Text("Save section") }
+        }
+    }
+}
+
+@Composable
+private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(52.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("SHAHZAD INTELLIGENT AI", fontWeight = FontWeight.Bold)
+        Text("Enter your private PIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+        Button(onClick = {
+            if (vault.verifyPin(pin.toCharArray())) { pin = ""; error = ""; onUnlock() }
+            else { pin = ""; error = "Incorrect PIN. Try again." }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Unlock") }
+        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun ToolsScreen() {
+    val tabs = listOf("Research", "Create", "Media", "Productivity", "Developer")
+    var selected by remember { mutableIntStateOf(0) }
+    val toolSets = listOf(
+        listOf("Web research", "Summarize", "Explain", "Fact check", "Study helper", "Translate", "Writing", "Ideas", "Q&A", "Notes"),
+        listOf("Image prompt", "Image edit", "Design brief", "Poster", "Logo concept", "Story", "Presentation", "Caption", "Diagram", "Creative draft"),
+        listOf("Video preview", "Video download", "Audio player", "Voice input", "Text to speech", "Transcription", "Subtitles", "Language convert", "Media library", "Format helper"),
+        listOf("Task list", "Planner", "Reminders", "Checklist", "Calendar notes", "Document helper", "Email draft", "Meeting notes", "Calculator", "File organizer"),
+        listOf("GitHub repos", "Read files", "Create file", "Update file", "Commit changes", "Branch overview", "Workflow status", "Build APK", "Code explain", "Debug helper")
+    )
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("50 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Five categories • ten tool slots each", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ScrollableTabRow(selectedTabIndex = selected) {
+            tabs.forEachIndexed { index, title -> Tab(selected == index, { selected = index }, text = { Text(title) }) }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 14.dp)) {
+            items(toolSets[selected]) { tool ->
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Build, null, tint = Accent)
+                        Spacer(Modifier.width(12.dp))
+                        Text(tool, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                        Text("Planned", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = Accent, modifier = Modifier.padding(bottom = 8.dp))
+}
+@Composable
+private fun StatusPill(label: String, active: Boolean) {
+    Surface(color = if (active) Teal.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
+        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 10.sp, color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
