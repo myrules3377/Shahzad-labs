@@ -22,17 +22,17 @@ object PublicWebClient {
         } ?: throw IllegalStateException("Public sources abhi respond nahi kar rahe. Internet check karke dobara try karein.")
 
         val detected = InternetAssistant.detectLanguage(raw)
-        val followUps = InternetAssistant.followUps(query).joinToString("\\n") { "• " + it }
+        val followUps = InternetAssistant.followUps(query).joinToString("\n") { "• " + it }
         return buildString {
-            append("AI Status: Inactive\\n")
-            append("Source Status: Public Web • Wikipedia / DuckDuckGo / Public Library\\n")
-            append("Language detected: " + detected + "\\n")
-            append("Public topic searched: " + query + "\\n\\n")
-            append("Answer from public sources\\n")
+            append("AI Status: Inactive\n")
+            append("Source Status: Public Web • Wikipedia / DuckDuckGo / Public Library\n")
+            append("Language detected: " + detected + "\n")
+            append("Public topic searched: " + query + "\n\n")
+            append("Answer from public sources\n")
             append(result)
-            append("\\n\\nSuggested follow-up questions\\n")
+            append("\n\nSuggested follow-up questions\n")
             append(followUps)
-            append("\\n\\nSource note: Public summaries and catalogue records may be incomplete; verify important information at the cited source.")
+            append("\n\nSource note: Public summaries and catalogue records may be incomplete; verify important information at the cited source.")
         }
     }
 
