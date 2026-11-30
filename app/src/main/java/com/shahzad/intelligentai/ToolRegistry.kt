@@ -156,7 +156,11 @@ object ToolRegistry {
         tool(82, "language", "Active Language State Enforcer", "Show the language currently saved for this chat.", listOf(topic), "Read the active chat language preference.", localOnly = true),
         tool(83, "language", "Multi-language Translator", "Translate supplied text into the saved reply language.", listOf(topic, style), "Translate supplied text into the selected language while preserving meaning.", localOnly = true),
         tool(84, "language", "Output Language Verifier & Rewriter", "Check whether supplied text matches the selected language and rewrite if needed.", listOf(topic), "Verify the output language against the saved preference and translate if it does not match.", localOnly = true),
-        tool(85, "language", "Tone & Clarity Polisher", "Clean spacing and improve readable formatting.", listOf(topic, style), "Polish supplied text for clarity and consistent formatting without changing meaning.", localOnly = true)
+        tool(85, "language", "Tone & Clarity Polisher", "Clean spacing and improve readable formatting.", listOf(topic, style), "Polish supplied text for clarity and consistent formatting without changing meaning.", localOnly = true),
+        tool(86, "library", "Simple-to-Logical Question Converter", "Turn an ordinary question into clear analytical questions.", listOf(topic), "Convert a broad question into definition, why, how, evidence, assumptions and example questions.", localOnly = true),
+        tool(87, "library", "What / Why / How Information Structurer", "Organize supplied text into a clear information structure.", listOf(topic), "Extract what, why, how and key points only when supported by supplied text; mark gaps instead of guessing.", localOnly = true),
+        tool(88, "library", "Human Psychology & Bias Literacy", "Explain common cognitive biases for awareness and critical thinking.", listOf(topic), "Explain cognitive biases and persuasion patterns for recognition and media literacy, not manipulation.", localOnly = true),
+        tool(89, "library", "Logic & Argument Mapper", "Map premises, evidence, conclusions and assumptions.", listOf(topic), "Organize a supplied argument and list evidence checks, assumptions and alternative explanations without claiming proof.", localOnly = true)
     )
 
     fun toolsFor(sectionId: String): List<ToolDefinition> = allTools.filter { it.sectionId == sectionId }
