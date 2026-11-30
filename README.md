@@ -33,8 +33,14 @@ GitHub token entry is local storage only in this phase; no remote GitHub action 
 
 - The visible product name is standardized as **Shahzad premium**.
 - A five-section tool registry defines 50 tools; the loader displays only the selected section's 10 tools at a time.
-- Study & Writing (tools 1–10) are executable through the user's saved Gemini text API key.
-- VIP Code & Change History (tools 11–20) has names, descriptions, parameter contracts and explicit planned status in the UI. GitHub API operations, code editing, durable change archives, rollback, build checks and release automation are not yet implemented.
+- Study & Writing (tools 1–10) run through the user's saved Gemini text API key.
+- VIP Code & Change History (tools 11–20) run Gemini analysis on user-supplied code, errors, diffs and build logs, and generate code-change, audit, rollback and release-note proposals.
+- Direct GitHub repository reads/writes, persistent change archives, actual snapshot/rollback operations and running Android builds from inside the app are not connected; these tools do not claim to perform those actions.
 - Sections 3–5 reserve the remaining 30 tool slots for future media, productivity and developer workflows.
 - Tool status is honest: a saved API key is not proof of provider validity; tools marked planned are not presented as live.
 - No backend server or pairing code is introduced. API calls remain direct from the Android client. Avoid embedding keys in source code or commits.
+
+
+## Phase 2 tool behavior
+
+The app loads one selected mode at a time (10 tools per section, 50 catalog entries total). Study and code-analysis modes use the configured Gemini text API directly from the Android app. Code tools analyze only the content the user supplies and produce reviewable proposals or audit-record drafts; they do not silently edit files, access GitHub, persist an archive, roll back commits, or run builds. Provider availability, quotas and network connectivity still apply.
