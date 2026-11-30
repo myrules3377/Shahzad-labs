@@ -41,9 +41,9 @@ object KnowledgeCatalogue {
             if (records.size >= limit || docs.length() < perPage) break
         }
         if (records.isEmpty()) return "No public catalogue records found. Try a broader topic."
-        val listing = records.mapIndexed { i, r -> "\${i + 1}. \${r.title} — \${r.author} (\${r.year})\\nCategory: \${r.category}\\n\${r.url}" }
-        return "PUBLIC KNOWLEDGE CATALOGUE • \${records.size} records\\nCapacity: up to $MAX_INDEX_RECORDS live public records per search\\n\\n" +
-            listing.joinToString("\\n\\n") + "\\n\\nSource: Open Library. Catalogue records do not guarantee free full-text access."
+        val listing = records.mapIndexed { i, r -> "${i + 1}. ${r.title} — ${r.author} (${r.year})\nCategory: ${r.category}\n${r.url}" }
+        return "PUBLIC KNOWLEDGE CATALOGUE • ${records.size} records\nCapacity: up to $MAX_INDEX_RECORDS live public records per search\n\n" +
+            listing.joinToString("\n\n") + "\n\nSource: Open Library. Catalogue records do not guarantee free full-text access."
     }
     fun classify(text: String): String {
         val s = text.lowercase()
