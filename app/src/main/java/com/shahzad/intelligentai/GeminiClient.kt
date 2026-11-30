@@ -25,7 +25,7 @@ object GeminiClient {
                     } catch (failure: Exception) {
                         lastFailure = failure.message ?: failure.javaClass.simpleName
                         val code = (failure as? GeminiRequestException)?.httpCode
-                        val retryable = if (failure is GeminiRequestException) code in setOf(408, 429, 500, 502, 503, 504) else failure is IOException || failure is SocketTimeoutException
+                        val retryable = if (failure is GeminiRequestException) (code != null && code in setOf(408, 429, 500, 502, 503, 504)) else failure is IOException || failure is SocketTimeoutException
                         if (code == 401 || code == 403) break@modelLoop
                         if (retryable && attempt < 2) {
                             try { Thread.sleep(650L * (1L shl attempt)) }
