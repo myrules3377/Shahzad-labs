@@ -466,6 +466,8 @@ private fun ToolsScreen(vault: SecureVault) {
                         Text(section.title, fontWeight = FontWeight.Bold)
                         Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Loaded now: ${tools.size}/50 total tools", fontSize = 11.sp, color = Accent)
+                        val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
+                        Text("Section status: ${if (error.isNotBlank()) "Error" else if (sectionReady) "Active" else "Not Set"}", fontSize = 11.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -484,7 +486,8 @@ private fun ToolsScreen(vault: SecureVault) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("${tool.number}. ${tool.name}", fontWeight = FontWeight.Medium)
-                            Text(tool.statusLabel(vault), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val toolStatus = if (chosen && error.isNotBlank()) "Error • last request failed" else tool.statusLabel(vault)
+                            Text(toolStatus, fontSize = 10.sp, color = if (toolStatus.startsWith("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (chosen) Icon(Icons.Default.ChevronRight, null)
                     }
@@ -501,7 +504,7 @@ private fun ToolsScreen(vault: SecureVault) {
                     Text("• ${parameter.name}: ${parameter.description}", fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Status: ${selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = Accent)
+                Text("Status: ${if (error.isNotBlank()) "Error • check message below" else selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else Accent)
                 if (section.id in setOf("study", "code", "media", "visual")) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
@@ -523,7 +526,7 @@ private fun ToolsScreen(vault: SecureVault) {
                                                 36 -> VisualToolEngine.designIconBadge(input)
                                                 37 -> VisualToolEngine.buildDiagramText(input)
                                                 39 -> VisualToolEngine.makeAssetChecklist(input)
-                                                else -> error("Is visual tool ka local handler available nahi.")
+                                                else -> throw IllegalStateException("Is visual tool ka local handler available nahi.")
                                             }
                                         }.onFailure { error = it.message ?: "Visual planning failed." }
                                         busy = false
