@@ -153,10 +153,10 @@ object InputSpellingGrammarChecker {
             val alternatives = spellingDistractors[right.lowercase(Locale.ROOT)].orEmpty()
             alternatives.forEach { bad ->
                 val replacement = if (right.firstOrNull()?.isUpperCase() == true) bad.replaceFirstChar { it.titlecase(Locale.ROOT) } else bad
-                val variant = Regex("(?i)\\b\${Regex.escape(right)}\\b").replace(correctText, replacement)
+                val variant = Regex("(?i)\\b${Regex.escape(right)}\\b").replace(correctText, replacement)
                 if (variant != correctText) distractors += variant
             }
-            if (distractors.isEmpty()) distractors += Regex("(?i)\\b\${Regex.escape(right)}\\b").replace(correctText, wrong)
+            if (distractors.isEmpty()) distractors += Regex("(?i)\\b${Regex.escape(right)}\\b").replace(correctText, wrong)
         }
         if (original != correctText) distractors += original
         val uniqueDistractors = distractors.map { it.trim() }.filter { it.isNotBlank() && it != correctText }.distinct()
@@ -172,11 +172,11 @@ object InputSpellingGrammarChecker {
         val correctIndex = options.indexOf(correctText)
         val explanation = grammarReason.ifBlank {
             val pair = firstCorrection.firstOrNull()
-            if (pair != null) "‘\${pair.first}’ ki standard spelling ‘\${pair.second}’ hai."
-            else "Option \${'A' + correctIndex} mein spelling aur sentence structure durust hai."
+            if (pair != null) "‘${pair.first}’ ki standard spelling ‘${pair.second}’ hai."
+            else "Option ${'A' + correctIndex} mein spelling aur sentence structure durust hai."
         }
         return GrammarSuggestion(
-            problem = "Spelling/grammar mein mumkin ghalti: \${found.distinct().joinToString(", ")}",
+            problem = "Spelling/grammar mein mumkin ghalti: ${found.distinct().joinToString(", ")}",
             options = options,
             correctOptionIndex = correctIndex,
             explanation = explanation
