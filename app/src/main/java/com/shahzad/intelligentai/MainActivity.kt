@@ -963,8 +963,6 @@ private fun GitHubConnectCard(vault: SecureVault) {
 }
 
 @Composable
-
-@Composable
 private fun DriveLibraryCard(vault: SecureVault) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
@@ -1080,6 +1078,7 @@ private fun DriveLibraryCard(vault: SecureVault) {
     }
 }
 
+@Composable
 private fun ChatLanguageCard(vault: SecureVault) {
     var language by remember { mutableStateOf(vault.get("chat_language") ?: "Auto-detect") }
     var saved by remember { mutableStateOf(false) }
