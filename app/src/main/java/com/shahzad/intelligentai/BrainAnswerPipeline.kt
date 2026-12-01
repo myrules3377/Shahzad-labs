@@ -91,8 +91,12 @@ object BrainAnswerPipeline {
         val start = raw.indexOf(startMarker, ignoreCase = true)
         if (start < 0) return ""
         val contentStart = start + startMarker.length
-        val end = raw.indexOf(endMarker, contentStart, ignoreCase = true)
-        return raw.substring(contentStart, if (end >= 0) end else raw.length).trim()
+        val endCandidates = listOf(endMarker, "STRICT PRESENTATION RULES:")
+            .distinct()
+            .map { raw.indexOf(it, contentStart, ignoreCase = true) }
+            .filter { it >= 0 }
+        val end = endCandidates.minOrNull() ?: raw.length
+        return raw.substring(contentStart, end).trim()
     }
 
     private fun parseSource(raw: String): Source? {
