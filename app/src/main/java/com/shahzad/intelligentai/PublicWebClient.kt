@@ -2,24 +2,16 @@ package com.shahzad.intelligentai
 
 object PublicWebClient {
     fun answer(prompt: String, privacyFilterOn: Boolean = false, responseLanguage: String = ""): String {
-        val raw = prompt.substringAfterLast("User input:", prompt).trim()
+        val raw = QuestionText.extract(prompt)
         if (privacyFilterOn && containsClearPrivateData(raw)) {
             throw IllegalStateException("Public web fallback paused because this message contains a credential or personal identifier. Remove that detail and ask the public topic separately.")
         }
         val query = extractPublicQuery(raw)
         if (query.isBlank()) throw IllegalStateException("Sawal ka public topic samajh nahi aaya. Topic ya main question dobara likhein.")
 
-        val bookLike = Regex("(?i)\\b(book|books|novel|author|writer|library|textbook|isbn|gutenberg|open library|reading)\\b").containsMatchIn(query)
-        val result = if (bookLike) {
-            runCatching { LibraryResearchEngine.run(51, query) }.getOrNull()
-                ?: runCatching { LibraryResearchEngine.run(52, query) }.getOrNull()
-                ?: runCatching { InternetAssistant.getWikipediaSummary(query) }.getOrNull()
-                ?: runCatching { InternetAssistant.quickFacts(query) }.getOrNull()
-        } else {
-            runCatching { InternetAssistant.getWikipediaSummary(query) }.getOrNull()
-                ?: runCatching { InternetAssistant.quickFacts(query) }.getOrNull()
-                ?: runCatching { LibraryResearchEngine.run(51, query) }.getOrNull()
-        } ?: throw IllegalStateException("Public sources abhi respond nahi kar rahe. Internet check karke dobara try karein.")
+        val result = runCatching { InternetAssistant.getWikipediaSummary(query) }.getOrNull()
+            ?: runCatching { InternetAssistant.quickFacts(query) }.getOrNull()
+            ?: throw IllegalStateException("Public web sources abhi respond nahi kar rahe. Internet check karke dobara try karein.")
 
         val translatedResult = if (responseLanguage.isBlank()) result else runCatching {
             LanguageToolEngine.verifyAndRewrite(result, responseLanguage)
