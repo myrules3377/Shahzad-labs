@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
 private fun ShahzadApp(vault: SecureVault) {
     var dark by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf("Home") }
+    var chatSessionStartedAt by remember { mutableLongStateOf(0L) }
     var manualSectionId by remember { mutableStateOf<String?>(null) }
     var manualToolId by remember { mutableStateOf<String?>(null) }
     var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
@@ -76,27 +77,54 @@ private fun ShahzadApp(vault: SecureVault) {
         if (!unlocked && vault.pinEnabled()) {
             PinGate(vault) { unlocked = true }
         } else {
-            Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    PremiumBottomNavigation(
+                        selectedPage = page,
+                        onSelect = { selected ->
+                            page = selected
+                            if (selected == "Chat") chatSessionStartedAt = 0L
+                        }
+                    )
+                }
+            ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     Text("SP", Modifier.align(Alignment.Center), color = Accent.copy(alpha = 0.035f),
                         fontSize = 112.sp, fontWeight = FontWeight.Black)
                     Column(Modifier.fillMaxSize()) {
                         TopBar(vault, dark, { dark = !dark }, { page = "Home" }, { page = "Settings" },
-                            { page = "Tools" }, { page = "Archive" })
+                            { page = "More" }, { page = "Archive" }, onNewChat = {
+                                chatSessionStartedAt = System.currentTimeMillis()
+                                page = "Chat"
+                            })
                         when (page) {
                             "Settings" -> VaultScreen(vault)
-                            "Tools" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
+                            "Tools", "More", "Explore" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
                                 manualSectionId = sectionId
                                 manualToolId = toolId
                             }
                             "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                Text("PRIVATE CHAT ARCHIVE", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                 PrivateArchiveCard(vault)
                             }
-                            else -> HomeScreen(vault, manualSectionId, manualToolId) {
+                            "Library" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                                Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                DriveLibraryCard(vault)
+                            }
+                            "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) {
                                 manualSectionId = null
                                 manualToolId = null
                             }
+                            else -> PremiumHomeDashboard(
+                                onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
+                                onTools = { page = "More" },
+                                onExplore = { page = "Explore" },
+                                onLibrary = { page = "Library" },
+                                onHistory = { page = "Archive" },
+                                onSettings = { page = "Settings" },
+                                onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" }
+                            )
                         }
                     }
                 }
@@ -106,7 +134,7 @@ private fun ShahzadApp(vault: SecureVault) {
 }
 
 @Composable
-private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, home: () -> Unit, settings: () -> Unit, tools: () -> Unit, archive: () -> Unit) {
+private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, home: () -> Unit, settings: () -> Unit, tools: () -> Unit, archive: () -> Unit, onNewChat: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
@@ -134,11 +162,13 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
                 Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(text = { Text("New Chat") }, leadingIcon = { Icon(Icons.Default.Add, null) },
+                    onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; home() })
-                DropdownMenuItem(text = { Text("Tools") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
+                DropdownMenuItem(text = { Text("All Online Tools") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
                     onClick = { menuExpanded = false; tools() })
-                DropdownMenuItem(text = { Text("Private Chat Archive") }, leadingIcon = { Icon(Icons.Default.History, null) },
+                DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
                     onClick = { menuExpanded = false; archive() })
                 DropdownMenuItem(text = { Text("Settings & API Vault") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                     onClick = { menuExpanded = false; settings() })
@@ -235,7 +265,7 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 }
 
 @Composable
-private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, clearManualSelection: () -> Unit) {
+private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
@@ -249,7 +279,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var grammarSuggestion by remember { mutableStateOf<GrammarSuggestion?>(null) }
     var approvedGrammarText by remember { mutableStateOf("") }
     var awaitingCustomCorrection by remember { mutableStateOf(false) }
-    var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault)) }
+    var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }) }
     var lastSavedReply by remember { mutableStateOf("") }
     var showQuickTest by remember { mutableStateOf(false) }
     var testTopic by remember { mutableStateOf("") }
@@ -262,7 +292,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
             ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply))
-            chatHistory = ChatHistoryStore.load(vault)
+            chatHistory = ChatHistoryStore.load(vault).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
             lastSavedReply = reply
         }
         if (reply.isNotBlank() && reply != lastQuizReply && lastSubmittedPrompt.isNotBlank()) {
