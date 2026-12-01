@@ -27,4 +27,11 @@ class AgentToolBindingTest {
         assertNotNull(route)
         assertEquals(24, route!!.tool.number)
     }
+
+    @Test
+    fun mediaGenerationRequestsReachTheAgentRouter() {
+        assertEquals(31, SmartToolRouter.select("Generate image of a mountain")!!.tool.number)
+        assertEquals(21, SmartToolRouter.select("Generate video about space")!!.tool.number)
+        assertEquals(47, SmartToolRouter.select("Create PDF from these notes")!!.tool.number)
+    }
 }
