@@ -48,10 +48,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 
-private val Accent = Color(0xFFFF3B4F)
-private val Teal = Color(0xFFFF806A)
-private val RoyalInk = Color(0xFF08090D)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,7 +88,7 @@ private fun ShahzadApp(vault: SecureVault) {
                 }
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding).vipWallpaper(vipPalette)) {
-                    Text("SP", Modifier.align(Alignment.Center), color = Accent.copy(alpha = 0.035f),
+                    Text("SP", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.035f),
                         fontSize = 112.sp, fontWeight = FontWeight.Black)
                     Column(Modifier.fillMaxSize()) {
                         TopBar(vault, dark, { dark = !dark }, { page = "Chat"; chatSessionStartedAt = System.currentTimeMillis() }, { page = "Settings" },
@@ -107,11 +103,11 @@ private fun ShahzadApp(vault: SecureVault) {
                                 manualToolId = null
                             }
                             "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 PrivateArchiveCard(vault)
                             }
                             "Library" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 DriveLibraryCard(vault)
                             }
                             "Chat" -> key(chatSessionStartedAt) {
@@ -147,19 +143,19 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
         Surface(
             shape = RoundedCornerShape(15.dp),
             color = Color(0xFF122B2B),
-            border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
+            border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
             modifier = Modifier.size(46.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text("SP", color = Accent, fontSize = 21.sp, fontWeight = FontWeight.Black)
+                Text("SP", color = MaterialTheme.colorScheme.primary, fontSize = 21.sp, fontWeight = FontWeight.Black)
             }
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text("Shahzad premium", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text("Shahzad premium", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
         IconButton(onClick = toggleTheme) {
-            Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme", tint = Accent)
+            Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme", tint = MaterialTheme.colorScheme.primary)
         }
         Box {
             IconButton(onClick = { menuExpanded = true }) {
@@ -367,18 +363,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("Shahzad premium", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text("Shahzad premium", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
 
         items(chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0).takeLast(40), key = { it.id }) { message ->
             Surface(
                 color = if (message.role == "user") Color(0xFF17372F) else MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (message.role == "user") Teal.copy(alpha = 0.45f) else Accent.copy(alpha = 0.25f)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (message.role == "user") MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
+                    Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Color.White else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
                 }
             }
@@ -389,12 +385,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.7f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text(if (quizQuestions.size == 10) "DEEP TEST • 10 MCQS" else "RELATED MCQ", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        Text("Topic: ${lastSubmittedPrompt.take(100)}", color = Teal, fontSize = 12.sp)
+                        Text(if (quizQuestions.size == 10) "DEEP TEST • 10 MCQS" else "RELATED MCQ", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("Topic: ${lastSubmittedPrompt.take(100)}", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
                         if (quizQuestions.isEmpty()) {
                             Text(if (quizError.isBlank()) "Deep Research: related MCQ tayar ho raha hai..." else ChatAnswerSanitizer.clean(quizError),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -420,7 +416,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     val correct = selectedQuizAnswers[index] == question.correctIndex
                                     Text(
                                         (if (correct) "Durust. " else "Sahi jawab: ${question.options[question.correctIndex]}. ") + question.explanation,
-                                        color = if (correct) Teal else MaterialTheme.colorScheme.error,
+                                        color = if (correct) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -433,7 +429,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             ) { Text("Submit / Check Answers") }
                             if (quizSubmitted) {
                                 Text("Score: ${quizQuestions.indices.count { selectedQuizAnswers[it] == quizQuestions[it].correctIndex }} / ${quizQuestions.size}",
-                                    color = Teal, fontWeight = FontWeight.Bold)
+                                    color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                             }
                         }
                         TextButton(onClick = { showQuickTest = false }) { Text("Close test") }
@@ -447,7 +443,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.55f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(15.dp)) {
@@ -471,7 +467,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             if (grammarSuggestion != null) {
                 Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Spelling & Grammar Suggestion", fontWeight = FontWeight.Bold, color = Accent)
+                        Text("Spelling & Grammar Suggestion", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         Text("Problem: ${grammarSuggestion!!.problem}")
                         grammarSuggestion!!.options.forEachIndexed { index, option ->
                             OutlinedButton(onClick = {
@@ -486,7 +482,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         }
                         Text(
                             "Sahi jawab: ${('A'.code + grammarSuggestion!!.correctOptionIndex).toChar()}",
-                            color = Teal,
+                            color = MaterialTheme.colorScheme.secondary,
                             fontWeight = FontWeight.Bold
                         )
                         Text("Wajah: ${grammarSuggestion!!.explanation}", fontSize = 12.sp)
@@ -659,7 +655,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     dismissButton = { TextButton(onClick = { privacyPending = "" }) { Text("Cancel") } }
                 )
             }
-            if (busy) Text("Deep Research", fontSize = 11.sp, color = Teal, fontWeight = FontWeight.SemiBold)
+            if (busy) Text("Deep Research", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
         }
 
 
@@ -784,7 +780,7 @@ private fun VideoPreview(url: String, context: Context) {
 private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
     Surface(modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = Accent)
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
             Text(label, fontSize = 12.sp)
         }
     }
@@ -818,10 +814,10 @@ private fun VaultScreen(vault: SecureVault) {
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Privacy Filter", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
+                    Text("Privacy Filter", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
                     Text(if (privacyEnabled) "On • sensitive-looking credentials require your confirmation before public sharing." else "Off • no content screening; long and multi-line messages are not blocked.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (privacyEnabled) "ON" else "OFF", Modifier.weight(1f), color = if (privacyEnabled) Teal else Accent, fontWeight = FontWeight.Bold)
+                        Text(if (privacyEnabled) "ON" else "OFF", Modifier.weight(1f), color = if (privacyEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Switch(checked = privacyEnabled, onCheckedChange = {
                             privacyEnabled = it
                             vault.put("privacy_filter_enabled", it.toString())
@@ -887,7 +883,7 @@ private fun PrivateArchiveCard(vault: SecureVault) {
     }
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Private Chat Archive", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
+            Text("Private Chat Archive", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
             Text("Encrypted local chat history • har conversation date aur time ke saath", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!unlocked) {
                 OutlinedTextField(
@@ -907,7 +903,7 @@ private fun PrivateArchiveCard(vault: SecureVault) {
                 }, modifier = Modifier.fillMaxWidth()) { Text(if (hasCode) "Unlock archive" else "Set archive code") }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Saved conversations: ${sessions.size} • Messages: ${messages.size}", Modifier.weight(1f), color = Teal)
+                    Text("Saved conversations: ${sessions.size} • Messages: ${messages.size}", Modifier.weight(1f), color = MaterialTheme.colorScheme.secondary)
                     TextButton(onClick = { unlocked = false; selectedChat = null }) { Text("Lock") }
                 }
                 if (sessions.isEmpty()) Text("Abhi chat history empty hai.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -919,7 +915,7 @@ private fun PrivateArchiveCard(vault: SecureVault) {
                             .format(java.util.Date(started))
                         Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                             Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text("Chat ${sessions.size - index}", fontWeight = FontWeight.Bold, color = Accent)
+                                Text("Chat ${sessions.size - index}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 Text(dateTime, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(firstUser?.text.orEmpty().take(140), fontSize = 12.sp, maxLines = 2)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -950,7 +946,7 @@ private fun PrivateArchiveCard(vault: SecureVault) {
                     session.forEach { entry ->
                         val stamp = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
                             .format(java.util.Date(entry.createdAt))
-                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PREMIUM", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PREMIUM", color = if (entry.role == "user") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(stamp, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(entry.text, fontSize = 13.sp)
                     }
@@ -974,7 +970,7 @@ private fun GitHubConnectCard(vault: SecureVault) {
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Code, null, tint = Accent)
+                Icon(Icons.Default.Code, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text("GitHub Browser Sign-In", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
@@ -987,8 +983,8 @@ private fun GitHubConnectCard(vault: SecureVault) {
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text("Enter this code on GitHub", fontSize = 11.sp)
-                        Text(userCode, fontSize = 25.sp, fontWeight = FontWeight.Black, color = Accent)
-                        Text("github.com/login/device", fontSize = 11.sp, color = Teal)
+                        Text(userCode, fontSize = 25.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                        Text("github.com/login/device", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
@@ -1102,7 +1098,7 @@ private fun DriveLibraryCard(vault: SecureVault) {
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Cloud, null, tint = Accent)
+                Icon(Icons.Default.Cloud, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text("Google Drive & Study Files", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
@@ -1112,7 +1108,7 @@ private fun DriveLibraryCard(vault: SecureVault) {
                 Spacer(Modifier.width(6.dp))
                 Text("(+) Book / PDF Upload")
             }
-            Text("Saved files: ${documents.length()}", color = Teal, fontWeight = FontWeight.SemiBold)
+            Text("Saved files: ${documents.length()}", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
             for (index in 0 until documents.length()) {
                 val doc = documents.optJSONObject(index) ?: continue
                 Text("• ${doc.optString("name")}  (${doc.optString("mime").ifBlank { "file" }})", fontSize = 12.sp)
@@ -1162,7 +1158,7 @@ private fun ChatLanguageCard(vault: SecureVault) {
                 vault.put("chat_language", if (language.equals("Auto-detect", true)) "" else language.trim())
                 saved = true
             }, modifier = Modifier.fillMaxWidth()) { Text("Save chat language") }
-            if (saved) Text("Preference saved securely on this device.", fontSize = 11.sp, color = Teal)
+            if (saved) Text("Preference saved securely on this device.", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
         }
     }
 }
@@ -1217,7 +1213,7 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(52.dp))
+        Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
         Text("Shahzad premium", fontWeight = FontWeight.Bold)
         Text("Enter your private PIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1273,7 +1269,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     Column(Modifier.fillMaxWidth().padding(13.dp)) {
                         Text(section.title, fontWeight = FontWeight.Bold)
                         Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Loaded now: ${tools.size}/89 total tools", fontSize = 11.sp, color = Accent)
+                        Text("Loaded now: ${tools.size}/${ToolRegistry.allTools.size} registered tools", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                         val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
                         val sectionStatus = when {
                             error.isNotBlank() -> "Error"
@@ -1297,7 +1293,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     }
                 ) {
                     Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Build, null, tint = Accent)
+                        Icon(Icons.Default.Build, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("${tool.number}. ${tool.name}", fontWeight = FontWeight.Medium)
@@ -1310,7 +1306,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
             }
             item {
                 Divider()
-                Text("TOOL DETAILS", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Accent)
+                Text("TOOL DETAILS", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                 Text(selectedTool.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(selectedTool.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
@@ -1319,7 +1315,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     Text("• ${parameter.name}: ${parameter.description}", fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Status: ${if (error.isNotBlank()) "Error • check message below" else selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else Accent)
+                Text("Status: ${if (error.isNotBlank()) "Error • check message below" else selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 if (section.id in setOf("study", "code", "media", "visual", "developer", "library", "language")) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
@@ -1451,12 +1447,12 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (busy) Text("Deep Research", fontWeight = FontWeight.SemiBold, color = Accent)
+                        if (busy) Text("Deep Research", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                         else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; "language" -> "Run language tool"; else -> "Run developer tool" })
                     }
                     if (output.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
                         StatusPill("PUBLIC WEB FALLBACK", false)
-                        Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
+                        Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
                         Text(output.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), Modifier.padding(13.dp))
@@ -1484,11 +1480,11 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = Accent, modifier = Modifier.padding(bottom = 8.dp))
+    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp))
 }
 @Composable
 private fun StatusPill(label: String, active: Boolean) {
-    Surface(color = if (active) Teal.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
-        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 10.sp, color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(color = if (active) MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
+        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 10.sp, color = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
