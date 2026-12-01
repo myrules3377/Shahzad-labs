@@ -9,7 +9,7 @@ Branch: `vip-black-red-agent-upgrades`
 - The main conversation remains the interaction surface. More/Tools/Explore destinations return to the Agent conversation instead of exposing per-tool chat/search panels.
 - The Agent intent router exposes an auditable 1–104 tool binding map; regression tests check all 104 registered numbers, generic Q&A fallback, and specialist routing.
 - Explicit Roman Urdu lock phrases are stored in the encrypted vault and remain active until the user changes language.
-- For complex/public questions, the Agent prompt first searches locally indexed Upload Box documents, then may collect public Wikipedia/DuckDuckGo snippets when the input passes the public-data privacy gate. The model is instructed to preserve meaning, separate sources, and avoid unsupported additions.
+- For complex/public questions, the Agent prompt first searches locally indexed Upload Box documents, then may collect public Wikipedia/DuckDuckGo snippets when the input passes the public-data privacy gate. The model is instructed to preserve meaning, separate sources, and avoid unsupported additions. If all configured models fail after context gathering, Brain fallback preserves and formats those collected excerpts rather than dropping them.
 - Media API Vault entries now show `Configured • adapter pending` rather than implying a provider is active when no generation adapter exists.
 
 ## Honest integration limits
