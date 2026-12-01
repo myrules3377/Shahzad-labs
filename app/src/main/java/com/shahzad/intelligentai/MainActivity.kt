@@ -531,8 +531,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 } else if (tool.number in 51..60) {
                                     // Saved-library questions must never silently fall through to public/random search.
                                     reply = ChatAnswerSanitizer.clean(
-                                        localResult.exceptionOrNull()?.message
-                                            ?: "Aapke saved study files ko abhi read nahi kiya ja saka. Dobara koshish karein."
+                                        "Aapke saved study files ko abhi read nahi kiya ja saka. Dobara koshish karein."
                                     )
                                 } else {
                                     error = "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
