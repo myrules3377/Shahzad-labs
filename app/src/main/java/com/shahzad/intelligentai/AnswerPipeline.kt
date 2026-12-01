@@ -81,6 +81,9 @@ object ChatAnswerSanitizer {
             if (Regex("(?i).*(no matching books found|open library search|\\b\\d+ results?\\b|language detected:|public topic searched:|public web answer|public sources|ai inactive|ai status:|ai detail:|source:|https?://|www\\.).*").containsMatchIn(t)) continue
             out.add(line)
         }
-        return FinalAnswerPolisher.polish(out.joinToString("\n"))
+        val cleaned = FinalAnswerPolisher.polish(out.joinToString("\n"))
+        return cleaned
+            .replace(Regex("(?i)\\b(?:AIza[0-9A-Za-z_-]{25,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,})\\b"), "[hidden]")
+            .replace(Regex("(?im)^\\s*(?:api key|access token|private key|client secret)\\s*[:=].*$"), "")
     }
 }
