@@ -3,7 +3,8 @@ package com.shahzad.intelligentai
 /** Question-first router: puzzles are classified before catalogue/search intent. */
 object SmartQuestionToolSelector {
     fun select(message: String): ToolRoute? {
-        val q = message.lowercase()
+        DeepAccuracyPipeline.directQuestionRoute(message)?.let { return it }
+        val q = QuestionText.extract(message).lowercase()
         val number = when {
             Regex("(?i)(three|3)\\s*(switch|switches).*(three|3)\\s*(bulb|bulbs|light)|switches.*bulbs|bulbs.*switches").containsMatchIn(q) -> 94
             listOf("truth teller", "liar", "knight and knave", "always lies", "always tells the truth").any(q::contains) -> 95
