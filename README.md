@@ -76,10 +76,15 @@ The app loads one selected mode at a time (10 tools per section, 50 catalog entr
 - No backend server, pairing code, hidden unlimited-use setting or unlimited claim was added. Network AI calls continue directly from the Android client using the encrypted local API Vault.
 
 
-## Phase 6 — Resilient AI and public web fallback
+## Phase 6 — Resilient AI, model normalization and safe public fallback
 
-- Gemini requests try the configured model chain in this order: `gemini-3.8-flash`, `gemini-flash-latest`, then `gemini-2.0-flash`. A configured custom model is appended if it is not already in the chain. Model availability is provider-controlled; unsupported IDs fall through to the next model.
-- Transient network/HTTP errors (including 429 and 5xx such as 503) receive up to three attempts per model with increasing delay. Invalid credentials stop AI retries and proceed to the public fallback.
-- If no Agent/Text key is saved, or all AI models fail, the app attempts unauthenticated public research using the Wikipedia MediaWiki search API, then DuckDuckGo Instant Answer. Results include public source links and the UI shows `AI INACTIVE -> PUBLIC WEB` and `PUBLIC WEB ANSWER`.
-- Public web fallback is limited to short, general public-information queries. Longer or potentially private user text (including obvious personal-data/secret patterns) is not sent to search services; the fallback reports that it was skipped instead. API keys and Vault secrets are never sent to public sources.
-- Public fallback is not a replacement for a functioning AI model: public source coverage may be limited, and if both AI and public sources are unreachable the app shows an error rather than inventing an answer. The app continues to call providers directly from Android; no backend or pairing code was added.
+- The primary Gemini model defaults to `gemini-3.5-flash-lite`. Model values are normalized to a plain model ID; inputs such as `models/<model-id>` or a full GenerateContent URL are reduced to the supported ID form before the request is built.
+- The configured primary model is followed by the three user-configured backup slots and built-in fallback IDs: `gemini-3.1-flash-lite`, `gemini-3.6-flash`, and `gemini-3.8-flash`. Provider access and availability still depend on the user's API key, project and current service capacity.
+- Gemini requests use the `x-goog-api-key` header rather than placing the key in the request URL. Transient failures receive a bounded retry; unsupported model IDs move to the next configured model.
+- If Gemini is unavailable or no key is saved, ordinary public questions are sent through the public-source lookup only after a privacy filter. Credentials and obvious personal identifiers are not sent to public search services.
+- The public lookup checks Wikipedia summaries and DuckDuckGo Instant Answers. A successful result is language-processed and cleaned before display. If public sources are also unavailable, the app gives a short, non-technical notice instead of exposing raw provider errors or pretending an answer was verified.
+- Chat and related-MCQ error panels do not display raw provider messages, model-format errors, API-key instructions or internal routing/debug text. Escaped newline sequences are normalized for display.
+- Owner/maker questions are answered deterministically with `Owner Shahzad hain.` without requiring an API key. The math solver also has regression coverage for natural-language quadratic questions.
+- Public book-catalogue crawling and the unused Open Library catalogue source have been removed. Study PDFs and notes are handled through the private on-device file library and chunk lookup; this does not imply Google Drive cloud sync.
+- The answer prompt retains the five-step accuracy workflow. Tool selection defaults to the general Q&A tool when no specialist route matches; manual selection remains available.
+- No backend server, pairing code, hidden unlimited-use setting or unlimited claim was added. The Android APK remains an unsigned debug build for testing.
