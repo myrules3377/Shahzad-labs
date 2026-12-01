@@ -280,7 +280,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 runCatching {
                     GeminiClient.generateQuiz(
                         key,
-                        vault.get("agent_model") ?: "gemini-2.5-flash",
+                        vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                         configuredTextBackups(vault),
                         lastSubmittedPrompt,
                         ChatAnswerSanitizer.clean(reply),
@@ -508,7 +508,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 val polished = GeminiClient.ask(
                                                     localKey,
-                                                    vault.get("agent_model") ?: "gemini-2.5-flash",
+                                                    vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                     AnswerPipeline.buildPrompt(
                                                         "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\n$localAnswer",
                                                         submittedPrompt,
@@ -545,7 +545,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
-                                            vault.get("agent_model") ?: "gemini-2.5-flash",
+                                            vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                             AnswerPipeline.buildPrompt(
                                                 tool.buildPrompt(submittedPrompt),
                                                 submittedPrompt,
@@ -1280,7 +1280,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             try {
                                                 output = GeminiClient.ask(
                                                     vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
-                                                    vault.get("agent_model") ?: "gemini-2.5-flash",
+                                                    vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                     selectedTool.buildPrompt(input),
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                     backupModels = if ((selectedTool.requiredVaultKey ?: "agent_key") == "agent_key") configuredTextBackups(vault) else emptyList()
@@ -1370,7 +1370,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         try {
                                             output = GeminiClient.ask(
                                                 vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
-                                                vault.get("agent_model") ?: "gemini-2.5-flash",
+                                                vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                 selectedTool.buildPrompt(input),
                                                 responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                 backupModels = configuredTextBackups(vault)
