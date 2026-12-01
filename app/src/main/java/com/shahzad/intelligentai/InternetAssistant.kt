@@ -111,10 +111,10 @@ SmartToolRouter relevant tool suggest karta hai aur manual selection bhi availab
 
     private fun get(address: String): String {
         var last: Exception? = null
-        repeat(3) { attempt ->
+        repeat(1) { attempt ->
             try {
                 val c = (URL(address).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"; connectTimeout = 8_000; readTimeout = 12_000
+                    requestMethod = "GET"; connectTimeout = 3_500; readTimeout = 5_000
                     setRequestProperty("Accept", "application/json")
                     setRequestProperty("User-Agent", "ShahzadPremium/1.0 (public educational lookup)")
                 }
@@ -125,7 +125,7 @@ SmartToolRouter relevant tool suggest karta hai aur manual selection bhi availab
                 } finally { c.disconnect() }
             } catch (e: Exception) {
                 last = e
-                if (attempt < 2) Thread.sleep(350L * (attempt + 1))
+                if (attempt < 0) Thread.sleep(200L)
             }
         }
         throw IllegalStateException("Public internet source unavailable after retries: ${last?.message ?: "network error"}")
