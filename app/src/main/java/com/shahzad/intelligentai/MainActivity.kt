@@ -172,11 +172,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         47 -> DeveloperToolEngine.convertFormat(input)
         49 -> DeveloperToolEngine.handoff(input)
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
-        in 51..60 -> if (tool.number == 51) {
-            val allRecords = input.trim().startsWith("all:", true)
-            val query = if (allRecords) input.trim().substringAfter(":").trim() else input
-            KnowledgeCatalogue.search(query, if (allRecords) 1500 else 100)
-        } else LibraryResearchEngine.run(tool.number, input)
+        in 51..60 -> "Public book-catalogue searching is disabled. Apni PDF, book ya notes Google Drive & Study Files section mein save karke indexed text search karein."
         in 81..85 -> LanguageToolEngine.run(tool.number, input, vault)
         in 86..104 -> ReasoningToolEngine.run(tool.number, input)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
@@ -657,7 +653,7 @@ private fun VaultScreen(vault: SecureVault) {
     var showSecrets by remember { mutableStateOf(false) }
     var privacyEnabled by remember { mutableStateOf(PrivacyFilter.enabled(vault)) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("API VAULT", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Six private sections • encrypted on this device", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text("API VAULT", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Private API slots • encrypted on this device", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
