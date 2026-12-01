@@ -14,7 +14,11 @@ object LanguagePreferencePolicy {
     private val romanLockPhrases = listOf(
         "tell me always in roman", "tell me always all messages in roman urdu", "always reply in roman urdu",
         "hamesha roman urdu mein jawab do", "always answer in roman urdu",
-        "reply always in roman urdu", "from now on roman urdu"
+        "reply always in roman urdu", "from now on roman urdu",
+        "mujhe roman urdu mein always message chahiye",
+        "roman urdu mein always messages hone chahiye",
+        "all my messages in roman urdu", "har message roman urdu mein",
+        "always messages roman urdu", "always message roman urdu"
     )
 
     fun captureInstruction(input: String, vault: SecureVault): String? {

@@ -15,6 +15,35 @@ object BrainAnswerPipeline {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
 
+        // If the configured model failed after context gathering, preserve and format the gathered
+        // Upload Box and public-web excerpts instead of discarding them or inventing replacement facts.
+        val uploadedMaterial = extractSection(
+            rawPrompt,
+            "UPLOAD BOX — RELEVANT USER-PROVIDED MATERIAL:",
+            "PUBLIC WEB RESEARCH —"
+        )
+        val gatheredWebMaterial = extractSection(
+            rawPrompt,
+            "PUBLIC WEB RESEARCH — UNVERIFIED SOURCE EXCERPTS:",
+            "STRICT PRESENTATION RULES:"
+        )
+        if (uploadedMaterial.isNotBlank() || gatheredWebMaterial.isNotBlank()) {
+            val grounded = buildString {
+                append("Gathered reference material for: ")
+                append(question.take(220))
+                if (uploadedMaterial.isNotBlank()) {
+                    append("\n\nUploaded knowledge:\n")
+                    append(uploadedMaterial)
+                }
+                if (gatheredWebMaterial.isNotBlank()) {
+                    append("\n\nPublic web research excerpts:\n")
+                    append(gatheredWebMaterial)
+                }
+                append("\n\nNote: This is a structured presentation of collected excerpts, not an independently verified conclusion.")
+            }
+            return localize(grounded, responseLanguage)
+        }
+
         // Brain stage 1: identify the user's real subject and avoid leaking private inputs.
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
@@ -56,6 +85,18 @@ object BrainAnswerPipeline {
         }.trim()
 
         return localize(answer, responseLanguage)
+    }
+
+    private fun extractSection(raw: String, startMarker: String, endMarker: String): String {
+        val start = raw.indexOf(startMarker, ignoreCase = true)
+        if (start < 0) return ""
+        val contentStart = start + startMarker.length
+        val endCandidates = listOf(endMarker, "STRICT PRESENTATION RULES:")
+            .distinct()
+            .map { raw.indexOf(it, contentStart, ignoreCase = true) }
+            .filter { it >= 0 }
+        val end = endCandidates.minOrNull() ?: raw.length
+        return raw.substring(contentStart, end).trim()
     }
 
     private fun parseSource(raw: String): Source? {
