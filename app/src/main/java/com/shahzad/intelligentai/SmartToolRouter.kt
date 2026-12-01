@@ -84,6 +84,9 @@ object SmartToolRouter {
         104 to listOf("edge case auditor", "assumption auditor", "find edge cases")
     )
 
+    /** Numbers explicitly covered by the agent's intent-signal catalogue. */
+    fun boundToolNumbers(): Set<Int> = signals.keys
+
     fun select(message: String): ToolRoute? {
         SmartQuestionToolSelector.select(message)?.let { return it }
         val text = message.lowercase().trim()
