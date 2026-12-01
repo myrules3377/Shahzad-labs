@@ -14,6 +14,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -951,37 +954,54 @@ private fun DriveLibraryCard(vault: SecureVault) {
             val mime = context.contentResolver.getType(uri).orEmpty()
             val id = System.currentTimeMillis().toString() + saved.length()
             val chunkKeys = JSONArray()
-            if (mime.startsWith("text/") || name.endsWith(".md", true) || name.endsWith(".txt", true)) {
-                val text = runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        while (total < 1_500_000) {
-                            val count = stream.read(buffer, 0, minOf(buffer.size, 1_500_000 - total))
-                            if (count <= 0) break
-                            out.write(buffer, 0, count)
-                            total += count
-                        }
-                        out.toString(Charsets.UTF_8.name())
-                    }.orEmpty()
-                }.getOrDefault("")
-                text.chunked(3200).forEachIndexed { index, chunk ->
-                    val key = "drive_doc_${id}_chunk_${index}"
-                    vault.put(key, chunk)
-                    chunkKeys.put(key)
+            val extractedText = runCatching {
+                when {
+                    mime == "application/pdf" || name.endsWith(".pdf", true) -> {
+                        PDFBoxResourceLoader.init(context.applicationContext)
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            PDDocument.load(stream).use { document ->
+                                val stripper = PDFTextStripper().apply {
+                                    startPage = 1
+                                    endPage = minOf(document.numberOfPages, 100)
+                                }
+                                stripper.getText(document).take(1_500_000)
+                            }
+                        }.orEmpty()
+                    }
+                    mime.startsWith("text/") || name.endsWith(".md", true) || name.endsWith(".txt", true) -> {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (total < 1_500_000) {
+                                val count = stream.read(buffer, 0, minOf(buffer.size, 1_500_000 - total))
+                                if (count <= 0) break
+                                out.write(buffer, 0, count)
+                                total += count
+                            }
+                            out.toString(Charsets.UTF_8.name())
+                        }.orEmpty()
+                    }
+                    else -> ""
                 }
+            }.getOrDefault("")
+            extractedText.chunked(3200).forEachIndexed { index, chunk ->
+                val key = "drive_doc_${id}_chunk_${index}"
+                vault.put(key, chunk)
+                chunkKeys.put(key)
             }
             saved.put(JSONObject()
                 .put("id", id)
                 .put("name", name)
                 .put("mime", mime)
                 .put("uri", uri.toString())
+                .put("extractedChars", extractedText.length)
+                .put("extractionStatus", if (extractedText.isNotBlank()) "indexed" else "not_extracted")
                 .put("chunks", chunkKeys))
         }
         vault.put("drive_docs", saved.toString())
         refresh++
-        result = if (uris.isEmpty()) "" else "${uris.size} file(s) private library mein save ho gayi hain."
+        result = if (uris.isEmpty()) "" else "${uris.size} file(s) private library mein save ho gayi hain. Text-based PDFs aur notes ke searchable chunks device par index hue hain; scanned image-only PDFs ke liye OCR abhi supported nahi."
     }
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1019,7 +1039,7 @@ private fun DriveLibraryCard(vault: SecureVault) {
                             }
                         }
                     }
-                    result = if (matches.isEmpty()) "Yeh lafz indexed saved text files mein nahi mila. PDF file saved hai, lekin uska text extraction abhi PDF provider adapter se connect nahi." else matches.take(8).joinToString("\n\n")
+                    result = if (matches.isEmpty()) "Yeh lafz indexed saved files mein nahi mila. Scanned image-only PDFs mein OCR text available nahi ho sakta." else matches.take(8).joinToString("\n\n")
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Search saved files") }
             if (result.isNotBlank()) Text(result, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
