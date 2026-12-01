@@ -4,7 +4,9 @@ import java.util.Locale
 
 data class GrammarSuggestion(
     val problem: String,
-    val options: List<String>
+    val options: List<String>,
+    val correctOptionIndex: Int,
+    val explanation: String
 )
 
 /** Stores the user's explicit language choice in the encrypted device vault. */
@@ -43,7 +45,7 @@ object LanguagePreferencePolicy {
         else vault.get("chat_language").orEmpty()
 }
 
-/** Conservative input checker: only offer suggestions for high-confidence, common mistakes. */
+/** Conservative A/B/C/D grammar checker with exactly one marked correct answer. */
 object InputSpellingGrammarChecker {
     private val typoRules = listOf(
         Regex("(?i)\\bower\\b") to "owner",
@@ -66,14 +68,37 @@ object InputSpellingGrammarChecker {
         Regex("(?i)\\btecher\\b") to "teacher"
     )
 
+    private val spellingDistractors = mapOf(
+        "owner" to listOf("ower", "ownar", "owener"),
+        "the" to listOf("teh", "th", "tha"),
+        "receive" to listOf("recieve", "recive", "receeve"),
+        "receiving" to listOf("recieving", "receiveing", "receving"),
+        "separate" to listOf("seperate", "seprate", "seperete"),
+        "definitely" to listOf("definately", "definitly", "definetely"),
+        "because" to listOf("becuase", "becouse", "beacuse"),
+        "grammar" to listOf("grammer", "gramar", "grammer"),
+        "spelling" to listOf("speling", "spellling", "speling"),
+        "language" to listOf("langauge", "languge", "languege"),
+        "address" to listOf("adress", "addres", "adddress"),
+        "their" to listOf("thier", "there", "they're"),
+        "which" to listOf("wich", "whitch", "whcih"),
+        "what" to listOf("whta", "wath", "whatt"),
+        "where" to listOf("whre", "were", "wher"),
+        "friend" to listOf("frend", "freind", "frined"),
+        "teacher" to listOf("techer", "teatcher", "teachar")
+    )
+
     fun check(input: String): GrammarSuggestion? {
         val original = input.trim()
         if (original.isBlank()) return null
         var corrected = original
         val found = mutableListOf<String>()
+        val firstCorrection = mutableListOf<Pair<String, String>>()
         typoRules.forEach { (pattern, replacement) ->
             if (pattern.containsMatchIn(corrected)) {
-                found += pattern.find(corrected)?.value.orEmpty()
+                val wrong = pattern.find(corrected)?.value.orEmpty()
+                found += wrong
+                if (firstCorrection.isEmpty()) firstCorrection += wrong to replacement
                 corrected = pattern.replace(corrected) { match ->
                     if (match.value.firstOrNull()?.isUpperCase() == true)
                         replacement.replaceFirstChar { it.titlecase(Locale.ROOT) }
@@ -82,46 +107,82 @@ object InputSpellingGrammarChecker {
             }
         }
 
+        var grammarReason = ""
         val grammarPattern = Regex("(?i)\\b(he|she|it)\\s+(go|do|have|eat|play|study)\\b")
         val grammarMatch = grammarPattern.find(corrected)
+        var correctVerb = ""
         if (grammarMatch != null) {
-            val verb = when (grammarMatch.groupValues[2].lowercase(Locale.ROOT)) {
-                "go" -> "goes"
-                "do" -> "does"
-                "have" -> "has"
-                "eat" -> "eats"
-                "play" -> "plays"
-                "study" -> "studies"
-                else -> grammarMatch.groupValues[2]
+            val subject = grammarMatch.groupValues[1]
+            val baseVerb = grammarMatch.groupValues[2].lowercase(Locale.ROOT)
+            correctVerb = when (baseVerb) {
+                "go" -> "goes"; "do" -> "does"; "have" -> "has"; "eat" -> "eats"
+                "play" -> "plays"; "study" -> "studies"; else -> baseVerb
             }
             found += grammarMatch.value
-            corrected = corrected.replaceRange(grammarMatch.range, "${grammarMatch.groupValues[1]} $verb")
+            corrected = corrected.replaceRange(grammarMatch.range, "$subject $correctVerb")
+            grammarReason = "$subject ke saath present simple tense mein '$baseVerb' ka sahi form '$correctVerb' hota hai."
         }
 
         if (found.isEmpty()) return null
         corrected = corrected.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
-        val punctuated = if (corrected.endsWith("?") || corrected.endsWith(".") || corrected.endsWith("!")) corrected else {
+        val correctText = if (corrected.endsWith("?") || corrected.endsWith(".") || corrected.endsWith("!")) corrected else {
             if (Regex("(?i)^(who|what|where|when|why|how|can|could|would|is|are|do|does)\\b").containsMatchIn(corrected))
                 "$corrected?"
             else "$corrected."
         }
-        val natural = when {
-            corrected.contains("who is your owner", true) || corrected.contains("who is your creator", true) ->
-                "Can you tell me who owns this app?"
-            corrected.contains("solve", true) -> "Please solve this and explain the steps."
-            corrected.contains("explain", true) -> "Please explain this clearly."
-            else -> punctuated
+
+        val distractors = mutableListOf<String>()
+        if (grammarMatch != null) {
+            val subject = grammarMatch.groupValues[1]
+            val baseVerb = grammarMatch.groupValues[2].lowercase(Locale.ROOT)
+            val wrongVerbs = when (baseVerb) {
+                "go" -> listOf("go", "going", "goed")
+                "do" -> listOf("do", "doing", "doed")
+                "have" -> listOf("have", "having", "haves")
+                "eat" -> listOf("eat", "eating", "eated")
+                "play" -> listOf("play", "playing", "plaies")
+                "study" -> listOf("study", "studying", "studys")
+                else -> emptyList()
+            }
+            wrongVerbs.forEach { verb ->
+                val wrongSentence = correctText.replace("$subject $correctVerb", "$subject $verb", ignoreCase = true)
+                if (wrongSentence != correctText) distractors += wrongSentence
+            }
+        } else if (firstCorrection.isNotEmpty()) {
+            val (wrong, right) = firstCorrection.first()
+            val alternatives = spellingDistractors[right.lowercase(Locale.ROOT)].orEmpty()
+            alternatives.forEach { bad ->
+                val replacement = if (right.firstOrNull()?.isUpperCase() == true) bad.replaceFirstChar { it.titlecase(Locale.ROOT) } else bad
+                val variant = Regex("(?i)\\b\${Regex.escape(right)}\\b").replace(correctText, replacement)
+                if (variant != correctText) distractors += variant
+            }
+            if (distractors.isEmpty()) distractors += Regex("(?i)\\b\${Regex.escape(right)}\\b").replace(correctText, wrong)
         }
-        val options = listOf(punctuated, corrected, natural).distinct().let { list ->
-            (list + List(3 - list.size) { punctuated }).take(3) + "Nothing"
+        if (original != correctText) distractors += original
+        val uniqueDistractors = distractors.map { it.trim() }.filter { it.isNotBlank() && it != correctText }.distinct()
+        val optionsBase = (listOf(correctText) + uniqueDistractors).take(4).toMutableList()
+        var suffix = 1
+        while (optionsBase.size < 4) {
+            val fallback = correctText + if (suffix == 1) "!" else "?"
+            if (fallback !in optionsBase && fallback != correctText) optionsBase += fallback
+            suffix++
+        }
+        val shift = Math.floorMod(original.hashCode(), 4)
+        val options = List(4) { optionsBase[(it - shift + 4) % 4] }
+        val correctIndex = options.indexOf(correctText)
+        val explanation = grammarReason.ifBlank {
+            val pair = firstCorrection.firstOrNull()
+            if (pair != null) "‘\${pair.first}’ ki standard spelling ‘\${pair.second}’ hai."
+            else "Option \${'A' + correctIndex} mein spelling aur sentence structure durust hai."
         }
         return GrammarSuggestion(
-            "Spelling/grammar: ${found.distinct().joinToString(", ")} — in lafzon ya jumlay ko durust kiya gaya hai.",
-            options
+            problem = "Spelling/grammar mein mumkin ghalti: \${found.distinct().joinToString(", ")}",
+            options = options,
+            correctOptionIndex = correctIndex,
+            explanation = explanation
         )
     }
 }
-
 /** Last-stage formatting cleanup. Converts escaped newline text into actual line breaks. */
 object FinalAnswerPolisher {
     fun polish(raw: String): String {
