@@ -145,6 +145,10 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
 }
 
 
+private fun configuredTextBackups(vault: SecureVault): List<String> =
+    listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
+        .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+
 private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault): String {
     val rawResult = when (tool.number) {
         21 -> {
@@ -241,7 +245,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     GeminiClient.generateQuiz(
                         key,
                         vault.get("agent_model") ?: "gemini-2.0-flash",
-                        listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                        configuredTextBackups(vault),
                         lastSubmittedPrompt,
                         ChatAnswerSanitizer.clean(reply),
                         count,
@@ -1226,7 +1230,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
                                                     vault.get("agent_model") ?: "gemini-2.0-flash",
                                                     selectedTool.buildPrompt(input),
-                                                    responseLanguage = vault.get("chat_language").orEmpty()
+                                                    responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                                    backupModels = if ((selectedTool.requiredVaultKey ?: "agent_key") == "agent_key") configuredTextBackups(vault) else emptyList()
                                                 )
                                             } catch (e: Exception) { error = e.message ?: "Developer AI request failed." }
                                             finally { busy = false }
@@ -1253,7 +1258,9 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 output = GeminiClient.ask(
                                                     keyName?.let { vault.get(it) }.orEmpty(),
                                                     "gemini-2.0-flash",
-                                                    selectedTool.buildPrompt(input)
+                                                    selectedTool.buildPrompt(input),
+                                                    responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                                    backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
                                                 )
                                             } catch (e: Exception) { error = e.message ?: "Visual AI request failed." }
                                             finally { busy = false }
@@ -1293,7 +1300,9 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     output = GeminiClient.ask(
                                                         keyName?.let { vault.get(it) }.orEmpty(),
                                                         "gemini-2.0-flash",
-                                                        selectedTool.buildPrompt(input)
+                                                        selectedTool.buildPrompt(input),
+                                                        responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                                        backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
                                                     )
                                                 } catch (e: Exception) { error = e.message ?: "Media AI request failed." }
                                                 finally { busy = false }
@@ -1311,7 +1320,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
                                                 vault.get("agent_model") ?: "gemini-2.0-flash",
                                                 selectedTool.buildPrompt(input),
-                                                responseLanguage = vault.get("chat_language").orEmpty()
+                                                responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                                backupModels = configuredTextBackups(vault)
                                             )
                                         } catch (e: Exception) { error = e.message ?: "Tool request failed." }
                                         finally { busy = false }
@@ -1322,7 +1332,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        if (busy) Text("Deep Research", fontWeight = FontWeight.SemiBold, color = Accent)
                         else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; "language" -> "Run language tool"; else -> "Run developer tool" })
                     }
                     if (output.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
