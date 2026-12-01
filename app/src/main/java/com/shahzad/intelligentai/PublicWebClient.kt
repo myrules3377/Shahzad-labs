@@ -1,22 +1,14 @@
 package com.shahzad.intelligentai
 
 object PublicWebClient {
+    internal fun canSearchPublicly(raw: String): Boolean = !containsClearPrivateData(raw)
+
     fun answer(prompt: String, privacyFilterOn: Boolean = false, responseLanguage: String = ""): String {
         val raw = QuestionText.extract(prompt)
-        if (privacyFilterOn && containsClearPrivateData(raw)) {
-            throw IllegalStateException("Public web fallback paused because this message contains a credential or personal identifier. Remove that detail and ask the public topic separately.")
+        if (privacyFilterOn && !canSearchPublicly(raw)) {
+            throw IllegalStateException("Public web lookup is not suitable for this private input.")
         }
-        val query = extractPublicQuery(raw)
-        if (query.isBlank()) throw IllegalStateException("Sawal ka public topic samajh nahi aaya. Topic ya main question dobara likhein.")
-
-        val result = runCatching { InternetAssistant.getWikipediaSummary(query) }.getOrNull()
-            ?: runCatching { InternetAssistant.quickFacts(query) }.getOrNull()
-            ?: throw IllegalStateException("Public web sources abhi respond nahi kar rahe. Internet check karke dobara try karein.")
-
-        val translatedResult = if (responseLanguage.isBlank()) result else runCatching {
-            LanguageToolEngine.verifyAndRewrite(result, responseLanguage)
-        }.getOrDefault(result)
-        return FinalAnswerPolisher.polish(translatedResult)
+        return BrainAnswerPipeline.answer(raw, responseLanguage)
     }
 
     private fun containsClearPrivateData(raw: String): Boolean {
