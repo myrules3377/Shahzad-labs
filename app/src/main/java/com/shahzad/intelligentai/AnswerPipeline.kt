@@ -77,8 +77,8 @@ object ChatAnswerSanitizer {
                 if (out.isNotEmpty() && out.last().isNotBlank()) out.add("")
                 continue
             }
-            if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status|language detected|public topic searched|open library search|how to understand it|example|step [1-5]\\s*[—:-].*)$").matches(t)) continue
-            if (Regex("(?i).*(no matching books found|open library search|\\b\\d+ results?\\b|language detected:|public topic searched:|public web answer|public sources|ai inactive|ai status:|ai detail:|source:|https?://|www\\.).*").containsMatchIn(t)) continue
+            if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status|language detected|public topic searched|open library search|ai active|how to understand it|example|step [1-5]\\s*[—:-].*)$").matches(t)) continue
+            if (Regex("(?i).*(no matching books found|open library search|\\b\\d+ results?\\b|language detected:|public topic searched:|public web answer|public sources|ai active|ai inactive|ai status:|ai detail:|source:|https?://|www\\.).*").containsMatchIn(t)) continue
             out.add(line)
         }
         val cleaned = FinalAnswerPolisher.polish(out.joinToString("\n"))
