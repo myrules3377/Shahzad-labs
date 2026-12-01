@@ -104,6 +104,7 @@ object BrainAnswerPipeline {
 /** Small, stable offline knowledge set. Unknown topics are never fabricated. */
 private object OfflineKnowledgeBase {
     private val entries = listOf(
+        Triple(listOf("ziauddin university", "ziauddin"), "Ziauddin University", "Ziauddin University Pakistan ki HEC-recognized, not-for-profit higher-education institution hai. Iska main campus Clifton, Karachi mein hai aur yeh medicine, health sciences, pharmacy, engineering, computing, nursing, law aur doosre academic fields mein programs offer karti hai. University ka Sukkur campus bhi hai. Current programs aur admissions ki details official university website par check karein."),
         Triple(listOf("artificial intelligence", "what is ai", "ai meaning"), "Artificial Intelligence (AI)", "AI computer science ka field hai jisme computer systems ko aise tasks karne ke liye banaya jata hai jin mein aam tor par human intelligence ki zaroorat hoti hai, jaise language samajhna, patterns pehchanna aur problems solve karna."),
         Triple(listOf("internet", "what is internet"), "Internet", "Internet duniya bhar ke connected computer networks ka nizaam hai. Is ke zariye devices information exchange karte, websites access karte aur online services use karte hain."),
         Triple(listOf("computer", "what is computer"), "Computer", "Computer ek electronic device hai jo input leta, instructions ke mutabiq data process karta, information store karta aur output deta hai."),
