@@ -45,21 +45,80 @@ object LanguagePreferencePolicy {
 
 /** Conservative input checker: only offer suggestions for high-confidence, common mistakes. */
 object InputSpellingGrammarChecker {
+    private val typoRules = listOf(
+        Regex("(?i)\\bower\\b") to "owner",
+        Regex("(?i)\\bteh\\b") to "the",
+        Regex("(?i)\\breceiveing\\b") to "receiving",
+        Regex("(?i)\\brecie[ev]e\\b") to "receive",
+        Regex("(?i)\\brecieve\\b") to "receive",
+        Regex("(?i)\\bseperate\\b") to "separate",
+        Regex("(?i)\\bdefinately\\b") to "definitely",
+        Regex("(?i)\\bbecaus[e]?e\\b") to "because",
+        Regex("(?i)\\bgrammer\\b") to "grammar",
+        Regex("(?i)\\bspeling\\b") to "spelling",
+        Regex("(?i)\\blangauge\\b") to "language",
+        Regex("(?i)\\badress\\b") to "address",
+        Regex("(?i)\\bthier\\b") to "their",
+        Regex("(?i)\\bwich\\b") to "which",
+        Regex("(?i)\\bwhta\\b") to "what",
+        Regex("(?i)\\bwhre\\b") to "where",
+        Regex("(?i)\\bfrend\\b") to "friend",
+        Regex("(?i)\\btecher\\b") to "teacher"
+    )
+
     fun check(input: String): GrammarSuggestion? {
-        val text = input.trim()
-        if (text.isBlank()) return null
-        if (Regex("(?i)\\bower\\b").containsMatchIn(text)) {
-            val corrected = text.replace(Regex("(?i)\\bower\\b")) { match ->
-                if (match.value.first().isUpperCase()) "Owner" else "owner"
+        val original = input.trim()
+        if (original.isBlank()) return null
+        var corrected = original
+        val found = mutableListOf<String>()
+        typoRules.forEach { (pattern, replacement) ->
+            if (pattern.containsMatchIn(corrected)) {
+                found += pattern.find(corrected)?.value.orEmpty()
+                corrected = pattern.replace(corrected) { match ->
+                    if (match.value.firstOrNull()?.isUpperCase() == true)
+                        replacement.replaceFirstChar { it.titlecase(Locale.ROOT) }
+                    else replacement
+                }
             }
-            val capitalized = corrected.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
-            val punctuated = if (capitalized.endsWith("?") || capitalized.endsWith(".") || capitalized.endsWith("!")) capitalized else "$capitalized?"
-            return GrammarSuggestion(
-                "Spelling: \"ower\" ko \"owner\" hona chahiye.",
-                listOf(punctuated, "Who is the owner of this app?", "Can you tell me who the owner is?", "Nothing")
-            )
         }
-        return null
+
+        val grammarPattern = Regex("(?i)\\b(he|she|it)\\s+(go|do|have|eat|play|study)\\b")
+        val grammarMatch = grammarPattern.find(corrected)
+        if (grammarMatch != null) {
+            val verb = when (grammarMatch.groupValues[2].lowercase(Locale.ROOT)) {
+                "go" -> "goes"
+                "do" -> "does"
+                "have" -> "has"
+                "eat" -> "eats"
+                "play" -> "plays"
+                "study" -> "studies"
+                else -> grammarMatch.groupValues[2]
+            }
+            found += grammarMatch.value
+            corrected = corrected.replaceRange(grammarMatch.range, "${grammarMatch.groupValues[1]} $verb")
+        }
+
+        if (found.isEmpty()) return null
+        corrected = corrected.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+        val punctuated = if (corrected.endsWith("?") || corrected.endsWith(".") || corrected.endsWith("!")) corrected else {
+            if (Regex("(?i)^(who|what|where|when|why|how|can|could|would|is|are|do|does)\\b").containsMatchIn(corrected))
+                "$corrected?"
+            else "$corrected."
+        }
+        val natural = when {
+            corrected.contains("who is your owner", true) || corrected.contains("who is your creator", true) ->
+                "Can you tell me who owns this app?"
+            corrected.contains("solve", true) -> "Please solve this and explain the steps."
+            corrected.contains("explain", true) -> "Please explain this clearly."
+            else -> punctuated
+        }
+        val options = listOf(punctuated, corrected, natural).distinct().let { list ->
+            (list + List(3 - list.size) { punctuated }).take(3) + "Nothing"
+        }
+        return GrammarSuggestion(
+            "Spelling/grammar: ${found.distinct().joinToString(", ")} — in lafzon ya jumlay ko durust kiya gaya hai.",
+            options
+        )
     }
 }
 
