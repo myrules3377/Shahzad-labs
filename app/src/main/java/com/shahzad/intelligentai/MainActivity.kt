@@ -529,13 +529,11 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         busy = false
                                     }
                                 } else if (tool.number in 51..60) {
-                                    val publicFallback = runCatching { PublicWebClient.answer(submittedPrompt, false, LanguagePreferencePolicy.effectiveLanguage(vault)) }
-                                    if (publicFallback.isSuccess) {
-                                        reply = ChatAnswerSanitizer.clean(publicFallback.getOrThrow())
-                                    } else {
-                                        error = publicFallback.exceptionOrNull()?.message
-                                            ?: "Public library and web sources are temporarily unavailable."
-                                    }
+                                    // Saved-library questions must never silently fall through to public/random search.
+                                    reply = ChatAnswerSanitizer.clean(
+                                        localResult.exceptionOrNull()?.message
+                                            ?: "Aapke saved study files ko abhi read nahi kiya ja saka. Dobara koshish karein."
+                                    )
                                 } else {
                                     error = localResult.exceptionOrNull()?.message ?: "Selected tool failed."
                                 }
