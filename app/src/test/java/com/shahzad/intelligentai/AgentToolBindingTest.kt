@@ -11,6 +11,7 @@ class AgentToolBindingTest {
         assertEquals(104, tools.size)
         assertEquals((1..104).toSet(), tools.map { it.number }.toSet())
         assertEquals(104, tools.map { it.id }.distinct().size)
+        assertEquals((1..104).toSet(), SmartToolRouter.boundToolNumbers())
     }
 
     @Test
