@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,9 +48,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 
-private val Accent = Color(0xFFD9BD82) // champagne gold
-private val Teal = Color(0xFF43B889) // emerald green
-private val RoyalInk = Color(0xFF07151B)
+private val Accent = Color(0xFFFF3B4F)
+private val Teal = Color(0xFFFF806A)
+private val RoyalInk = Color(0xFF08090D)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,47 +63,48 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ShahzadApp(vault: SecureVault) {
     var dark by remember { mutableStateOf(true) }
+    val vipPalette = rememberVipPalette()
     var page by remember { mutableStateOf("Home") }
     var chatSessionStartedAt by remember { mutableLongStateOf(0L) }
     var manualSectionId by remember { mutableStateOf<String?>(null) }
     var manualToolId by remember { mutableStateOf<String?>(null) }
     var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
     val colors = if (dark) darkColorScheme(
-        primary = Accent, secondary = Teal, background = RoyalInk,
-        surface = Color(0xFF10252A), surfaceVariant = Color(0xFF1A3435),
-        onBackground = Color(0xFFF5EBDD), onSurface = Color(0xFFF5EBDD),
-        onSurfaceVariant = Color(0xFFB9C8BE)
-    ) else lightColorScheme(primary = Color(0xFF9A7940), secondary = Color(0xFF177A57))
+        primary = vipPalette.accent, secondary = vipPalette.secondary, background = vipPalette.background,
+        surface = vipPalette.panel, surfaceVariant = vipPalette.panel.copy(red = (vipPalette.panel.red + 0.06f).coerceAtMost(1f)),
+        onBackground = Color(0xFFFFF5F2), onSurface = Color(0xFFFFF5F2),
+        onSurfaceVariant = Color(0xFFE2C9C9)
+    ) else lightColorScheme(primary = vipPalette.accent, secondary = vipPalette.secondary)
     MaterialTheme(colorScheme = colors) {
         if (!unlocked && vault.pinEnabled()) {
             PinGate(vault) { unlocked = true }
         } else {
             Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = Color.Transparent,
                 bottomBar = {
                     PremiumBottomNavigation(
                         selectedPage = page,
                         onSelect = { selected ->
                             page = selected
-                            if (selected == "Chat") chatSessionStartedAt = 0L
+                            if (selected == "Chat" && chatSessionStartedAt == 0L) chatSessionStartedAt = System.currentTimeMillis()
                         }
                     )
                 }
             ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
+                Box(Modifier.fillMaxSize().padding(padding).vipWallpaper(vipPalette)) {
                     Text("SP", Modifier.align(Alignment.Center), color = Accent.copy(alpha = 0.035f),
                         fontSize = 112.sp, fontWeight = FontWeight.Black)
                     Column(Modifier.fillMaxSize()) {
-                        TopBar(vault, dark, { dark = !dark }, { page = "Home" }, { page = "Settings" },
+                        TopBar(vault, dark, { dark = !dark }, { page = "Chat"; chatSessionStartedAt = System.currentTimeMillis() }, { page = "Settings" },
                             { page = "More" }, { page = "Archive" }, onNewChat = {
                                 chatSessionStartedAt = System.currentTimeMillis()
                                 page = "Chat"
                             })
                         when (page) {
                             "Settings" -> VaultScreen(vault)
-                            "Tools", "More", "Explore" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
-                                manualSectionId = sectionId
-                                manualToolId = toolId
+                            "Tools", "More", "Explore" -> ChatScreen(vault, null, null, chatSessionStartedAt.takeIf { it > 0L } ?: System.currentTimeMillis()) {
+                                manualSectionId = null
+                                manualToolId = null
                             }
                             "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                 Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
@@ -112,9 +114,11 @@ private fun ShahzadApp(vault: SecureVault) {
                                 Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                 DriveLibraryCard(vault)
                             }
-                            "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) {
-                                manualSectionId = null
-                                manualToolId = null
+                            "Chat" -> key(chatSessionStartedAt) {
+                                ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) {
+                                    manualSectionId = null
+                                    manualToolId = null
+                                }
                             }
                             else -> PremiumHomeDashboard(
                                 onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
