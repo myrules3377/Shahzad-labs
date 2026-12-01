@@ -61,6 +61,53 @@ object GeminiClient {
         else "No AI response is available. Add or verify your Gemini API key in Settings."
     }
 
+    /** Generates structured, checkable MCQs without mixing quiz text into the main answer. */
+    suspend fun generateQuiz(
+        apiKey: String,
+        primaryModel: String,
+        backupModels: List<String>,
+        topic: String,
+        answer: String,
+        count: Int,
+        language: String
+    ): List<QuizQuestion> = withContext(Dispatchers.IO) {
+        require(count in 1..10) { "Quiz count must be between 1 and 10." }
+        if (apiKey.isBlank()) throw IllegalStateException("Text AI key is not configured.")
+        val languageRule = if (language.equals("Roman Urdu", true)) "Write every question, option and explanation in natural Roman Urdu." else "Use the requested language: $language."
+        val quizPrompt = """
+Create exactly $count multiple-choice questions based only on the topic and answer below.
+$languageRule
+Each question must have exactly four concise options, one unambiguous correctIndex from 0 to 3, and a short explanation.
+Return ONLY valid JSON in this exact shape:
+[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"..."}]
+Topic: $topic
+Verified answer: $answer
+""".trimIndent()
+        var last: Exception? = null
+        for (candidate in (listOf(primaryModel) + backupModels).filter { it.isNotBlank() }.distinct()) {
+            try {
+                val raw = request(apiKey, candidate, quizPrompt)
+                val jsonText = Regex("(?s)\\[.*\\]").find(raw)?.value
+                    ?: throw IllegalStateException("Quiz provider ne valid JSON return nahi kiya.")
+                val array = JSONArray(jsonText)
+                val parsed = (0 until array.length()).mapNotNull { index ->
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val optionsJson = item.optJSONArray("options") ?: return@mapNotNull null
+                    if (optionsJson.length() != 4) return@mapNotNull null
+                    val options = (0 until 4).map { optionsJson.optString(it) }
+                    val correct = item.optInt("correctIndex", -1)
+                    if (correct !in 0..3 || options.any { it.isBlank() }) return@mapNotNull null
+                    QuizQuestion(item.optString("question"), options, correct, item.optString("explanation"))
+                }
+                if (parsed.size != count || parsed.any { it.question.isBlank() }) {
+                    throw IllegalStateException("Quiz mein $count mukammal sawalat nahi mile.")
+                }
+                return@withContext parsed
+            } catch (e: Exception) { last = e }
+        }
+        throw IllegalStateException(last?.message ?: "Quiz provider filhal dastiyab nahi.")
+    }
+
     private fun appGuideAnswer(prompt: String, responseLanguage: String): String? {
         val input = QuestionText.extract(prompt).lowercase().trim()
             .replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ")
