@@ -37,6 +37,16 @@ class GeminiClientTest {
     }
 
     @Test
+    fun offlineBrainUsesLocalKnowledgeWithoutSendingPrivateCredentials() {
+        val answer = BrainAnswerPipeline.answer(
+            "What is ethical hacking? My API key is private-demo-value",
+            "Roman Urdu"
+        )
+        assertTrue(answer.contains("authorized permission", ignoreCase = true))
+        assertFalse(answer.contains("private-demo-value"))
+    }
+
+    @Test
     fun sanitizerNeverDisplaysRawGeminiError() {
         val cleaned = ChatAnswerSanitizer.clean("GenerateContentRequest.model: unexpected model name format")
         assertFalse(cleaned.contains("GenerateContentRequest", ignoreCase = true))
