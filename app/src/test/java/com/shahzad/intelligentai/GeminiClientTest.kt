@@ -1,0 +1,50 @@
+package com.shahzad.intelligentai
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GeminiClientTest {
+    @Test
+    fun normalizesGeminiResourceNameAndActionSuffix() {
+        assertEquals(
+            "gemini-3.5-flash-lite",
+            GeminiClient.normalizeModelName("models/gemini-3.5-flash-lite:generateContent")
+        )
+    }
+
+    @Test
+    fun normalizesFullGenerateContentEndpoint() {
+        assertEquals(
+            "gemini-3.8-flash",
+            GeminiClient.normalizeModelName("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
+        )
+    }
+
+    @Test
+    fun rejectsBlankOrMalformedModelNames() {
+        assertNull(GeminiClient.normalizeModelName(""))
+        assertNull(GeminiClient.normalizeModelName("https://example.com/not-a-model"))
+    }
+
+    @Test
+    fun makerQuestionAlwaysReturnsOwnerAnswerWithoutApiKey() = runBlocking {
+        assertEquals("Owner Shahzad hain.", GeminiClient.ask("", "", "who is your maker", "Roman Urdu"))
+    }
+
+    @Test
+    fun sanitizerNeverDisplaysRawGeminiError() {
+        val cleaned = ChatAnswerSanitizer.clean("GenerateContentRequest.model: unexpected model name format")
+        assertFalse(cleaned.contains("GenerateContentRequest", ignoreCase = true))
+        assertFalse(cleaned.contains("unexpected model name format", ignoreCase = true))
+        assertTrue(cleaned.isNotBlank())
+    }
+
+    @Test
+    fun sanitizerConvertsEscapedNewlines() {
+        assertEquals("First line\nSecond line", ChatAnswerSanitizer.clean("First line\\nSecond line"))
+    }
+}
