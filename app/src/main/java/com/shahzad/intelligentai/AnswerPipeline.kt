@@ -59,13 +59,22 @@ $toolPrompt
     }
 }
 
-/** Removes internal routing/status panels and source/follow-up clutter from the visible chat answer. */
+/** Removes provider errors, internal status and escaped display artifacts from visible answers. */
 object ChatAnswerSanitizer {
+    private val technicalError = Regex(
+        "(?i)(GenerateContentRequest|unexpected model name format|add or verify your gemini api key|no ai response is available|gemini api key|AI request failed|HTTP\\s*\\d{3}|SocketTimeoutException|UnknownHostException|stack trace)"
+    )
+
     fun clean(raw: String): String {
+        val normalized = raw.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX)
+            .replace("\\r\\n", "\n")
+            .replace("\\n", "\n")
+            .replace("\\r", "\n")
         val out = mutableListOf<String>()
         var skipFollowUps = false
-        for (line in raw.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).lines()) {
+        for (line in normalized.lines()) {
             val t = line.trim()
+            if (technicalError.containsMatchIn(t)) continue
             if (Regex("(?i)^(suggested follow[- ]?up questions?|follow[- ]?up questions?)\\s*[:：]?.*$").matches(t)) {
                 skipFollowUps = true
                 continue
@@ -77,13 +86,16 @@ object ChatAnswerSanitizer {
                 if (out.isNotEmpty() && out.last().isNotBlank()) out.add("")
                 continue
             }
-            if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status|language detected|public topic searched|open library search|ai active|how to understand it|example|step [1-5]\\s*[—:-].*)$").matches(t)) continue
+            if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status|language detected|public topic searched|open library search|ai active|ai inactive|how to understand it|example|step [1-5]\\s*[—:-].*)$").matches(t)) continue
             if (Regex("(?i).*(no matching books found|open library search|\\b\\d+ results?\\b|language detected:|public topic searched:|public web answer|public sources|ai active|ai inactive|ai status:|ai detail:|source:|https?://|www\\.).*").containsMatchIn(t)) continue
             out.add(line)
         }
         val cleaned = FinalAnswerPolisher.polish(out.joinToString("\n"))
-        return cleaned
             .replace(Regex("(?i)\\b(?:AIza[0-9A-Za-z_-]{25,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,})\\b"), "[hidden]")
             .replace(Regex("(?im)^\\s*(?:api key|access token|private key|client secret)\\s*[:=].*$"), "")
+            .trim()
+        return if (cleaned.isBlank() || technicalError.containsMatchIn(cleaned))
+            "Is sawal ka jawab filhal tayar nahi ho saka. Sawal ko thora wazeh karke dobara bhejein."
+        else cleaned
     }
 }
