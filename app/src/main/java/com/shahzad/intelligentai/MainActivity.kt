@@ -614,7 +614,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 submittedPrompt,
                                                 tool.name,
                                                 requestedLanguage,
-                                                ChatHistoryStore.load(vault).dropLast(1)
+                                                ChatHistoryStore.load(vault).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }.dropLast(1)
                                             ),
                                             responseLanguage = requestedLanguage,
                                             backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
