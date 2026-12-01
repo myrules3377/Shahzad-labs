@@ -43,15 +43,15 @@ object BrainAnswerPipeline {
         // Brain stage 5: produce a concise answer with traceable sources, not raw search output.
         val answer = buildString {
             append(primary.title.ifBlank { query })
-            append("\\n")
+            append("\n")
             append(sentences.joinToString(" "))
             if (sentences.isEmpty()) append(primary.text.take(900))
             if (relevant.size > 1) {
-                append("\\n\\nAdditional source: ")
+                append("\n\nAdditional source: ")
                 append(relevant[1].title.ifBlank { relevant[1].url })
                 if (relevant[1].url.isNotBlank()) append(" — ").append(relevant[1].url)
             }
-            if (primary.url.isNotBlank()) append("\\n\\nSource: ").append(primary.url)
+            if (primary.url.isNotBlank()) append("\n\nSource: ").append(primary.url)
             append("\\n\\nNote: Yeh jawab available public-source information par mabni hai; source ki date aur context ko zaroor check karein.")
         }.trim()
 
@@ -116,6 +116,6 @@ private object OfflineKnowledgeBase {
     fun answer(question: String): String? {
         val q = question.lowercase(Locale.ROOT)
         val entry = entries.firstOrNull { (keys, _, _) -> keys.any { q.contains(it) } } ?: return null
-        return entry.second + "\\n" + entry.third + "\\n\\nYeh bunyadi offline explanation hai; specific ya current details ke liye authoritative source check karein."
+        return entry.second + "\n" + entry.third + "\n\nYeh bunyadi offline explanation hai; specific ya current details ke liye authoritative source check karein."
     }
 }
