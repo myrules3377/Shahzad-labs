@@ -427,9 +427,10 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         prompt = ""
                         awaitingCustomCorrection = false
                         approvedGrammarText = ""
-                        lastSubmittedPrompt = submittedPrompt
+                        val declinedQuiz = Regex("(?i)\\b(no quiz|no mcq|skip quiz|skip mcq|dont show (?:a )?quiz|do not show (?:a )?quiz|band karo|quiz nahi|mcq nahi)\\b").containsMatchIn(submittedPrompt)
+                        lastSubmittedPrompt = if (declinedQuiz) "" else submittedPrompt
                         lastQuizReply = ""
-                        showQuickTest = true
+                        showQuickTest = false
                         quizQuestions = emptyList()
                         selectedQuizAnswers = emptyMap()
                         quizSubmitted = false
