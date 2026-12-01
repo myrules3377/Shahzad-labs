@@ -871,6 +871,106 @@ private fun GitHubConnectCard(vault: SecureVault) {
 }
 
 @Composable
+
+@Composable
+private fun DriveLibraryCard(vault: SecureVault) {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    val documents = remember(refresh) {
+        runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val saved = runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
+        uris.forEach { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment ?: "Selected document"
+            val mime = context.contentResolver.getType(uri).orEmpty()
+            val id = System.currentTimeMillis().toString() + saved.length()
+            val chunkKeys = JSONArray()
+            if (mime.startsWith("text/") || name.endsWith(".md", true) || name.endsWith(".txt", true)) {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (total < 1_500_000) {
+                            val count = stream.read(buffer, 0, minOf(buffer.size, 1_500_000 - total))
+                            if (count <= 0) break
+                            out.write(buffer, 0, count)
+                            total += count
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    }.orEmpty()
+                }.getOrDefault("")
+                text.chunked(3200).forEachIndexed { index, chunk ->
+                    val key = "drive_doc_${id}_chunk_${index}"
+                    vault.put(key, chunk)
+                    chunkKeys.put(key)
+                }
+            }
+            saved.put(JSONObject()
+                .put("id", id)
+                .put("name", name)
+                .put("mime", mime)
+                .put("uri", uri.toString())
+                .put("chunks", chunkKeys))
+        }
+        vault.put("drive_docs", saved.toString())
+        refresh++
+        result = if (uris.isEmpty()) "" else "${uris.size} file(s) private library mein save ho gayi hain."
+    }
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Cloud, null, tint = Accent)
+                Spacer(Modifier.width(8.dp))
+                Text("Google Drive & Study Files", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+            Text("Google Drive ya device ke document provider se PDF, TXT aur Markdown files select karein. Access Android document picker ke zariye hota hai.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Add, null)
+                Spacer(Modifier.width(6.dp))
+                Text("(+) Book / PDF Upload")
+            }
+            Text("Saved files: ${documents.length()}", color = Teal, fontWeight = FontWeight.SemiBold)
+            for (index in 0 until documents.length()) {
+                val doc = documents.optJSONObject(index) ?: continue
+                Text("• ${doc.optString("name")}  (${doc.optString("mime").ifBlank { "file" }})", fontSize = 12.sp)
+            }
+            OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Saved notes mein search karein") })
+            OutlinedButton(onClick = {
+                val needle = query.trim()
+                if (needle.isBlank()) result = "Search ke liye lafz enter karein."
+                else {
+                    val matches = mutableListOf<String>()
+                    for (index in 0 until documents.length()) {
+                        val doc = documents.optJSONObject(index) ?: continue
+                        val keys = doc.optJSONArray("chunks") ?: JSONArray()
+                        for (chunkIndex in 0 until keys.length()) {
+                            val key = keys.optString(chunkIndex)
+                            val chunk = vault.get(key).orEmpty()
+                            if (chunk.contains(needle, ignoreCase = true)) {
+                                val at = chunk.indexOf(needle, ignoreCase = true)
+                                matches.add("${doc.optString("name")}: " + chunk.substring((at - 100).coerceAtLeast(0), (at + needle.length + 180).coerceAtMost(chunk.length)))
+                            }
+                        }
+                    }
+                    result = if (matches.isEmpty()) "Yeh lafz indexed saved text files mein nahi mila. PDF file saved hai, lekin uska text extraction abhi PDF provider adapter se connect nahi." else matches.take(8).joinToString("\n\n")
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Search saved files") }
+            if (result.isNotBlank()) Text(result, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
 private fun ChatLanguageCard(vault: SecureVault) {
     var language by remember { mutableStateOf(vault.get("chat_language") ?: "Auto-detect") }
     var saved by remember { mutableStateOf(false) }
