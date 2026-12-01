@@ -32,14 +32,14 @@ object BrainAnswerPipeline {
                 append("Gathered reference material for: ")
                 append(question.take(220))
                 if (uploadedMaterial.isNotBlank()) {
-                    append("\\n\\nUploaded knowledge:\\n")
+                    append("\n\nUploaded knowledge:\n")
                     append(uploadedMaterial)
                 }
                 if (gatheredWebMaterial.isNotBlank()) {
-                    append("\\n\\nPublic web research excerpts:\\n")
+                    append("\n\nPublic web research excerpts:\n")
                     append(gatheredWebMaterial)
                 }
-                append("\\n\\nNote: This is a structured presentation of collected excerpts, not an independently verified conclusion.")
+                append("\n\nNote: This is a structured presentation of collected excerpts, not an independently verified conclusion.")
             }
             return localize(grounded, responseLanguage)
         }
