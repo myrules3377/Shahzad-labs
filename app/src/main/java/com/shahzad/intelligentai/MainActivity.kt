@@ -688,11 +688,17 @@ private data class VaultSection(val title: String, val keyName: String, val fiel
 @Composable
 private fun VaultScreen(vault: SecureVault) {
     val sections = listOf(
-        VaultSection("1. Agent & Text API", "agent_key", listOf("API key" to "agent_key", "Model" to "agent_model"), "Gemini text chat is wired in Phase 1."),
-        VaultSection("2. Picture & Image API", "image_key", listOf("API key" to "image_key", "Model / config" to "image_model"), "Visual prompt planning is on-device; image-caption AI uses a Gemini text key. Image upload, vision and image rendering remain pending."),
-        VaultSection("3. Audio & Voice API", "audio_key", listOf("API key" to "audio_key", "Voice / model" to "audio_model"), "Voice provider connection is prepared for the next phase."),
-        VaultSection("4. Video & Translation API", "video_key", listOf("API key" to "video_key", "Video / translation model" to "video_model"), "Video preview works with direct media URLs; provider automation comes later."),
-        VaultSection("5. GitHub & Build API", "github_token", listOf("Personal access token" to "github_token"), "Target: myrules3377/shahzad-labs • branch: main"),
+        VaultSection("1. Agent & Text API", "agent_key", listOf("API key" to "agent_key", "Primary model" to "agent_model"), "Gemini primary model. Backup models can be configured below."),
+        VaultSection("1A. Text AI Backup Model 1", "agent_backup_model_1", listOf("Gemini model ID" to "agent_backup_model_1"), "First fallback model; blank entries are skipped."),
+        VaultSection("1B. Text AI Backup Model 2", "agent_backup_model_2", listOf("Gemini model ID" to "agent_backup_model_2"), "Second fallback model; blank entries are skipped."),
+        VaultSection("1C. Text AI Backup Model 3", "agent_backup_model_3", listOf("Gemini model ID" to "agent_backup_model_3"), "Third fallback model; blank entries are skipped."),
+        VaultSection("2. Image Generation API • Slot 1", "image_key", listOf("API key" to "image_key", "Model / config" to "image_model"), "Primary image provider slot. Provider-specific generation adapter is still required."),
+        VaultSection("2A. Image Generation API • Slot 2", "image_key_2", listOf("API key" to "image_key_2"), "Backup image provider slot."),
+        VaultSection("2B. PDF / Bulk Files API", "pdf_bulk_key", listOf("API key" to "pdf_bulk_key"), "Dedicated key slot for PDF and bulk-file provider integration."),
+        VaultSection("3. Audio & Voice API", "audio_key", listOf("API key" to "audio_key", "Voice / model" to "audio_model"), "Voice provider configuration slot."),
+        VaultSection("4. Video Translation API", "video_key", listOf("API key" to "video_key", "Video / translation model" to "video_model"), "Video preview and translation settings."),
+        VaultSection("4A. Video Generator API", "video_generator_key", listOf("API key" to "video_generator_key"), "Dedicated video generation provider slot; provider-specific adapter is still required."),
+        VaultSection("5. GitHub & Build API", "github_token", listOf("Personal access token" to "github_token"), "Target: myrules3377/Shahzad-labs • branch: main"),
     )
     var refresh by remember { mutableIntStateOf(0) }
     var pin by remember { mutableStateOf("") }
