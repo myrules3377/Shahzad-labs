@@ -6,14 +6,14 @@ import kotlin.math.sqrt
 /** Deterministic school-level quadratic solver; extracts equations from natural-language requests. */
 object MathQuestionSolver {
     private val equationPattern = Regex(
-        """(?i)([+-]?\\s*\\d*\\.?\\d*)?\\s*x\\s*(?:\\^\\s*2|²)(?:([+-]\\s*\\d*\\.?\\d*)?\\s*x)?\\s*([+-]\\s*\\d*\\.?\\d*)?\\s*=\\s*0"""
+        """(?i)([+-]?\s*\d*\.?\d*)?\s*x\s*(?:\^\s*2|²)(?:([+-]\s*\d*\.?\d*)?\s*x)?\s*([+-]\s*\d*\.?\d*)?\s*=\s*0"""
     )
 
     fun solve(input: String, language: String = ""): String? {
         val source = QuestionText.extract(input).trim().replace("X", "x")
         if (!source.contains("x", true) || !source.contains("=")) return null
         val compact = source.replace(Regex("\\s+"), "").replace("²", "^2")
-        val parameterMatch = Regex("""(?i)x\\^2([+-]\\d*\\.?\\d*)b([+-]\\d*\\.?\\d*)=0""").find(compact)
+        val parameterMatch = Regex("""(?i)x\^2([+-]\d*\.?\d*)b([+-]\d*\.?\d*)=0""").find(compact)
         if (parameterMatch != null) {
             fun number(value: String, default: Double): Double = when (value) {
                 "", "+" -> default
