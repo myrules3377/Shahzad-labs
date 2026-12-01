@@ -406,22 +406,23 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("Spelling & Grammar Suggestion", fontWeight = FontWeight.Bold, color = Accent)
                         Text("Problem: ${grammarSuggestion!!.problem}")
-                        grammarSuggestion!!.options.take(3).forEachIndexed { index, option ->
+                        grammarSuggestion!!.options.forEachIndexed { index, option ->
                             OutlinedButton(onClick = {
                                 prompt = option
                                 approvedGrammarText = option
                                 grammarSuggestion = null
                                 awaitingCustomCorrection = false
                             }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Option ${index + 1}: $option")
+                                val label = ('A'.code + index).toChar()
+                                Text("$label. $option" + if (index == grammarSuggestion!!.correctOptionIndex) "  ✓" else "")
                             }
                         }
-                        OutlinedButton(onClick = {
-                            grammarSuggestion = null
-                            approvedGrammarText = ""
-                            awaitingCustomCorrection = true
-                            prompt = ""
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Option 4: Nothing") }
+                        Text(
+                            "Sahi jawab: ${('A'.code + grammarSuggestion!!.correctOptionIndex).toChar()}",
+                            color = Teal,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text("Wajah: ${grammarSuggestion!!.explanation}", fontSize = 12.sp)
                     }
                 }
             }
