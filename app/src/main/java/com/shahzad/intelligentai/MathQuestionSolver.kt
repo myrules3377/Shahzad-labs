@@ -28,7 +28,8 @@ object MathQuestionSolver {
                 "Yeh x mein quadratic equation hai aur b parameter hai. Rearranging karne par x² = -(${fmt(bCoefficient)}b + ${fmt(constant)}) milta hai. Is liye x = ±√(-(${fmt(bCoefficient)}b + ${fmt(constant)})). Real roots ke liye $relation zaroori hai. x ki numerical value nikalne ke liye b ki value chahiye."
             }
         }
-        val match = equationPattern.matchEntire(q) ?: return null
+        val equation = equationPattern.find(source.replace("²", "^2")) ?: return null
+        val match = equation
         fun coefficient(raw: String?, default: Double): Double {
             if (raw.isNullOrBlank() || raw == "+") return default
             if (raw == "-") return -default
