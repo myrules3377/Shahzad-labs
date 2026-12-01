@@ -20,7 +20,7 @@ object GeminiClient {
         if (value.isBlank()) return null
         val id = value.substringAfterLast("/models/", value.removePrefix("models/"))
             .removeSuffix(":generateContent").trim()
-        return id.takeIf { it.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$")) }
+        return id.takeIf { it.startsWith("gemini-") && it.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$")) }
     }
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
