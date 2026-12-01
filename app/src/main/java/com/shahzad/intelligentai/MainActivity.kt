@@ -152,6 +152,39 @@ private fun configuredTextBackups(vault: SecureVault): List<String> =
     listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
         .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
 
+private fun searchSavedStudyFiles(vault: SecureVault, input: String): String {
+    val documents = runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
+    if (documents.length() == 0) return "Abhi Google Drive & Study Files mein koi document save nahi hai. (+) se book, PDF ya notes add karein."
+    val terms = QuestionText.extract(input).lowercase()
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.length >= 3 }
+        .distinct()
+    if (terms.isEmpty()) return "Saved files mein search karne ke liye ek wazeh keyword ya topic likhein."
+    val matches = mutableListOf<Pair<Int, String>>()
+    for (docIndex in 0 until documents.length()) {
+        val doc = documents.optJSONObject(docIndex) ?: continue
+        val chunks = doc.optJSONArray("chunks") ?: JSONArray()
+        for (chunkIndex in 0 until chunks.length()) {
+            val chunk = vault.get(chunks.optString(chunkIndex)).orEmpty()
+            if (chunk.isBlank()) continue
+            val lower = chunk.lowercase()
+            val score = terms.count { lower.contains(it) }
+            if (score > 0) {
+                val first = terms.firstOrNull { lower.contains(it) } ?: continue
+                val at = lower.indexOf(first)
+                val excerpt = chunk.substring((at - 160).coerceAtLeast(0), (at + first.length + 260).coerceAtMost(chunk.length))
+                matches += score to "${doc.optString("name")}: $excerpt"
+            }
+        }
+    }
+    return if (matches.isEmpty()) {
+        "Aapke saved aur indexed documents mein is sawal ka matching text nahi mila. Main isay file ka fact keh kar guess nahi karunga."
+    } else {
+        "Aapke saved documents mein yeh relevant text mila:\\n\\n" +
+            matches.sortedByDescending { it.first }.take(6).joinToString("\\n\\n") { it.second }
+    }
+}
+
 private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault): String {
     val rawResult = when (tool.number) {
         21 -> {
@@ -179,7 +212,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         47 -> DeveloperToolEngine.convertFormat(input)
         49 -> DeveloperToolEngine.handoff(input)
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
-        in 51..60 -> "Public book-catalogue searching is disabled. Apni PDF, book ya notes Google Drive & Study Files section mein save karke indexed text search karein."
+        in 51..60 -> searchSavedStudyFiles(vault, input)
         in 81..85 -> LanguageToolEngine.run(tool.number, input, vault)
         in 86..104 -> ReasoningToolEngine.run(tool.number, input)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
