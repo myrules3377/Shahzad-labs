@@ -615,7 +615,7 @@ private fun VideoPreview(url: String, context: Context) {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
             override fun onPlaybackStateChanged(playbackState: Int) { durationMs = player.duration.takeIf { it > 0 } ?: 0L }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                playerError = "Preview unavailable: ${error.errorCodeName}. Check URL, network and format."
+                playerError = "Video preview filhal available nahi. URL, network aur file format check karein."
                 playing = false
             }
         }
@@ -626,7 +626,7 @@ private fun VideoPreview(url: String, context: Context) {
         playerError = ""; positionMs = 0L; durationMs = 0L
         if (url.startsWith("https://") || url.startsWith("http://")) {
             runCatching { player.setMediaItem(MediaItem.fromUri(url.trim())); player.prepare() }
-                .onFailure { playerError = "Video URL load nahi ho saka: ${it.message ?: "invalid source"}" }
+                .onFailure { playerError = "Video preview filhal load nahi ho saka. URL aur internet connection check karein." }
         } else { player.stop(); player.clearMediaItems() }
     }
     LaunchedEffect(player) {
@@ -696,7 +696,7 @@ private fun VideoPreview(url: String, context: Context) {
                             if (!done) kotlinx.coroutines.delay(800)
                         }
                     }
-                }.onFailure { downloadState = "failed"; downloadMessage = "Download start nahi hua: ${it.message ?: "unknown error"}" }
+                }.onFailure { downloadState = "failed"; downloadMessage = "Download start nahi ho saka. Dobara koshish karein." }
             }
         }, enabled = downloadState != "downloading", modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
@@ -1267,12 +1267,12 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                 busy = true; error = ""; output = ""
                                 if (section.id == "language" && selectedTool.localOnly) {
                                     runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                        .onFailure { error = it.message ?: "Language tool failed." }
+                                        .onFailure { error = "Selected tool filhal complete nahi ho saka." }
                                     busy = false
                                 } else if (section.id == "developer") {
                                     if (selectedTool.localOnly) {
                                         runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                            .onFailure { error = it.message ?: "Developer tool failed." }
+                                            .onFailure { error = "Selected tool filhal complete nahi ho saka." }
                                         busy = false
                                     } else {
                                         scope.launch {
@@ -1284,7 +1284,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                     backupModels = if ((selectedTool.requiredVaultKey ?: "agent_key") == "agent_key") configuredTextBackups(vault) else emptyList()
                                                 )
-                                            } catch (e: Exception) { error = e.message ?: "Developer AI request failed." }
+                                            } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                             finally { busy = false }
                                         }
                                     }
@@ -1300,7 +1300,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 39 -> VisualToolEngine.makeAssetChecklist(input)
                                                 else -> throw IllegalStateException("Is visual tool ka local handler available nahi.")
                                             }
-                                        }.onFailure { error = it.message ?: "Visual planning failed." }
+                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }
                                         busy = false
                                     } else {
                                         val keyName = selectedTool.requiredVaultKey
@@ -1308,12 +1308,12 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             try {
                                                 output = GeminiClient.ask(
                                                     keyName?.let { vault.get(it) }.orEmpty(),
-                                                    "gemini-2.0-flash",
+                                                    "gemini-3.5-flash-lite",
                                                     selectedTool.buildPrompt(input),
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                     backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
                                                 )
-                                            } catch (e: Exception) { error = e.message ?: "Visual AI request failed." }
+                                            } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                             finally { busy = false }
                                         }
                                     }
@@ -1324,18 +1324,18 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             output = "Source: " + report.normalizedUrl + "\nScheme: " + report.scheme +
                                                 "\nExtension: " + report.extension + "\nLikely compatible: " +
                                                 report.likelyStreamable + "\n" + report.note
-                                        }.onFailure { error = it.message ?: "Source analysis failed." }.also { busy = false }
+                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
                                         24 -> runCatching {
                                             output = MediaToolEngine.buildSrt(input.lines())
                                             output += "\n\nNote: timestamps estimated from equal per-line duration; review before publishing."
-                                        }.onFailure { error = it.message ?: "SRT generation failed." }.also { busy = false }
+                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
                                         27 -> { output = MediaToolEngine.bitrateSuggestion(input); busy = false }
                                         29 -> runCatching {
                                             val report = MediaToolEngine.analyzeVideoSource(input)
                                             output = "Source format: " + report.extension + "\nProtocol: " + report.scheme +
                                                 "\n" + report.note +
                                                 "\nDuration and resolution require a readable media file/stream; these values were not measured from this URL."
-                                        }.onFailure { error = it.message ?: "Metadata inspection failed." }.also { busy = false }
+                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
                                         22, 23, 28 -> {
                                             error = when (selectedTool.number) {
                                                 22 -> "Audio extraction abhi connected nahi. Audio API key save karna akela extraction/transcoding nahi karta; local media processing integration pending hai."
@@ -1350,19 +1350,19 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 try {
                                                     output = GeminiClient.ask(
                                                         keyName?.let { vault.get(it) }.orEmpty(),
-                                                        "gemini-2.0-flash",
+                                                        "gemini-3.5-flash-lite",
                                                         selectedTool.buildPrompt(input),
                                                         responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                         backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
                                                     )
-                                                } catch (e: Exception) { error = e.message ?: "Media AI request failed." }
+                                                } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                                 finally { busy = false }
                                             }
                                         }
                                     }
                                 } else if (section.id == "library" && selectedTool.localOnly) {
                                     runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                        .onFailure { error = it.message ?: "Public library lookup failed." }
+                                        .onFailure { error = "Selected tool filhal complete nahi ho saka." }
                                     busy = false
                                 } else {
                                     scope.launch {
@@ -1374,7 +1374,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                 backupModels = configuredTextBackups(vault)
                                             )
-                                        } catch (e: Exception) { error = e.message ?: "Tool request failed." }
+                                        } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                         finally { busy = false }
                                     }
                                 }
