@@ -52,7 +52,7 @@ object BrainAnswerPipeline {
                 if (relevant[1].url.isNotBlank()) append(" — ").append(relevant[1].url)
             }
             if (primary.url.isNotBlank()) append("\n\nSource: ").append(primary.url)
-            append("\\n\\nNote: Yeh jawab available public-source information par mabni hai; source ki date aur context ko zaroor check karein.")
+            append("\n\nNote: Yeh jawab available public-source information par mabni hai; source ki date aur context ko zaroor check karein.")
         }.trim()
 
         return localize(answer, responseLanguage)
@@ -60,11 +60,12 @@ object BrainAnswerPipeline {
 
     private fun parseSource(raw: String): Source? {
         val lines = raw.trim().lines()
-        val title = lines.firstOrNull().orEmpty().trim()
+        val contentLines = lines.filterNot { it.trim().startsWith("Source:", true) }
         val sourceLine = lines.lastOrNull { it.trim().startsWith("Source:", true) }.orEmpty()
         val url = sourceLine.substringAfter(":", "").trim()
-        val text = lines.filterNot { it.trim().startsWith("Source:", true) }
-            .drop(if (title.isNotBlank()) 1 else 0).joinToString(" ").trim()
+        val hasHeading = contentLines.size >= 2
+        val title = if (hasHeading) contentLines.first().trim() else "Public web result"
+        val text = contentLines.drop(if (hasHeading) 1 else 0).joinToString(" ").trim()
         if (text.isBlank()) return null
         return Source(title, text, url)
     }
@@ -75,7 +76,8 @@ object BrainAnswerPipeline {
             .map { it.value }.filterNot { it in stop }.toSet()
         if (terms.isEmpty()) return true
         val haystack = (source.title + " " + source.text.take(1600)).lowercase(Locale.ROOT)
-        return terms.any { haystack.contains(it) }
+        val matched = terms.count { haystack.contains(it) }
+        return matched >= if (terms.size <= 2) terms.size else (terms.size + 1) / 2
     }
 
     private fun offlineOrUnavailable(question: String, language: String): String {
@@ -115,7 +117,7 @@ private object OfflineKnowledgeBase {
 
     fun answer(question: String): String? {
         val q = question.lowercase(Locale.ROOT)
-        val entry = entries.firstOrNull { (keys, _, _) -> keys.any { q.contains(it) } } ?: return null
+        val entry = entries.firstOrNull { (keys, _, _) -> keys.any { key -> if (key == "ai") Regex("(?i)\\bai\\b").containsMatchIn(q) else q.contains(key) } } ?: return null
         return entry.second + "\n" + entry.third + "\n\nYeh bunyadi offline explanation hai; specific ya current details ke liye authoritative source check karein."
     }
 }
