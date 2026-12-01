@@ -225,21 +225,21 @@ private suspend fun agentPromptWithUploadAndWeb(vault: SecureVault, tool: ToolDe
             listOfNotNull(
                 runCatching { InternetAssistant.getWikipediaSummary(query) }.getOrNull(),
                 runCatching { InternetAssistant.quickFacts(query) }.getOrNull()
-            ).filter { it.isNotBlank() }.distinct().take(2).joinToString("\\n\\n")
+            ).filter { it.isNotBlank() }.distinct().take(2).joinToString("\n\n")
         } else ""
         buildString {
             append(tool.buildPrompt(input))
             if (uploadContext.isNotBlank()) {
-                append("\\n\\nUPLOAD BOX — RELEVANT USER-PROVIDED MATERIAL:\\n")
+                append("\n\nUPLOAD BOX — RELEVANT USER-PROVIDED MATERIAL:\n")
                 append(uploadContext)
             }
             if (webContext.isNotBlank()) {
-                append("\\n\\nPUBLIC WEB RESEARCH — UNVERIFIED SOURCE EXCERPTS:\\n")
+                append("\n\nPUBLIC WEB RESEARCH — UNVERIFIED SOURCE EXCERPTS:\n")
                 append(webContext)
             }
             if (uploadContext.isNotBlank() || webContext.isNotBlank()) {
                 append(
-                    "\\n\\nSTRICT PRESENTATION RULES: Preserve the meaning and context of the supplied material. " +
+                    "\n\nSTRICT PRESENTATION RULES: Preserve the meaning and context of the supplied material. " +
                         "Do not judge the user's wording, intent, sentence, or purpose. Do not invent facts or add unsupported conclusions. " +
                         "Organize and polish only what the gathered material supports; distinguish uploaded material from public web excerpts, " +
                         "and state plainly when the collected material does not answer part of the question."
