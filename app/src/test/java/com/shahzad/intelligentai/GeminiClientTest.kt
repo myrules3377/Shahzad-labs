@@ -28,6 +28,7 @@ class GeminiClientTest {
     fun rejectsBlankOrMalformedModelNames() {
         assertNull(GeminiClient.normalizeModelName(""))
         assertNull(GeminiClient.normalizeModelName("https://example.com/not-a-model"))
+        assertNull(GeminiClient.normalizeModelName("not-a-model"))
     }
 
     @Test
