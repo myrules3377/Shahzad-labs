@@ -121,7 +121,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                 }
                             }
                             else -> PremiumHomeDashboard(
-                                onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
+                                onAsk = { page = "Chat"; chatSessionStartedAt = System.currentTimeMillis() },
                                 onTools = { page = "More" },
                                 onExplore = { page = "Explore" },
                                 onLibrary = { page = "Library" },
@@ -507,7 +507,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         quizSubmitted = false
                         quizError = ""
                         ChatHistoryStore.append(vault, "user", submittedPrompt)
-                        chatHistory = ChatHistoryStore.load(vault)
+                        chatHistory = ChatHistoryStore.load(vault).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
                         busy = true
                         error = ""
                         reply = ""
@@ -549,7 +549,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                         submittedPrompt,
                                                         tool.name,
                                                         language,
-                                                        ChatHistoryStore.load(vault).dropLast(1)
+                                                        ChatHistoryStore.load(vault).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }.dropLast(1)
                                                     ),
                                                     responseLanguage = language,
                                                     backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
