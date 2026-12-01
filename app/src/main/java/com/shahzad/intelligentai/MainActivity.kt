@@ -275,12 +275,12 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             val count = if (Regex("(?i)\\b(?:10|ten)\\s*(?:mcqs?|multiple.choice|questions?)\\b").containsMatchIn(lastSubmittedPrompt)) 10 else 1
             val key = vault.get("agent_key").orEmpty()
             if (key.isBlank()) {
-                quizError = "Related MCQ banane ke liye Settings mein Gemini API key set karein."
+                quizError = "Related MCQ filhal tayar nahi ho saka. Asal jawab upar mojood hai."
             } else {
                 runCatching {
                     GeminiClient.generateQuiz(
                         key,
-                        vault.get("agent_model") ?: "gemini-2.0-flash",
+                        vault.get("agent_model") ?: "gemini-2.5-flash",
                         configuredTextBackups(vault),
                         lastSubmittedPrompt,
                         ChatAnswerSanitizer.clean(reply),
@@ -288,7 +288,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" }
                     )
                 }.onSuccess { quizQuestions = it }
-                    .onFailure { quizError = it.message ?: "Related MCQ tayar nahi ho saka." }
+                    .onFailure { quizError = "Related MCQ filhal tayar nahi ho saka. Asal jawab upar mojood hai." }
             }
         }
     }
@@ -311,7 +311,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Teal else Accent, fontWeight = FontWeight.Bold)
+                    Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
                     Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
                 }
             }
@@ -329,7 +329,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         Text(if (quizQuestions.size == 10) "DEEP TEST • 10 MCQS" else "RELATED MCQ", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         Text("Topic: ${lastSubmittedPrompt.take(100)}", color = Teal, fontSize = 12.sp)
                         if (quizQuestions.isEmpty()) {
-                            Text(if (quizError.isBlank()) "Deep Research: related MCQ tayar ho raha hai..." else quizError,
+                            Text(if (quizError.isBlank()) "Deep Research: related MCQ tayar ho raha hai..." else ChatAnswerSanitizer.clean(quizError),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         } else {
                             quizQuestions.forEachIndexed { index, question ->
@@ -385,7 +385,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 ) {
                     Column(Modifier.padding(15.dp)) {
                         if (reply.isNotBlank()) Text(ChatAnswerSanitizer.clean(reply), color = MaterialTheme.colorScheme.onSurface)
-                        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                        if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -508,7 +508,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 val polished = GeminiClient.ask(
                                                     localKey,
-                                                    vault.get("agent_model") ?: "gemini-2.0-flash",
+                                                    vault.get("agent_model") ?: "gemini-2.5-flash",
                                                     AnswerPipeline.buildPrompt(
                                                         "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\n$localAnswer",
                                                         submittedPrompt,
@@ -535,7 +535,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             ?: "Aapke saved study files ko abhi read nahi kiya ja saka. Dobara koshish karein."
                                     )
                                 } else {
-                                    error = localResult.exceptionOrNull()?.message ?: "Selected tool failed."
+                                    error = "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
                                 }
                                 busy = false
                             } else {
@@ -545,7 +545,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
-                                            vault.get("agent_model") ?: "gemini-2.0-flash",
+                                            vault.get("agent_model") ?: "gemini-2.5-flash",
                                             AnswerPipeline.buildPrompt(
                                                 tool.buildPrompt(submittedPrompt),
                                                 submittedPrompt,
@@ -560,7 +560,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
                                         }.getOrElse { languageUnavailableMessage(requestedLanguage) })
                                     } catch (e: Exception) {
-                                        error = e.message ?: "Request failed."
+                                        error = "Jawab filhal tayar nahi ho saka. Sawal dobara bhejein."
                                     } finally {
                                         busy = false
                                     }
@@ -1160,7 +1160,7 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
             if (vault.verifyPin(pin.toCharArray())) { pin = ""; error = ""; onUnlock() }
             else { pin = ""; error = "Incorrect PIN. Try again." }
         }, modifier = Modifier.fillMaxWidth()) { Text("Unlock") }
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -1280,7 +1280,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             try {
                                                 output = GeminiClient.ask(
                                                     vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
-                                                    vault.get("agent_model") ?: "gemini-2.0-flash",
+                                                    vault.get("agent_model") ?: "gemini-2.5-flash",
                                                     selectedTool.buildPrompt(input),
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                     backupModels = if ((selectedTool.requiredVaultKey ?: "agent_key") == "agent_key") configuredTextBackups(vault) else emptyList()
@@ -1370,7 +1370,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         try {
                                             output = GeminiClient.ask(
                                                 vault.get(selectedTool.requiredVaultKey ?: "agent_key") ?: "",
-                                                vault.get("agent_model") ?: "gemini-2.0-flash",
+                                                vault.get("agent_model") ?: "gemini-2.5-flash",
                                                 selectedTool.buildPrompt(input),
                                                 responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                 backupModels = configuredTextBackups(vault)
