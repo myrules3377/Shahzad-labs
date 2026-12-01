@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, vip-black-red-agent-upgrades ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, vip-black-red-agent-upgrades ]
   workflow_dispatch:
 
 permissions:
