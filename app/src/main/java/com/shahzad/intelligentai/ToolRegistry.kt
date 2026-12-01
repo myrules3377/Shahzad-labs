@@ -16,7 +16,7 @@ data class ToolDefinition(
     val localOnly: Boolean = false
 ) {
     fun statusLabel(vault: SecureVault): String {
-        if (sectionId == "library" && number in 51..60) return "Available • public catalogue checked when run"
+        if (sectionId == "library" && number in 51..60) return "Available • searches locally saved and indexed study files"
         if (sectionId == "library" && number in 61..80) {
             val state = vault.entryStatus("agent_key")
             return if (state.startsWith("Not Set")) "Not Set • AI key required" else if (state.startsWith("Error")) state else "Configured • key saved; provider validation pending"
@@ -51,7 +51,7 @@ object ToolRegistry {
         ToolSection("media", "Media", "Image, audio, video and translation tool slots."),
         ToolSection("visual", "Visual Studio", "Image prompts, UI planning, diagrams, visual copy and quality review."),
         ToolSection("developer", "Developer", "Research, integrations and advanced developer tool slots."),
-        ToolSection("library", "Library, Research & Deep Analysis", "Public book catalogues, reading tools, deeper analysis and research workflows."),
+        ToolSection("library", "Library, Research & Deep Analysis", "Saved study files, deeper analysis and research workflows."),
         ToolSection("language", "Language & Translation", "Language commands, active-language persistence, translation and output verification.")
     )
 
