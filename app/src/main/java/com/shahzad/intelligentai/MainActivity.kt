@@ -232,7 +232,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             selectedQuizAnswers = emptyMap()
             quizSubmitted = false
             quizError = ""
-            val count = if (Regex("(?i)\\b(?:10|ten)\\s*(?:mcq|multiple.choice|questions?)\\b").containsMatchIn(lastSubmittedPrompt)) 10 else 1
+            val count = if (Regex("(?i)\\b(?:10|ten)\\s*(?:mcqs?|multiple.choice|questions?)\\b").containsMatchIn(lastSubmittedPrompt)) 10 else 1
             val key = vault.get("agent_key").orEmpty()
             if (key.isBlank()) {
                 quizError = "Related MCQ banane ke liye Settings mein Gemini API key set karein."
