@@ -5,8 +5,9 @@ import kotlin.math.sqrt
 
 /** Deterministic school-level quadratic solver; extracts equations from natural-language requests. */
 object MathQuestionSolver {
+    // Match the normalized equation, avoiding the old optional-empty groups that rejected valid inputs.
     private val equationPattern = Regex(
-        """(?i)([+-]?\s*\d*\.?\d*)?\s*x\s*(?:\^\s*2|²)(?:([+-]\s*\d*\.?\d*)?\s*x)?\s*([+-]\s*\d*\.?\d*)?\s*=\s*0"""
+        """(?i)([+-]?(?:\d+(?:\.\d*)?|\.\d+)?)?x(?:\^2|²)(?:([+-](?:\d+(?:\.\d*)?|\.\d+))x)?([+-](?:\d+(?:\.\d*)?|\.\d+))?=0"""
     )
 
     fun solve(input: String, language: String = ""): String? {
@@ -32,7 +33,7 @@ object MathQuestionSolver {
             }
         }
 
-        val match = equationPattern.find(source) ?: return null
+        val match = equationPattern.find(compact) ?: return null
         fun coefficient(raw: String?, default: Double): Double {
             if (raw.isNullOrBlank() || raw.trim() == "+") return default
             if (raw.trim() == "-") return -default
