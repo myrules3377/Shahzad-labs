@@ -219,6 +219,39 @@ private fun searchSavedStudyFiles(vault: SecureVault, input: String): String {
     }
 }
 
+private suspend fun agentPromptWithUploadAndWeb(vault: SecureVault, tool: ToolDefinition, input: String): String =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val uploaded = searchSavedStudyFiles(vault, input)
+        val uploadContext = uploaded.takeIf { it.startsWith("Aapke saved documents mein yeh relevant text mila:") }.orEmpty()
+        val needsResearch = input.length > 120 || Regex("(?i)\\b(complex|sensitive|research|compare|evidence|source|latest|current|why|how)\\b").containsMatchIn(input)
+        val webContext = if (needsResearch && PublicWebClient.canSearchPublicly(input)) {
+            val query = InternetAssistant.cleanQuery(QuestionText.extract(input)).take(180)
+            listOfNotNull(
+                runCatching { InternetAssistant.getWikipediaSummary(query) }.getOrNull(),
+                runCatching { InternetAssistant.quickFacts(query) }.getOrNull()
+            ).filter { it.isNotBlank() }.distinct().take(2).joinToString("\\n\\n")
+        } else ""
+        buildString {
+            append(tool.buildPrompt(input))
+            if (uploadContext.isNotBlank()) {
+                append("\\n\\nUPLOAD BOX — RELEVANT USER-PROVIDED MATERIAL:\\n")
+                append(uploadContext)
+            }
+            if (webContext.isNotBlank()) {
+                append("\\n\\nPUBLIC WEB RESEARCH — UNVERIFIED SOURCE EXCERPTS:\\n")
+                append(webContext)
+            }
+            if (uploadContext.isNotBlank() || webContext.isNotBlank()) {
+                append(
+                    "\\n\\nSTRICT PRESENTATION RULES: Preserve the meaning and context of the supplied material. " +
+                        "Do not judge the user's wording, intent, sentence, or purpose. Do not invent facts or add unsupported conclusions. " +
+                        "Organize and polish only what the gathered material supports; distinguish uploaded material from public web excerpts, " +
+                        "and state plainly when the collected material does not answer part of the question."
+                )
+            }
+        }
+    }
+
 private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault): String {
     val rawResult = when (tool.number) {
         21 -> {
@@ -581,7 +614,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                             AnswerPipeline.buildPrompt(
-                                                tool.buildPrompt(submittedPrompt),
+                                                agentPromptWithUploadAndWeb(vault, tool, submittedPrompt),
                                                 submittedPrompt,
                                                 tool.name,
                                                 requestedLanguage,
