@@ -11,7 +11,8 @@ import java.net.URL
 
 object GeminiClient {
     const val PUBLIC_WEB_PREFIX = "PUBLIC_WEB_FALLBACK:"
-    private const val DEFAULT_MODEL = "gemini-2.5-flash"
+    private const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+    private val BUILT_IN_BACKUPS = listOf("gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
 
     /** Accepts a model ID or models/<id>; rejects endpoint URLs and malformed values. */
     internal fun normalizeModelName(raw: String?): String? {
@@ -36,7 +37,7 @@ object GeminiClient {
         else prompt
         if (apiKey.isNotBlank()) {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
-                backupModels.mapNotNull(::normalizeModelName)).distinct()
+                backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct()
             modelLoop@ for (candidate in models) {
                 for (attempt in 0..1) {
                     try {
@@ -89,7 +90,7 @@ Verified answer: $answer
 """.trimIndent()
         var last: Exception? = null
         for (candidate in (listOf(normalizeModelName(primaryModel) ?: DEFAULT_MODEL) +
-            backupModels.mapNotNull(::normalizeModelName)).distinct()) {
+            backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct()) {
             try {
                 val raw = request(apiKey, candidate, quizPrompt)
                 val jsonText = Regex("(?s)\\[.*\\]").find(raw)?.value
@@ -128,16 +129,17 @@ Verified answer: $answer
     }
     private fun request(apiKey: String, model: String, prompt: String): String {
         val safeModel = normalizeModelName(model) ?: DEFAULT_MODEL
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent?key=$apiKey"
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent"
         val body = JSONObject().put("contents", JSONArray().put(
             JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
         )).toString()
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 8_000
-            readTimeout = 15_000
+            connectTimeout = 12_000
+            readTimeout = 45_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("x-goog-api-key", apiKey)
         }
         try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
