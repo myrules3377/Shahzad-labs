@@ -180,8 +180,8 @@ private fun searchSavedStudyFiles(vault: SecureVault, input: String): String {
     return if (matches.isEmpty()) {
         "Aapke saved aur indexed documents mein is sawal ka matching text nahi mila. Main isay file ka fact keh kar guess nahi karunga."
     } else {
-        "Aapke saved documents mein yeh relevant text mila:\\n\\n" +
-            matches.sortedByDescending { it.first }.take(6).joinToString("\\n\\n") { it.second }
+        "Aapke saved documents mein yeh relevant text mila:\n\n" +
+            matches.sortedByDescending { it.first }.take(6).joinToString("\n\n") { it.second }
     }
 }
 
