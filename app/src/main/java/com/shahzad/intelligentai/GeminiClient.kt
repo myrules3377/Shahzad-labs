@@ -16,13 +16,13 @@ object GeminiClient {
     suspend fun ask(apiKey: String, model: String, prompt: String, responseLanguage: String = "", backupModels: List<String> = emptyList()): String = withContext(Dispatchers.IO) {
         MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
-        val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(prompt.substringAfterLast("User input:", prompt).trim())
+        val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(QuestionText.extract(prompt).trim())
         if (translation != null) {
             val translated = InternetAssistant.translate(translation.groupValues[1], translation.groupValues[2])
             return@withContext "ONLINE TRANSLATION • Free public service\\nTarget: ${translation.groupValues[2]}\\n\\n$translated\\n\\nSource: MyMemory public translation endpoint"
         }
         val preparedPrompt = if (responseLanguage.isNotBlank())
-            prompt + "\\n\\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
+            prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
         var lastFailure: String? = null
         if (apiKey.isNotBlank()) {
@@ -84,8 +84,8 @@ object GeminiClient {
         )).toString()
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 35_000
+            connectTimeout = 8_000
+            readTimeout = 15_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
         }
