@@ -12,7 +12,7 @@ import java.net.URL
 object GeminiClient {
     const val PUBLIC_WEB_PREFIX = "PUBLIC_WEB_FALLBACK:"
     private const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
-    private val BUILT_IN_BACKUPS = listOf("gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
+    private val BUILT_IN_BACKUPS = listOf("gemini-3.8-flash", "gemini-3.1-pro", "gemini-3.1-flash-lite")
 
     /** Accepts a model ID or models/<id>; rejects endpoint URLs and malformed values. */
     internal fun normalizeModelName(raw: String?): String? {
@@ -38,32 +38,20 @@ object GeminiClient {
         if (apiKey.isNotBlank()) {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
                 backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct()
-            modelLoop@ for (candidate in models) {
-                for (attempt in 0..1) {
-                    try {
-                        return@withContext request(apiKey, candidate, preparedPrompt)
-                    } catch (failure: Exception) {
-                        val code = (failure as? GeminiRequestException)?.httpCode
-                        val retryable = if (failure is GeminiRequestException) (code != null && code in setOf(408, 429, 500, 502, 503, 504)) else failure is IOException || failure is SocketTimeoutException
-                        if (code == 401 || code == 403) break@modelLoop
-                        if (retryable && attempt < 1) {
-                            try { Thread.sleep(650L * (1L shl attempt)) }
-                            catch (_: InterruptedException) { Thread.currentThread().interrupt() }
-                        } else break
-                    }
+            // Bound the total wait: one short attempt per model, then immediately use Brain fallback.
+            val deadline = System.nanoTime() + 32_000_000_000L
+            for (candidate in models) {
+                if (System.nanoTime() >= deadline) break
+                try {
+                    return@withContext request(apiKey, candidate, preparedPrompt)
+                } catch (failure: Exception) {
+                    val code = (failure as? GeminiRequestException)?.httpCode
+                    if (code == 401 || code == 403) break
+                    // Move to the next model; never show provider details to the user.
                 }
             }
         }
-        // Any ordinary public question gets a source lookup after the primary and backup models fail.
-        // Sensitive-looking content is never sent to public search services.
-        runCatching {
-            PublicWebClient.answer(prompt, privacyFilterOn = true, responseLanguage = responseLanguage)
-        }.getOrElse {
-            if (responseLanguage.equals("English", true))
-                "I could not retrieve a verified answer right now. Please rephrase the question or try again when an internet connection is available."
-            else
-                "Is sawal ka bharosemand jawab filhal hasil nahi ho saka. Sawal ko thora wazeh karke dobara bhejein."
-        }
+        BrainAnswerPipeline.answer(prompt, responseLanguage)
     }
 
     /** Generates structured, checkable MCQs without mixing quiz text into the main answer. */
@@ -135,8 +123,8 @@ Verified answer: $answer
         )).toString()
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 12_000
-            readTimeout = 45_000
+            connectTimeout = 3_500
+            readTimeout = 8_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("x-goog-api-key", apiKey)
