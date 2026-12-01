@@ -1169,7 +1169,14 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
     var config by remember { mutableStateOf("") }
     var modelKey by remember { mutableStateOf("") }
     var provider by remember { mutableStateOf(vault.get("agent_provider") ?: "Google Gemini") }
-    var status by remember { mutableStateOf(if (vault.has(section.keyName)) "Active" else "Not Set") }
+    val adapterPending = section.keyName in setOf("image_key", "image_key_2", "pdf_bulk_key", "audio_key", "video_key", "video_generator_key")
+    var status by remember {
+        mutableStateOf(
+            if (!vault.has(section.keyName)) "Not Set"
+            else if (adapterPending) "Configured • adapter pending"
+            else "Active"
+        )
+    }
     LaunchedEffect(section.keyName) {
         keyValue = vault.get(section.keyName) ?: ""
         modelKey = section.fields.getOrNull(1)?.second ?: ""
@@ -1201,7 +1208,11 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
                 vault.put(section.keyName, keyValue.trim())
                 if (section.keyName == "agent_key") vault.put("agent_provider", provider.trim())
                 if (modelKey.isNotBlank()) vault.put(modelKey, config.trim())
-                status = if (keyValue.isNotBlank()) "Active" else "Not Set"
+                status = when {
+                    keyValue.isBlank() -> "Not Set"
+                    adapterPending -> "Configured • adapter pending"
+                    else -> "Active"
+                }
                 changed()
             }, modifier = Modifier.fillMaxWidth()) { Text("Save section") }
         }
