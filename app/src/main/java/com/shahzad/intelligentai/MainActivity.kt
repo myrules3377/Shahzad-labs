@@ -446,11 +446,12 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         val manualTool = ToolRegistry.allTools.firstOrNull {
                             it.id == manualToolId && it.sectionId == manualSectionId
                         }
-                        val route = if (manualTool != null) {
-                            ToolRoute(manualTool, 100, "User manually selected this tool.")
-                        } else {
-                            SmartQuestionAnalyzer.analyze(submittedPrompt)
-                        }
+                        val route = DeepAccuracyPipeline.directQuestionRoute(submittedPrompt)
+                            ?: if (manualTool != null) {
+                                ToolRoute(manualTool, 100, "User manually selected this tool.")
+                            } else {
+                                SmartQuestionAnalyzer.analyze(submittedPrompt)
+                            }
 
                         if (route == null) {
                             error = "General question mode: apna sawal dobara likhein."
