@@ -11,10 +11,9 @@ import java.net.URL
 
 object GeminiClient {
     const val PUBLIC_WEB_PREFIX = "PUBLIC_WEB_FALLBACK:"
-    private val modelFallbackChain = listOf("gemini-3.8-flash", "gemini-flash-latest", "gemini-2.0-flash")
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
-    suspend fun ask(apiKey: String, model: String, prompt: String, responseLanguage: String = ""): String = withContext(Dispatchers.IO) {
+    suspend fun ask(apiKey: String, model: String, prompt: String, responseLanguage: String = "", backupModels: List<String> = emptyList()): String = withContext(Dispatchers.IO) {
         MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(prompt.substringAfterLast("User input:", prompt).trim())
@@ -27,9 +26,9 @@ object GeminiClient {
         else prompt
         var lastFailure: String? = null
         if (apiKey.isNotBlank()) {
-            val models = (modelFallbackChain + model.trim()).filter { it.isNotBlank() }.distinct()
+            val models = (listOf(model.trim()) + backupModels).filter { it.isNotBlank() }.distinct()
             modelLoop@ for (candidate in models) {
-                for (attempt in 0..2) {
+                for (attempt in 0..1) {
                     try {
                         return@withContext request(apiKey, candidate, preparedPrompt)
                     } catch (failure: Exception) {
@@ -37,7 +36,7 @@ object GeminiClient {
                         val code = (failure as? GeminiRequestException)?.httpCode
                         val retryable = if (failure is GeminiRequestException) (code != null && code in setOf(408, 429, 500, 502, 503, 504)) else failure is IOException || failure is SocketTimeoutException
                         if (code == 401 || code == 403) break@modelLoop
-                        if (retryable && attempt < 2) {
+                        if (retryable && attempt < 1) {
                             try { Thread.sleep(650L * (1L shl attempt)) }
                             catch (_: InterruptedException) { Thread.currentThread().interrupt() }
                         } else break
@@ -47,7 +46,7 @@ object GeminiClient {
         } else {
             lastFailure = "No Gemini API key is saved (AI inactive)."
         }
-        val researchIntent = Regex("(?i)\\b(search|research|look up|find online|latest|current|today|news|sources|web search)\\b").containsMatchIn(prompt)
+        val researchIntent = DeepAccuracyPipeline.isExplicitResearchRequest(prompt)
         if (researchIntent) {
             return@withContext runCatching {
                 PublicWebClient.answer(prompt, responseLanguage = responseLanguage)
@@ -63,7 +62,7 @@ object GeminiClient {
     }
 
     private fun appGuideAnswer(prompt: String, responseLanguage: String): String? {
-        val input = prompt.substringAfterLast("User input:", prompt).lowercase().trim()
+        val input = QuestionText.extract(prompt).lowercase().trim()
             .replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ")
         val roman = responseLanguage.equals("Roman Urdu", true)
         val identity = Regex(".*\\b(who are you|what are you|your name|who is your owner|who is your ower|who is your creator|who owns you|who made you|who created you|tum kaun ho|aap kaun hain|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai)\\b.*")
