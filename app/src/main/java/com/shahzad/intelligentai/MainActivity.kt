@@ -251,6 +251,8 @@ private suspend fun agentPromptWithUploadAndWeb(vault: SecureVault, tool: ToolDe
 private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault): String {
     val rawResult = when (tool.number) {
         21 -> {
+            if (Regex("(?i)\\b(generate|create|make)\\s+(?:a\\s+)?video\\b").containsMatchIn(input))
+                throw IllegalStateException("Video generation API inactive: provider adapter is not connected.")
             val r = MediaToolEngine.analyzeVideoSource(input)
             "Source: ${r.normalizedUrl}\nScheme: ${r.scheme}\nExtension: ${r.extension}\nLikely compatible: ${r.likelyStreamable}\n${r.note}"
         }
@@ -263,7 +265,11 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
             val r = MediaToolEngine.analyzeVideoSource(input)
             "Source format: ${r.extension}\nProtocol: ${r.scheme}\n${r.note}\nDuration aur resolution URL se measure nahi kiye gaye."
         }
-        31 -> VisualToolEngine.buildImagePrompt(input)
+        31 -> {
+            if (Regex("(?i)\\b(generate|create|make|draw)\\s+(?:an?\\s+)?(?:image|picture)\\b").containsMatchIn(input))
+                throw IllegalStateException("Image generation API inactive: provider adapter is not connected.")
+            VisualToolEngine.buildImagePrompt(input)
+        }
         32 -> VisualToolEngine.planStyleComposition(input)
         35 -> VisualToolEngine.planColorTokens(input)
         36 -> VisualToolEngine.designIconBadge(input)
@@ -272,7 +278,11 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         41 -> DeveloperToolEngine.workflow(input)
         42 -> DeveloperToolEngine.taskPlan(input)
         45 -> DeveloperToolEngine.actionChecklist(input)
-        47 -> DeveloperToolEngine.convertFormat(input)
+        47 -> {
+            if (Regex("(?i)\\b(generate|create|make|export)\\s+(?:a\\s+)?pdf\\b").containsMatchIn(input))
+                throw IllegalStateException("PDF generation API inactive: PDF/Bulk provider adapter is not connected.")
+            DeveloperToolEngine.convertFormat(input)
+        }
         49 -> DeveloperToolEngine.handoff(input)
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
         in 51..60 -> searchSavedStudyFiles(vault, input)
@@ -598,7 +608,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         "Aapke saved study files ko abhi read nahi kiya ja saka. Dobara koshish karein."
                                     )
                                 } else {
-                                    error = "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
+                                    val mediaStatus = localResult.exceptionOrNull()?.message
+                                        ?.takeIf { it.contains("API inactive:", ignoreCase = true) }
+                                    error = mediaStatus ?: "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
                                 }
                                 busy = false
                             } else {
