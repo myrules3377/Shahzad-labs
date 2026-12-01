@@ -213,13 +213,43 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var lastSavedReply by remember { mutableStateOf("") }
     var showQuickTest by remember { mutableStateOf(false) }
     var testTopic by remember { mutableStateOf("") }
-    var selectedTestOption by remember { mutableIntStateOf(-1) }
-    var testSubmitted by remember { mutableStateOf(false) }
+    var quizQuestions by remember { mutableStateOf<List<QuizQuestion>>(emptyList()) }
+    var selectedQuizAnswers by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    var quizSubmitted by remember { mutableStateOf(false) }
+    var quizError by remember { mutableStateOf("") }
+    var lastSubmittedPrompt by remember { mutableStateOf("") }
+    var lastQuizReply by remember { mutableStateOf("") }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
             ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply))
             chatHistory = ChatHistoryStore.load(vault)
             lastSavedReply = reply
+        }
+        if (reply.isNotBlank() && reply != lastQuizReply && lastSubmittedPrompt.isNotBlank()) {
+            lastQuizReply = reply
+            showQuickTest = true
+            quizQuestions = emptyList()
+            selectedQuizAnswers = emptyMap()
+            quizSubmitted = false
+            quizError = ""
+            val count = if (Regex("(?i)\\b(?:10|ten)\\s*(?:mcq|multiple.choice|questions?)\\b").containsMatchIn(lastSubmittedPrompt)) 10 else 1
+            val key = vault.get("agent_key").orEmpty()
+            if (key.isBlank()) {
+                quizError = "Related MCQ banane ke liye Settings mein Gemini API key set karein."
+            } else {
+                runCatching {
+                    GeminiClient.generateQuiz(
+                        key,
+                        vault.get("agent_model") ?: "gemini-2.0-flash",
+                        listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                        lastSubmittedPrompt,
+                        ChatAnswerSanitizer.clean(reply),
+                        count,
+                        LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" }
+                    )
+                }.onSuccess { quizQuestions = it }
+                    .onFailure { quizError = it.message ?: "Related MCQ tayar nahi ho saka." }
+            }
         }
     }
     val scope = rememberCoroutineScope()
@@ -256,35 +286,50 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text("QUICK TEST • 1 QUESTION", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        Text("Topic: $testTopic", color = Teal, fontSize = 12.sp)
-                        Text("A reliable answer about this topic should be based on:", fontWeight = FontWeight.SemiBold)
-                        listOf("Clear evidence and trustworthy sources", "A guess without checking", "A popular claim without evidence", "An unsupported assumption").forEachIndexed { index, option ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    if (!testSubmitted) selectedTestOption = index
-                                }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(selected = selectedTestOption == index, onClick = {
-                                    if (!testSubmitted) selectedTestOption = index
-                                }, enabled = !testSubmitted)
-                                Text(option, fontSize = 13.sp)
+                        Text(if (quizQuestions.size == 10) "DEEP TEST • 10 MCQS" else "RELATED MCQ", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("Topic: ${lastSubmittedPrompt.take(100)}", color = Teal, fontSize = 12.sp)
+                        if (quizQuestions.isEmpty()) {
+                            Text(if (quizError.isBlank()) "Deep Research: related MCQ tayar ho raha hai..." else quizError,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        } else {
+                            quizQuestions.forEachIndexed { index, question ->
+                                Text("${index + 1}. ${question.question}", fontWeight = FontWeight.SemiBold)
+                                question.options.forEachIndexed { optionIndex, option ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            if (!quizSubmitted) selectedQuizAnswers = selectedQuizAnswers + (index to optionIndex)
+                                        }.padding(vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = selectedQuizAnswers[index] == optionIndex,
+                                            onClick = { if (!quizSubmitted) selectedQuizAnswers = selectedQuizAnswers + (index to optionIndex) },
+                                            enabled = !quizSubmitted
+                                        )
+                                        Text(option, fontSize = 13.sp)
+                                    }
+                                }
+                                if (quizSubmitted) {
+                                    val correct = selectedQuizAnswers[index] == question.correctIndex
+                                    Text(
+                                        (if (correct) "Durust. " else "Sahi jawab: ${question.options[question.correctIndex]}. ") + question.explanation,
+                                        color = if (correct) Teal else MaterialTheme.colorScheme.error,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                if (index < quizQuestions.lastIndex) Divider()
+                            }
+                            Button(
+                                onClick = { quizSubmitted = true },
+                                enabled = selectedQuizAnswers.size == quizQuestions.size && !quizSubmitted,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Submit / Check Answers") }
+                            if (quizSubmitted) {
+                                Text("Score: ${quizQuestions.indices.count { selectedQuizAnswers[it] == quizQuestions[it].correctIndex }} / ${quizQuestions.size}",
+                                    color = Teal, fontWeight = FontWeight.Bold)
                             }
                         }
-                        Button(onClick = { testSubmitted = true }, enabled = selectedTestOption >= 0 && !testSubmitted, modifier = Modifier.fillMaxWidth()) {
-                            Text("Submit Answer")
-                        }
-                        if (testSubmitted) {
-                            Text(
-                                if (selectedTestOption == 0) "Correct! Evidence and reliable sources support a stronger answer." else "Not quite. The correct answer is: Clear evidence and trustworthy sources.",
-                                color = if (selectedTestOption == 0) Teal else MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            TextButton(onClick = {
-                                selectedTestOption = -1; testSubmitted = false; showQuickTest = false
-                            }) { Text("Close test") }
-                        }
+                        TextButton(onClick = { showQuickTest = false }) { Text("Close test") }
                     }
                 }
             }
@@ -378,10 +423,13 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         prompt = ""
                         awaitingCustomCorrection = false
                         approvedGrammarText = ""
-                        showQuickTest = Regex("(?i)\\b(test|quiz|mcq|practice questions?)\\b").containsMatchIn(submittedPrompt)
-                        testTopic = submittedPrompt.replace(Regex("(?i)\\b(make|create|give|prepare)\\b"), "").take(90).ifBlank { "General reasoning" }
-                        selectedTestOption = -1
-                        testSubmitted = false
+                        lastSubmittedPrompt = submittedPrompt
+                        lastQuizReply = ""
+                        showQuickTest = true
+                        quizQuestions = emptyList()
+                        selectedQuizAnswers = emptyMap()
+                        quizSubmitted = false
+                        quizError = ""
                         ChatHistoryStore.append(vault, "user", submittedPrompt)
                         chatHistory = ChatHistoryStore.load(vault)
                         busy = true
