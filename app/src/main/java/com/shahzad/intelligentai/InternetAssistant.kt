@@ -18,7 +18,7 @@ object InternetAssistant {
     }
 
     fun cleanQuery(text: String): String = text.trim()
-        .replace(Regex("(?i)^(please|kindly|can you|could you|tell me|explain|what is|who is|define)\\s+"), "")
+        .replace(Regex("(?i)^(what is meant by|what do you mean by|meaning of|please|kindly|can you|could you|tell me|explain|what is|who is|define)\\s+"), "")
         .replace(Regex("\\s+"), " ").trim().take(240)
 
     fun followUps(topic: String): List<String> {
@@ -68,7 +68,7 @@ Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain
 3. Media (21–30)
 4. Visual Studio (31–40)
 5. Developer & Workflow (41–50)
-6. Library, Research & Deep Analysis (51–80), jisme public book catalogues, public-domain reading previews, research planning aur AI-assisted analysis shamil hain.
+6. Library, Research & Deep Analysis (51–80), jisme private saved study files, PDF chunk lookup, research planning aur AI-assisted analysis shamil hain.
 
 SmartToolRouter relevant tool suggest karta hai aur manual selection bhi available hai. Gemini key save ho to supported AI requests chalti hain; AI unavailable ho to eligible public questions ke liye public web fallback try hota hai. Kuch tools ke adapters abhi pending ho sakte hain; status ko Active tabhi samjhein jab service verify ho.
     """.trimIndent()
