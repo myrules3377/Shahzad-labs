@@ -9,6 +9,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -99,7 +104,6 @@ private fun ShahzadApp(vault: SecureVault) {
 
 @Composable
 private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, home: () -> Unit, settings: () -> Unit, tools: () -> Unit, archive: () -> Unit) {
-    val active = vault.has("agent_key")
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
@@ -118,13 +122,6 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text("Shahzad premium", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
-            if (active) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).background(Teal, CircleShape))
-                    Spacer(Modifier.width(6.dp))
-                    Text("AI ACTIVE", fontSize = 9.sp, color = Teal, letterSpacing = 0.5.sp)
-                }
-            }
         }
         IconButton(onClick = toggleTheme) {
             Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme", tint = Accent)
@@ -231,8 +228,6 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val active = vault.has("agent_key")
-
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -251,7 +246,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Teal else Accent, fontWeight = FontWeight.Bold)
-                    Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFF4FFF9) else MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                    Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
                 }
             }
         }
@@ -435,7 +430,8 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                         language,
                                                         ChatHistoryStore.load(vault).dropLast(1)
                                                     ),
-                                                    responseLanguage = language
+                                                    responseLanguage = language,
+                                                    backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -473,7 +469,8 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 requestedLanguage,
                                                 ChatHistoryStore.load(vault).dropLast(1)
                                             ),
-                                            responseLanguage = requestedLanguage
+                                            responseLanguage = requestedLanguage,
+                                            backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
                                         )
                                         reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
                                             LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
@@ -493,7 +490,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                if (busy) Text("Deep Research", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 else {
                     Icon(Icons.Default.Send, null)
                     Spacer(Modifier.width(8.dp))
@@ -511,7 +508,7 @@ private fun HomeScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     dismissButton = { TextButton(onClick = { privacyPending = "" }) { Text("Cancel") } }
                 )
             }
-            if (busy) Text("Preparing your answer…", fontSize = 11.sp, color = Teal)
+            if (busy) Text("Deep Research", fontSize = 11.sp, color = Teal, fontWeight = FontWeight.SemiBold)
         }
 
 
@@ -680,6 +677,7 @@ private fun VaultScreen(vault: SecureVault) {
             VaultCard(section, vault, showSecrets) { refresh++ }
         }
         item { GitHubConnectCard(vault) }
+        item { DriveLibraryCard(vault) }
         item { ChatLanguageCard(vault) }
         item { PrivateArchiveCard(vault) }
         item {
