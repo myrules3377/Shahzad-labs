@@ -39,7 +39,7 @@ object GeminiClient {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
                 backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct()
             // Bound the total wait: one short attempt per model, then immediately use Brain fallback.
-            val deadline = System.nanoTime() + 32_000_000_000L
+            val deadline = System.nanoTime() + 30_000_000_000L
             for (candidate in models) {
                 if (System.nanoTime() >= deadline) break
                 try {
@@ -123,8 +123,8 @@ Verified answer: $answer
         )).toString()
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 3_500
-            readTimeout = 8_000
+            connectTimeout = 2_000
+            readTimeout = 5_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("x-goog-api-key", apiKey)
