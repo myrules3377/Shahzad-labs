@@ -142,7 +142,7 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
     ) {
         Surface(
             shape = RoundedCornerShape(15.dp),
-            color = Color(0xFF122B2B),
+            color = MaterialTheme.colorScheme.surface,
             border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
             modifier = Modifier.size(46.dp)
         ) {
@@ -1223,7 +1223,7 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
 private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().vipWallpaper(rememberVipPalette()).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
         Text("Shahzad premium", fontWeight = FontWeight.Bold)
