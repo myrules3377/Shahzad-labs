@@ -11,6 +11,16 @@ import java.net.URL
 
 object GeminiClient {
     const val PUBLIC_WEB_PREFIX = "PUBLIC_WEB_FALLBACK:"
+    private const val DEFAULT_MODEL = "gemini-2.5-flash"
+
+    /** Accepts a model ID or models/<id>; rejects endpoint URLs and malformed values. */
+    internal fun normalizeModelName(raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        if (value.isBlank()) return null
+        val id = value.substringAfterLast("/models/", value.removePrefix("models/"))
+            .removeSuffix(":generateContent").trim()
+        return id.takeIf { it.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$")) }
+    }
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
     suspend fun ask(apiKey: String, model: String, prompt: String, responseLanguage: String = "", backupModels: List<String> = emptyList()): String = withContext(Dispatchers.IO) {
@@ -24,15 +34,14 @@ object GeminiClient {
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
-        var lastFailure: String? = null
         if (apiKey.isNotBlank()) {
-            val models = (listOf(model.trim()) + backupModels).filter { it.isNotBlank() }.distinct()
+            val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
+                backupModels.mapNotNull(::normalizeModelName)).distinct()
             modelLoop@ for (candidate in models) {
                 for (attempt in 0..1) {
                     try {
                         return@withContext request(apiKey, candidate, preparedPrompt)
                     } catch (failure: Exception) {
-                        lastFailure = failure.message ?: failure.javaClass.simpleName
                         val code = (failure as? GeminiRequestException)?.httpCode
                         val retryable = if (failure is GeminiRequestException) (code != null && code in setOf(408, 429, 500, 502, 503, 504)) else failure is IOException || failure is SocketTimeoutException
                         if (code == 401 || code == 403) break@modelLoop
@@ -43,22 +52,17 @@ object GeminiClient {
                     }
                 }
             }
-        } else {
-            lastFailure = "No Gemini API key is saved (AI inactive)."
         }
-        val researchIntent = DeepAccuracyPipeline.isExplicitResearchRequest(prompt)
-        if (researchIntent) {
-            return@withContext runCatching {
-                PublicWebClient.answer(prompt, responseLanguage = responseLanguage)
-            }.getOrElse {
-                if (responseLanguage.equals("Roman Urdu", true) || responseLanguage.isBlank())
-                    "Maazrat, public research service filhal dastiyab nahi. Internet check karke dobara koshish karein."
-                else "The public research service is currently unavailable. Please check your connection and try again."
-            }
+        // Any ordinary public question gets a source lookup after the primary and backup models fail.
+        // Sensitive-looking content is never sent to public search services.
+        runCatching {
+            PublicWebClient.answer(prompt, privacyFilterOn = true, responseLanguage = responseLanguage)
+        }.getOrElse {
+            if (responseLanguage.equals("English", true))
+                "I could not retrieve a verified answer right now. Please rephrase the question or try again when an internet connection is available."
+            else
+                "Is sawal ka bharosemand jawab filhal hasil nahi ho saka. Sawal ko thora wazeh karke dobara bhejein."
         }
-        if (responseLanguage.equals("Roman Urdu", true))
-            "AI API key abhi set nahi hai ya service se jawab nahi mila. Settings mein apni Gemini API key set karein."
-        else "No AI response is available. Add or verify your Gemini API key in Settings."
     }
 
     /** Generates structured, checkable MCQs without mixing quiz text into the main answer. */
@@ -84,7 +88,8 @@ Topic: $topic
 Verified answer: $answer
 """.trimIndent()
         var last: Exception? = null
-        for (candidate in (listOf(primaryModel) + backupModels).filter { it.isNotBlank() }.distinct()) {
+        for (candidate in (listOf(normalizeModelName(primaryModel) ?: DEFAULT_MODEL) +
+            backupModels.mapNotNull(::normalizeModelName)).distinct()) {
             try {
                 val raw = request(apiKey, candidate, quizPrompt)
                 val jsonText = Regex("(?s)\\[.*\\]").find(raw)?.value
@@ -112,11 +117,8 @@ Verified answer: $answer
         val input = QuestionText.extract(prompt).lowercase().trim()
             .replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ")
         val roman = responseLanguage.equals("Roman Urdu", true)
-        val identity = Regex(".*\\b(who are you|what are you|your name|who is your owner|who is your ower|who is your creator|who owns you|who made you|who created you|tum kaun ho|aap kaun hain|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai)\\b.*")
-        if (identity.matches(input)) {
-            return if (roman) "Owner Shahzad hain."
-            else "I am Shahzad premium, an AI assistant. Shahzad is the owner and creator of this app."
-        }
+        val identity = Regex(".*\\b(who are you|what are you|your name|who is your owner|who is your ower|who is your creator|who is your maker|who is maker|who owns you|who made you|who created you|tum kaun ho|aap kaun hain|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai|maker kaun hai)\\b.*")
+        if (identity.matches(input)) return "Owner Shahzad hain."
         if (input in setOf("hi", "hello", "hey", "salam", "assalamualaikum", "good morning", "good afternoon", "good evening")) {
             return if (roman) "Assalam-o-alaikum! Main Shahzad premium hoon. Aap kis cheez mein madad chahte hain?"
             else "Hello! I am Shahzad premium. How can I help you?"
@@ -125,7 +127,8 @@ Verified answer: $answer
         return if (terms.any { input.contains(it) }) InternetAssistant.appGuide() else null
     }
     private fun request(apiKey: String, model: String, prompt: String): String {
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val safeModel = normalizeModelName(model) ?: DEFAULT_MODEL
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent?key=$apiKey"
         val body = JSONObject().put("contents", JSONArray().put(
             JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
         )).toString()
