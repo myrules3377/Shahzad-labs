@@ -10,7 +10,7 @@ object MathQuestionSolver {
     )
 
     fun solve(input: String, language: String = ""): String? {
-        val q = input.substringAfterLast("User input:", input).trim()
+        val q = QuestionText.extract(input).trim()
             .replace("X", "x").replace("²", "^2").replace(Regex("\\s+"), "")
         if (!q.contains("x", true) || !q.contains("=")) return null
         val parameterMatch = Regex("""(?i)^x(?:\^2|²)([+-]\d*\.?\d*)b([+-]\d*\.?\d*)=0$""").matchEntire(q)
