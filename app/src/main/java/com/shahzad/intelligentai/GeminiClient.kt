@@ -114,7 +114,7 @@ Verified answer: $answer
         val roman = responseLanguage.equals("Roman Urdu", true)
         val identity = Regex(".*\\b(who are you|what are you|your name|who is your owner|who is your ower|who is your creator|who owns you|who made you|who created you|tum kaun ho|aap kaun hain|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai)\\b.*")
         if (identity.matches(input)) {
-            return if (roman) "Main Shahzad premium AI assistant hoon. Is app ke owner aur creator Shahzad hain."
+            return if (roman) "Owner Shahzad hain."
             else "I am Shahzad premium, an AI assistant. Shahzad is the owner and creator of this app."
         }
         if (input in setOf("hi", "hello", "hey", "salam", "assalamualaikum", "good morning", "good afternoon", "good evening")) {
