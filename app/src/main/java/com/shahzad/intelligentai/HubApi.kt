@@ -189,7 +189,10 @@ object HubApi {
                 runCatching { onEvent(JSONObject(text)) }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                onEvent(JSONObject().put("type", "connection_error").put("message", "Realtime connection lost. Refresh chats to sync."))
+                onEvent(JSONObject().put("type", "connection_error").put("message", "Realtime connection lost. Reconnecting…"))
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                onEvent(JSONObject().put("type", "connection_closed").put("code", code))
             }
         })
     }
