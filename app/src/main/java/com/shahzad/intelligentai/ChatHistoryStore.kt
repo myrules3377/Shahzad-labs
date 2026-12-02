@@ -40,6 +40,25 @@ object ChatHistoryStore {
         vault.put(key, ids.toString())
     }
 
+    /** Idempotently stores a server message under its stable ID for encrypted offline backup. */
+    fun upsert(vault: SecureVault, userId: String, messageId: String, role: String, text: String, createdAt: Long) {
+        val safeId = messageId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(100)
+        require(safeId.isNotBlank()) { "A valid local message ID is required." }
+        if (text.isBlank()) return
+        val key = messageKey(userId, safeId)
+        val existing = runCatching { JSONObject(vault.get(key) ?: "{}") }.getOrElse { JSONObject() }
+        existing.put("role", role).put("text", text).put("createdAt", createdAt)
+        vault.put(key, existing.toString())
+        val index = indexKey(userId)
+        val ids = runCatching { JSONArray(vault.get(index) ?: "[]") }.getOrElse { JSONArray() }
+        if ((0 until ids.length()).none { ids.optString(it) == safeId }) {
+            ids.put(safeId)
+            vault.put(index, ids.toString())
+        }
+    }
+
+    fun remove(vault: SecureVault, userId: String, messageId: String): Boolean = delete(vault, userId, messageId)
+
     fun update(vault: SecureVault, userId: String, messageId: String, updatedText: String): Boolean {
         val text = updatedText.trim()
         if (text.isBlank()) return false
