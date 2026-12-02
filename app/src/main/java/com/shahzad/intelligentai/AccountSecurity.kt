@@ -74,7 +74,7 @@ object LocalAuthStore {
             ids.put(id)
             vault.put("account_ids", ids.toString())
         }
-        password.fill('\\u0000')
+        password.fill('\u0000')
         return startUserSession(vault, id)
     }
 
@@ -85,7 +85,7 @@ object LocalAuthStore {
         val salt = android.util.Base64.decode(saltText, android.util.Base64.NO_WRAP)
         val expected = android.util.Base64.decode(expectedText, android.util.Base64.NO_WRAP)
         val actual = derive(password, salt)
-        password.fill('\\u0000')
+        password.fill('\u0000')
         require(MessageDigest.isEqual(expected, actual)) { "ID ya password durust nahi." }
         return startUserSession(vault, id)
     }
@@ -124,6 +124,11 @@ object LocalAuthStore {
 
     fun completeWalkthrough(vault: SecureVault, id: String) {
         vault.put("vip_walkthrough_${id}", "true")
+    }
+
+    fun accountIds(vault: SecureVault): List<String> {
+        val ids = runCatching { JSONArray(vault.get("account_ids") ?: "[]") }.getOrElse { JSONArray() }
+        return (0 until ids.length()).map { ids.optString(it) }.filter { it.matches(Regex("^\\d{7}$")) }
     }
 
     private fun derive(password: CharArray, salt: ByteArray): ByteArray {
@@ -353,5 +358,14 @@ object FeedbackStore {
             .put("message", message.take(2000)))
         while (items.length() > 500) items.remove(0)
         vault.put(key, items.toString())
+    }
+
+    fun list(vault: SecureVault): List<FeedbackEntry> {
+        val items = runCatching { JSONArray(vault.get("admin_feedback_queue") ?: "[]") }.getOrElse { JSONArray() }
+        return (0 until items.length()).mapNotNull { i ->
+            val item = items.optJSONObject(i) ?: return@mapNotNull null
+            FeedbackEntry(item.optString("id"), item.optLong("timestamp"), item.optString("userId"),
+                item.optString("category"), item.optString("message"))
+        }.sortedByDescending { it.timestamp }
     }
 }
