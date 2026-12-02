@@ -83,6 +83,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var refresh by remember { mutableIntStateOf(0) }
     var realtimeTick by remember { mutableIntStateOf(0) }
     var serverConnected by remember { mutableStateOf(false) }
+    var contactFingerprints by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var trustRefresh by remember { mutableIntStateOf(0) }
 
     val socket = remember(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) null
@@ -132,12 +134,25 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         }
     }
 
-    suspend fun getRecipientKeys(recipientIds: List<String>): Map<String, String> {
+    suspend fun getRecipientKeys(
+        recipientIds: List<String>,
+        enforceVerifiedContacts: Boolean = true
+    ): Map<String, String> {
         val unique = (recipientIds + userId).distinct()
+        val remoteIds = unique.filter { it != userId }
         val output = linkedMapOf<String, String>()
-        for (id in unique) {
-            output[id] = if (id == userId) MessageCrypto.publicKey(vault, userId)
-            else HubApi.publicKey(baseUrl, token, id)
+        output[userId] = MessageCrypto.publicKey(vault, userId)
+        if (remoteIds.isNotEmpty()) output.putAll(HubApi.publicKeys(baseUrl, token, remoteIds))
+        val missing = unique.filter { it !in output }
+        require(missing.isEmpty()) { "Public encryption key missing for: ${missing.joinToString()}" }
+        if (enforceVerifiedContacts) {
+            remoteIds.forEach { id ->
+                val fingerprint = MessageCrypto.fingerprint(output.getValue(id))
+                val approved = vault.get("hub_verified_fingerprint_${id}")
+                require(approved == fingerprint) {
+                    "Contact $id ka encryption fingerprint verify nahi hua ya key change hui hai. Pehle contact se fingerprint compare karke verify karein."
+                }
+            }
         }
         return output
     }
@@ -161,6 +176,19 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
             runCatching { loadMessages(chat) }.onFailure { error = it.message ?: "Messages load nahi hue." }
         }
+    }
+
+    LaunchedEffect(selectedChat?.id, baseUrl, token) {
+        val chat = selectedChat ?: return@LaunchedEffect
+        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+            contactFingerprints = runCatching {
+                HubApi.publicKeys(baseUrl, token, chat.members.filter { it != userId })
+                    .mapValues { (_, key) -> MessageCrypto.fingerprint(key) }
+            }.getOrElse {
+                error = it.message ?: "Contact fingerprint load nahi hua."
+                emptyMap()
+            }
+        } else contactFingerprints = emptyMap()
     }
 
     fun runAction(action: suspend () -> Unit) {
@@ -281,6 +309,36 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}",
                                 fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            selectedChat!!.members.filter { it != userId }.forEach { contact ->
+                                val fingerprint = contactFingerprints[contact].orEmpty()
+                                val verified = fingerprint.isNotBlank() &&
+                                    vault.get("hub_verified_fingerprint_${contact}") == fingerprint
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (verified) Color(0x2225B781) else Color(0x22E0A23B),
+                                    border = BorderStroke(1.dp, if (verified) Color(0x6655D7A4) else Color(0x66E0A23B))
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("CONTACT $contact • ${if (verified) "FINGERPRINT VERIFIED" else "VERIFY BEFORE SENDING"}",
+                                            color = if (verified) Color(0xFF62DDA7) else Color(0xFFFFC66D),
+                                            fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (fingerprint.isBlank()) "Fingerprint unavailable" else fingerprint,
+                                            fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface)
+                                        if (!verified) {
+                                            Text("Is SHA-256 fingerprint ko contact se kisi doosre trusted channel par compare karein.",
+                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Button(
+                                                enabled = fingerprint.isNotBlank(),
+                                                onClick = {
+                                                    vault.put("hub_verified_fingerprint_${contact}", fingerprint)
+                                                    trustRefresh++
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("I compared and verified this fingerprint") }
+                                        }
+                                    }
+                                }
+                            }
                             Column(Modifier.fillMaxWidth().heightIn(max = 310.dp).verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 messages.forEach { message ->
@@ -293,19 +351,29 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
                                                 color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 9.sp)
-                                            Text(message.text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(message.text, modifier = Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                IconButton(onClick = { clipboard.setText(AnnotatedString(message.text)) }) {
+                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy message", modifier = Modifier.size(17.dp))
+                                                }
+                                            }
                                             if (!message.fileId.isNullOrBlank()) {
                                                 TextButton(onClick = {
                                                     runAction {
                                                         val raw = HubApi.downloadFile(baseUrl, token, message.fileId)
                                                         val envelope = JSONObject(String(raw, Charsets.UTF_8))
-                                                        val decrypted = MessageCrypto.decryptBytes(vault, userId, envelope)
+                                                        val backupDirectory = File(context.filesDir, "hub-backup").apply { mkdirs() }
                                                         val safeName = (message.fileName ?: "received-file.bin").replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                                        val directory = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "Shahzad premium")
-                                                        directory.mkdirs()
-                                                        val output = File(directory, safeName)
+                                                        val encryptedBackup = File(backupDirectory, "${message.id}_${safeName}.spenc")
+                                                        encryptedBackup.writeBytes(raw)
+                                                        val decrypted = MessageCrypto.decryptBytes(vault, userId, envelope)
+                                                        val exportDirectory = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "Shahzad premium")
+                                                        exportDirectory.mkdirs()
+                                                        val output = File(exportDirectory, safeName)
                                                         output.writeBytes(decrypted)
-                                                        Toast.makeText(context, "File saved in app Downloads folder: ${output.name}", Toast.LENGTH_LONG).show()
+                                                        Toast.makeText(context,
+                                                            "Encrypted local backup saved. Decrypted copy exported: ${output.name}",
+                                                            Toast.LENGTH_LONG).show()
                                                     }
                                                 }) { Text("Download & decrypt attachment") }
                                             }
@@ -413,7 +481,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 if (statusVisibility == "SELECTED") require(selected.isNotEmpty() && selected.all { it.matches(Regex("^\\d{7}$")) }) {
                                     "Selected Contacts mein 7-digit IDs sahi enter karein."
                                 }
-                                val keys = getRecipientKeys(selected)
+                                val keys = getRecipientKeys(selected, enforceVerifiedContacts = statusVisibility != "ALL")
                                 val envelope = MessageCrypto.encryptText(statusText, keys)
                                 HubApi.publishStatus(baseUrl, token, envelope, statusVisibility, selected)
                                 ChatHistoryStore.append(vault, "hub_status", statusText, userId)
@@ -421,7 +489,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 loadStatuses()
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Publish encrypted status") }
-                        Text("All Viewers sab registered accounts ke liye; Only You sirf aap ke liye; Selected Contacts sirf listed IDs ke liye. Server visibility enforce karta hai.",
+                        Text("All Viewers sab registered accounts ke liye (server key-directory par trust). Only You sirf aap ke liye. Selected Contacts mein har contact ka fingerprint compare/verify karna zaroori hai. Server visibility enforce karta hai.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (statuses.isNotEmpty()) {
                             Text("Visible statuses", fontWeight = FontWeight.SemiBold)
