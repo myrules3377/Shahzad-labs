@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -401,11 +402,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    val chatListState = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = chatListState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         item {
             Text("AI CHAT", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
         }
@@ -743,6 +747,19 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         }
 
 
+    }
+        val totalItems = chatListState.layoutInfo.totalItemsCount
+        val lastVisible = chatListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        if (totalItems > 0 && lastVisible < totalItems - 1) {
+            FloatingActionButton(
+                onClick = { scope.launch { chatListState.animateScrollToItem(totalItems - 1) } },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                containerColor = Teal,
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Scroll to latest response")
+            }
+        }
     }
 }
 
