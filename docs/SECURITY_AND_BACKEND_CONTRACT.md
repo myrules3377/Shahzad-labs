@@ -2,16 +2,16 @@
 
 ## Deployment state
 
-The repository includes an Android client and a Replit-compatible Node.js/PostgreSQL backend. The backend source is committed, but it is NOT live until the owner imports/deploys it in Replit, configures Secrets and PostgreSQL, and completes the Google Drive OAuth flow. Until those steps pass, Android must continue to show the server or Drive as Not Set / Not connected. No Replit URL, service secret, Google credential, admin code, or refresh token is committed here.
+The repository includes an Android client, a Render Blueprint (`render.yaml`) and a Render-compatible Node.js/PostgreSQL backend. The backend source is committed, but it is NOT live until the owner imports the repository into Render, deploys the Blueprint, configures Environment values/PostgreSQL and completes Google Drive OAuth. The default Blueprint selects Free test resources only: the free web process can sleep and free Postgres expires after 30 days. For production always-on chat, select a paid web plan and a durable paid Postgres plan before entering real user data. Until those steps pass, Android must continue to show the server or Drive as Not Set / Not connected. No Render URL, service secret, Google credential, admin code, or refresh token is committed here.
 
 ## Administrator setup
 
 - The Android app does not contain a preset master code.
 - On first Admin entry, the client calls GET /v1/admin/setup/status.
-- When not configured, it asks the administrator for the one-time ADMIN_SETUP_TOKEN from Replit Secrets and a new master code (10+ characters).
+- When not configured, it asks the administrator for the one-time ADMIN_SETUP_TOKEN from Render Secrets and a new master code (10+ characters).
 - POST /v1/admin/setup validates the one-time setup token and stores only a bcrypt hash of the newly chosen code in the backend PostgreSQL settings table.
 - Later Admin logins call POST /v1/admin/unlock; the backend checks the submitted code against the hash and returns a signed JWT.
-- ADMIN_SETUP_TOKEN, JWT_SECRET, DRIVE_TOKEN_ENCRYPTION_KEY, DATABASE_URL and Google OAuth secrets belong only in Replit Secrets. Do not embed any of them in the APK, source, README, or chat.
+- ADMIN_SETUP_TOKEN, JWT_SECRET, DRIVE_TOKEN_ENCRYPTION_KEY, DATABASE_URL and Google OAuth secrets belong only in Render Secrets. Do not embed any of them in the APK, source, README, or chat.
 - UI hiding is not the security boundary. Every privileged server route checks the JWT role. A modified APK must not be able to call Admin APIs as a normal user.
 
 ## User accounts and sessions
@@ -19,7 +19,7 @@ The repository includes an Android client and a Replit-compatible Node.js/Postgr
 - Central account routes: POST /v1/auth/register and POST /v1/auth/login.
 - IDs must be exactly 7 digits; 0000000 is reserved for the server-side Admin identity.
 - Passwords are bcrypt-hashed server-side and PBKDF2-hashed for the device-local profile record. Tokens are stored in the Android encrypted vault.
-- The app can still create device-local accounts without a shared backend URL. Such accounts cannot use multi-user chat or central analytics until linked to the same Replit server.
+- The app can still create device-local accounts without a shared backend URL. Such accounts cannot use multi-user chat or central analytics until linked to the same Render server.
 - A session token currently expires after 7 days; refresh/revocation and account recovery are not implemented in this version.
 
 ## Encrypted Hub, Drive storage and privacy
@@ -54,5 +54,5 @@ The repository includes an Android client and a Replit-compatible Node.js/Postgr
 
 - Android CI builds/tests the debug APK and packages both APK.zip and Android.zip after successful tests.
 - Backend CI installs Node dependencies and performs a JavaScript syntax check.
-- A green CI run confirms those automated checks only; it does not prove Replit deployment, Google Drive authorization, device behavior, full cryptographic review, or the ability to crawl every public website.
-- Do not release or merge as production-ready until the latest Android and backend CI jobs are green, Replit and Drive show live connection status, and real-device/account/security tests are completed.
+- A green CI run confirms those automated checks only; it does not prove Render deployment, Google Drive authorization, device behavior, full cryptographic review, or the ability to crawl every public website.
+- Do not release or merge as production-ready until the latest Android and backend CI jobs are green, Render and Drive show live connection status, and real-device/account/security tests are completed.
