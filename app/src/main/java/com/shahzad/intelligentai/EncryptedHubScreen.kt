@@ -1,0 +1,482 @@
+package com.shahzad.intelligentai
+
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class HubConversation(val id: String, val members: List<String>, val createdAt: String)
+private data class HubUiMessage(
+    val id: String,
+    val authorId: String,
+    val text: String,
+    val createdAt: String,
+    val fileId: String? = null,
+    val fileName: String? = null
+)
+private data class HubUiStatus(val id: String, val ownerId: String, val text: String, val createdAt: String)
+
+@Composable
+fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    val baseUrl = vault.get("hub_backend_url").orEmpty()
+    val token = accessToken?.takeIf { it.isNotBlank() }
+        ?: vault.get("account_${userId}_access_token").orEmpty()
+        .ifBlank { vault.get("session_access_token").orEmpty() }
+
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var contactId by remember { mutableStateOf("") }
+    var messageText by remember { mutableStateOf("") }
+    var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
+    var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
+    var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
+    var statuses by remember { mutableStateOf<List<HubUiStatus>>(emptyList()) }
+    var selectedStatusIds by remember { mutableStateOf("") }
+    var statusText by remember { mutableStateOf("") }
+    var statusVisibility by remember { mutableStateOf("ALL") }
+    var visibilityMenu by remember { mutableStateOf(false) }
+    var editingMessage by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var reactionComment by remember { mutableStateOf("") }
+    var reactionTarget by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var realtimeTick by remember { mutableIntStateOf(0) }
+    var serverConnected by remember { mutableStateOf(false) }
+
+    val socket = remember(baseUrl, token) {
+        if (baseUrl.isBlank() || token.isBlank()) null
+        else runCatching {
+            HubApi.connectRealtime(baseUrl, token) { realtimeTick++ }
+        }.getOrNull()
+    }
+    DisposableEffect(socket) {
+        onDispose { socket?.close(1000, "Hub screen closed") }
+    }
+
+    suspend fun loadChats() {
+        val data = HubApi.chats(baseUrl, token)
+        chats = (0 until data.length()).mapNotNull { index ->
+            val item = data.optJSONObject(index) ?: return@mapNotNull null
+            val membersJson = item.optJSONArray("memberIds") ?: JSONArray()
+            HubConversation(item.optString("chatId"),
+                (0 until membersJson.length()).map { membersJson.optString(it) },
+                item.optString("createdAt"))
+        }
+    }
+
+    suspend fun loadStatuses() {
+        val data = HubApi.statuses(baseUrl, token)
+        statuses = (0 until data.length()).mapNotNull { index ->
+            val item = data.optJSONObject(index) ?: return@mapNotNull null
+            val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
+            val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
+                .getOrDefault("[Encrypted status could not be opened on this device.]")
+            HubUiStatus(item.optString("statusId"), item.optString("ownerId"), text, item.optString("createdAt"))
+        }
+    }
+
+    suspend fun loadMessages(chat: HubConversation) {
+        val data = HubApi.messages(baseUrl, token, chat.id)
+        messages = (0 until data.length()).mapNotNull { index ->
+            val item = data.optJSONObject(index) ?: return@mapNotNull null
+            val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
+            val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
+                .getOrDefault("[Encrypted message could not be opened on this device. This account may not have the matching private key.]")
+            val file = parseAttachmentText(text)
+            HubUiMessage(item.optString("messageId"), item.optString("authorId"),
+                file?.optString("displayText") ?: text,
+                item.optString("createdAt"),
+                file?.optString("fileId")?.takeIf { it.isNotBlank() },
+                file?.optString("fileName")?.takeIf { it.isNotBlank() })
+        }
+    }
+
+    suspend fun getRecipientKeys(recipientIds: List<String>): Map<String, String> {
+        val unique = (recipientIds + userId).distinct()
+        val output = linkedMapOf<String, String>()
+        for (id in unique) {
+            output[id] = if (id == userId) MessageCrypto.publicKey(vault, userId)
+            else HubApi.publicKey(baseUrl, token, id)
+        }
+        return output
+    }
+
+    LaunchedEffect(baseUrl, token) {
+        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        runCatching {
+            HubApi.health(baseUrl)
+            serverConnected = true
+            MessageCrypto.ensureKeyPair(vault, userId)
+            loadChats()
+            loadStatuses()
+        }.onFailure {
+            serverConnected = false
+            error = it.message ?: "Backend connect nahi hua."
+        }
+    }
+
+    LaunchedEffect(selectedChat?.id, refresh, realtimeTick) {
+        val chat = selectedChat ?: return@LaunchedEffect
+        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+            runCatching { loadMessages(chat) }.onFailure { error = it.message ?: "Messages load nahi hue." }
+        }
+    }
+
+    fun runAction(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = ""
+        scope.launch {
+            try { action() }
+            catch (e: Exception) { error = e.message ?: "Hub request failed." }
+            finally { busy = false }
+        }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null && selectedChat != null) {
+            runAction {
+                val chat = selectedChat!!
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Selected file read nahi ho saki.")
+                val fileName = displayFileName(context, uri)
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                val keys = getRecipientKeys(chat.members)
+                val encryptedEnvelope = MessageCrypto.encryptBytes(bytes, keys)
+                    .put("contentType", mime)
+                    .put("originalName", fileName)
+                val stored = HubApi.uploadFile(baseUrl, token, chat.id, fileName,
+                    encryptedEnvelope.toString().toByteArray(Charsets.UTF_8))
+                val payload = JSONObject()
+                    .put("fileId", stored.getString("fileId"))
+                    .put("fileName", fileName)
+                    .put("mimeType", mime)
+                    .put("displayText", "Attachment: $fileName")
+                val messageEnvelope = MessageCrypto.encryptText("@@SHAHZAD_FILE@@" + payload.toString(), keys)
+                HubApi.sendMessage(baseUrl, token, chat.id, messageEnvelope, "file")
+                ChatHistoryStore.append(vault, "hub_file", fileName, userId)
+                loadMessages(chat)
+                refresh++
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ENCRYPTED HUB", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text("Realtime chat • encrypted payloads stored in Google Drive",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            }
+            IconButton(onClick = { refresh++; runAction { loadChats(); loadStatuses(); selectedChat?.let { loadMessages(it) } } }) {
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+            }
+        }
+
+        when {
+            baseUrl.isBlank() -> HubInfoCard("Server URL missing", "Login screen par shared Replit HTTPS server URL save karein. Admin backend deploy aur configure kare.")
+            token.isBlank() -> HubInfoCard("Online account sign-in required", "Apne 7-digit ID aur password se shared server par register/login karein. Device-local account se multi-user Hub activate nahi hota.")
+            !serverConnected -> HubInfoCard("Backend not connected", error.ifBlank { "Server reach nahi ho raha. URL aur Replit deployment check karein." })
+            else -> {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0x221DBB83),
+                    border = BorderStroke(1.dp, Color(0x5526C58D)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Connected to realtime service. Message body aur attachments client-side encrypted hain.",
+                        Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                }
+
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Start a private chat", fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = contactId, onValueChange = { contactId = it.filter(Char::isDigit).take(7) },
+                                modifier = Modifier.weight(1f), singleLine = true,
+                                label = { Text("Contact 7-digit ID") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            )
+                            Button(enabled = contactId.length == 7 && !busy, onClick = {
+                                runAction {
+                                    require(contactId != userId) { "Apna ID contact ke taur par select nahi kar sakte." }
+                                    val results = HubApi.searchUsers(baseUrl, token, contactId)
+                                    val exists = (0 until results.length()).any { results.optJSONObject(it)?.optString("userId") == contactId }
+                                    require(exists) { "Yeh contact shared server par registered nahi." }
+                                    val id = HubApi.createChat(baseUrl, token, listOf(contactId))
+                                    loadChats()
+                                    selectedChat = chats.firstOrNull { it.id == id } ?: HubConversation(id, listOf(userId, contactId), "")
+                                    contactId = ""
+                                    loadMessages(selectedChat!!)
+                                }
+                            }) { Text("Open") }
+                        }
+                        if (chats.isNotEmpty()) {
+                            Text("Your conversations", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            chats.forEach { chat ->
+                                val others = chat.members.filter { it != userId }.joinToString(", ")
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selectedChat?.id == chat.id) Color(0x3336BDA9) else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedChat = chat
+                                        runAction { loadMessages(chat) }
+                                    }
+                                ) {
+                                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("ID: $others", modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                        Text(if (selectedChat?.id == chat.id) "OPEN" else "Open chat",
+                                            color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (selectedChat != null) {
+                    Card(shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}",
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Column(Modifier.fillMaxWidth().heightIn(max = 310.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                messages.forEach { message ->
+                                    Surface(
+                                        color = if (message.authorId == userId) Color(0xFF164B3F) else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(13.dp),
+                                        border = BorderStroke(1.dp, Color(0x443BC9B7)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
+                                                color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                                            Text(message.text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            if (!message.fileId.isNullOrBlank()) {
+                                                TextButton(onClick = {
+                                                    runAction {
+                                                        val raw = HubApi.downloadFile(baseUrl, token, message.fileId)
+                                                        val envelope = JSONObject(String(raw, Charsets.UTF_8))
+                                                        val decrypted = MessageCrypto.decryptBytes(vault, userId, envelope)
+                                                        val safeName = (message.fileName ?: "received-file.bin").replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                                        val directory = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "Shahzad premium")
+                                                        directory.mkdirs()
+                                                        val output = File(directory, safeName)
+                                                        output.writeBytes(decrypted)
+                                                        Toast.makeText(context, "File saved in app Downloads folder: ${output.name}", Toast.LENGTH_LONG).show()
+                                                    }
+                                                }) { Text("Download & decrypt attachment") }
+                                            }
+                                            if (message.authorId == userId) {
+                                                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                                    TextButton(onClick = { editingMessage = message.id; editText = message.text }) {
+                                                        Icon(Icons.Default.Edit, null, modifier = Modifier.size(14.dp)); Text("Edit", fontSize = 10.sp)
+                                                    }
+                                                    TextButton(onClick = {
+                                                        runAction { HubApi.deleteMessage(baseUrl, token, message.id); loadMessages(selectedChat!!) }
+                                                    }) {
+                                                        Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp)); Text("Delete", fontSize = 10.sp)
+                                                    }
+                                                }
+                                            } else {
+                                                Row {
+                                                    IconButton(onClick = { runAction { HubApi.react(baseUrl, token, message.id, "thumbs_up") } }) {
+                                                        Icon(Icons.Default.ThumbUp, "Like", tint = Color(0xFF70E4B1))
+                                                    }
+                                                    IconButton(onClick = { runAction { HubApi.react(baseUrl, token, message.id, "thumbs_down") } }) {
+                                                        Icon(Icons.Default.ThumbDown, "Dislike", tint = Color(0xFFFFA2A2))
+                                                    }
+                                                    TextButton(onClick = { reactionTarget = message.id }) { Text("Comment") }
+                                                }
+                                            }
+                                            if (editingMessage == message.id) {
+                                                OutlinedTextField(editText, { editText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Edit message") })
+                                                Row {
+                                                    TextButton(onClick = { editingMessage = null }) { Text("Cancel") }
+                                                    Button(onClick = {
+                                                        runAction {
+                                                            val keys = getRecipientKeys(selectedChat!!.members)
+                                                            val envelope = MessageCrypto.encryptText(editText, keys)
+                                                            HubApi.editMessage(baseUrl, token, message.id, envelope)
+                                                            editingMessage = null
+                                                            loadMessages(selectedChat!!)
+                                                        }
+                                                    }, enabled = editText.isNotBlank()) { Text("Save") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = messageText, onValueChange = { messageText = it },
+                                modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
+                                placeholder = { Text("Write an encrypted message...") }
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                                    Icon(Icons.Default.AttachFile, contentDescription = "Attach encrypted file")
+                                }
+                                Button(enabled = messageText.isNotBlank() && !busy, onClick = {
+                                    runAction {
+                                        val chat = selectedChat!!
+                                        val keys = getRecipientKeys(chat.members)
+                                        val envelope = MessageCrypto.encryptText(messageText, keys)
+                                        HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text")
+                                        ChatHistoryStore.append(vault, "hub_user", messageText, userId)
+                                        messageText = ""
+                                        loadMessages(chat)
+                                    }
+                                }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Send, null); Spacer(Modifier.width(6.dp)); Text("Send encrypted message")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Status privacy", fontWeight = FontWeight.Bold)
+                        Box {
+                            OutlinedButton(onClick = { visibilityMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(when (statusVisibility) {
+                                    "PRIVATE" -> "Only You"
+                                    "SELECTED" -> "Selected Contacts"
+                                    else -> "All Viewers"
+                                })
+                            }
+                            DropdownMenu(expanded = visibilityMenu, onDismissRequest = { visibilityMenu = false }) {
+                                listOf("ALL" to "All Viewers", "PRIVATE" to "Only You", "SELECTED" to "Selected Contacts").forEach { (code, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = { statusVisibility = code; visibilityMenu = false })
+                                }
+                            }
+                        }
+                        if (statusVisibility == "SELECTED") {
+                            OutlinedTextField(selectedStatusIds, { selectedStatusIds = it.filter { ch -> ch.isDigit() || ch == ',' }.take(300) },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Selected 7-digit IDs (comma separated)") })
+                        }
+                        OutlinedTextField(statusText, { statusText = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
+                            label = { Text("Encrypted status text") })
+                        Button(enabled = statusText.isNotBlank() && !busy, onClick = {
+                            runAction {
+                                val selected = when (statusVisibility) {
+                                    "PRIVATE" -> emptyList()
+                                    "SELECTED" -> selectedStatusIds.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                    else -> {
+                                        val users = HubApi.allUsers(baseUrl, token)
+                                        (0 until users.length()).mapNotNull { users.optJSONObject(it)?.optString("userId") }
+                                    }
+                                }
+                                if (statusVisibility == "SELECTED") require(selected.isNotEmpty() && selected.all { it.matches(Regex("^\\d{7}$")) }) {
+                                    "Selected Contacts mein 7-digit IDs sahi enter karein."
+                                }
+                                val keys = getRecipientKeys(selected)
+                                val envelope = MessageCrypto.encryptText(statusText, keys)
+                                HubApi.publishStatus(baseUrl, token, envelope, statusVisibility, selected)
+                                ChatHistoryStore.append(vault, "hub_status", statusText, userId)
+                                statusText = ""
+                                loadStatuses()
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Publish encrypted status") }
+                        Text("All Viewers sab registered accounts ke liye; Only You sirf aap ke liye; Selected Contacts sirf listed IDs ke liye. Server visibility enforce karta hai.",
+                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (statuses.isNotEmpty()) {
+                            Text("Visible statuses", fontWeight = FontWeight.SemiBold)
+                            statuses.forEach { status ->
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(if (status.ownerId == userId) "YOUR STATUS" else "STATUS • ${status.ownerId}",
+                                            fontSize = 9.sp, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                                        Text(status.text, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (reactionTarget != null) {
+            AlertDialog(
+                onDismissRequest = { reactionTarget = null; reactionComment = "" },
+                title = { Text("Comment on message") },
+                text = { OutlinedTextField(reactionComment, { reactionComment = it.take(800) }, label = { Text("Comment") }) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val id = reactionTarget!!
+                        runAction {
+                            HubApi.react(baseUrl, token, id, "comment", reactionComment)
+                            reactionTarget = null
+                            reactionComment = ""
+                        }
+                    }, enabled = reactionComment.isNotBlank()) { Text("Send comment") }
+                },
+                dismissButton = { TextButton(onClick = { reactionTarget = null }) { Text("Cancel") } }
+            )
+        }
+    }
+
+    if (error.isNotBlank()) {
+        LaunchedEffect(error) {
+            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+private fun parseAttachmentText(text: String): JSONObject? {
+    if (!text.startsWith("@@SHAHZAD_FILE@@")) return null
+    return runCatching { JSONObject(text.removePrefix("@@SHAHZAD_FILE@@")) }.getOrNull()
+}
+
+private fun displayFileName(context: Context, uri: Uri): String {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: (uri.lastPathSegment ?: "attachment.bin")
+}
