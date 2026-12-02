@@ -70,6 +70,53 @@ object AdminAttemptGuard {
     }
 }
 
+object LocalOwnerAccess {
+    private const val ITERATIONS = 210_000
+    private const val SALT_KEY = "local_owner_salt"
+    private const val HASH_KEY = "local_owner_hash"
+    private const val ENABLED_KEY = "local_owner_enabled"
+
+    fun isEnabled(vault: SecureVault): Boolean = vault.get(ENABLED_KEY) == "true"
+    fun isConfigured(vault: SecureVault): Boolean = vault.has(SALT_KEY) && vault.has(HASH_KEY)
+
+    fun setEnabled(vault: SecureVault, enabled: Boolean) {
+        vault.put(ENABLED_KEY, enabled.toString())
+    }
+
+    fun create(vault: SecureVault, first: CharArray, confirm: CharArray) {
+        try {
+            require(first.size >= 8) { "Local admin code kam az kam 8 characters ka hona chahiye." }
+            require(MessageDigest.isEqual(first.concatToString().toByteArray(), confirm.concatToString().toByteArray())) {
+                "Dono codes match nahi karte."
+            }
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val spec = PBEKeySpec(first, salt, ITERATIONS, 256)
+            val hash = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
+                finally { spec.clearPassword() }
+            vault.put(SALT_KEY, android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
+            vault.put(HASH_KEY, android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
+            vault.put(ENABLED_KEY, "true")
+        } finally {
+            first.fill('\\u0000')
+            confirm.fill('\\u0000')
+        }
+    }
+
+    fun verify(vault: SecureVault, code: CharArray): Boolean {
+        return try {
+            val saltText = vault.get(SALT_KEY) ?: return false
+            val hashText = vault.get(HASH_KEY) ?: return false
+            val salt = android.util.Base64.decode(saltText, android.util.Base64.NO_WRAP)
+            val expected = android.util.Base64.decode(hashText, android.util.Base64.NO_WRAP)
+            val spec = PBEKeySpec(code, salt, ITERATIONS, 256)
+            val actual = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
+                finally { spec.clearPassword() }
+            MessageDigest.isEqual(expected, actual)
+        } catch (_: Exception) { false }
+        finally { code.fill('\\u0000') }
+    }
+}
+
 object LocalAuthStore {
     private const val ITERATIONS = 210_000
     private const val KEY_BITS = 256
@@ -80,7 +127,8 @@ object LocalAuthStore {
         val name = vault.get("session_display_name").orEmpty()
         val role = if (vault.get("session_role") == "ADMIN") AppRole.ADMIN else AppRole.USER
         if (id.isBlank() || name.isBlank()) return null
-        if (role == AppRole.ADMIN && vault.get("session_admin_token").isNullOrBlank()) return null
+        val localAdminSession = role == AppRole.ADMIN && vault.get("session_local_admin") == "true"
+        if (role == AppRole.ADMIN && !localAdminSession && vault.get("session_admin_token").isNullOrBlank()) return null
         if (role == AppRole.USER && !vault.has("account_${id}_password_hash")) return null
         val token = if (role == AppRole.ADMIN) vault.get("session_admin_token") else vault.get("session_access_token")
         return AppSession(id, name, vault.get("session_photo_uri"), role, token)
@@ -153,9 +201,21 @@ object LocalAuthStore {
         return AppSession("admin", "Administrator", null, AppRole.ADMIN, token)
     }
 
+    fun startLocalAdminSession(vault: SecureVault): AppSession {
+        vault.put("session_active", "true")
+        vault.put("session_user_id", "local-owner")
+        vault.put("session_display_name", "Administrator")
+        vault.put("session_photo_uri", "")
+        vault.put("session_role", "ADMIN")
+        vault.put("session_local_admin", "true")
+        vault.remove("session_admin_token")
+        vault.remove("session_access_token")
+        return AppSession("local-owner", "Administrator", null, AppRole.ADMIN, null)
+    }
+
     fun logout(vault: SecureVault) {
         listOf("session_active", "session_user_id", "session_display_name", "session_photo_uri",
-            "session_role", "session_admin_token", "session_access_token").forEach(vault::remove)
+            "session_role", "session_admin_token", "session_access_token", "session_local_admin").forEach(vault::remove)
     }
 
     fun walkthroughDone(vault: SecureVault, id: String): Boolean =
@@ -191,6 +251,9 @@ fun AuthGatewayScreen(
     // Endpoint is internal app configuration, never a user/admin form field.
     val serverUrl = remember { vault.get("hub_backend_url").orEmpty().trim().trimEnd('/') }
     var masterCode by remember { mutableStateOf("") }
+    var useLocalAdmin by remember { mutableStateOf(LocalOwnerAccess.isEnabled(vault)) }
+    var localCode by remember { mutableStateOf("") }
+    var localConfirm by remember { mutableStateOf("") }
     var cooldownRemaining by remember { mutableLongStateOf(AdminAttemptGuard.remainingMs(vault)) }
     LaunchedEffect(cooldownRemaining) {
         while (cooldownRemaining > 0L) {
@@ -232,6 +295,54 @@ fun AuthGatewayScreen(
                 )
 
                 if (adminMode) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Local Admin Access", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Device-only code; online server features need separate authorization.",
+                                color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                        }
+                        Switch(checked = useLocalAdmin, onCheckedChange = { enabled ->
+                            useLocalAdmin = enabled
+                            LocalOwnerAccess.setEnabled(vault, enabled)
+                            localCode = ""; localConfirm = ""; error = ""
+                        })
+                    }
+                    if (useLocalAdmin) {
+                        if (!LocalOwnerAccess.isConfigured(vault)) {
+                            OutlinedTextField(localCode, { localCode = it; error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("Create local admin code (8+ characters)") },
+                                visualTransformation = PasswordVisualTransformation())
+                            OutlinedTextField(localConfirm, { localConfirm = it; error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("Confirm local admin code") },
+                                visualTransformation = PasswordVisualTransformation())
+                            Button(enabled = localCode.length >= 8 && localConfirm.isNotBlank(),
+                                onClick = {
+                                    try {
+                                        LocalOwnerAccess.create(vault, localCode.toCharArray(), localConfirm.toCharArray())
+                                        localCode = ""; localConfirm = ""
+                                        error = "Local Admin Access enabled. Ab apne code se login karein."
+                                    } catch (e: Exception) { error = e.message ?: "Local code setup failed." }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Save and enable local access") }
+                        } else {
+                            OutlinedTextField(localCode, { localCode = it; error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("Local administrator code") },
+                                visualTransformation = PasswordVisualTransformation())
+                            Button(enabled = localCode.isNotBlank(), onClick = {
+                                if (LocalOwnerAccess.verify(vault, localCode.toCharArray())) {
+                                    AdminAttemptGuard.clear(vault)
+                                    onAuthenticated(LocalAuthStore.startLocalAdminSession(vault))
+                                } else {
+                                    val waitMs = AdminAttemptGuard.recordFailure(vault)
+                                    error = if (waitMs > 0L) "7 incorrect attempts. Access paused for ${waitMs / 1000L} seconds."
+                                        else "Local admin code incorrect."
+                                }
+                                localCode = ""
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Unlock local administrator") }
+                        }
+                    } else {
                     OutlinedTextField(
                         value = masterCode,
                         onValueChange = { masterCode = it; error = "" },
@@ -278,7 +389,8 @@ fun AuthGatewayScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (busy) "Verifying..." else "Unlock administrator") }
-                    TextButton(onClick = { adminMode = false; masterCode = ""; error = "" }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    }
+                    TextButton(onClick = { adminMode = false; masterCode = ""; localCode = ""; localConfirm = ""; error = "" }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         Text("Back to user login", color = Color(0xFF9DEBE3))
                     }
                 } else {
