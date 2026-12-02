@@ -1,12 +1,16 @@
 package com.shahzad.intelligentai
 
 import org.jsoup.Jsoup
-import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.net.URLDecoder
+import java.net.InetAddress
+import java.net.UnknownHostException
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 data class PublicPage(
     val title: String,
@@ -109,74 +113,85 @@ object PublicHtmlSearch {
     }
 
     private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0): PageResponse? {
-        if (redirects > 4 || url.protocol != "https:" || !isPublicHost(url.host)) return null
-        val connection = runCatching { url.openConnection() as HttpURLConnection }.getOrNull() ?: return null
+        if (redirects > 4 || url.protocol != "https:") return null
+        val pinnedAddresses = resolvePublicAddresses(url.host) ?: return null
+        val client = OkHttpClient.Builder()
+            .dns(Dns { hostname ->
+                if (!hostname.equals(url.host, true)) throw UnknownHostException("Unexpected redirect host.")
+                pinnedAddresses
+            })
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "ShahzadPremiumResearchBot/1.0 (+respect robots.txt)")
+            .header("Accept", "text/html,text/plain")
+            .get()
+            .build()
         return try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 6_000
-            connection.setRequestProperty("User-Agent", "ShahzadPremiumResearchBot/1.0 (+respect robots.txt)")
-            connection.setRequestProperty("Accept", "text/html,text/plain")
-            val status = connection.responseCode
-            if (status in setOf(301, 302, 303, 307, 308)) {
-                val location = connection.getHeaderField("Location") ?: return null
-                val next = URL(url, location)
-                connection.disconnect()
-                return fetch(next, maxBytes, redirects + 1)
-            }
-            if (status !in 200..299) {
-                return PageResponse(status, "", connection.contentType.orEmpty(), url)
-            }
-            val type = connection.contentType.orEmpty()
-            if (!type.contains("text/html", true) && !type.contains("text/plain", true)) return null
-            val stream = connection.inputStream
-            val output = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            var total = 0
-            stream.use {
-                while (total < maxBytes) {
-                    val count = it.read(buffer, 0, minOf(buffer.size, maxBytes - total))
-                    if (count <= 0) break
-                    output.write(buffer, 0, count)
-                    total += count
+            client.newCall(request).execute().use { response ->
+                if (response.code in setOf(301, 302, 303, 307, 308)) {
+                    val location = response.header("Location") ?: return null
+                    return fetch(URL(url, location), maxBytes, redirects + 1)
                 }
+                val body = response.body
+                val type = body?.contentType()?.toString().orEmpty()
+                if (response.code !in 200..299) return PageResponse(response.code, "", type, url)
+                if (!type.contains("text/html", true) && !type.contains("text/plain", true)) return null
+                val stream = body?.byteStream() ?: return null
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                stream.use {
+                    while (total < maxBytes) {
+                        val count = it.read(buffer, 0, minOf(buffer.size, maxBytes - total))
+                        if (count <= 0) break
+                        output.write(buffer, 0, count)
+                        total += count
+                    }
+                }
+                PageResponse(response.code, output.toString("UTF-8"), type, url)
             }
-            PageResponse(status, output.toString("UTF-8"), type, url)
         } catch (_: Exception) {
             null
-        } finally {
-            connection.disconnect()
         }
     }
 
-    private fun isPublicHost(host: String): Boolean {
-        val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return false
-        if (addresses.isEmpty()) return false
-        return addresses.all { address ->
-            if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
-                address.isSiteLocalAddress || address.isMulticastAddress) return@all false
-            val bytes = address.address
-            if (bytes.size == 4) {
-                val a = bytes[0].toInt() and 0xff
-                val b = bytes[1].toInt() and 0xff
-                val c = bytes[2].toInt() and 0xff
-                !(a == 0 || a == 10 || a == 127 || a >= 224 ||
-                    (a == 100 && b in 64..127) || (a == 169 && b == 254) ||
-                    (a == 172 && b in 16..31) || (a == 192 && (b == 0 || b == 168)) ||
-                    (a == 192 && b == 88 && c == 99) ||
-                    (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) ||
-                    (a == 203 && b == 0 && c == 113))
-            } else {
-                val first = bytes[0].toInt() and 0xff
-                val second = bytes[1].toInt() and 0xff
-                val third = bytes[2].toInt() and 0xff
-                val fourth = bytes[3].toInt() and 0xff
-                (first and 0xe0) == 0x20 &&
-                    !(first == 0x20 && second == 0x02) &&
-                    !(first == 0x20 && second == 0x01 &&
-                        ((third == 0x0d && fourth == 0xb8) || (third == 0x00 && fourth == 0x00) ||
-                            (third == 0x00 && fourth in 0x10..0x1f)))
-            }
+    private fun resolvePublicAddresses(host: String): List<InetAddress>? {
+        val addresses = runCatching { InetAddress.getAllByName(host).toList() }.getOrNull() ?: return null
+        if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) return null
+        return addresses
+    }
+
+    private fun isPublicHost(host: String): Boolean = resolvePublicAddresses(host) != null
+
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isSiteLocalAddress || address.isMulticastAddress) return false
+        val bytes = address.address
+        if (bytes.size == 4) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            val c = bytes[2].toInt() and 0xff
+            return !(a == 0 || a == 10 || a == 127 || a >= 224 ||
+                (a == 100 && b in 64..127) || (a == 169 && b == 254) ||
+                (a == 172 && b in 16..31) || (a == 192 && (b == 0 || b == 168)) ||
+                (a == 192 && b == 88 && c == 99) ||
+                (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) ||
+                (a == 203 && b == 0 && c == 113))
         }
+        val first = bytes[0].toInt() and 0xff
+        val second = bytes[1].toInt() and 0xff
+        val third = bytes[2].toInt() and 0xff
+        val fourth = bytes[3].toInt() and 0xff
+        return (first and 0xe0) == 0x20 &&
+            !(first == 0x20 && second == 0x02) &&
+            !(first == 0x20 && second == 0x01 &&
+                ((third == 0x0d && fourth == 0xb8) || (third == 0x00 && fourth == 0x00) ||
+                    (third == 0x00 && fourth in 0x10..0x1f)))
     }
 }
