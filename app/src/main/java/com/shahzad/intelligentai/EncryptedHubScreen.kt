@@ -556,3 +556,22 @@ private fun displayFileName(context: Context, uri: Uri): String {
         }
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: (uri.lastPathSegment ?: "attachment.bin")
 }
+
+
+@Composable
+private fun HubInfoCard(title: String, detail: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xCC0B3440)),
+        border = BorderStroke(1.dp, Color(0x556BD9D0))
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(title, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        }
+    }
+}
