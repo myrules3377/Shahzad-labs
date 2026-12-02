@@ -64,6 +64,7 @@ const schema = [
   `CREATE TABLE IF NOT EXISTS chat_members (chat_id UUID NOT NULL REFERENCES chats(chat_id) ON DELETE CASCADE, user_id CHAR(7) NOT NULL REFERENCES users(user_id), PRIMARY KEY(chat_id,user_id))`,
   `CREATE TABLE IF NOT EXISTS messages (message_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), chat_id UUID NOT NULL REFERENCES chats(chat_id) ON DELETE CASCADE, author_id CHAR(7) NOT NULL REFERENCES users(user_id), drive_file_id TEXT, message_type TEXT NOT NULL DEFAULT 'text', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), edited_at TIMESTAMPTZ, deleted_at TIMESTAMPTZ)`,
   `CREATE TABLE IF NOT EXISTS message_reactions (message_id UUID NOT NULL REFERENCES messages(message_id) ON DELETE CASCADE, user_id CHAR(7) NOT NULL REFERENCES users(user_id), reaction TEXT NOT NULL, comment TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(message_id,user_id))`,
+  `CREATE TABLE IF NOT EXISTS attachments (file_id TEXT PRIMARY KEY, chat_id UUID NOT NULL REFERENCES chats(chat_id) ON DELETE CASCADE, owner_id CHAR(7) NOT NULL REFERENCES users(user_id), file_name TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
   `CREATE TABLE IF NOT EXISTS statuses (status_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), owner_id CHAR(7) NOT NULL REFERENCES users(user_id), drive_file_id TEXT NOT NULL, visibility TEXT NOT NULL CHECK (visibility IN ('ALL','PRIVATE','SELECTED')), selected_user_ids CHAR(7)[] NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS audit_events (event_id BIGSERIAL PRIMARY KEY, user_id CHAR(7) NOT NULL, event_type TEXT NOT NULL, tool_id TEXT, query_summary TEXT, category TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
   `CREATE TABLE IF NOT EXISTS feedback (feedback_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id CHAR(7) NOT NULL, category TEXT NOT NULL, message TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), delivered BOOLEAN NOT NULL DEFAULT TRUE)`,
@@ -297,7 +298,7 @@ app.get("/v1/users", userAuth, asyncRoute(async (req, res) => {
   const q = String(req.query.q || "").trim();
   if (q && !/^\d{1,7}$/.test(q)) return res.status(400).json({ error: "Search users by numeric ID only." });
   const { rows } = await pool.query(
-    "SELECT user_id AS \"userId\", display_name AS \"displayName\", public_key AS \"publicKey\" FROM users WHERE user_id<>$1 AND ($2='' OR user_id LIKE $3) ORDER BY user_id LIMIT 50",
+    "SELECT user_id AS \"userId\", display_name AS \"displayName\", public_key AS \"publicKey\" FROM users WHERE user_id<>$1 AND ($2='' OR user_id LIKE $3) ORDER BY user_id LIMIT 500",
     [req.user.sub, q, `${q}%`]
   );
   res.json({ users: rows });
@@ -493,9 +494,24 @@ app.delete("/v1/statuses/:statusId", userAuth, asyncRoute(async (req, res) => {
 app.post("/v1/drive/upload", userAuth, asyncRoute(async (req, res) => {
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: "Encrypted file bytes required." });
   if (req.body.length > 100 * 1024 * 1024) return res.status(413).json({ error: "Maximum encrypted upload size is 100 MB." });
+  const chatId = String(req.headers["x-chat-id"] || "");
+  if (!chatId || !(await isMember(chatId, req.user.sub))) return res.status(403).json({ error: "A valid chat membership is required to upload an attachment." });
   const requestedName = String(req.headers["x-file-name"] || "encrypted-attachment.bin").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   const file = await driveWrite(`${req.user.sub}-${Date.now()}-${requestedName}.enc`, req.body);
-  res.status(201).json({ fileId: file.id, name: file.name, size: file.size || req.body.length });
+  await pool.query("INSERT INTO attachments(file_id,chat_id,owner_id,file_name) VALUES($1,$2,$3,$4)", [file.id, chatId, req.user.sub, requestedName]);
+  broadcast((await pool.query("SELECT user_id FROM chat_members WHERE chat_id=$1", [chatId])).rows.map(x => x.user_id),
+    { type: "attachment_uploaded", chatId, fileId: file.id, ownerId: req.user.sub });
+  res.status(201).json({ fileId: file.id, name: requestedName, size: file.size || req.body.length });
+}));
+
+app.get("/v1/drive/files/:fileId", userAuth, asyncRoute(async (req, res) => {
+  const { rows } = await pool.query("SELECT chat_id,file_name FROM attachments WHERE file_id=$1", [req.params.fileId]);
+  if (!rows[0] || !(await isMember(rows[0].chat_id, req.user.sub))) return res.status(404).json({ error: "Attachment not found." });
+  const bytes = await driveRead(req.params.fileId);
+  res.setHeader("Content-Type", "application/octet-stream");
+  res.setHeader("Content-Disposition", `attachment; filename="${String(rows[0].file_name).replace(/["\\\\]/g, "_")}.enc"`);
+  res.setHeader("Cache-Control", "no-store");
+  res.send(bytes);
 }));
 
 app.get("/v1/admin/monitoring", adminAuth, asyncRoute(async (req, res) => {
