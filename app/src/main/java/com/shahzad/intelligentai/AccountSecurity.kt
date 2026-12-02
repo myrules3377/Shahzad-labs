@@ -45,6 +45,31 @@ data class AppSession(
     val accessToken: String? = null
 )
 
+object AdminAttemptGuard {
+    private const val FAILURE_COUNT = "admin_lock_failures"
+    private const val LOCK_UNTIL = "admin_lock_until"
+    private const val MAX_PER_STAGE = 7
+    private const val BASE_DELAY_MS = 30_000L
+
+    fun remainingMs(vault: SecureVault, now: Long = System.currentTimeMillis()): Long =
+        (vault.get(LOCK_UNTIL)?.toLongOrNull() ?: 0L).minus(now).coerceAtLeast(0L)
+
+    fun recordFailure(vault: SecureVault, now: Long = System.currentTimeMillis()): Long {
+        val failures = (vault.get(FAILURE_COUNT)?.toIntOrNull() ?: 0) + 1
+        vault.put(FAILURE_COUNT, failures.toString())
+        if (failures % MAX_PER_STAGE != 0) return 0L
+        val stage = (failures / MAX_PER_STAGE - 1).coerceAtMost(10)
+        val delayMs = BASE_DELAY_MS * (1L shl stage)
+        vault.put(LOCK_UNTIL, (now + delayMs).toString())
+        return delayMs
+    }
+
+    fun clear(vault: SecureVault) {
+        vault.remove(FAILURE_COUNT)
+        vault.remove(LOCK_UNTIL)
+    }
+}
+
 object LocalAuthStore {
     private const val ITERATIONS = 210_000
     private const val KEY_BITS = 256
@@ -166,6 +191,13 @@ fun AuthGatewayScreen(
     // Endpoint is internal app configuration, never a user/admin form field.
     val serverUrl = remember { vault.get("hub_backend_url").orEmpty().trim().trimEnd('/') }
     var masterCode by remember { mutableStateOf("") }
+    var cooldownRemaining by remember { mutableLongStateOf(AdminAttemptGuard.remainingMs(vault)) }
+    LaunchedEffect(cooldownRemaining) {
+        while (cooldownRemaining > 0L) {
+            kotlinx.coroutines.delay(1_000L)
+            cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
+        }
+    }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -208,20 +240,35 @@ fun AuthGatewayScreen(
                         label = { Text("Secret administrator code") },
                         visualTransformation = PasswordVisualTransformation()
                     )
+                    if (cooldownRemaining > 0L) {
+                        Text("Too many incorrect codes. Try again in ${(cooldownRemaining + 999L) / 1000L} seconds.",
+                            color = Color(0xFFFFD58A), fontSize = 12.sp)
+                    }
                     Button(
-                        enabled = !busy && masterCode.isNotBlank(),
+                        enabled = !busy && masterCode.isNotBlank() && cooldownRemaining <= 0L,
                         onClick = {
                             error = ""
-                            if (serverUrl.isBlank()) {
+                            cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
+                            if (cooldownRemaining > 0L) {
+                                error = "Please wait before trying again."
+                            } else if (serverUrl.isBlank()) {
                                 error = "Admin server is not configured in this app build. The server address must be provisioned internally; no URL is entered here."
                             } else {
                                 busy = true
                                 scope.launch {
                                     try {
                                         val token = HubApi.adminUnlock(serverUrl, masterCode)
+                                        AdminAttemptGuard.clear(vault)
+                                        cooldownRemaining = 0L
                                         onAuthenticated(LocalAuthStore.startAdminSession(vault, token, serverUrl))
                                     } catch (e: Exception) {
-                                        error = e.message ?: "Administrator verification failed."
+                                        val waitMs = AdminAttemptGuard.recordFailure(vault)
+                                        cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
+                                        error = if (waitMs > 0L) {
+                                            "7 incorrect attempts. Access paused for ${waitMs / 1000L} seconds."
+                                        } else {
+                                            e.message ?: "Administrator verification failed."
+                                        }
                                     } finally {
                                         masterCode = ""
                                         busy = false
