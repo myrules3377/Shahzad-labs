@@ -1012,6 +1012,7 @@ private fun VaultScreen(vault: SecureVault) {
         item { GitHubConnectCard(vault) }
         item { DriveLibraryCard(vault) }
         item { ChatLanguageCard(vault) }
+        item { AdvancedPremiumApiCard(vault) }
         item { PrivateArchiveCard(vault, "admin") }
         item { AdminBackendSettingsCard(vault, vault.get("session_admin_token").orEmpty()) }
         item { AdminMonitoringCard(vault, vault.get("hub_backend_url").orEmpty(), vault.get("session_admin_token").orEmpty()) }
