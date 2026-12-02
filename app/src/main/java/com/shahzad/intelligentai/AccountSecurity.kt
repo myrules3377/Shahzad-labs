@@ -238,26 +238,79 @@ fun AuthGatewayScreen(
                             error = ""
                             if (userId.length != 7 || password.length < 8) {
                                 error = "7-digit ID aur kam az kam 8-character password enter karein."
+                            } else if (userId == "0000000") {
+                                error = "Yeh ID reserved hai. Koi doosri 7-digit ID use karein."
                             } else {
                                 busy = true
                                 scope.launch {
                                     try {
-                                        vault.put("hub_backend_url", serverUrl.trim().trimEnd('/'))
+                                        val normalizedServer = serverUrl.trim().trimEnd('/')
+                                        vault.put("hub_backend_url", normalizedServer)
+                                        val hasLocalAccount = LocalAuthStore.hasAccount(vault, userId)
                                         var centralToken: String? = null
-                                        if (serverUrl.isNotBlank()) {
-                                            val publicKey = MessageCrypto.ensureKeyPair(vault, userId)
-                                            centralToken = if (registerMode) {
-                                                HubApi.register(serverUrl, userId, userName, password, publicKey)
+
+                                        if (normalizedServer.isNotBlank()) {
+                                            if (registerMode) {
+                                                if (hasLocalAccount) {
+                                                    // Link an existing device-local account to the shared server after checking its password.
+                                                    LocalAuthStore.login(vault, userId, password.toCharArray())
+                                                }
+                                                val publicKey = MessageCrypto.ensureKeyPair(vault, userId)
+                                                centralToken = HubApi.register(normalizedServer, userId, userName.ifBlank {
+                                                    vault.get("account_${userId}_name").orEmpty().ifBlank { "User" }
+                                                }, password, publicKey)
+                                                val backup = MessageCrypto.createPasswordEncryptedBackup(vault, userId, password.toCharArray())
+                                                HubApi.saveKeyBackup(normalizedServer, centralToken, backup)
+                                                if (!hasLocalAccount) {
+                                                    LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri)
+                                                }
                                             } else {
-                                                HubApi.login(serverUrl, userId, password)
+                                                val loginResponse = HubApi.loginAccount(normalizedServer, userId, password)
+                                                centralToken = loginResponse.getString("accessToken")
+                                                val remoteUser = loginResponse.optJSONObject("user") ?: JSONObject()
+                                                val remotePublicKey = remoteUser.optString("publicKey")
+                                                val backupResponse = HubApi.getKeyBackup(normalizedServer, centralToken)
+                                                val backup = backupResponse.optJSONObject("backup")
+                                                    ?: loginResponse.optJSONObject("privateKeyBackup")
+                                                val localPublicKey = vault.get("hub_rsa_public_${userId}")
+                                                val localPrivateExists = vault.has("hub_rsa_private_${userId}")
+
+                                                if (!localPrivateExists || localPublicKey != remotePublicKey) {
+                                                    require(backup != null) {
+                                                        "Is account ka encrypted chat-key backup server par nahi mila. Pehle original phone par new version se login karke backup create karein."
+                                                    }
+                                                    val restored = MessageCrypto.restorePasswordEncryptedBackup(
+                                                        vault, userId, password.toCharArray(), backup
+                                                    )
+                                                    require(restored == remotePublicKey) {
+                                                        "Server public key aur encrypted key backup match nahi karte."
+                                                    }
+                                                } else if (backup == null) {
+                                                    val newBackup = MessageCrypto.createPasswordEncryptedBackup(
+                                                        vault, userId, password.toCharArray()
+                                                    )
+                                                    HubApi.saveKeyBackup(normalizedServer, centralToken, newBackup)
+                                                }
+
+                                                if (hasLocalAccount) {
+                                                    LocalAuthStore.login(vault, userId, password.toCharArray())
+                                                } else {
+                                                    val remoteName = remoteUser.optString("displayName").ifBlank { "User" }
+                                                    LocalAuthStore.register(vault, userId, remoteName, password.toCharArray(), photoUri)
+                                                }
+                                            }
+                                        } else {
+                                            require(hasLocalAccount || registerMode) {
+                                                "Online server URL set karein, ya pehle is device par account register karein."
+                                            }
+                                            if (registerMode) {
+                                                require(!hasLocalAccount) { "Yeh ID is device par pehle se registered hai. Login karein." }
+                                                LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri)
+                                            } else {
+                                                LocalAuthStore.login(vault, userId, password.toCharArray())
                                             }
                                         }
-                                        if (registerMode) {
-                                            require(!LocalAuthStore.hasAccount(vault, userId)) { "Yeh ID is device par pehle se registered hai." }
-                                            LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri)
-                                        } else {
-                                            LocalAuthStore.login(vault, userId, password.toCharArray())
-                                        }
+
                                         if (!centralToken.isNullOrBlank()) LocalAuthStore.saveUserAccessToken(vault, userId, centralToken)
                                         onAuthenticated(LocalAuthStore.restore(vault) ?: throw IllegalStateException("Account session restore nahi hui."))
                                     } catch (e: Exception) {
