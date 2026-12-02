@@ -89,5 +89,5 @@ Messages and status content are encrypted on the Android device before upload. T
 
 - UI hiding is not the security boundary. All privileged routes validate the server-side JWT role.
 - Server secrets and the master code must never be put in Android resources, BuildConfig fields, source control or APK assets.
-- The initial public-key setup uses per-account device-local RSA keys. Fingerprint verification and multi-device key backup/rotation are not complete. Avoid describing this build as a fully audited production E2EE messenger until those controls and independent security review are complete.
+- Messages/files use client-side AES-256-GCM with RSA-OAEP key wrapping per recipient. An encrypted private-key backup is derived from the account password using PBKDF2 and AES-GCM; the server stores only that encrypted backup. New devices need the password to restore the key. If both the password and original key backup are lost, old encrypted messages cannot be recovered. Contact fingerprint verification, formal key rotation and independent cryptographic review are still required before this can be called fully audited production E2EE.
 - Public web research uses public search results and only retrieves pages it can safely fetch and that permit crawling. No crawler can guarantee every website is searchable or lawful to scrape.
