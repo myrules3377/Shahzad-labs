@@ -431,11 +431,15 @@ app.get("/v1/chats", userAuth, asyncRoute(async (req, res) => {
 app.get("/v1/chats/:chatId/messages", userAuth, asyncRoute(async (req, res) => {
   if (!(await isMember(req.params.chatId, req.user.sub))) return res.status(403).json({ error: "Chat membership required." });
   const { rows } = await pool.query(
-    "SELECT message_id AS \"messageId\",author_id AS \"authorId\",drive_file_id AS \"driveFileId\",message_type AS \"messageType\",created_at AS \"createdAt\",edited_at AS \"editedAt\" FROM messages WHERE chat_id=$1 AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 200",
+    "SELECT message_id AS \"messageId\",author_id AS \"authorId\",drive_file_id AS \"driveFileId\",message_type AS \"messageType\",created_at AS \"createdAt\",edited_at AS \"editedAt\",deleted_at AS \"deletedAt\" FROM messages WHERE chat_id=$1 ORDER BY created_at DESC LIMIT 200",
     [req.params.chatId]
   );
   const messages = [];
-  for (const item of rows) {
+  for (const item of rows.reverse()) {
+    if (item.deletedAt) {
+      messages.push({ ...item, envelope: null });
+      continue;
+    }
     const raw = await driveRead(item.driveFileId);
     messages.push({ ...item, envelope: JSON.parse(raw.toString("utf8")) });
   }
