@@ -563,7 +563,7 @@ app.delete("/v1/statuses/:statusId", userAuth, asyncRoute(async (req, res) => {
 
 app.post("/v1/drive/upload", userAuth, asyncRoute(async (req, res) => {
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: "Encrypted file bytes required." });
-  if (req.body.length > 100 * 1024 * 1024) return res.status(413).json({ error: "Maximum encrypted upload size is 100 MB." });
+  if (req.body.length > 35 * 1024 * 1024) return res.status(413).json({ error: "Maximum encrypted attachment envelope size is 35 MB." });
   const chatId = String(req.headers["x-chat-id"] || "");
   if (!chatId || !(await isMember(chatId, req.user.sub))) return res.status(403).json({ error: "A valid chat membership is required to upload an attachment." });
   const requestedName = String(req.headers["x-file-name"] || "encrypted-attachment.bin").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
