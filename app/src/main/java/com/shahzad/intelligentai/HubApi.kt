@@ -136,6 +136,23 @@ object HubApi {
     suspend fun publicKey(baseUrl: String, token: String, userId: String): String =
         request(baseUrl, token, "GET", "/v1/users/$userId/public-key").getString("publicKey")
 
+    suspend fun publicKeys(baseUrl: String, token: String, userIds: List<String>): Map<String, String> {
+        require(userIds.isNotEmpty() && userIds.size <= 5000) { "Public key batch must contain 1–5000 user IDs." }
+        val response = request(
+            baseUrl, token, "POST", "/v1/users/public-keys",
+            JSONObject().put("userIds", JSONArray(userIds.distinct()))
+        )
+        val rows = response.optJSONArray("publicKeys") ?: JSONArray()
+        return buildMap {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val id = row.optString("userId")
+                val key = row.optString("publicKey")
+                if (id.isNotBlank() && key.isNotBlank()) put(id, key)
+            }
+        }
+    }
+
     suspend fun messages(baseUrl: String, token: String, chatId: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/chats/$chatId/messages").optJSONArray("messages") ?: JSONArray()
 
