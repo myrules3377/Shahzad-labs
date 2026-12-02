@@ -52,6 +52,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 private val Accent = Color(0xFFD9BD82) // champagne gold
 private val Teal = Color(0xFF43B889) // emerald green
@@ -688,6 +689,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedTool = route.tool
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
+                            val researchDeferred = scope.async {
+                                HybridResearchEngine.research(submittedPrompt, vault, serverUrl, chatAccessToken)
+                            }
                             AdminAuditStore.log(vault, userId, "tool_use", tool.id, submittedPrompt)
                             if (serverUrl.isNotBlank() && !chatAccessToken.isNullOrBlank()) {
                                 scope.launch {
@@ -705,12 +709,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     if (localKey.isNotBlank() && tool.number !in 81..85) {
                                         scope.launch {
                                             try {
+                                                val research = researchDeferred.await()
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 val polished = GeminiClient.ask(
                                                     localKey,
                                                     vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                     AnswerPipeline.buildPrompt(
-                                                        "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\n$localAnswer",
+                                                        "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\n$localAnswer\n\n${research.toPromptContext()}",
                                                         submittedPrompt,
                                                         tool.name,
                                                         language,
@@ -725,28 +730,54 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             } finally { busy = false }
                                         }
                                     } else {
-                                        reply = ChatAnswerSanitizer.clean(localAnswer)
-                                        busy = false
+                                        scope.launch {
+                                            try {
+                                                val research = researchDeferred.await()
+                                                val evidence = research.toVisibleEvidence()
+                                                reply = ChatAnswerSanitizer.clean(
+                                                    localAnswer + if (evidence.isBlank()) "" else "\n\n" + evidence
+                                                )
+                                            } catch (_: Exception) {
+                                                reply = ChatAnswerSanitizer.clean(localAnswer)
+                                            } finally { busy = false }
+                                        }
                                     }
                                 } else if (tool.number in 51..60) {
-                                    // Saved-library questions must never silently fall through to public/random search.
-                                    reply = ChatAnswerSanitizer.clean(
-                                        "Aapke saved study files ko abhi read nahi kiya ja saka. Dobara koshish karein."
-                                    )
+                                    // Keep the local-file failure visible, but include independent online evidence where available.
+                                    scope.launch {
+                                        try {
+                                            val research = researchDeferred.await()
+                                            val evidence = research.toVisibleEvidence()
+                                            reply = ChatAnswerSanitizer.clean(
+                                                "Local library mein relevant passage retrieve nahi ho saka." +
+                                                    if (evidence.isBlank()) " Online research ka result bhi available nahi mila."
+                                                    else "\n\n$evidence"
+                                            )
+                                        } catch (e: Exception) {
+                                            reply = "Local library read fail hui; online research bhi complete nahi hui: ${e.message ?: "network error"}"
+                                        } finally { busy = false }
+                                    }
                                 } else {
-                                    error = "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
+                                    scope.launch {
+                                        try {
+                                            val research = researchDeferred.await()
+                                            val evidence = research.toVisibleEvidence()
+                                            error = if (evidence.isBlank()) "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
+                                                else "Tool adapter unavailable. Retrieved evidence:\n$evidence"
+                                        } finally { busy = false }
+                                    }
                                 }
-                                busy = false
                             } else {
                                 val keyName = tool.requiredVaultKey ?: "agent_key"
                                 scope.launch {
                                     try {
+                                        val research = researchDeferred.await()
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                             AnswerPipeline.buildPrompt(
-                                                tool.buildPrompt(submittedPrompt),
+                                                tool.buildPrompt(submittedPrompt) + "\n\n" + research.toPromptContext(),
                                                 submittedPrompt,
                                                 tool.name,
                                                 requestedLanguage,
