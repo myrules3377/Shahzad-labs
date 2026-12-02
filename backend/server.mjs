@@ -343,6 +343,18 @@ app.get("/v1/users/:userId/public-key", userAuth, asyncRoute(async (req, res) =>
   res.json(rows[0]);
 }));
 
+app.post("/v1/users/public-keys", userAuth, asyncRoute(async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.userIds) ? req.body.userIds : []).map(String))];
+  if (ids.length === 0 || ids.length > 5000 || ids.some(id => !validId(id))) {
+    return res.status(400).json({ error: "Provide between 1 and 5000 valid 7-digit user IDs." });
+  }
+  const { rows } = await pool.query(
+    "SELECT user_id AS \"userId\", public_key AS \"publicKey\" FROM users WHERE user_id=ANY($1::char(7)[])",
+    [ids]
+  );
+  res.json({ publicKeys: rows });
+}));
+
 app.post("/v1/admin/drive/connect", adminAuth, asyncRoute(async (req, res) => {
   const oauth = driveOAuth();
   const state = signOAuthState();
