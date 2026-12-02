@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import coil.compose.AsyncImage
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -31,7 +33,8 @@ internal fun PremiumHomeDashboard(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onNewChat: () -> Unit,
-    userName: String
+    userName: String,
+    userPhotoUri: String?
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -72,9 +75,16 @@ internal fun PremiumHomeDashboard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Surface(shape = CircleShape, color = Color(0xFF193D35), border = BorderStroke(1.dp, PremiumGold), modifier = Modifier.size(76.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("👤", fontSize = 37.sp)
+                    if (!userPhotoUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = userPhotoUri,
+                            contentDescription = "Profile photo",
+                            modifier = Modifier.size(76.dp).clip(CircleShape),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    } else {
+                        Surface(shape = CircleShape, color = Color(0xFF193D35), border = BorderStroke(1.dp, PremiumGold), modifier = Modifier.size(76.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Text("👤", fontSize = 37.sp) }
                         }
                     }
                     Column(Modifier.weight(1f)) {
