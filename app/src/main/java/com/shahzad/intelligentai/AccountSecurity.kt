@@ -328,6 +328,13 @@ data class AuditEvent(
 )
 
 object AdminAuditStore {
+    private fun redact(value: String): String {
+        return value
+            .replace(Regex("(?i)(password|passcode|pin|api[_ -]?key|access[_ -]?token|client[_ -]?secret|private[_ -]?key)\\s*(?:is|=|:|：)\\s*\\S+"), "$1=[redacted]")
+            .replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "[email redacted]")
+            .replace(Regex("(?i)\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9_-]{20,})\\b"), "[token redacted]")
+    }
+
     fun log(vault: SecureVault, userId: String, type: String, toolId: String = "", query: String = "") {
         val key = "admin_audit_${userId}"
         val items = runCatching { JSONArray(vault.get(key) ?: "[]") }.getOrElse { JSONArray() }
@@ -336,7 +343,7 @@ object AdminAuditStore {
             .put("userId", userId)
             .put("type", type.take(80))
             .put("toolId", toolId.take(100))
-            .put("query", query.take(500)))
+            .put("query", redact(query).take(500)))
         while (items.length() > 1000) items.remove(0)
         vault.put(key, items.toString())
     }
@@ -362,7 +369,9 @@ object FeedbackStore {
             .put("timestamp", System.currentTimeMillis())
             .put("userId", userId)
             .put("category", category.take(80))
-            .put("message", message.take(2000)))
+            .put("message", message
+                .replace(Regex("(?i)(password|passcode|pin|api[_ -]?key|access[_ -]?token|client[_ -]?secret|private[_ -]?key)\\s*(?:is|=|:|：)\\s*\\S+"), "$1=[redacted]")
+                .take(2000)))
         while (items.length() > 500) items.remove(0)
         vault.put(key, items.toString())
     }
