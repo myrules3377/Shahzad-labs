@@ -5,7 +5,8 @@ object LanguageToolEngine {
         return match?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.lowercase()
     }
     fun setActiveLanguage(vault: SecureVault, language: String): String {
-        require(language.isNotBlank()) { "Target language not found." }
+        require(language in setOf("Roman Urdu", "English", "Urdu", "Hindi")) { "Supported languages: Roman Urdu, English, Urdu and Hindi." }
+        vault.put("roman_urdu_lock", "false")
         vault.put("chat_language", language)
         return "Chat language saved: $language"
     }
