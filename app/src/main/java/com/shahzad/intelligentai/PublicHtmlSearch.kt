@@ -115,9 +115,11 @@ object PublicHtmlSearch {
         if (redirects > 4 || url.protocol != "https:") return null
         val pinnedAddresses = resolvePublicAddresses(url.host) ?: return null
         val client = OkHttpClient.Builder()
-            .dns(Dns { hostname ->
-                if (!hostname.equals(url.host, true)) throw UnknownHostException("Unexpected redirect host.")
-                pinnedAddresses
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    if (!hostname.equals(url.host, true)) throw UnknownHostException("Unexpected redirect host.")
+                    return pinnedAddresses
+                }
             })
             .followRedirects(false)
             .followSslRedirects(false)
