@@ -2,6 +2,8 @@ package com.shahzad.intelligentai
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -422,6 +425,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val serverUrl = vault.get("hub_backend_url").orEmpty()
+    val chatAccessToken = accessToken?.takeIf { it.isNotBlank() }
+        ?: vault.get("account_${userId}_access_token").orEmpty()
+        .ifBlank { vault.get("session_access_token").orEmpty() }
     val chatListState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -463,6 +471,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         }
                     } else {
                         Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text))
+                            }) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Copy", fontSize = 10.sp)
+                            }
+                        }
+                        if (message.role == "assistant") {
+                            ChatFeedbackCard(vault, userId, message.text, serverUrl, chatAccessToken)
+                        }
                         if (message.role == "user") {
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                 TextButton(onClick = { editingMessageId = message.id; editedMessageText = message.text }) {
@@ -555,7 +575,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Column(Modifier.padding(15.dp)) {
                         if (reply.isNotBlank()) Text(ChatAnswerSanitizer.clean(reply), color = MaterialTheme.colorScheme.onSurface)
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
-                        if (reply.isNotBlank()) ChatFeedbackCard(vault, userId)
+                        if (reply.isNotBlank()) ChatFeedbackCard(vault, userId, reply, serverUrl, chatAccessToken)
                     }
                 }
             }
@@ -669,6 +689,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
                             AdminAuditStore.log(vault, userId, "tool_use", tool.id, submittedPrompt)
+                            if (serverUrl.isNotBlank() && !chatAccessToken.isNullOrBlank()) {
+                                scope.launch {
+                                    runCatching {
+                                        HubApi.sendAudit(serverUrl, chatAccessToken, userId,
+                                            "tool_use", tool.id, submittedPrompt, "tool")
+                                    }
+                                }
+                            }
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
                                 val localResult = runCatching { runLocalTool(tool, submittedPrompt, vault) }
                                 if (localResult.isSuccess) {
