@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -154,8 +155,14 @@ fun AuthGatewayScreen(
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        photoUri = uri?.toString()
+    val context = LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            photoUri = uri.toString()
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF041B25)), contentAlignment = Alignment.Center) {
@@ -183,7 +190,7 @@ fun AuthGatewayScreen(
                     if (registerMode) {
                         OutlinedTextField(userName, { userName = it.take(60); error = "" },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Full name") })
-                        OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(8.dp))
                             Text(if (photoUri == null) "Choose profile picture" else "Profile picture selected")
                         }
