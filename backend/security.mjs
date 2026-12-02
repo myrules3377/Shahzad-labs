@@ -1,13 +1,12 @@
 import dns from "node:dns/promises";
 import net from "node:net";
+import { timingSafeEqual } from "node:crypto";
 
 export function safeCompare(a, b) {
   const left = Buffer.from(String(a ?? ""));
   const right = Buffer.from(String(b ?? ""));
   return left.length > 0 && left.length === right.length && timingSafeEqual(left, right);
 }
-
-import { timingSafeEqual } from "node:crypto";
 
 export function scrub(text = "") {
   return String(text)
@@ -60,7 +59,8 @@ export function isPublicIp(address) {
 }
 
 export async function resolvePublicAddresses(hostname) {
-  const host = String(hostname ?? "").replace(/^\[|\]$/g, "");
+  let host = String(hostname ?? "");
+  if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
   const family = net.isIP(host);
   const addresses = family
     ? [{ address: host, family }]
