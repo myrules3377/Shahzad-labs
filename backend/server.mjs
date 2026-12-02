@@ -298,7 +298,7 @@ app.get("/v1/users", userAuth, asyncRoute(async (req, res) => {
   const q = String(req.query.q || "").trim();
   if (q && !/^\d{1,7}$/.test(q)) return res.status(400).json({ error: "Search users by numeric ID only." });
   const { rows } = await pool.query(
-    "SELECT user_id AS \"userId\", display_name AS \"displayName\", public_key AS \"publicKey\" FROM users WHERE user_id<>$1 AND ($2='' OR user_id LIKE $3) ORDER BY user_id LIMIT 500",
+    "SELECT user_id AS \"userId\", display_name AS \"displayName\", public_key AS \"publicKey\" FROM users WHERE user_id<>$1 AND ($2='' OR user_id LIKE $3) ORDER BY user_id LIMIT 5000",
     [req.user.sub, q, `${q}%`]
   );
   res.json({ users: rows });
@@ -337,9 +337,24 @@ app.get("/v1/drive/oauth/callback", asyncRoute(async (req, res) => {
 }));
 
 app.get("/v1/admin/drive/status", adminAuth, asyncRoute(async (req, res) => {
-  const connected = Boolean(await setting("drive_refresh_token_enc"));
+  const hasStoredToken = Boolean(await setting("drive_refresh_token_enc"));
   const urlConfigured = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && GOOGLE_REDIRECT_URI);
-  res.json({ connected, oauthConfigured: urlConfigured, connectedAt: await setting("drive_connected_at") });
+  let connected = false;
+  if (hasStoredToken && urlConfigured) {
+    try {
+      const { drive } = await driveClient();
+      await drive.about.get({ fields: "user" });
+      connected = true;
+    } catch {
+      connected = false;
+    }
+  }
+  res.json({
+    connected,
+    tokenStored: hasStoredToken,
+    oauthConfigured: urlConfigured,
+    connectedAt: await setting("drive_connected_at")
+  });
 }));
 app.post("/v1/admin/drive/disconnect", adminAuth, asyncRoute(async (req, res) => {
   await pool.query("DELETE FROM app_settings WHERE key IN ('drive_refresh_token_enc','drive_folder_id','drive_connected_at')");
@@ -626,9 +641,16 @@ async function publicSearch(query) {
   }
   return {query:cleaned,results};
 }
+function containsPrivateResearchData(value) {
+  const text = String(value || "");
+  return /(?:password|passcode|pin|api[_ -]?key|access[_ -]?token|client[_ -]?secret|private[_ -]?key)\\s*(?:is|=|:)\\s*\\S+/i.test(text) ||
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(text) ||
+    /\\b(?:cnic|national\\s+id|passport|account\\s+number|card\\s+number)\\b\\s*(?:is|=|:|#)?\\s*[A-Z0-9-]{6,}/i.test(text);
+}
 app.post("/v1/research", userAuth, queryLimiter, asyncRoute(async (req,res)=>{
   const query=String(req.body?.query || "");
   if(!query.trim() || query.length>1000) return res.status(400).json({error:"Research query must be between 1 and 1000 characters."});
+  if (containsPrivateResearchData(query)) return res.status(400).json({error:"Private credentials or identifiers must not be submitted to public research."});
   const results=await publicSearch(query);
   await pool.query("INSERT INTO audit_events(user_id,event_type,tool_id,query_summary,category) VALUES($1,'research','public-web',$2,'research')",[req.user.sub,scrub(query)]);
   res.json(results);
