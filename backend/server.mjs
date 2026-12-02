@@ -494,9 +494,19 @@ app.post("/v1/messages/:messageId/reactions", userAuth, asyncRoute(async (req, r
   if (!["thumbs_up", "thumbs_down", "comment"].includes(reaction)) return res.status(400).json({ error: "Unsupported reaction." });
   const { rows } = await pool.query("SELECT chat_id FROM messages WHERE message_id=$1 AND deleted_at IS NULL", [req.params.messageId]);
   if (!rows[0] || !(await isMember(rows[0].chat_id, req.user.sub))) return res.status(404).json({ error: "Message not found." });
+  let encryptedComment = null;
+  if (reaction === "comment") {
+    const envelope = req.body?.commentEnvelope;
+    if (!envelope || typeof envelope.ciphertext !== "string" || typeof envelope.iv !== "string" ||
+        !envelope.wrappedKeys || typeof envelope.wrappedKeys !== "object") {
+      return res.status(400).json({ error: "Comment must be submitted as a client-encrypted envelope." });
+    }
+    encryptedComment = JSON.stringify(envelope);
+    if (Buffer.byteLength(encryptedComment, "utf8") > 100_000) return res.status(413).json({ error: "Encrypted comment is too large." });
+  }
   await pool.query(
     "INSERT INTO message_reactions(message_id,user_id,reaction,comment) VALUES($1,$2,$3,$4) ON CONFLICT(message_id,user_id) DO UPDATE SET reaction=EXCLUDED.reaction,comment=EXCLUDED.comment,created_at=NOW()",
-    [req.params.messageId, req.user.sub, reaction, scrub(req.body?.comment || "")]
+    [req.params.messageId, req.user.sub, reaction, encryptedComment]
   );
   const members = await pool.query("SELECT user_id FROM chat_members WHERE chat_id=$1", [rows[0].chat_id]);
   broadcast(members.rows.map(x => x.user_id), { type: "reaction_updated", messageId: req.params.messageId, userId: req.user.sub, reaction });
