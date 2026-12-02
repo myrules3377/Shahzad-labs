@@ -40,6 +40,33 @@ object ChatHistoryStore {
         vault.put(key, ids.toString())
     }
 
+    fun update(vault: SecureVault, userId: String, messageId: String, updatedText: String): Boolean {
+        val text = updatedText.trim()
+        if (text.isBlank()) return false
+        val key = messageKey(userId, messageId)
+        val raw = vault.get(key) ?: return false
+        val item = runCatching { JSONObject(raw) }.getOrNull() ?: return false
+        item.put("text", text)
+        item.put("editedAt", System.currentTimeMillis())
+        vault.put(key, item.toString())
+        return true
+    }
+
+    fun delete(vault: SecureVault, userId: String, messageId: String): Boolean {
+        val key = indexKey(userId)
+        val ids = runCatching { JSONArray(vault.get(key) ?: "[]") }.getOrNull() ?: return false
+        val remaining = JSONArray()
+        var found = false
+        for (i in 0 until ids.length()) {
+            val id = ids.optString(i)
+            if (id == messageId) found = true else remaining.put(id)
+        }
+        if (!found) return false
+        vault.remove(messageKey(userId, messageId))
+        vault.put(key, remaining.toString())
+        return true
+    }
+
     fun clear(vault: SecureVault, userId: String = "default") {
         val key = indexKey(userId)
         val ids = runCatching { JSONArray(vault.get(key) ?: "[]") }.getOrNull()
