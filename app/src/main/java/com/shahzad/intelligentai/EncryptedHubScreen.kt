@@ -522,7 +522,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     TextButton(onClick = {
                         val id = reactionTarget!!
                         runAction {
-                            HubApi.react(baseUrl, token, id, "comment", reactionComment)
+                            val chat = selectedChat ?: throw IllegalStateException("Open a conversation first.")
+                            val keys = getRecipientKeys(chat.members)
+                            val encryptedComment = MessageCrypto.encryptText(reactionComment, keys)
+                            HubApi.react(baseUrl, token, id, "comment", encryptedComment)
                             reactionTarget = null
                             reactionComment = ""
                         }
