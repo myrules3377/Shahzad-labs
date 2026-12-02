@@ -144,10 +144,22 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
     suspend fun loadMessages(chat: HubConversation) {
         val data = HubApi.messages(baseUrl, token, chat.id)
+        val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
+        val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
+        val knownIds = mutableSetOf<String>().apply {
+            for (i in 0 until savedIds.length()) add(savedIds.optString(i))
+        }
         val loaded = (0 until data.length()).mapNotNull { index ->
             val item = data.optJSONObject(index) ?: return@mapNotNull null
-            val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
             val id = item.optString("messageId")
+            if (id.isBlank()) return@mapNotNull null
+            if (item.optString("deletedAt").isNotBlank()) {
+                vault.remove("hub_message_envelope_$id")
+                ChatHistoryStore.remove(vault, userId, "hub_$id")
+                knownIds.remove(id)
+                return@mapNotNull null
+            }
+            val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
             val author = item.optString("authorId")
             val createdAt = item.optString("createdAt")
             val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
@@ -159,22 +171,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             vault.put("hub_message_envelope_$id", envelope.toString())
             ChatHistoryStore.upsert(vault, userId, "hub_$id", "hub_message",
                 "Chat ${chat.id} • Sender $author\n$displayText", timestamp)
+            knownIds.add(id)
             HubUiMessage(id, author, displayText, createdAt,
                 file?.optString("fileId")?.takeIf { it.isNotBlank() },
                 file?.optString("fileName")?.takeIf { it.isNotBlank() })
         }
-        // Reconcile this chat's local cache so remote edits/deletes do not leave stale local copies.
-        val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
-        val oldIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
-        val currentIds = loaded.map { it.id }.toSet()
-        for (i in 0 until oldIds.length()) {
-            val oldId = oldIds.optString(i)
-            if (oldId.isNotBlank() && oldId !in currentIds) {
-                vault.remove("hub_message_envelope_$oldId")
-                ChatHistoryStore.remove(vault, userId, "hub_$oldId")
-            }
-        }
-        vault.put(indexKey, JSONArray(loaded.map { it.id }).toString())
+        // Keep older locally backed-up messages beyond the server's 200-message response window.
+        vault.put(indexKey, JSONArray(knownIds.toList()).toString())
         messages = loaded
     }
 
