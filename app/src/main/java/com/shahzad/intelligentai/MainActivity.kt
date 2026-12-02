@@ -364,6 +364,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var quizError by remember { mutableStateOf("") }
     var lastSubmittedPrompt by remember { mutableStateOf("") }
     var lastQuizReply by remember { mutableStateOf("") }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var editedMessageText by remember { mutableStateOf("") }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
             ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply), userId)
@@ -417,7 +419,45 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
-                    Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
+                    if (editingMessageId == message.id) {
+                        OutlinedTextField(
+                            value = editedMessageText,
+                            onValueChange = { editedMessageText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2,
+                            label = { Text("Edit your message") }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { editingMessageId = null; editedMessageText = "" }) { Text("Cancel") }
+                            Button(onClick = {
+                                if (ChatHistoryStore.update(vault, userId, message.id, editedMessageText)) {
+                                    chatHistory = ChatHistoryStore.load(vault, userId)
+                                }
+                                editingMessageId = null
+                                editedMessageText = ""
+                            }, enabled = editedMessageText.isNotBlank()) { Text("Save edit") }
+                        }
+                    } else {
+                        Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
+                        if (message.role == "user") {
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { editingMessageId = message.id; editedMessageText = message.text }) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Edit", fontSize = 11.sp)
+                                }
+                                TextButton(onClick = {
+                                    ChatHistoryStore.delete(vault, userId, message.id)
+                                    chatHistory = ChatHistoryStore.load(vault, userId)
+                                    if (editingMessageId == message.id) editingMessageId = null
+                                }) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Delete", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
