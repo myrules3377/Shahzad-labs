@@ -14,6 +14,8 @@ import { WebSocketServer, WebSocket } from "ws";
 import { google } from "googleapis";
 import cheerio from "cheerio";
 import robotsParser from "robots-parser";
+import { Agent } from "undici";
+import { containsPrivateResearchData, resolvePublicAddresses, safeCompare, scrub } from "./security.mjs";
 
 const { Pool } = pg;
 const PORT = Number(process.env.PORT || 3000);
@@ -80,18 +82,6 @@ function issueToken(user) {
 }
 function signOAuthState() {
   return crypto.randomBytes(32).toString("base64url");
-}
-function safeCompare(a, b) {
-  const x = Buffer.from(String(a || ""));
-  const y = Buffer.from(String(b || ""));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
-function scrub(text = "") {
-  return String(text)
-    .replace(/(?:password|passcode|pin|api[_ -]?key|access[_ -]?token|client[_ -]?secret|private[_ -]?key)\s*(?:is|=|:)\s*\S+/ig, "[credential redacted]")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig, "[email redacted]")
-    .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9_-]{20,})\b/g, "[token redacted]")
-    .slice(0, 500);
 }
 function auth(requiredRole = null) {
   return (req, res, next) => {
@@ -242,10 +232,13 @@ app.post("/v1/admin/setup", setupLimiter, asyncRoute(async (req, res) => {
   if (typeof newMasterCode !== "string" || newMasterCode.length < 10 || newMasterCode.length > 128) {
     return res.status(400).json({ error: "Create a master code with at least 10 characters." });
   }
-  const existing = await setting("admin_master_hash");
-  if (existing) return res.status(409).json({ error: "Admin has already been configured." });
   const hash = await bcrypt.hash(newMasterCode, 12);
-  await putSetting("admin_master_hash", hash);
+  // Atomic insert prevents two simultaneous first-run requests from both creating admin sessions.
+  const inserted = await pool.query(
+    "INSERT INTO app_settings(key,value) VALUES('admin_master_hash',$1) ON CONFLICT(key) DO NOTHING RETURNING value",
+    [hash]
+  );
+  if (!inserted.rowCount) return res.status(409).json({ error: "Admin has already been configured." });
   const admin = { user_id: "0000000", role: "ADMIN", display_name: "Administrator" };
   const token = issueToken(admin);
   await putSetting("admin_setup_completed_at", new Date().toISOString());
@@ -608,42 +601,66 @@ app.post("/v1/feedback", userAuth, asyncRoute(async (req, res) => {
   res.status(202).json({ accepted: true });
 }));
 
-async function isPublicAddress(hostname) {
-  if (hostname === "localhost" || hostname.endsWith(".local")) return false;
-  const addresses = await dns.lookup(hostname, { all: true, verbatim: true }).catch(() => []);
-  if (!addresses.length) return false;
-  return addresses.every(({ address }) => {
-    if (net.isIP(address) === 4) {
-      const [a,b] = address.split(".").map(Number);
-      return !(a===10 || a===127 || a===0 || (a===169&&b===254) || (a===172&&b>=16&&b<=31) || (a===192&&b===168) || a>=224);
-    }
-    const normalized=address.toLowerCase();
-    return !(normalized==="::1" || normalized==="::" || normalized.startsWith("fc") || normalized.startsWith("fd") || normalized.startsWith("fe80") || normalized.startsWith("::ffff:127."));
-  });
-}
 async function safeFetchPage(urlString, maxBytes = 800_000) {
   let url = new URL(urlString);
   for (let redirect = 0; redirect < 4; redirect++) {
-    if (!["http:","https:"].includes(url.protocol) || !(await isPublicAddress(url.hostname))) throw new Error("Blocked non-public or unsupported source.");
-    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000), headers: { "User-Agent": "ShahzadPremiumResearchBot/1.0 (+respect robots.txt)", "Accept": "text/html,text/plain" } });
-    if ([301,302,303,307,308].includes(response.status)) {
-      const location=response.headers.get("location");
-      if(!location) throw new Error("Redirect target missing.");
-      url=new URL(location,url);
-      continue;
+    if (url.protocol !== "https:") throw new Error("Only HTTPS public sources are permitted.");
+    const host = url.hostname.replace(/^\\[|\\]$/g, "");
+    const pinnedAddresses = await resolvePublicAddresses(host);
+    if (!pinnedAddresses) throw new Error("Blocked non-public, reserved or unresolved source.");
+
+    // Pin the DNS result used for validation to the actual socket connection.
+    // This prevents a DNS-rebinding response from switching to localhost/private IPs after validation.
+    const dispatcher = new Agent({
+      connect: {
+        lookup(hostname, options, callback) {
+          if (hostname.toLowerCase() !== host.toLowerCase()) return callback(new Error("Unexpected redirect host."));
+          if (options?.all) return callback(null, pinnedAddresses);
+          return callback(null, pinnedAddresses[0].address, pinnedAddresses[0].family);
+        }
+      }
+    });
+
+    try {
+      const response = await fetch(url, {
+        dispatcher,
+        redirect: "manual",
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          "User-Agent": "ShahzadPremiumResearchBot/1.0 (+respect robots.txt)",
+          "Accept": "text/html,text/plain"
+        }
+      });
+      if ([301,302,303,307,308].includes(response.status)) {
+        const location = response.headers.get("location");
+        await response.body?.cancel();
+        if (!location) throw new Error("Redirect target missing.");
+        url = new URL(location, url);
+        continue;
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`Source returned HTTP ${response.status}`);
+      }
+      const type = response.headers.get("content-type") || "";
+      if (!type.includes("text/html") && !type.includes("text/plain")) {
+        await response.body?.cancel();
+        throw new Error("Unsupported source content type.");
+      }
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > maxBytes) { await reader.cancel(); break; }
+        chunks.push(Buffer.from(value));
+      }
+      return { url: url.toString(), body: Buffer.concat(chunks).toString("utf8"), contentType: type };
+    } finally {
+      await dispatcher.close();
     }
-    if (!response.ok) throw new Error(`Source returned HTTP ${response.status}`);
-    const type=response.headers.get("content-type") || "";
-    if (!type.includes("text/html") && !type.includes("text/plain")) throw new Error("Unsupported source content type.");
-    const reader=response.body.getReader();
-    const chunks=[]; let total=0;
-    while(true) {
-      const {done,value}=await reader.read();
-      if(done) break;
-      total+=value.length; if(total>maxBytes) { await reader.cancel(); break; }
-      chunks.push(Buffer.from(value));
-    }
-    return {url:url.toString(), body:Buffer.concat(chunks).toString("utf8"), contentType:type};
   }
   throw new Error("Too many redirects.");
 }
@@ -695,12 +712,6 @@ async function publicSearch(query) {
     if(results.length>=5) break;
   }
   return {query:cleaned,results};
-}
-function containsPrivateResearchData(value) {
-  const text = String(value || "");
-  return /(?:password|passcode|pin|api[_ -]?key|access[_ -]?token|client[_ -]?secret|private[_ -]?key)\\s*(?:is|=|:)\\s*\\S+/i.test(text) ||
-    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(text) ||
-    /\\b(?:cnic|national\\s+id|passport|account\\s+number|card\\s+number)\\b\\s*(?:is|=|:|#)?\\s*[A-Z0-9-]{6,}/i.test(text);
 }
 app.post("/v1/research", userAuth, queryLimiter, asyncRoute(async (req,res)=>{
   const query=String(req.body?.query || "");
