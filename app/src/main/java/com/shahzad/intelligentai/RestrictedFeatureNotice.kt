@@ -1,24 +1,34 @@
 package com.shahzad.intelligentai
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val MarineGold = Color(0xFFFFD58A)
+private val MarineTeal = Color(0xFF6DE7D9)
 
 @Composable
 fun RestrictedFeatureNotice(feature: String) {
@@ -30,7 +40,7 @@ fun RestrictedFeatureNotice(feature: String) {
         ) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFFFFD58A), modifier = Modifier.size(42.dp))
+                Icon(Icons.Default.Lock, contentDescription = null, tint = MarineGold, modifier = Modifier.size(42.dp))
                 Text("Administrator access only", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Text("$feature is available to the administrator only. Your account and current session are safe.",
                     color = Color(0xFFBCE8E4), fontSize = 13.sp)
@@ -39,129 +49,317 @@ fun RestrictedFeatureNotice(feature: String) {
     }
 }
 
+/** Every AI answer can receive one of four distinct feedback actions. */
 @Composable
-fun ChatFeedbackCard(vault: SecureVault, userId: String) {
-    var rating by remember { mutableStateOf("") }
-    var comment by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
+fun ChatFeedbackCard(
+    vault: SecureVault,
+    userId: String,
+    assistantAnswer: String,
+    baseUrl: String,
+    accessToken: String?
+) {
+    var selected by remember(assistantAnswer) { mutableStateOf("") }
+    var comment by remember(assistantAnswer) { mutableStateOf("") }
+    var sending by remember(assistantAnswer) { mutableStateOf(false) }
+    var result by remember(assistantAnswer) { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xAA0B3440)),
         border = BorderStroke(1.dp, Color(0x446BD9D0))
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Was this answer helpful?", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { rating = "thumbs_up"; saved = false }) {
-                    Icon(Icons.Default.ThumbUp, contentDescription = "Helpful", tint = if (rating == "thumbs_up") Color(0xFF7CF0C4) else Color.LightGray)
+        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("Answer feedback", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                FeedbackChoice("Thumbs Up", selected == "thumbs_up", { selected = "thumbs_up"; result = "" }) {
+                    Icon(Icons.Default.ThumbUp, null, modifier = Modifier.size(17.dp))
                 }
-                IconButton(onClick = { rating = "thumbs_down"; saved = false }) {
-                    Icon(Icons.Default.ThumbDown, contentDescription = "Not helpful", tint = if (rating == "thumbs_down") Color(0xFFFFA6A6) else Color.LightGray)
+                FeedbackChoice("Thumbs Down", selected == "thumbs_down", { selected = "thumbs_down"; result = "" }) {
+                    Icon(Icons.Default.ThumbDown, null, modifier = Modifier.size(17.dp))
                 }
-                Text(if (saved) "Feedback saved on this device." else "Optional comment", color = Color(0xFFBCE8E4), fontSize = 11.sp)
+                FeedbackChoice("Comment", selected == "comment", { selected = "comment"; result = "" }) {
+                    Icon(Icons.Default.Chat, null, modifier = Modifier.size(17.dp))
+                }
+                FeedbackChoice("Reflect / App Status", selected == "reflect_status", { selected = "reflect_status"; result = "" }) {
+                    Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(17.dp))
+                }
             }
-            OutlinedTextField(
-                value = comment, onValueChange = { comment = it.take(1000); saved = false },
-                modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3,
-                label = { Text("Comment or bug report") }
-            )
+            if (selected == "comment") {
+                OutlinedTextField(
+                    value = comment, onValueChange = { comment = it.take(1000); result = "" },
+                    modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3,
+                    label = { Text("Comment or bug report") }
+                )
+            }
             Button(
-                enabled = rating.isNotBlank() || comment.isNotBlank(),
+                enabled = selected.isNotBlank() && !sending && (selected != "comment" || comment.isNotBlank()),
                 onClick = {
-                    FeedbackStore.add(vault, userId, rating.ifBlank { "comment" }, comment.ifBlank { "User submitted answer feedback." })
-                    AdminAuditStore.log(vault, userId, "feedback_submitted", query = comment.ifBlank { rating })
-                    comment = ""
-                    saved = true
+                    sending = true
+                    val category = selected
+                    val message = when (category) {
+                        "thumbs_up" -> "User marked an AI response as helpful."
+                        "thumbs_down" -> "User marked an AI response as not helpful."
+                        "comment" -> comment
+                        else -> assistantAnswer.take(1500)
+                    }
+                    FeedbackStore.add(vault, userId, category, message)
+                    AdminAuditStore.log(vault, userId, "answer_feedback", query = message)
+                    scope.launch {
+                        var central = false
+                        try {
+                            if (!baseUrl.isBlank() && !accessToken.isNullOrBlank()) {
+                                HubApi.sendFeedback(baseUrl, accessToken, category, message)
+                                central = true
+                            }
+                            if (category == "reflect_status" && !baseUrl.isBlank() && !accessToken.isNullOrBlank()) {
+                                val key = MessageCrypto.publicKey(vault, userId)
+                                val envelope = MessageCrypto.encryptText(assistantAnswer.take(1500), mapOf(userId to key))
+                                HubApi.publishStatus(baseUrl, accessToken, envelope, "PRIVATE", emptyList())
+                            }
+                            result = when {
+                                central -> if (category == "reflect_status") "Local aur central feedback save; private encrypted status publish hua."
+                                    else "Feedback local aur central admin panel mein save ho gaya."
+                                else -> "Feedback local encrypted storage mein save hua. Central sync ke liye online server login zaroori hai."
+                            }
+                            comment = ""
+                            selected = ""
+                        } catch (e: Exception) {
+                            result = "Local feedback save hua; central sync fail: ${e.message ?: "connection error"}"
+                        } finally { sending = false }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Send feedback") }
-            Text("Saved with your user ID and timestamp in the local admin queue. Remote delivery needs a configured backend.",
-                color = Color(0xFFBCE8E4), fontSize = 10.sp)
+            ) { Text(if (sending) "Sending..." else "Submit feedback") }
+            if (result.isNotBlank()) Text(result, color = MarineTeal, fontSize = 10.sp)
         }
     }
 }
 
 @Composable
-fun AdminMonitoringCard(vault: SecureVault) {
+private fun FeedbackChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            CompositionLocalProvider(LocalContentColor provides if (selected) MarineTeal else MaterialTheme.colorScheme.onSurface) { icon() }
+            Text(label, fontSize = 8.sp, maxLines = 1, color = if (selected) MarineTeal else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The guide disappears only after the HTTPS server and Google Drive are both verified live. */
+@Composable
+fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var endpoint by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
+    var serverConnected by remember { mutableStateOf(false) }
+    var driveConnected by remember { mutableStateOf(false) }
+    var oauthConfigured by remember { mutableStateOf(false) }
+    var connectedAt by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(endpoint, adminToken, refresh) {
+        serverConnected = false
+        driveConnected = false
+        if (endpoint.isBlank()) return@LaunchedEffect
+        runCatching {
+            HubApi.health(endpoint)
+            serverConnected = true
+            if (adminToken.isNotBlank()) {
+                val status = HubApi.adminDriveStatus(endpoint, adminToken)
+                driveConnected = status.optBoolean("connected")
+                oauthConfigured = status.optBoolean("oauthConfigured")
+                connectedAt = status.optString("connectedAt")
+            }
+        }.onFailure { error = it.message ?: "Connection check fail ho gaya." }
+    }
+
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Cloud, contentDescription = null, tint = MarineGold)
+                Spacer(Modifier.width(8.dp))
+                Text("Admin Panel • Live Connections", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+            OutlinedTextField(
+                value = endpoint, onValueChange = { endpoint = it.trim(); error = "" },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Live HTTPS Server URL") },
+                placeholder = { Text("https://your-replit-app.replit.app") }
+            )
+            Button(onClick = {
+                runCatching {
+                    val uri = java.net.URI(endpoint.trim().trimEnd('/'))
+                    require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+                        uri.userInfo == null && uri.query == null && uri.fragment == null) {
+                        "Valid HTTPS base URL enter karein."
+                    }
+                    endpoint = uri.toString().trimEnd('/')
+                    vault.put("hub_backend_url", endpoint)
+                    refresh++
+                    error = ""
+                }.onFailure { error = it.message ?: "Server URL invalid hai." }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Save & verify server URL") }
+            ConnectionLine("HTTP Server", serverConnected, if (endpoint.isBlank()) "URL not set" else if (serverConnected) "HTTPS health check successful" else "Not connected")
+            Text("Google Drive Connection", color = MarineGold, fontWeight = FontWeight.Bold)
+            ConnectionLine("Google Drive", driveConnected, if (driveConnected) "Connected • OAuth verified" else "Not connected")
+            if (driveConnected && connectedAt.isNotBlank()) Text("Connected at: $connectedAt", fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(
+                enabled = serverConnected && adminToken.isNotBlank() && !busy && !driveConnected,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val authorizationUrl = HubApi.adminDriveConnect(endpoint, adminToken)
+                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(authorizationUrl)))
+                            error = "Google consent page open ho gaya. Permission approve karke app mein wapas aayein, phir Refresh dabayein."
+                        } catch (e: Exception) { error = e.message ?: "Google Drive connect start nahi hua." }
+                        finally { busy = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "Opening Google..." else if (driveConnected) "Google Drive Connected" else "Connect Google Drive") }
+            OutlinedButton(
+                enabled = serverConnected && adminToken.isNotBlank() && !busy,
+                onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()
+            ) { Text("Refresh connection status") }
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+
+            if (!(serverConnected && driveConnected)) {
+                HorizontalDivider()
+                Text("Connection guide", color = MarineGold, fontWeight = FontWeight.Bold)
+                Text(
+                    "1. Replit par backend project deploy karein.\n" +
+                    "2. Replit Secrets mein DATABASE_URL, JWT_SECRET, ADMIN_SETUP_TOKEN aur DRIVE_TOKEN_ENCRYPTION_KEY add karein.\n" +
+                    "3. Google Cloud mein Google Drive API enable karke OAuth Web Client banayein.\n" +
+                    "4. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET aur GOOGLE_REDIRECT_URI Replit Secrets mein set karein.\n" +
+                    "5. GOOGLE_REDIRECT_URI ka end /v1/drive/oauth/callback ho.\n" +
+                    "6. Yahan Replit ka HTTPS URL save karein, phir Connect Google Drive dabayein.\n" +
+                    "7. Google consent approve karne ke baad Refresh connection status dabayein.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
+                )
+                Text(
+                    if (!serverConnected) "Pehle server ko live aur HTTPS par verify karein."
+                    else if (!oauthConfigured) "Google OAuth credentials abhi Replit Secrets mein configured nahi."
+                    else "Server live hai. Google Drive authorization complete karna baqi hai.",
+                    color = MarineTeal, fontSize = 10.sp
+                )
+            } else {
+                Surface(
+                    color = Color(0x2234C88A),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0x6655D7A4))
+                ) {
+                    Text("✅ Server aur Google Drive dono live verify ho gaye. Setup guide hide kar di gayi hai.",
+                        Modifier.padding(12.dp), color = MarineTeal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    MarineCompletionRain(Modifier.fillMaxWidth().height(26.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionLine(title: String, connected: Boolean, detail: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(title, Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (connected) "OK" else "Not Set", color = if (connected) MarineTeal else MaterialTheme.colorScheme.error,
+            fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+    Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+}
+
+@Composable
+fun MarineCompletionRain(modifier: Modifier = Modifier) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "completion-rain")
+    val fall by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)
+        ), label = "rain-fall"
+    )
+    androidx.compose.foundation.Canvas(modifier) {
+        repeat(24) { i ->
+            val x = size.width * ((i * 0.137f) % 1f)
+            val y = size.height * ((fall + i * 0.071f) % 1f)
+            drawLine(Color(0xFF8EF5E6).copy(alpha = 0.65f), androidx.compose.ui.geometry.Offset(x,y),
+                androidx.compose.ui.geometry.Offset(x - 2f,y + 8f), strokeWidth = 1.5f)
+        }
+    }
+}
+
+/** Central monitoring is shown beside device-local records, with honest sync status. */
+@Composable
+fun AdminMonitoringCard(vault: SecureVault, baseUrl: String, adminToken: String) {
+    var refresh by remember { mutableIntStateOf(0) }
+    var remote by remember { mutableStateOf<JSONObject?>(null) }
+    var syncError by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val events = remember(refresh) {
         (LocalAuthStore.accountIds(vault) + "admin")
-            .distinct()
-            .flatMap { AdminAuditStore.list(vault, it) }
-            .sortedByDescending { it.timestamp }
-            .take(100)
+            .distinct().flatMap { AdminAuditStore.list(vault, it) }
+            .sortedByDescending { it.timestamp }.take(100)
     }
     val feedback = remember(refresh) { FeedbackStore.list(vault).take(100) }
     val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT) }
+
+    LaunchedEffect(refresh, baseUrl, adminToken) {
+        if (baseUrl.isNotBlank() && adminToken.isNotBlank()) {
+            loading = true
+            runCatching { HubApi.adminMonitoring(baseUrl, adminToken) }
+                .onSuccess { remote = it; syncError = "" }
+                .onFailure { remote = null; syncError = it.message ?: "Central panel sync unavailable." }
+            loading = false
+        }
+    }
+
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Admin Monitoring & Feedback", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = { refresh++ }) { Text("Refresh") }
             }
-            Text("Local audit records: ${events.size}  •  Feedback entries: ${feedback.size}",
+            Text("Local: ${events.size} audit records • ${feedback.size} feedback",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            if (events.isEmpty()) Text("Abhi koi tool activity record nahi hui.", fontSize = 12.sp)
-            events.take(25).forEach { event ->
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("${event.type} • ${event.toolId}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    Text("User ID: ${event.userId} • ${formatter.format(Date(event.timestamp))}", fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (event.query.isNotBlank()) Text(event.query, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            }
-            Text("Feedback inbox", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            if (feedback.isEmpty()) Text("Abhi feedback inbox khali hai.", fontSize = 12.sp)
-            feedback.take(20).forEach { entry ->
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val audits = remote?.optJSONArray("audits") ?: JSONArray()
+            val centralFeedback = remote?.optJSONArray("feedback") ?: JSONArray()
+            Text(
+                if (remote != null) "Central backend: ${audits.length()} audits • ${centralFeedback.length()} feedback • ${remote?.optInt("totalUsers", 0)} users"
+                else "Central backend: Not connected",
+                color = if (remote != null) MarineTeal else MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            if (syncError.isNotBlank()) Text(syncError, color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+
+            Text("Central audit feed", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            for (i in 0 until minOf(30, audits.length())) {
+                val item = audits.optJSONObject(i) ?: continue
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("${entry.category} • User ID: ${entry.userId}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text(formatter.format(Date(entry.timestamp)), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(entry.message, fontSize = 11.sp)
+                    Text("${item.optString("type")} • ${item.optString("toolId")}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("User: ${item.optString("userId")} • ${item.optString("timestamp")}", fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (item.optString("query").isNotBlank()) Text(item.optString("query"), fontSize = 11.sp)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider()
             }
-            Text("These records are local to this device. Multi-device central analytics and direct admin delivery require the backend API.",
+            Text("Central feedback inbox", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            for (i in 0 until minOf(30, centralFeedback.length())) {
+                val item = centralFeedback.optJSONObject(i) ?: continue
+                Text("${item.optString("category")} • ${item.optString("userId")}: ${item.optString("message")}",
+                    fontSize = 11.sp)
+            }
+            Text("Device-local queue: ${feedback.size} feedback entries", fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Central data refresh needs a live Replit backend and a valid admin session token.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-
-@Composable
-fun AdminBackendSettingsCard(vault: SecureVault) {
-    var endpoint by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
-    var status by remember { mutableStateOf(if (endpoint.isBlank()) "Not Set" else "Active • saved locally; health not verified") }
-    var error by remember { mutableStateOf("") }
-    Card(shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Encrypted Hub Backend", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Text("HTTPS API base URL. Server authentication, message storage, media upload, access control and key exchange must be implemented on the server.",
-                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(endpoint, { endpoint = it.trim(); error = "" },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("https://your-server.example") })
-            Text(status, color = if (status.startsWith("Active")) Color(0xFF2EAA7C) else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-            Button(onClick = {
-                runCatching {
-                    val uri = java.net.URI(endpoint.trim().trimEnd('/'))
-                    require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
-                        uri.userInfo == null && uri.query == null && uri.fragment == null) {
-                        "Valid HTTPS base URL enter karein. URL mein password, query ya fragment na ho."
-                    }
-                    endpoint = uri.toString().trimEnd('/')
-                    vault.put("hub_backend_url", endpoint)
-                    status = "Active • URL saved locally; server health not verified"
-                    error = ""
-                }.onFailure {
-                    status = "Error"
-                    error = it.message ?: "Backend URL invalid hai."
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Save backend URL") }
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-            Text("Admin unlock is verified against POST /v1/admin/unlock. The master code is not stored in this app.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
         }
     }
 }
