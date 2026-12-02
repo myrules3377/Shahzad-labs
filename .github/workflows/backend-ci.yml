@@ -5,13 +5,14 @@ on:
     branches: [ main, feature/premium-dual-interface ]
     paths:
       - "backend/**"
-      - ".replit"
+      - "render.yaml"
       - ".github/workflows/backend-ci.yml"
+      - "render.yaml"
   pull_request:
     branches: [ main ]
     paths:
       - "backend/**"
-      - ".replit"
+      - "render.yaml"
       - ".github/workflows/backend-ci.yml"
   workflow_dispatch:
 
@@ -34,3 +35,6 @@ jobs:
       - name: Check backend JavaScript syntax
         working-directory: backend
         run: npm run check
+
+      - name: Validate Render Blueprint YAML
+        run: ruby -e "require 'yaml'; YAML.load_file('render.yaml')"
