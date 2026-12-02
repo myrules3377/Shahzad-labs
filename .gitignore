@@ -10,3 +10,10 @@ captures/
 .cxx/
 *.jks
 *.keystore
+
+# Node/Replit backend and deployment secrets
+backend/node_modules/
+backend/.env
+backend/.env.*
+!backend/.env.example
+dist/
