@@ -168,9 +168,10 @@ object HubApi {
         request(baseUrl, token, "DELETE", "/v1/messages/$messageId")
     }
 
-    suspend fun react(baseUrl: String, token: String, messageId: String, reaction: String, comment: String = "") {
-        request(baseUrl, token, "POST", "/v1/messages/$messageId/reactions",
-            JSONObject().put("reaction", reaction).put("comment", comment))
+    suspend fun react(baseUrl: String, token: String, messageId: String, reaction: String, commentEnvelope: JSONObject? = null) {
+        val body = JSONObject().put("reaction", reaction)
+        if (commentEnvelope != null) body.put("commentEnvelope", commentEnvelope)
+        request(baseUrl, token, "POST", "/v1/messages/$messageId/reactions", body)
     }
 
     suspend fun publishStatus(baseUrl: String, token: String, envelope: JSONObject, visibility: String, selectedIds: List<String>): JSONObject =
