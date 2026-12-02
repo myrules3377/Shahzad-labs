@@ -88,3 +88,13 @@ The app loads one selected mode at a time (10 tools per section, 50 catalog entr
 - Public book-catalogue crawling and the unused Open Library catalogue source have been removed. Study PDFs and notes are handled through the private on-device file library and chunk lookup; this does not imply Google Drive cloud sync.
 - The answer prompt retains the five-step accuracy workflow. Tool selection defaults to the general Q&A tool when no specialist route matches; manual selection remains available.
 - No backend server, pairing code, hidden unlimited-use setting or unlimited claim was added. The Android APK remains an unsigned debug build for testing.
+
+## Shahzad premium — dual interface and encrypted hub phase
+
+The current feature branch includes a Replit-ready backend in the `backend/` directory and the Android client integration. **The backend is not deployed by the repository commit itself.** Complete the documented Replit PostgreSQL, Replit Secrets and Google Drive OAuth setup before expecting online chat or central monitoring to show as connected.
+
+Setup guide: [docs/REPLIT_DEPLOY_AND_GOOGLE_DRIVE.md](docs/REPLIT_DEPLOY_AND_GOOGLE_DRIVE.md)
+
+Security contract and known limitations: [docs/SECURITY_AND_BACKEND_CONTRACT.md](docs/SECURITY_AND_BACKEND_CONTRACT.md)
+
+The Android CI workflow packages `APK.zip` and `Android.zip` after Gradle compilation and unit tests pass. A CI pass does not prove the Replit deployment, Google Drive consent, full-device behavior or an independent cryptographic audit. The PR remains a draft until those release gates are completed.
