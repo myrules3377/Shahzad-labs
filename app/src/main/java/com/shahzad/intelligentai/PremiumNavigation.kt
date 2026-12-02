@@ -30,7 +30,8 @@ internal fun PremiumHomeDashboard(
     onLibrary: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    userName: String
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -51,8 +52,8 @@ internal fun PremiumHomeDashboard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Shahzad premium", color = PremiumGold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("Your intelligent workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Your workspace", color = PremiumGold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Private AI and productivity", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
                 IconButton(onClick = onSettings) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings", tint = PremiumGold)
@@ -78,8 +79,8 @@ internal fun PremiumHomeDashboard(
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Welcome to", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text("Shahzad premium", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("AI • Research • Productivity", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                        Text(userName, color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Your private workspace", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
                     }
                 }
             }
