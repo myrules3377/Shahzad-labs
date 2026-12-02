@@ -1,6 +1,4 @@
 import crypto from "node:crypto";
-import dns from "node:dns/promises";
-import net from "node:net";
 import http from "node:http";
 import { Readable } from "node:stream";
 import express from "express";
@@ -609,7 +607,8 @@ async function safeFetchPage(urlString, maxBytes = 800_000) {
   let url = new URL(urlString);
   for (let redirect = 0; redirect < 4; redirect++) {
     if (url.protocol !== "https:") throw new Error("Only HTTPS public sources are permitted.");
-    const host = url.hostname.replace(/^\\[|\\]$/g, "");
+    let host = url.hostname;
+    if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
     const pinnedAddresses = await resolvePublicAddresses(host);
     if (!pinnedAddresses) throw new Error("Blocked non-public, reserved or unresolved source.");
 
@@ -619,8 +618,12 @@ async function safeFetchPage(urlString, maxBytes = 800_000) {
       connect: {
         lookup(hostname, options, callback) {
           if (hostname.toLowerCase() !== host.toLowerCase()) return callback(new Error("Unexpected redirect host."));
-          if (options?.all) return callback(null, pinnedAddresses);
-          return callback(null, pinnedAddresses[0].address, pinnedAddresses[0].family);
+          const candidates = options?.family
+            ? pinnedAddresses.filter(address => address.family === options.family)
+            : pinnedAddresses;
+          if (!candidates.length) return callback(new Error("No validated address for the requested IP family."));
+          if (options?.all) return callback(null, candidates);
+          return callback(null, candidates[0].address, candidates[0].family);
         }
       }
     });
