@@ -1,0 +1,160 @@
+package com.shahzad.intelligentai
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+
+object HubApi {
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .pingInterval(25, TimeUnit.SECONDS)
+        .build()
+
+    private fun endpoint(baseUrl: String, path: String): URL {
+        val base = baseUrl.trim().trimEnd('/')
+        val uri = java.net.URI(base)
+        require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+            uri.userInfo == null && uri.query == null && uri.fragment == null) {
+            "Backend URL HTTPS hona chahiye."
+        }
+        return URL(base + path)
+    }
+
+    suspend fun request(
+        baseUrl: String,
+        token: String,
+        method: String,
+        path: String,
+        body: JSONObject? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val connection = endpoint(baseUrl, path).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 30_000
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val message = runCatching { JSONObject(raw).optString("error") }.getOrNull()
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Server request failed (HTTP $code).")
+            }
+            if (raw.isBlank()) JSONObject() else JSONObject(raw)
+        } finally { connection.disconnect() }
+    }
+
+    suspend fun register(baseUrl: String, userId: String, name: String, password: String, publicKey: String): String {
+        val response = request(baseUrl, "", "POST", "/v1/auth/register",
+            JSONObject().put("userId", userId).put("displayName", name).put("password", password).put("publicKey", publicKey))
+        return response.getString("accessToken")
+    }
+
+    suspend fun login(baseUrl: String, userId: String, password: String): String {
+        val response = request(baseUrl, "", "POST", "/v1/auth/login",
+            JSONObject().put("userId", userId).put("password", password))
+        return response.getString("accessToken")
+    }
+
+    suspend fun createChat(baseUrl: String, token: String, memberIds: List<String>): String =
+        request(baseUrl, token, "POST", "/v1/chats", JSONObject().put("memberIds", JSONArray(memberIds)))
+            .getString("chatId")
+
+    suspend fun chats(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/chats").optJSONArray("chats") ?: JSONArray()
+
+    suspend fun searchUsers(baseUrl: String, token: String, prefix: String): JSONArray {
+        val encoded = java.net.URLEncoder.encode(prefix, "UTF-8")
+        return request(baseUrl, token, "GET", "/v1/users?q=$encoded").optJSONArray("users") ?: JSONArray()
+    }
+
+    suspend fun publicKey(baseUrl: String, token: String, userId: String): String =
+        request(baseUrl, token, "GET", "/v1/users/$userId/public-key").getString("publicKey")
+
+    suspend fun messages(baseUrl: String, token: String, chatId: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/chats/$chatId/messages").optJSONArray("messages") ?: JSONArray()
+
+    suspend fun sendMessage(baseUrl: String, token: String, chatId: String, envelope: JSONObject, messageType: String = "text"): JSONObject =
+        request(baseUrl, token, "POST", "/v1/chats/$chatId/messages",
+            JSONObject().put("envelope", envelope).put("messageType", messageType)).optJSONObject("message") ?: JSONObject()
+
+    suspend fun editMessage(baseUrl: String, token: String, messageId: String, envelope: JSONObject) {
+        request(baseUrl, token, "PATCH", "/v1/messages/$messageId", JSONObject().put("envelope", envelope))
+    }
+
+    suspend fun deleteMessage(baseUrl: String, token: String, messageId: String) {
+        request(baseUrl, token, "DELETE", "/v1/messages/$messageId")
+    }
+
+    suspend fun react(baseUrl: String, token: String, messageId: String, reaction: String, comment: String = "") {
+        request(baseUrl, token, "POST", "/v1/messages/$messageId/reactions",
+            JSONObject().put("reaction", reaction).put("comment", comment))
+    }
+
+    suspend fun publishStatus(baseUrl: String, token: String, envelope: JSONObject, visibility: String, selectedIds: List<String>): JSONObject =
+        request(baseUrl, token, "POST", "/v1/statuses",
+            JSONObject().put("envelope", envelope).put("visibility", visibility).put("selectedUserIds", JSONArray(selectedIds)))
+
+    suspend fun statuses(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/statuses").optJSONArray("statuses") ?: JSONArray()
+
+    fun connectRealtime(baseUrl: String, token: String, onEvent: (JSONObject) -> Unit): WebSocket {
+        val wsBase = baseUrl.trim().trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
+        val request = Request.Builder().url("$wsBase/v1/realtime").header("Authorization", "Bearer $token").build()
+        return httpClient.newWebSocket(request, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                runCatching { onEvent(JSONObject(text)) }
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                onEvent(JSONObject().put("type", "connection_error").put("message", "Realtime connection lost. Refresh chats to sync."))
+            }
+        })
+    }
+
+    suspend fun adminSetupStatus(baseUrl: String): Boolean =
+        request(baseUrl, "", "GET", "/v1/admin/setup/status").optBoolean("configured", false)
+
+    suspend fun adminSetup(baseUrl: String, setupToken: String, newCode: String): String =
+        request(baseUrl, "", "POST", "/v1/admin/setup",
+            JSONObject().put("setupToken", setupToken).put("newMasterCode", newCode)).getString("accessToken")
+
+    suspend fun adminUnlock(baseUrl: String, masterCode: String): String =
+        request(baseUrl, "", "POST", "/v1/admin/unlock",
+            JSONObject().put("masterCode", masterCode)).getString("accessToken")
+
+    suspend fun adminDriveStatus(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/drive/status")
+
+    suspend fun adminDriveConnect(baseUrl: String, token: String): String =
+        request(baseUrl, token, "POST", "/v1/admin/drive/connect").getString("authorizationUrl")
+
+    suspend fun adminMonitoring(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/monitoring")
+
+    suspend fun sendAudit(baseUrl: String, token: String, userId: String, type: String, toolId: String, query: String, category: String) {
+        request(baseUrl, token, "POST", "/v1/admin/audit",
+            JSONObject().put("type", type).put("toolId", toolId).put("query", query).put("category", category))
+    }
+
+    suspend fun sendFeedback(baseUrl: String, token: String, category: String, message: String) {
+        request(baseUrl, token, "POST", "/v1/feedback",
+            JSONObject().put("category", category).put("message", message))
+    }
+}
