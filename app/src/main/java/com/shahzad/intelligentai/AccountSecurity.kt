@@ -97,8 +97,8 @@ object LocalOwnerAccess {
             vault.put(HASH_KEY, android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
             vault.put(ENABLED_KEY, "true")
         } finally {
-            first.fill('\\u0000')
-            confirm.fill('\\u0000')
+            first.fill('\u0000')
+            confirm.fill('\u0000')
         }
     }
 
@@ -113,7 +113,7 @@ object LocalOwnerAccess {
                 finally { spec.clearPassword() }
             MessageDigest.isEqual(expected, actual)
         } catch (_: Exception) { false }
-        finally { code.fill('\\u0000') }
+        finally { code.fill('\u0000') }
     }
 }
 
@@ -331,7 +331,10 @@ fun AuthGatewayScreen(
                                 label = { Text("Local administrator code") },
                                 visualTransformation = PasswordVisualTransformation())
                             Button(enabled = localCode.isNotBlank(), onClick = {
-                                if (LocalOwnerAccess.verify(vault, localCode.toCharArray())) {
+                                val remaining = AdminAttemptGuard.remainingMs(vault)
+                                if (remaining > 0L) {
+                                    error = "Too many incorrect codes. Wait ${(remaining + 999L) / 1000L} seconds."
+                                } else if (LocalOwnerAccess.verify(vault, localCode.toCharArray())) {
                                     AdminAttemptGuard.clear(vault)
                                     onAuthenticated(LocalAuthStore.startLocalAdminSession(vault))
                                 } else {
