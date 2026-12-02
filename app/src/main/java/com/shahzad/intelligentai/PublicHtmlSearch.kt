@@ -1,0 +1,182 @@
+package com.shahzad.intelligentai
+
+import org.jsoup.Jsoup
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+data class PublicPage(
+    val title: String,
+    val url: String,
+    val snippet: String,
+    val extract: String
+)
+
+/** Best-effort public HTML research: HTTPS only, public IPs only, bounded downloads, robots.txt respected. */
+object PublicHtmlSearch {
+    private data class PageResponse(val status: Int, val body: String, val contentType: String, val finalUrl: URL)
+
+    fun search(rawQuery: String, maxResults: Int = 5): List<PublicPage> {
+        val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
+        if (query.isBlank()) return emptyList()
+        val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"))
+        val search = fetch(searchUrl, 500_000) ?: return emptyList()
+        if (search.status !in 200..299) return emptyList()
+
+        val document = Jsoup.parse(search.body, search.finalUrl.toString())
+        val candidates = linkedMapOf<String, Pair<String, String>>()
+        document.select(".result").forEach { result ->
+            val anchor = result.selectFirst("a.result__a") ?: return@forEach
+            val title = anchor.text().trim()
+            val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
+            val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
+            if (title.isBlank() || href.isBlank()) return@forEach
+            val target = unwrapSearchRedirect(href) ?: return@forEach
+            if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
+            candidates.putIfAbsent(target.toString(), title to snippet)
+        }
+
+        val results = mutableListOf<PublicPage>()
+        for ((address, metadata) in candidates) {
+            if (results.size >= maxResults.coerceIn(1, 5)) break
+            val target = runCatching { URL(address) }.getOrNull() ?: continue
+            if (!robotsAllows(target)) continue
+            val page = fetch(target, 600_000) ?: continue
+            if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) continue
+            val html = Jsoup.parse(page.body, page.finalUrl.toString())
+            html.select("script,style,nav,footer,header,form,iframe,noscript,svg").remove()
+            val extract = html.selectFirst("main")?.text()?.takeIf { it.isNotBlank() }
+                ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
+                ?: html.body()?.text().orEmpty()
+            val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(2400)
+            if (cleaned.length < 80) continue
+            results += PublicPage(metadata.first, page.finalUrl.toString(), metadata.second, cleaned)
+        }
+        return results
+    }
+
+    private fun unwrapSearchRedirect(raw: String): URL? = runCatching {
+        val parsed = URL(raw)
+        if (parsed.host.endsWith("duckduckgo.com", true)) {
+            val query = parsed.query.orEmpty().split("&").mapNotNull { part ->
+                val pair = part.split("=", limit = 2)
+                if (pair.size != 2) null else pair[0] to pair[1]
+            }.toMap()
+            val target = query["uddg"]?.let { URLDecoder.decode(it, "UTF-8") } ?: return null
+            URL(target)
+        } else parsed
+    }.getOrNull()
+
+    private fun robotsAllows(target: URL): Boolean {
+        val robotsUrl = URL(target, "/robots.txt")
+        val response = fetch(robotsUrl, 100_000) ?: return false
+        if (response.status in 400..499) return response.status == 404 || response.status == 410
+        if (response.status !in 200..299) return false
+        val path = target.file.ifBlank { "/" }
+        val rules = mutableListOf<Pair<Boolean, String>>()
+        var agents = mutableListOf<String>()
+        var inRules = false
+        response.body.lineSequence().forEach { raw ->
+            val line = raw.substringBefore("#").trim()
+            if (line.isBlank()) return@forEach
+            val separator = line.indexOf(":")
+            if (separator <= 0) return@forEach
+            val name = line.substring(0, separator).trim().lowercase()
+            val value = line.substring(separator + 1).trim()
+            if (name == "user-agent") {
+                if (inRules) {
+                    if (agents.any { it == "*" || it.contains("ShahzadPremiumResearchBot", true) }) {
+                        // Existing group rules are evaluated below after parsing.
+                    }
+                    agents = mutableListOf()
+                    inRules = false
+                }
+                agents += value.lowercase()
+            } else if (name == "allow" || name == "disallow") {
+                inRules = true
+                if (agents.any { it == "*" || it.contains("ShahzadPremiumResearchBot", true) } && value.isNotBlank()) {
+                    rules += (name == "allow") to value
+                }
+            }
+        }
+        val matching = rules.filter { (_, prefix) -> path.startsWith(prefix) }
+        val best = matching.maxByOrNull { it.second.length } ?: return true
+        val longest = matching.filter { it.second.length == best.second.length }
+        return longest.any { it.first }
+    }
+
+    private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0): PageResponse? {
+        if (redirects > 4 || url.protocol != "https:" || !isPublicHost(url.host)) return null
+        val connection = runCatching { url.openConnection() as HttpURLConnection }.getOrNull() ?: return null
+        return try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 6_000
+            connection.setRequestProperty("User-Agent", "ShahzadPremiumResearchBot/1.0 (+respect robots.txt)")
+            connection.setRequestProperty("Accept", "text/html,text/plain")
+            val status = connection.responseCode
+            if (status in setOf(301, 302, 303, 307, 308)) {
+                val location = connection.getHeaderField("Location") ?: return null
+                val next = URL(url, location)
+                connection.disconnect()
+                return fetch(next, maxBytes, redirects + 1)
+            }
+            if (status !in 200..299) {
+                return PageResponse(status, "", connection.contentType.orEmpty(), url)
+            }
+            val type = connection.contentType.orEmpty()
+            if (!type.contains("text/html", true) && !type.contains("text/plain", true)) return null
+            val stream = connection.inputStream
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            stream.use {
+                while (total < maxBytes) {
+                    val count = it.read(buffer, 0, minOf(buffer.size, maxBytes - total))
+                    if (count <= 0) break
+                    output.write(buffer, 0, count)
+                    total += count
+                }
+            }
+            PageResponse(status, output.toString("UTF-8"), type, url)
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun isPublicHost(host: String): Boolean {
+        val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return false
+        if (addresses.isEmpty()) return false
+        return addresses.all { address ->
+            if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+                address.isSiteLocalAddress || address.isMulticastAddress) return@all false
+            val bytes = address.address
+            if (bytes.size == 4) {
+                val a = bytes[0].toInt() and 0xff
+                val b = bytes[1].toInt() and 0xff
+                val c = bytes[2].toInt() and 0xff
+                !(a == 0 || a == 10 || a == 127 || a >= 224 ||
+                    (a == 100 && b in 64..127) || (a == 169 && b == 254) ||
+                    (a == 172 && b in 16..31) || (a == 192 && (b == 0 || b == 168)) ||
+                    (a == 192 && b == 88 && c == 99) ||
+                    (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) ||
+                    (a == 203 && b == 0 && c == 113))
+            } else {
+                val first = bytes[0].toInt() and 0xff
+                val second = bytes[1].toInt() and 0xff
+                val third = bytes[2].toInt() and 0xff
+                val fourth = bytes[3].toInt() and 0xff
+                (first and 0xe0) == 0x20 &&
+                    !(first == 0x20 && second == 0x02) &&
+                    !(first == 0x20 && second == 0x01 &&
+                        ((third == 0x0d && fourth == 0xb8) || (third == 0x00 && fourth == 0x00) ||
+                            (third == 0x00 && fourth in 0x10..0x1f)))
+            }
+        }
+    }
+}
