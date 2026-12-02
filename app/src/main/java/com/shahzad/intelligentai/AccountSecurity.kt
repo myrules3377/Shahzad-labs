@@ -56,7 +56,8 @@ object LocalAuthStore {
         if (id.isBlank() || name.isBlank()) return null
         if (role == AppRole.ADMIN && vault.get("session_admin_token").isNullOrBlank()) return null
         if (role == AppRole.USER && !vault.has("account_${id}_password_hash")) return null
-        return AppSession(id, name, vault.get("session_photo_uri"), role, vault.get("session_admin_token"))
+        val token = if (role == AppRole.ADMIN) vault.get("session_admin_token") else vault.get("session_access_token")
+        return AppSession(id, name, vault.get("session_photo_uri"), role, token)
     }
 
     fun register(vault: SecureVault, id: String, name: String, password: CharArray, photoUri: String?): AppSession {
@@ -100,13 +101,24 @@ object LocalAuthStore {
         vault.put("session_photo_uri", photo.orEmpty())
         vault.put("session_role", "USER")
         vault.remove("session_admin_token")
-        return AppSession(id, name, photo, AppRole.USER)
+        val token = vault.get("account_${id}_access_token")
+        if (token.isNullOrBlank()) vault.remove("session_access_token") else vault.put("session_access_token", token)
+        return AppSession(id, name, photo, AppRole.USER, token)
+    }
+
+    fun hasAccount(vault: SecureVault, id: String): Boolean = vault.has("account_${id}_password_hash")
+
+    fun saveUserAccessToken(vault: SecureVault, id: String, token: String) {
+        require(token.isNotBlank())
+        vault.put("account_${id}_access_token", token)
+        vault.put("session_access_token", token)
     }
 
     fun startAdminSession(vault: SecureVault, token: String, baseUrl: String): AppSession {
         require(token.isNotBlank()) { "Admin server ne access token return nahi kiya." }
         vault.put("hub_backend_url", baseUrl.trim().trimEnd('/'))
         vault.put("session_admin_token", token)
+        vault.put("session_access_token", token)
         vault.put("session_active", "true")
         vault.put("session_user_id", "admin")
         vault.put("session_display_name", "Administrator")
@@ -117,7 +129,7 @@ object LocalAuthStore {
 
     fun logout(vault: SecureVault) {
         listOf("session_active", "session_user_id", "session_display_name", "session_photo_uri",
-            "session_role", "session_admin_token").forEach(vault::remove)
+            "session_role", "session_admin_token", "session_access_token").forEach(vault::remove)
     }
 
     fun walkthroughDone(vault: SecureVault, id: String): Boolean =
@@ -150,12 +162,21 @@ fun AuthGatewayScreen(
     var userName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<String?>(null) }
+    var serverUrl by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
     var adminUrl by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
+    var adminConfigured by remember { mutableStateOf<Boolean?>(null) }
+    var setupToken by remember { mutableStateOf("") }
     var masterCode by remember { mutableStateOf("") }
+    var confirmMasterCode by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    LaunchedEffect(adminMode, adminUrl) {
+        if (adminMode && adminUrl.startsWith("https://")) {
+            adminConfigured = runCatching { HubApi.adminSetupStatus(adminUrl) }.getOrNull()
+        } else if (adminMode) adminConfigured = null
+    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching {
@@ -184,6 +205,19 @@ fun AuthGatewayScreen(
                     color = Color(0xFFBCE8E4), modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
                 if (!adminMode) {
+                    OutlinedTextField(serverUrl, { serverUrl = it.trim().take(240); error = "" },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Shared server URL (HTTPS, optional)") })
+                    Text("Online chat aur central feedback ke liye apne admin se Replit server URL le kar yahan save karein.",
+                        color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                    OutlinedButton(onClick = {
+                        runCatching {
+                            val uri = java.net.URI(serverUrl.trim().trimEnd('/'))
+                            require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null)
+                            vault.put("hub_backend_url", uri.toString().trimEnd('/'))
+                            adminUrl = uri.toString().trimEnd('/')
+                            error = "Server URL saved."
+                        }.onFailure { error = "Valid HTTPS server URL enter karein." }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save server URL") }
                     OutlinedTextField(userId, { userId = it.filter(Char::isDigit).take(7); error = "" },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("7-digit ID") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -199,15 +233,47 @@ fun AuthGatewayScreen(
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
                     Button(
+                        enabled = !busy,
                         onClick = {
                             error = ""
-                            runCatching {
-                                if (registerMode) LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri)
-                                else LocalAuthStore.login(vault, userId, password.toCharArray())
-                            }.onSuccess(onAuthenticated).onFailure { error = it.message ?: "Account action failed." }
+                            if (userId.length != 7 || password.length < 8) {
+                                error = "7-digit ID aur kam az kam 8-character password enter karein."
+                            } else {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        vault.put("hub_backend_url", serverUrl.trim().trimEnd('/'))
+                                        var centralToken: String? = null
+                                        if (serverUrl.isNotBlank()) {
+                                            val publicKey = MessageCrypto.ensureKeyPair(vault, userId)
+                                            centralToken = if (registerMode) {
+                                                HubApi.register(serverUrl, userId, userName, password, publicKey)
+                                            } else {
+                                                HubApi.login(serverUrl, userId, password)
+                                            }
+                                        }
+                                        if (registerMode) {
+                                            require(!LocalAuthStore.hasAccount(vault, userId)) { "Yeh ID is device par pehle se registered hai." }
+                                            LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri)
+                                        } else {
+                                            LocalAuthStore.login(vault, userId, password.toCharArray())
+                                        }
+                                        if (!centralToken.isNullOrBlank()) LocalAuthStore.saveUserAccessToken(vault, userId, centralToken)
+                                        onAuthenticated(LocalAuthStore.restore(vault) ?: throw IllegalStateException("Account session restore nahi hui."))
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Account action failed."
+                                    } finally {
+                                        password = ""
+                                        busy = false
+                                    }
+                                }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (registerMode) "Create account" else "Login") }
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text(if (registerMode) "Create account" else "Login")
+                    }
                     TextButton(onClick = { registerMode = !registerMode; error = "" }) {
                         Text(if (registerMode) "Already registered? Login" else "New user? Create account", color = Color(0xFF9DEBE3))
                     }
@@ -216,33 +282,60 @@ fun AuthGatewayScreen(
                         Text("Administrator access", color = Color(0xFFFFD58A))
                     }
                 } else {
-                    OutlinedTextField(adminUrl, { adminUrl = it.trim(); error = "" },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Secure backend URL (HTTPS)") })
-                    OutlinedTextField(masterCode, { masterCode = it; error = "" },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Master code") }, visualTransformation = PasswordVisualTransformation())
-                    Text("The master code is checked by the server and is never saved in this app.",
-                        color = Color(0xFFBCE8E4), fontSize = 11.sp)
-                    Button(
-                        enabled = !busy && adminUrl.isNotBlank() && masterCode.isNotBlank(),
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val token = AdminAuthClient.unlock(adminUrl, masterCode)
-                                    onAuthenticated(LocalAuthStore.startAdminSession(vault, token, adminUrl))
-                                } catch (e: Exception) {
-                                    error = e.message ?: "Admin verification failed."
-                                } finally {
-                                    masterCode = ""
-                                    busy = false
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Text("Verify administrator")
+                    OutlinedTextField(adminUrl, { adminUrl = it.trim(); error = ""; adminConfigured = null },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Live HTTPS server URL") })
+                    OutlinedButton(onClick = {
+                        scope.launch { adminConfigured = runCatching { HubApi.adminSetupStatus(adminUrl) }.getOrNull() }
+                    }, enabled = adminUrl.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Check server setup") }
+                    when (adminConfigured) {
+                        false -> {
+                            Text("First-time admin setup: pehle Replit Secrets mein ADMIN_SETUP_TOKEN set karein. Yeh admin master code nahi; one-time setup protection hai.",
+                                color = Color(0xFFBCE8E4), fontSize = 11.sp)
+                            OutlinedTextField(setupToken, { setupToken = it; error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("One-time server setup token") },
+                                visualTransformation = PasswordVisualTransformation())
+                            OutlinedTextField(masterCode, { masterCode = it; error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Create new admin master code (10+ characters)") },
+                                visualTransformation = PasswordVisualTransformation())
+                            OutlinedTextField(confirmMasterCode, { confirmMasterCode = it; error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Confirm new master code") },
+                                visualTransformation = PasswordVisualTransformation())
+                            Button(
+                                enabled = !busy && setupToken.isNotBlank() && masterCode.length >= 10 && masterCode == confirmMasterCode,
+                                onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            val token = HubApi.adminSetup(adminUrl, setupToken, masterCode)
+                                            vault.put("hub_backend_url", adminUrl.trim().trimEnd('/'))
+                                            onAuthenticated(LocalAuthStore.startAdminSession(vault, token, adminUrl))
+                                        } catch (e: Exception) { error = e.message ?: "Admin setup failed." }
+                                        finally { setupToken = ""; masterCode = ""; confirmMasterCode = ""; busy = false }
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (busy) "Creating secure admin..." else "Create administrator") }
+                        }
+                        true -> {
+                            Text("Admin account already configured. Enter the master code you created earlier.",
+                                color = Color(0xFFBCE8E4), fontSize = 11.sp)
+                            OutlinedTextField(masterCode, { masterCode = it; error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Admin master code") },
+                                visualTransformation = PasswordVisualTransformation())
+                            Button(
+                                enabled = !busy && adminUrl.isNotBlank() && masterCode.isNotBlank(),
+                                onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            val token = HubApi.adminUnlock(adminUrl, masterCode)
+                                            onAuthenticated(LocalAuthStore.startAdminSession(vault, token, adminUrl))
+                                        } catch (e: Exception) { error = e.message ?: "Admin verification failed." }
+                                        finally { masterCode = ""; busy = false }
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (busy) "Verifying..." else "Verify administrator") }
+                        }
+                        null -> Text("HTTPS server URL enter karke setup status check karein.", color = Color(0xFFBCE8E4), fontSize = 11.sp)
                     }
                     TextButton(onClick = { adminMode = false; error = "" }) {
                         Text("Back to user login", color = Color(0xFF9DEBE3))
