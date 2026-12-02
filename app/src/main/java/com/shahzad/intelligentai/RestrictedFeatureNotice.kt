@@ -1,5 +1,6 @@
 package com.shahzad.intelligentai
 
+import androidx.compose.animation.core.animateFloat
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
