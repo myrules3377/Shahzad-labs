@@ -214,6 +214,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 val encryptedEnvelope = MessageCrypto.encryptBytes(bytes, keys)
                     .put("contentType", mime)
                     .put("originalName", fileName)
+                val localBackupDirectory = File(context.filesDir, "hub-backup").apply { mkdirs() }
+                val localBackupName = "sent_${System.currentTimeMillis()}_${fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.spenc"
+                File(localBackupDirectory, localBackupName)
+                    .writeBytes(encryptedEnvelope.toString().toByteArray(Charsets.UTF_8))
                 val stored = HubApi.uploadFile(baseUrl, token, chat.id, fileName,
                     encryptedEnvelope.toString().toByteArray(Charsets.UTF_8))
                 val payload = JSONObject()
@@ -311,7 +315,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             selectedChat!!.members.filter { it != userId }.forEach { contact ->
                                 val fingerprint = contactFingerprints[contact].orEmpty()
-                                val verified = fingerprint.isNotBlank() &&
+                                val verified = fingerprint.isNotBlank() && trustRefresh >= 0 &&
                                     vault.get("hub_verified_fingerprint_${contact}") == fingerprint
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
