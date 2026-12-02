@@ -103,7 +103,9 @@ fun ChatFeedbackCard(
                         "thumbs_up" -> "User marked an AI response as helpful."
                         "thumbs_down" -> "User marked an AI response as not helpful."
                         "comment" -> comment
-                        else -> assistantAnswer.take(1500)
+                        // Do not copy the private answer into the plaintext feedback table.
+                        // The actual reflection is published separately as an encrypted Only You status.
+                        else -> "User requested a private reflection/app-status update."
                     }
                     FeedbackStore.add(vault, userId, category, message)
                     AdminAuditStore.log(vault, userId, "answer_feedback", query = message)
@@ -159,6 +161,7 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var endpoint by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
+    var savedEndpoint by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
     var serverConnected by remember { mutableStateOf(false) }
     var driveConnected by remember { mutableStateOf(false) }
     var oauthConfigured by remember { mutableStateOf(false) }
@@ -167,15 +170,15 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(endpoint, adminToken, refresh) {
+    LaunchedEffect(savedEndpoint, adminToken, refresh) {
         serverConnected = false
         driveConnected = false
-        if (endpoint.isBlank()) return@LaunchedEffect
+        if (savedEndpoint.isBlank()) return@LaunchedEffect
         runCatching {
-            HubApi.health(endpoint)
+            HubApi.health(savedEndpoint)
             serverConnected = true
             if (adminToken.isNotBlank()) {
-                val status = HubApi.adminDriveStatus(endpoint, adminToken)
+                val status = HubApi.adminDriveStatus(savedEndpoint, adminToken)
                 driveConnected = status.optBoolean("connected")
                 oauthConfigured = status.optBoolean("oauthConfigured")
                 connectedAt = status.optString("connectedAt")
@@ -204,6 +207,7 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
                         "Valid HTTPS base URL enter karein."
                     }
                     endpoint = uri.toString().trimEnd('/')
+                    savedEndpoint = endpoint
                     vault.put("hub_backend_url", endpoint)
                     refresh++
                     error = ""
