@@ -734,8 +734,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 val evidence = research.toVisibleEvidence()
+                                                val combinedAnswer = localAnswer + if (evidence.isBlank()) "" else "\n\n" + evidence
+                                                val targetLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 reply = ChatAnswerSanitizer.clean(
-                                                    localAnswer + if (evidence.isBlank()) "" else "\n\n" + evidence
+                                                    LanguageToolEngine.verifyAndRewrite(combinedAnswer, targetLanguage)
                                                 )
                                             } catch (_: Exception) {
                                                 reply = ChatAnswerSanitizer.clean(localAnswer)
