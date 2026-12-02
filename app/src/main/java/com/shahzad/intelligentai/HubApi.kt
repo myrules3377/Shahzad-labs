@@ -67,10 +67,18 @@ object HubApi {
         return response.getString("accessToken")
     }
 
-    suspend fun login(baseUrl: String, userId: String, password: String): String {
-        val response = request(baseUrl, "", "POST", "/v1/auth/login",
+    suspend fun loginAccount(baseUrl: String, userId: String, password: String): JSONObject =
+        request(baseUrl, "", "POST", "/v1/auth/login",
             JSONObject().put("userId", userId).put("password", password))
-        return response.getString("accessToken")
+
+    suspend fun login(baseUrl: String, userId: String, password: String): String =
+        loginAccount(baseUrl, userId, password).getString("accessToken")
+
+    suspend fun getKeyBackup(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/account/key-backup")
+
+    suspend fun saveKeyBackup(baseUrl: String, token: String, backup: JSONObject) {
+        request(baseUrl, token, "POST", "/v1/account/key-backup", JSONObject().put("backup", backup))
     }
 
     suspend fun createChat(baseUrl: String, token: String, memberIds: List<String>): String =
