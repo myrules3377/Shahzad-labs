@@ -55,7 +55,7 @@ object MessageCrypto {
 
     fun encryptBytes(bytes: ByteArray, recipients: Map<String, String>): JSONObject {
         require(recipients.isNotEmpty()) { "At least one recipient public key is required." }
-        require(bytes.size <= 100 * 1024 * 1024) { "Encrypted item is larger than the 100 MB limit." }
+        require(bytes.size <= 25 * 1024 * 1024) { "Attachments are limited to 25 MB in this app build." }
         val aes = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         val iv = ByteArray(12).also(SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
