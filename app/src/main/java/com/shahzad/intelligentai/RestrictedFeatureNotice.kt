@@ -127,3 +127,41 @@ fun AdminMonitoringCard(vault: SecureVault) {
         }
     }
 }
+
+
+@Composable
+fun AdminBackendSettingsCard(vault: SecureVault) {
+    var endpoint by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
+    var status by remember { mutableStateOf(if (endpoint.isBlank()) "Not Set" else "Active • saved locally; health not verified") }
+    var error by remember { mutableStateOf("") }
+    Card(shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Encrypted Hub Backend", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("HTTPS API base URL. Server authentication, message storage, media upload, access control and key exchange must be implemented on the server.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(endpoint, { endpoint = it.trim(); error = "" },
+                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("https://your-server.example") })
+            Text(status, color = if (status.startsWith("Active")) Color(0xFF2EAA7C) else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Button(onClick = {
+                runCatching {
+                    val uri = java.net.URI(endpoint.trim().trimEnd('/'))
+                    require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+                        uri.userInfo == null && uri.query == null && uri.fragment == null) {
+                        "Valid HTTPS base URL enter karein. URL mein password, query ya fragment na ho."
+                    }
+                    endpoint = uri.toString().trimEnd('/')
+                    vault.put("hub_backend_url", endpoint)
+                    status = "Active • URL saved locally; server health not verified"
+                    error = ""
+                }.onFailure {
+                    status = "Error"
+                    error = it.message ?: "Backend URL invalid hai."
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Save backend URL") }
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            Text("Admin unlock is verified against POST /v1/admin/unlock. The master code is not stored in this app.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+        }
+    }
+}
