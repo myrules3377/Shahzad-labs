@@ -1,3 +1,4 @@
+import { resolvePublicAddresses } from "../security.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { containsPrivateResearchData, isPublicIp, safeCompare, scrub } from "../security.mjs";
@@ -34,4 +35,11 @@ test("public IP policy permits representative global-unicast addresses", () => {
   assert.equal(isPublicIp("8.8.8.8"), true);
   assert.equal(isPublicIp("2606:4700:4700::1111"), true);
   assert.equal(isPublicIp("2001:4860:4860::8888"), true);
+});
+
+test("public address resolver rejects private literal hosts and accepts public literal hosts", async () => {
+  assert.equal(await resolvePublicAddresses("127.0.0.1"), null);
+  assert.equal(await resolvePublicAddresses("[::1]"), null);
+  const publicAddresses = await resolvePublicAddresses("1.1.1.1");
+  assert.equal(publicAddresses?.[0]?.address, "1.1.1.1");
 });
