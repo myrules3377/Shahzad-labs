@@ -173,6 +173,8 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
     LaunchedEffect(savedEndpoint, adminToken, refresh) {
         serverConnected = false
         driveConnected = false
+        oauthConfigured = false
+        connectedAt = ""
         if (savedEndpoint.isBlank()) return@LaunchedEffect
         runCatching {
             HubApi.health(savedEndpoint)
@@ -194,9 +196,16 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
                 Text("Admin Panel • Live Connections", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
             OutlinedTextField(
-                value = endpoint, onValueChange = { endpoint = it.trim(); error = "" },
+                value = endpoint, onValueChange = {
+                    endpoint = it.trim()
+                    if (endpoint.trimEnd('/') != savedEndpoint.trimEnd('/')) {
+                        serverConnected = false
+                        driveConnected = false
+                    }
+                    error = ""
+                },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Live HTTPS Server URL") },
+                label = { Text("HTTP Server URL (HTTPS required)") },
                 placeholder = { Text("https://your-service.onrender.com") }
             )
             Button(onClick = {
@@ -213,7 +222,7 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
                     error = ""
                 }.onFailure { error = it.message ?: "Server URL invalid hai." }
             }, modifier = Modifier.fillMaxWidth()) { Text("Save & verify server URL") }
-            ConnectionLine("HTTP Server", serverConnected, if (endpoint.isBlank()) "URL not set" else if (serverConnected) "HTTPS health check successful" else "Not connected")
+            ConnectionLine("Backend Server", serverConnected, if (endpoint.isBlank()) "URL not set" else if (serverConnected) "HTTPS health check successful" else "Not connected")
             Text("Google Drive Connection", color = MarineGold, fontWeight = FontWeight.Bold)
             ConnectionLine("Google Drive", driveConnected, if (driveConnected) "Connected • OAuth verified" else "Not connected")
             if (driveConnected && connectedAt.isNotBlank()) Text("Connected at: $connectedAt", fontSize = 10.sp,
