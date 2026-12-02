@@ -23,11 +23,11 @@ const ADMIN_SETUP_TOKEN = process.env.ADMIN_SETUP_TOKEN;
 const DRIVE_TOKEN_ENCRYPTION_KEY = process.env.DRIVE_TOKEN_ENCRYPTION_KEY;
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
-const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI;
+const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || (process.env.RENDER_EXTERNAL_URL ? new URL("/v1/drive/oauth/callback", process.env.RENDER_EXTERNAL_URL).toString() : "");
 const APP_ORIGIN = process.env.APP_ORIGIN || "";
 
 if (!DATABASE_URL || !JWT_SECRET || JWT_SECRET.length < 32 || !ADMIN_SETUP_TOKEN || ADMIN_SETUP_TOKEN.length < 24) {
-  throw new Error("Missing required Replit Secrets: DATABASE_URL, JWT_SECRET (32+ chars), ADMIN_SETUP_TOKEN (24+ chars).");
+  throw new Error("Missing required hosting environment values: DATABASE_URL, JWT_SECRET (32+ chars), ADMIN_SETUP_TOKEN (24+ chars).");
 }
 if (!DRIVE_TOKEN_ENCRYPTION_KEY || !/^(?:[0-9a-fA-F]{64}|[A-Za-z0-9+/_=-]{43,})$/.test(DRIVE_TOKEN_ENCRYPTION_KEY)) {
   throw new Error("DRIVE_TOKEN_ENCRYPTION_KEY must be a 32-byte hex or base64 key.");
@@ -47,7 +47,7 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({
   origin: APP_ORIGIN ? APP_ORIGIN.split(",").map(x => x.trim()).filter(Boolean) : false,
   methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Authorization", "Content-Type", "X-File-Name"]
+  allowedHeaders: ["Authorization", "Content-Type", "X-File-Name", "X-Chat-Id"]
 }));
 app.use(express.json({ limit: "1mb" }));
 app.use("/v1/drive/upload", express.raw({ type: "*/*", limit: "100mb" }));
@@ -121,7 +121,7 @@ async function putSetting(key, value) {
 }
 function driveOAuth() {
   if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET || !GOOGLE_REDIRECT_URI) {
-    throw new Error("Google Drive OAuth secrets are not configured on the Replit server.");
+    throw new Error("Google Drive OAuth credentials are not configured in the hosting environment.");
   }
   return new google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI);
 }
