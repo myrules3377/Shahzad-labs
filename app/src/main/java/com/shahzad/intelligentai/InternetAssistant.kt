@@ -1,6 +1,5 @@
 package com.shahzad.intelligentai
 
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -72,42 +71,6 @@ Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain
 
 SmartToolRouter relevant tool suggest karta hai aur manual selection bhi available hai. Gemini key save ho to supported AI requests chalti hain; AI unavailable ho to eligible public questions ke liye public web fallback try hota hai. Kuch tools ke adapters abhi pending ho sakte hain; status ko Active tabhi samjhein jab service verify ho.
     """.trimIndent()
-
-    fun getWikipediaSummary(topic: String): String? {
-        val cleaned = cleanQuery(topic)
-        val direct = runCatching {
-            val slug = URLEncoder.encode(cleaned, "UTF-8").replace("+", "%20")
-            val json = JSONObject(get("https://en.wikipedia.org/api/rest_v1/page/summary/$slug"))
-            val extract = json.optString("extract").trim()
-            val title = json.optString("title", cleaned)
-            val page = json.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
-            extract.takeIf { it.isNotBlank() }?.let { "$title\n$it\nSource: ${page.ifBlank { "https://en.wikipedia.org/wiki/$slug" }}" }
-        }.getOrNull()
-        if (direct != null) return direct
-        val q = URLEncoder.encode(cleaned, "UTF-8")
-        val search = JSONObject(get("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$q&srlimit=1&format=json"))
-        val title = search.optJSONObject("query")?.optJSONArray("search")?.optJSONObject(0)?.optString("title").orEmpty()
-        if (title.isBlank()) return null
-        val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
-        val json = JSONObject(get("https://en.wikipedia.org/api/rest_v1/page/summary/$slug"))
-        val extract = json.optString("extract").trim()
-        val page = json.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page").orEmpty()
-        return extract.takeIf { it.isNotBlank() }?.let { "$title\n$it\nSource: $page" }
-    }
-    fun quickFacts(topic: String): String? {
-        val q = URLEncoder.encode(cleanQuery(topic), "UTF-8")
-        val json = JSONObject(get("https://api.duckduckgo.com/?q=$q&format=json&no_html=1&skip_disambig=1"))
-        val abstract = json.optString("AbstractText").trim()
-        if (abstract.isNotBlank()) return abstract + "\nSource: " + json.optString("AbstractURL")
-        val topics = json.optJSONArray("RelatedTopics") ?: return null
-        for (i in 0 until topics.length()) {
-            val item = topics.optJSONObject(i) ?: continue
-            val line = item.optString("Text").trim()
-            val link = item.optString("FirstURL").trim()
-            if (line.isNotBlank() && link.startsWith("https://")) return "$line\nSource: $link"
-        }
-        return null
-    }
 
     private fun get(address: String): String {
         var last: Exception? = null
