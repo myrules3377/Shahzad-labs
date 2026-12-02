@@ -4,7 +4,6 @@ import org.jsoup.Jsoup
 import java.net.InetAddress
 import java.net.URL
 import java.net.URLDecoder
-import java.net.InetAddress
 import java.net.UnknownHostException
 import okhttp3.Dns
 import okhttp3.OkHttpClient
