@@ -208,6 +208,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 val chat = selectedChat!!
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Selected file read nahi ho saki.")
+                require(bytes.size <= 25 * 1024 * 1024) { "Is version mein har audio/video/file ki maximum size 25 MB hai." }
                 val fileName = displayFileName(context, uri)
                 val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                 val keys = getRecipientKeys(chat.members)
