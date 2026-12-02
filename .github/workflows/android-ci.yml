@@ -29,12 +29,17 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build and test Android app
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Build, test and package Android app
+        run: |
+          gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+          mkdir -p dist
+          zip -j dist/APK.zip app/build/outputs/apk/debug/app-debug.apk
+          zip -r dist/Android.zip . -x ".git/*" ".gradle/*" "**/build/*" ".idea/*" "backend/node_modules/*" "backend/.env" "backend/.env.*" "dist/*"
 
-      - name: Upload debug APK
+      - name: Upload APK and Android source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Shahzad-premium-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Shahzad-premium-Android-and-APK
+          path: dist/*.zip
           if-no-files-found: error
+          retention-days: 14
