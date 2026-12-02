@@ -4,13 +4,7 @@ import net from "node:net";
 export function safeCompare(a, b) {
   const left = Buffer.from(String(a ?? ""));
   const right = Buffer.from(String(b ?? ""));
-  return left.length === right.length && left.length > 0 && net.isIP(String(a ?? "")) === 0 &&
-    cryptoTimingSafeEqual(left, right);
-}
-
-function cryptoTimingSafeEqual(left, right) {
-  // Importing crypto here keeps this module's public API small and testable.
-  return timingSafeEqual(left, right);
+  return left.length > 0 && left.length === right.length && timingSafeEqual(left, right);
 }
 
 import { timingSafeEqual } from "node:crypto";
