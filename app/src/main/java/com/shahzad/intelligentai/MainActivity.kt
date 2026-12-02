@@ -129,7 +129,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                 displayName = current.displayName,
                                 isAdmin = isAdmin,
                                 onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
-                                onLanguageChanged = { LanguagePreferencePolicy.setActiveLanguage(vault, it) }
+                                onLanguageChanged = { LanguageToolEngine.setActiveLanguage(vault, it) }
                             )
                             when (page) {
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
@@ -405,7 +405,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("Shahzad premium", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text("AI CHAT", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
         }
 
         items(chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0).takeLast(40), key = { it.id }) { message ->
@@ -877,6 +877,7 @@ private fun VaultScreen(vault: SecureVault) {
         item { DriveLibraryCard(vault) }
         item { ChatLanguageCard(vault) }
         item { PrivateArchiveCard(vault, "admin") }
+        item { AdminBackendSettingsCard(vault) }
         item { AdminMonitoringCard(vault) }
         item {
             var securityRefresh by remember { mutableIntStateOf(0) }
