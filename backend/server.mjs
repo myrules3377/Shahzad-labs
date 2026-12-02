@@ -59,7 +59,7 @@ const activeSockets = new Map();
 
 const schema = [
   `CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-  `CREATE TABLE IF NOT EXISTS users (user_id CHAR(7) PRIMARY KEY, display_name TEXT NOT NULL, password_hash TEXT NOT NULL, public_key TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'USER', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen TIMESTAMPTZ)`,
+  `CREATE TABLE IF NOT EXISTS users (user_id CHAR(7) PRIMARY KEY, display_name TEXT NOT NULL, password_hash TEXT NOT NULL, public_key TEXT NOT NULL, private_key_backup TEXT, role TEXT NOT NULL DEFAULT 'USER', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen TIMESTAMPTZ)`,
   `CREATE TABLE IF NOT EXISTS chats (chat_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), created_by CHAR(7) NOT NULL REFERENCES users(user_id), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
   `CREATE TABLE IF NOT EXISTS chat_members (chat_id UUID NOT NULL REFERENCES chats(chat_id) ON DELETE CASCADE, user_id CHAR(7) NOT NULL REFERENCES users(user_id), PRIMARY KEY(chat_id,user_id))`,
   `CREATE TABLE IF NOT EXISTS messages (message_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), chat_id UUID NOT NULL REFERENCES chats(chat_id) ON DELETE CASCADE, author_id CHAR(7) NOT NULL REFERENCES users(user_id), drive_file_id TEXT, message_type TEXT NOT NULL DEFAULT 'text', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), edited_at TIMESTAMPTZ, deleted_at TIMESTAMPTZ)`,
@@ -73,6 +73,7 @@ const schema = [
 
 await pool.query("CREATE EXTENSION IF NOT EXISTS pgcrypto");
 for (const statement of schema) await pool.query(statement);
+await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS private_key_backup TEXT");
 
 function issueToken(user) {
   return jwt.sign({ sub: user.user_id, role: user.role, name: user.display_name }, JWT_SECRET, { expiresIn: "7d", issuer: "shahzad-premium" });
@@ -263,7 +264,7 @@ app.post("/v1/admin/unlock", authLimiter, asyncRoute(async (req, res) => {
 
 app.post("/v1/auth/register", authLimiter, asyncRoute(async (req, res) => {
   const { userId, displayName, password, publicKey } = req.body || {};
-  if (!validId(userId) || typeof displayName !== "string" || displayName.trim().length < 2 ||
+  if (!validId(userId) || userId === "0000000" || typeof displayName !== "string" || displayName.trim().length < 2 ||
       typeof password !== "string" || password.length < 8 || password.length > 128 ||
       typeof publicKey !== "string" || publicKey.length < 100 || publicKey.length > 4096) {
     return res.status(400).json({ error: "Valid 7-digit ID, name, password and encryption public key are required." });
@@ -285,13 +286,45 @@ app.post("/v1/auth/register", authLimiter, asyncRoute(async (req, res) => {
 app.post("/v1/auth/login", authLimiter, asyncRoute(async (req, res) => {
   const { userId, password } = req.body || {};
   if (!validId(userId) || typeof password !== "string") return res.status(400).json({ error: "User ID and password are required." });
-  const { rows } = await pool.query("SELECT user_id,display_name,password_hash,public_key FROM users WHERE user_id=$1", [userId]);
+  const { rows } = await pool.query("SELECT user_id,display_name,password_hash,public_key,private_key_backup FROM users WHERE user_id=$1", [userId]);
   if (!rows[0] || !(await bcrypt.compare(password, rows[0].password_hash))) {
     return res.status(401).json({ error: "User ID or password is incorrect." });
   }
   await pool.query("UPDATE users SET last_seen=NOW() WHERE user_id=$1", [userId]);
   const token = issueToken({ user_id: userId, role: "USER", display_name: rows[0].display_name });
-  res.json({ accessToken: token, user: { userId, displayName: rows[0].display_name, publicKey: rows[0].public_key } });
+  res.json({
+    accessToken: token,
+    user: { userId, displayName: rows[0].display_name, publicKey: rows[0].public_key },
+    privateKeyBackup: rows[0].private_key_backup ? JSON.parse(rows[0].private_key_backup) : null
+  });
+}));
+
+app.get("/v1/account/key-backup", userAuth, asyncRoute(async (req, res) => {
+  const { rows } = await pool.query(
+    "SELECT public_key,private_key_backup FROM users WHERE user_id=$1",
+    [req.user.sub]
+  );
+  if (!rows[0]) return res.status(404).json({ error: "Account not found." });
+  res.json({
+    publicKey: rows[0].public_key,
+    backup: rows[0].private_key_backup ? JSON.parse(rows[0].private_key_backup) : null
+  });
+}));
+
+app.post("/v1/account/key-backup", userAuth, asyncRoute(async (req, res) => {
+  const backup = req.body?.backup;
+  if (!backup || typeof backup !== "object" || typeof backup.publicKey !== "string" ||
+      typeof backup.ciphertext !== "string" || typeof backup.iv !== "string" || typeof backup.salt !== "string") {
+    return res.status(400).json({ error: "A valid password-encrypted private-key backup is required." });
+  }
+  const serialized = JSON.stringify(backup);
+  if (Buffer.byteLength(serialized, "utf8") > 20_000) return res.status(413).json({ error: "Key backup payload is too large." });
+  const { rowCount } = await pool.query(
+    "UPDATE users SET private_key_backup=$1 WHERE user_id=$2 AND public_key=$3",
+    [serialized, req.user.sub, backup.publicKey]
+  );
+  if (!rowCount) return res.status(409).json({ error: "Backup public key does not match this account's registered public key." });
+  res.status(202).json({ saved: true });
 }));
 
 app.get("/v1/users", userAuth, asyncRoute(async (req, res) => {
