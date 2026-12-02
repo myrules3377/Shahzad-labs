@@ -89,12 +89,14 @@ The app loads one selected mode at a time (10 tools per section, 50 catalog entr
 - The answer prompt retains the five-step accuracy workflow. Tool selection defaults to the general Q&A tool when no specialist route matches; manual selection remains available.
 - No backend server, pairing code, hidden unlimited-use setting or unlimited claim was added. The Android APK remains an unsigned debug build for testing.
 
-## Shahzad premium — dual interface and encrypted hub phase
+## Shahzad premium — dual interface, encrypted hub and Render backend
 
-The current feature branch includes a Replit-ready backend in the `backend/` directory and the Android client integration. **The backend is not deployed by the repository commit itself.** Complete the documented Replit PostgreSQL, Replit Secrets and Google Drive OAuth setup before expecting online chat or central monitoring to show as connected.
+The feature branch includes the Node.js/PostgreSQL server in `backend/`, a Render Blueprint (`render.yaml`) and the Android client integration. **The backend is not deployed by a Git commit alone.** Import the GitHub repository into Render, deploy the Blueprint, configure Google Drive OAuth and verify the HTTPS health endpoint before expecting online chat or central monitoring to show as connected.
 
-Setup guide: [docs/REPLIT_DEPLOY_AND_GOOGLE_DRIVE.md](docs/REPLIT_DEPLOY_AND_GOOGLE_DRIVE.md)
+Render deployment guide: [docs/RENDER_DEPLOY_AND_GOOGLE_DRIVE.md](docs/RENDER_DEPLOY_AND_GOOGLE_DRIVE.md)
+
+GitHub Copilot implementation prompt: [docs/COPILOT_RENDER_SERVER_PROMPT.md](docs/COPILOT_RENDER_SERVER_PROMPT.md)
 
 Security contract and known limitations: [docs/SECURITY_AND_BACKEND_CONTRACT.md](docs/SECURITY_AND_BACKEND_CONTRACT.md)
 
-The Android CI workflow packages `APK.zip` and `Android.zip` after Gradle compilation and unit tests pass. A CI pass does not prove the Replit deployment, Google Drive consent, full-device behavior or an independent cryptographic audit. The PR remains a draft until those release gates are completed.
+The Android CI workflow packages `APK.zip` and `Android.zip` after Gradle compilation and unit tests pass. A CI pass does not prove Render deployment, Google Drive consent, full-device behavior or an independent cryptographic audit. Render Free web services can spin down and Free Postgres expires after 30 days; use persistent paid hosting/database tiers for a production always-on service. The PR stays a draft until all release gates are completed.
