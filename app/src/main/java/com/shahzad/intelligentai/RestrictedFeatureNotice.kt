@@ -238,12 +238,12 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
                 HorizontalDivider()
                 Text("Connection guide", color = MarineGold, fontWeight = FontWeight.Bold)
                 Text(
-                    "1. Replit par backend project deploy karein.\n" +
-                    "2. Replit Secrets mein DATABASE_URL, JWT_SECRET, ADMIN_SETUP_TOKEN aur DRIVE_TOKEN_ENCRYPTION_KEY add karein.\n" +
+                    "1. Render par backend project deploy karein.\n" +
+                    "2. Render Secrets mein DATABASE_URL, JWT_SECRET, ADMIN_SETUP_TOKEN aur DRIVE_TOKEN_ENCRYPTION_KEY add karein.\n" +
                     "3. Google Cloud mein Google Drive API enable karke OAuth Web Client banayein.\n" +
-                    "4. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET aur GOOGLE_REDIRECT_URI Replit Secrets mein set karein.\n" +
+                    "4. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET aur GOOGLE_REDIRECT_URI Render Secrets mein set karein.\n" +
                     "5. GOOGLE_REDIRECT_URI ka end /v1/drive/oauth/callback ho.\n" +
-                    "6. Yahan Replit ka HTTPS URL save karein, phir Connect Google Drive dabayein.\n" +
+                    "6. Yahan Render ka HTTPS URL save karein, phir Connect Google Drive dabayein.\n" +
                     "7. Google consent approve karne ke baad Refresh connection status dabayein.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
                 )
