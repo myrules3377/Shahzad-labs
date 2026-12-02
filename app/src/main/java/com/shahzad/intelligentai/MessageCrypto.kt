@@ -98,7 +98,7 @@ object MessageCrypto {
         val iv = ByteArray(12).also(SecureRandom()::nextBytes)
         val iterations = 310_000
         val keyBytes = deriveBackupKey(password, salt, iterations)
-        password.fill('\\u0000')
+        password.fill('\u0000')
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
         val ciphertext = cipher.doFinal(privateValue.toByteArray(Charsets.UTF_8))
@@ -123,7 +123,7 @@ object MessageCrypto {
         val iv = Base64.decode(backup.getString("iv"), Base64.DEFAULT)
         val ciphertext = Base64.decode(backup.getString("ciphertext"), Base64.DEFAULT)
         val keyBytes = deriveBackupKey(password, salt, iterations)
-        password.fill('\\u0000')
+        password.fill('\u0000')
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
         val privateValue = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
