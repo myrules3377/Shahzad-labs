@@ -35,6 +35,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -128,7 +130,9 @@ private fun ShahzadApp(vault: SecureVault) {
                                 archive = { page = "Archive" },
                                 onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                 displayName = current.displayName,
+                                userPhotoUri = current.photoUri,
                                 isAdmin = isAdmin,
+                                onHub = { page = "Hub" },
                                 onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
                                 onLanguageChanged = { LanguageToolEngine.setActiveLanguage(vault, it) }
                             )
@@ -148,10 +152,12 @@ private fun ShahzadApp(vault: SecureVault) {
                                     Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                     DriveLibraryCard(vault, canUpload = isAdmin)
                                 }
-                                "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt, current.userId) {
+                                "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt, current.userId,
+                                    current.accessToken ?: vault.get("session_access_token")) {
                                     manualSectionId = null
                                     manualToolId = null
                                 }
+                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"))
                                 else -> PremiumHomeDashboard(
                                     onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
                                     onTools = {
@@ -169,7 +175,8 @@ private fun ShahzadApp(vault: SecureVault) {
                                         else scope.launch { snackbarHostState.showSnackbar("API Vault is available to the administrator only.") }
                                     },
                                     onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
-                                    userName = current.displayName
+                                    userName = current.displayName,
+                                    userPhotoUri = current.photoUri
                                 )
                             }
                         }
@@ -191,7 +198,9 @@ private fun TopBar(
     archive: () -> Unit,
     onNewChat: () -> Unit,
     displayName: String,
+    userPhotoUri: String?,
     isAdmin: Boolean,
+    onHub: () -> Unit,
     onLogout: () -> Unit,
     onLanguageChanged: (String) -> Unit
 ) {
@@ -200,10 +209,19 @@ private fun TopBar(
     val language = LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" }
     Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = RoundedCornerShape(14.dp), color = Color(0xCC0A3440),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Accent), modifier = Modifier.size(42.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("SP", color = Accent, fontSize = 19.sp, fontWeight = FontWeight.Black)
+        if (!userPhotoUri.isNullOrBlank()) {
+            AsyncImage(
+                model = userPhotoUri,
+                contentDescription = "Profile photo",
+                modifier = Modifier.size(42.dp).clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+            )
+        } else {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xCC0A3440),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Accent), modifier = Modifier.size(42.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("SP", color = Accent, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                }
             }
         }
         Spacer(Modifier.width(9.dp))
@@ -238,6 +256,8 @@ private fun TopBar(
                     onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; home() })
+                DropdownMenuItem(text = { Text("Encrypted Hub") }, leadingIcon = { Icon(Icons.Default.Lock, null) },
+                    onClick = { menuExpanded = false; onHub() })
                 DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
                     onClick = { menuExpanded = false; archive() })
                 if (isAdmin) {
@@ -341,7 +361,7 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 }
 
 @Composable
-private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, clearManualSelection: () -> Unit) {
+private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
@@ -934,8 +954,8 @@ private fun VaultScreen(vault: SecureVault) {
         item { DriveLibraryCard(vault) }
         item { ChatLanguageCard(vault) }
         item { PrivateArchiveCard(vault, "admin") }
-        item { AdminBackendSettingsCard(vault) }
-        item { AdminMonitoringCard(vault) }
+        item { AdminBackendSettingsCard(vault, vault.get("session_admin_token").orEmpty()) }
+        item { AdminMonitoringCard(vault, vault.get("hub_backend_url").orEmpty(), vault.get("session_admin_token").orEmpty()) }
         item {
             var securityRefresh by remember { mutableIntStateOf(0) }
             Card(shape = RoundedCornerShape(20.dp)) {
