@@ -141,7 +141,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                 } else RestrictedFeatureNotice(if (page == "Explore") "Internet & Research" else "Tools Hub")
                                 "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
-                                    PrivateArchiveCard(vault)
+                                    PrivateArchiveCard(vault, current.userId)
                                 }
                                 "Library" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                     Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
@@ -876,7 +876,8 @@ private fun VaultScreen(vault: SecureVault) {
         item { GitHubConnectCard(vault) }
         item { DriveLibraryCard(vault) }
         item { ChatLanguageCard(vault) }
-        item { PrivateArchiveCard(vault) }
+        item { PrivateArchiveCard(vault, "admin") }
+        item { AdminMonitoringCard(vault) }
         item {
             var securityRefresh by remember { mutableIntStateOf(0) }
             Card(shape = RoundedCornerShape(20.dp)) {
@@ -909,7 +910,7 @@ private fun VaultScreen(vault: SecureVault) {
 }
 
 @Composable
-private fun PrivateArchiveCard(vault: SecureVault) {
+private fun PrivateArchiveCard(vault: SecureVault, userId: String = "admin") {
     var code by remember { mutableStateOf("") }
     var unlocked by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -973,7 +974,7 @@ private fun PrivateArchiveCard(vault: SecureVault) {
                     }
                 }
                 TextButton(onClick = {
-                    ChatHistoryStore.clear(vault); refresh++; message = "Archive cleared."
+                    ChatHistoryStore.clear(vault, userId); refresh++; message = "Archive cleared."
                 }) { Text("Clear saved history") }
             }
             if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
