@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.ThumbDown
@@ -85,15 +86,31 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var serverConnected by remember { mutableStateOf(false) }
     var contactFingerprints by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var trustRefresh by remember { mutableIntStateOf(0) }
+    val hubMessageScrollState = rememberScrollState()
 
-    val socket = remember(baseUrl, token) {
-        if (baseUrl.isBlank() || token.isBlank()) null
-        else runCatching {
-            HubApi.connectRealtime(baseUrl, token) { realtimeTick++ }
-        }.getOrNull()
-    }
-    DisposableEffect(socket) {
-        onDispose { socket?.close(1000, "Hub screen closed") }
+    LaunchedEffect(baseUrl, token) {
+        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        while (true) {
+            val disconnected = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val connection = runCatching {
+                HubApi.connectRealtime(baseUrl, token) { event ->
+                    realtimeTick++
+                    if (event.optString("type") in setOf("connection_error", "connection_closed")) {
+                        disconnected.complete(Unit)
+                    }
+                }
+            }.getOrNull()
+            if (connection == null) {
+                kotlinx.coroutines.delay(2000)
+                continue
+            }
+            try {
+                disconnected.await()
+            } finally {
+                connection.close(1000, "Reconnect realtime channel")
+            }
+            kotlinx.coroutines.delay(2000)
+        }
     }
 
     suspend fun loadChats() {
@@ -112,26 +129,53 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         statuses = (0 until data.length()).mapNotNull { index ->
             val item = data.optJSONObject(index) ?: return@mapNotNull null
             val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
+            val id = item.optString("statusId")
+            val owner = item.optString("ownerId")
             val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
                 .getOrDefault("[Encrypted status could not be opened on this device.]")
-            HubUiStatus(item.optString("statusId"), item.optString("ownerId"), text, item.optString("createdAt"))
+            val createdAt = item.optString("createdAt")
+            val timestamp = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
+            vault.put("hub_status_envelope_$id", envelope.toString())
+            ChatHistoryStore.upsert(vault, userId, "hub_status_$id", "hub_status",
+                "Status by $owner\n$text", timestamp)
+            HubUiStatus(id, owner, text, createdAt)
         }
     }
 
     suspend fun loadMessages(chat: HubConversation) {
         val data = HubApi.messages(baseUrl, token, chat.id)
-        messages = (0 until data.length()).mapNotNull { index ->
+        val loaded = (0 until data.length()).mapNotNull { index ->
             val item = data.optJSONObject(index) ?: return@mapNotNull null
             val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
+            val id = item.optString("messageId")
+            val author = item.optString("authorId")
+            val createdAt = item.optString("createdAt")
             val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
                 .getOrDefault("[Encrypted message could not be opened on this device. This account may not have the matching private key.]")
             val file = parseAttachmentText(text)
-            HubUiMessage(item.optString("messageId"), item.optString("authorId"),
-                file?.optString("displayText") ?: text,
-                item.optString("createdAt"),
+            val displayText = file?.optString("displayText") ?: text
+            val timestamp = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
+            // Keep both the original ciphertext envelope and an encrypted-at-rest readable archive.
+            vault.put("hub_message_envelope_$id", envelope.toString())
+            ChatHistoryStore.upsert(vault, userId, "hub_$id", "hub_message",
+                "Chat ${chat.id} • Sender $author\n$displayText", timestamp)
+            HubUiMessage(id, author, displayText, createdAt,
                 file?.optString("fileId")?.takeIf { it.isNotBlank() },
                 file?.optString("fileName")?.takeIf { it.isNotBlank() })
         }
+        // Reconcile this chat's local cache so remote edits/deletes do not leave stale local copies.
+        val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
+        val oldIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
+        val currentIds = loaded.map { it.id }.toSet()
+        for (i in 0 until oldIds.length()) {
+            val oldId = oldIds.optString(i)
+            if (oldId.isNotBlank() && oldId !in currentIds) {
+                vault.remove("hub_message_envelope_$oldId")
+                ChatHistoryStore.remove(vault, userId, "hub_$oldId")
+            }
+        }
+        vault.put(indexKey, JSONArray(loaded.map { it.id }).toString())
+        messages = loaded
     }
 
     suspend fun getRecipientKeys(
@@ -176,6 +220,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
             runCatching { loadMessages(chat) }.onFailure { error = it.message ?: "Messages load nahi hue." }
         }
+    }
+
+    LaunchedEffect(messages.size, selectedChat?.id) {
+        hubMessageScrollState.animateScrollTo(hubMessageScrollState.maxValue)
     }
 
     LaunchedEffect(selectedChat?.id, baseUrl, token) {
@@ -248,9 +296,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         }
 
         when {
-            baseUrl.isBlank() -> HubInfoCard("Server URL missing", "Login screen par shared Replit HTTPS server URL save karein. Admin backend deploy aur configure kare.")
+            baseUrl.isBlank() -> HubInfoCard("Server URL missing", "Login screen par apne shared HTTPS server ka URL save karein. Admin backend deploy aur configure kare.")
             token.isBlank() -> HubInfoCard("Online account sign-in required", "Apne 7-digit ID aur password se shared server par register/login karein. Device-local account se multi-user Hub activate nahi hota.")
-            !serverConnected -> HubInfoCard("Backend not connected", error.ifBlank { "Server reach nahi ho raha. URL aur Replit deployment check karein." })
+            !serverConnected -> HubInfoCard("Backend not connected", error.ifBlank { "Server reach nahi ho raha. HTTPS URL aur server deployment check karein." })
             else -> {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -344,7 +392,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                     }
                                 }
                             }
-                            Column(Modifier.fillMaxWidth().heightIn(max = 310.dp).verticalScroll(rememberScrollState()),
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = {
+                                    scope.launch { hubMessageScrollState.animateScrollTo(hubMessageScrollState.maxValue) }
+                                }) {
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
+                                    Text("Jump to latest")
+                                }
+                            }
+                            Column(Modifier.fillMaxWidth().heightIn(max = 310.dp).verticalScroll(hubMessageScrollState),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 messages.forEach { message ->
                                     Surface(
@@ -388,7 +444,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                                         Icon(Icons.Default.Edit, null, modifier = Modifier.size(14.dp)); Text("Edit", fontSize = 10.sp)
                                                     }
                                                     TextButton(onClick = {
-                                                        runAction { HubApi.deleteMessage(baseUrl, token, message.id); loadMessages(selectedChat!!) }
+                                                        runAction {
+                                                            HubApi.deleteMessage(baseUrl, token, message.id)
+                                                            vault.remove("hub_message_envelope_${message.id}")
+                                                            ChatHistoryStore.remove(vault, userId, "hub_${message.id}")
+                                                            loadMessages(selectedChat!!)
+                                                        }
                                                     }) {
                                                         Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp)); Text("Delete", fontSize = 10.sp)
                                                     }
