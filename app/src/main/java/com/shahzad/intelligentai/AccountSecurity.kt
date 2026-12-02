@@ -208,7 +208,7 @@ fun AuthGatewayScreen(
                 if (!adminMode) {
                     OutlinedTextField(serverUrl, { serverUrl = it.trim().take(240); error = "" },
                         modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Shared server URL (HTTPS, optional)") })
-                    Text("Online chat aur central feedback ke liye apne admin se Replit server URL le kar yahan save karein.",
+                    Text("Online chat aur central feedback ke liye apne admin se Render HTTPS server URL le kar yahan save karein.",
                         color = Color(0xFFBCE8E4), fontSize = 10.sp)
                     OutlinedButton(onClick = {
                         runCatching {
@@ -343,7 +343,7 @@ fun AuthGatewayScreen(
                     }, enabled = adminUrl.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Check server setup") }
                     when (adminConfigured) {
                         false -> {
-                            Text("First-time admin setup: pehle Replit Secrets mein ADMIN_SETUP_TOKEN set karein. Yeh admin master code nahi; one-time setup protection hai.",
+                            Text("First-time admin setup: pehle Render Dashboard → Environment mein ADMIN_SETUP_TOKEN set karein. Yeh admin master code nahi; one-time setup protection hai.",
                                 color = Color(0xFFBCE8E4), fontSize = 11.sp)
                             OutlinedTextField(setupToken, { setupToken = it; error = "" },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("One-time server setup token") },
