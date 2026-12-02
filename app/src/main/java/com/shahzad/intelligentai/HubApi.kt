@@ -85,6 +85,46 @@ object HubApi {
         return request(baseUrl, token, "GET", "/v1/users?q=$encoded").optJSONArray("users") ?: JSONArray()
     }
 
+    suspend fun allUsers(baseUrl: String, token: String): JSONArray = searchUsers(baseUrl, token, "")
+
+    suspend fun uploadFile(baseUrl: String, token: String, chatId: String, fileName: String, encryptedEnvelope: ByteArray): JSONObject =
+        withContext(Dispatchers.IO) {
+            val connection = endpoint(baseUrl, "/v1/drive/upload").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 90_000
+                connection.doOutput = true
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                connection.setRequestProperty("Content-Type", "application/octet-stream")
+                connection.setRequestProperty("X-Chat-Id", chatId)
+                connection.setRequestProperty("X-File-Name", fileName.take(120))
+                connection.outputStream.use { it.write(encryptedEnvelope) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw IllegalStateException(runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty().ifBlank { "Attachment upload failed (HTTP $code)." })
+                JSONObject(raw)
+            } finally { connection.disconnect() }
+        }
+
+    suspend fun downloadFile(baseUrl: String, token: String, fileId: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            val safeId = java.net.URLEncoder.encode(fileId, "UTF-8")
+            val connection = endpoint(baseUrl, "/v1/drive/files/$safeId").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 90_000
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                if (connection.responseCode !in 200..299) throw IllegalStateException("Attachment download failed (HTTP ${connection.responseCode}).")
+                connection.inputStream.use { it.readBytes() }
+            } finally { connection.disconnect() }
+        }
+
+    suspend fun health(baseUrl: String): JSONObject =
+        request(baseUrl, "", "GET", "/health")
+
     suspend fun publicKey(baseUrl: String, token: String, userId: String): String =
         request(baseUrl, token, "GET", "/v1/users/$userId/public-key").getString("publicKey")
 
