@@ -43,6 +43,7 @@ object LanguagePreferencePolicy {
     fun effectiveLanguage(vault: SecureVault): String =
         if (vault.get("roman_urdu_lock") == "true") "Roman Urdu"
         else vault.get("chat_language").orEmpty()
+            .takeIf { it.isNotBlank() && !it.equals("Auto-detect", true) } ?: "Roman Urdu"
 }
 
 /** Conservative A/B/C/D grammar checker with exactly one marked correct answer. */
