@@ -194,7 +194,7 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
                 value = endpoint, onValueChange = { endpoint = it.trim(); error = "" },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Live HTTPS Server URL") },
-                placeholder = { Text("https://your-replit-app.replit.app") }
+                placeholder = { Text("https://your-service.onrender.com") }
             )
             Button(onClick = {
                 runCatching {
@@ -249,7 +249,7 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
                 )
                 Text(
                     if (!serverConnected) "Pehle server ko live aur HTTPS par verify karein."
-                    else if (!oauthConfigured) "Google OAuth credentials abhi Replit Secrets mein configured nahi."
+                    else if (!oauthConfigured) "Google OAuth credentials abhi Render Environment mein configured nahi."
                     else "Server live hai. Google Drive authorization complete karna baqi hai.",
                     color = MarineTeal, fontSize = 10.sp
                 )
@@ -359,7 +359,7 @@ fun AdminMonitoringCard(vault: SecureVault, baseUrl: String, adminToken: String)
             }
             Text("Device-local queue: ${feedback.size} feedback entries", fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Central data refresh needs a live Replit backend and a valid admin session token.",
+            Text("Central data refresh needs a live Render backend and a valid admin session token.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
