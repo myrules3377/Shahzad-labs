@@ -731,6 +731,15 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedTool = route.tool
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
+                            scope.launch {
+                                try {
+                                    require(!chatAccessToken.isNullOrBlank()) { "Agent AI tools ke liye secure server sign-in zaroori hai." }
+                                    HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Admin ne is tool ko disable kiya hua hai."
+                                    busy = false
+                                    return@launch
+                                }
                             val researchDeferred = scope.async {
                                 HybridResearchEngine.research(submittedPrompt, vault, serverUrl, chatAccessToken)
                             }
@@ -839,6 +848,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         busy = false
                                     }
                                 }
+                            }
                             }
                         }
                     }
