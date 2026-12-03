@@ -95,7 +95,7 @@ object HubApi {
 
     suspend fun allUsers(baseUrl: String, token: String): JSONArray = searchUsers(baseUrl, token, "")
 
-    suspend fun uploadFile(baseUrl: String, token: String, chatId: String, fileName: String, encryptedEnvelope: ByteArray, mimeType: String = "application/octet-stream"): JSONObject =
+    suspend fun uploadFile(baseUrl: String, token: String, chatId: String, fileName: String, encryptedEnvelope: ByteArray, mimeType: String = "application/octet-stream", originalSize: Long = encryptedEnvelope.size.toLong()): JSONObject =
         withContext(Dispatchers.IO) {
             val connection = endpoint(baseUrl, "/v1/drive/upload").openConnection() as HttpURLConnection
             try {
@@ -108,6 +108,7 @@ object HubApi {
                 connection.setRequestProperty("X-Chat-Id", chatId)
                 connection.setRequestProperty("X-File-Name", fileName.take(120))
                 connection.setRequestProperty("X-File-Mime-Type", mimeType.take(120))
+                connection.setRequestProperty("X-File-Original-Size", originalSize.coerceAtLeast(0L).toString())
                 connection.outputStream.use { it.write(encryptedEnvelope) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
