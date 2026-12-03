@@ -80,8 +80,8 @@ object LocalAuthStore {
         val name = vault.get("session_display_name").orEmpty()
         val role = if (vault.get("session_role") == "ADMIN") AppRole.ADMIN else AppRole.USER
         if (id.isBlank() || name.isBlank()) return null
-        val localAdminSession = role == AppRole.ADMIN && vault.get("session_local_admin") == "true"
-        if (role == AppRole.ADMIN && (localAdminSession || vault.get("session_admin_token").isNullOrBlank())) return null
+        // Admin sessions are never restored automatically; the server Admin Code is required on every app launch.
+        if (role == AppRole.ADMIN) return null
         if (role == AppRole.USER && !vault.has("account_${id}_password_hash")) return null
         val token = if (role == AppRole.ADMIN) vault.get("session_admin_token") else vault.get("session_access_token")
         return AppSession(id, name, vault.get("session_photo_uri"), role, token)
