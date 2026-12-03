@@ -246,8 +246,8 @@ async function handle(req,env) {
     if(lockedUntil>Date.now()) fail("Admin access temporarily locked after repeated failed attempts.",429);
     const ok=typeof b.adminCode==="string" && await checkPassword(b.adminCode,hash);
     if(!ok) {
-      const attempts=Number(await setting(db,"admin_login_failures") || 0)+1;
-      await putSetting(db,"admin_login_failures",String(attempts));
+      await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_login_failures','1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(app_settings.value AS INTEGER)+1 AS TEXT),updated_at=CURRENT_TIMESTAMP").run();
+      const attempts=Number(await setting(db,"admin_login_failures") || 0);
       if(attempts>=5) {
         await putSetting(db,"admin_locked_until",String(Date.now()+15*60*1000));
         await putSetting(db,"admin_login_failures","0");
@@ -448,7 +448,10 @@ async function handle(req,env) {
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
     if(JSON.stringify(envelope).length>20*1024*1024) fail("Encrypted message is too large.",413);
-    const id=randomId(), type=String(b.messageType || "text").slice(0,32);
+    const id=randomId(), type=String(b.messageType || "text").slice(0,32).toLowerCase();
+    if(type==="video" || type.startsWith("video/")) await requireFeature("videos_send");
+    if(type==="audio" || type==="voice" || type.startsWith("audio/")) await requireFeature("audio_voice_send");
+    if(type==="file" || type==="attachment") await requireFeature("files_attachments");
     await db.prepare("INSERT INTO messages(message_id,chat_id,author_id,envelope_json,message_type) VALUES(?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type).run();
     const message={messageId:id,chatId,authorId:user.sub,driveFileId:null,envelope,messageType:type,createdAt:new Date().toISOString()};
     await emit(db,await chatMembers(db,chatId),{type:"message_created",chatId,message});
