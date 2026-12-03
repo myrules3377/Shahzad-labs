@@ -205,22 +205,49 @@ async function handle(req,env) {
     const row=await db.prepare("SELECT 1 AS ok").first();
     return json({ok:!!row,service:"Shahzad premium hub",database:"D1",time:new Date().toISOString()});
   }
-  if(path==="/v1/admin/setup/status" && method==="GET") return json({configured:!!(await setting(db,"admin_master_hash"))});
+  if(path==="/v1/admin/setup/status" && method==="GET") {
+    const email=await setting(db,"admin_email");
+    return json({configured:!!email,adminEmail:email ? email.replace(/^(.{2}).*(@gmail\.com)$/i,"$1••••$2") : null});
+  }
   if(path==="/v1/admin/setup" && method==="POST") {
     const b=await bodyJson(req);
-    if(typeof env.ADMIN_SETUP_TOKEN!=="string" || env.ADMIN_SETUP_TOKEN.length<24 || !safeEqual(b.setupToken,env.ADMIN_SETUP_TOKEN)) fail("One-time server setup token is invalid or not configured.",403);
-    if(typeof b.newMasterCode!=="string" || b.newMasterCode.length<10 || b.newMasterCode.length>128) fail("Create a master code with at least 10 characters.",400);
-    const hash=await hashPassword(b.newMasterCode);
-    const result=await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_master_hash',?) ON CONFLICT(key) DO NOTHING").bind(hash).run();
-    if(!result.meta || result.meta.changes!==1) fail("Admin has already been configured.",409);
-    await putSetting(db,"admin_setup_completed_at",new Date().toISOString());
-    const accessToken=await issueToken({user_id:"0000000",role:"ADMIN",display_name:"Administrator"},env);
-    return json({accessToken,role:"ADMIN"},201);
+    const email=String(b.email || "").trim().toLowerCase();
+    const password=String(b.password || "");
+    const code=String(b.adminCode || "");
+    if(typeof env.ADMIN_SETUP_TOKEN!=="string" || env.ADMIN_SETUP_TOKEN.length<24 || !safeEqual(b.setupToken,env.ADMIN_SETUP_TOKEN)) fail("One-time setup authorization token is missing or invalid.",403);
+    if(!/^[A-Z0-9._%+-]+@gmail\.com$/i.test(email) || email.length>254) fail("Valid Gmail address required.",400);
+    if(password.length<10 || password.length>128) fail("Admin account password must be 10–128 characters.",400);
+    if(!/^[A-Za-z0-9]{4,12}$/.test(code)) fail("Custom Admin Code must be 4–12 letters or digits.",400);
+    const existing=await setting(db,"admin_email");
+    if(existing || await setting(db,"admin_setup_completed_at") || await setting(db,"admin_master_hash")) fail("Admin registration is permanently locked. Only the existing Admin can unlock.",409);
+    const passwordHash=await hashPassword(password), codeHash=await hashPassword(code);
+    const lock=await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_setup_completed_at',?) ON CONFLICT(key) DO NOTHING").bind(new Date().toISOString()).run();
+    if(!lock.meta || lock.meta.changes!==1) fail("Admin registration is permanently locked.",409);
+    await putSetting(db,"admin_email",email);
+    await putSetting(db,"admin_password_hash",passwordHash);
+    await putSetting(db,"admin_code_hash",codeHash);
+    await putSetting(db,"admin_login_failures","0");
+    const accessToken=await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env);
+    return json({accessToken,role:"ADMIN",adminEmail:email},201);
   }
   if(path==="/v1/admin/unlock" && method==="POST") {
-    const b=await bodyJson(req), hash=await setting(db,"admin_master_hash");
-    if(!hash || typeof b.masterCode!=="string" || !(await checkPassword(b.masterCode,hash))) fail("Admin verification failed.",401);
-    return json({accessToken:await issueToken({user_id:"0000000",role:"ADMIN",display_name:"Administrator"},env),role:"ADMIN"});
+    const b=await bodyJson(req), hash=await setting(db,"admin_code_hash");
+    if(!hash) fail("Admin setup has not been completed.",409);
+    const lockedUntil=Number(await setting(db,"admin_locked_until") || 0);
+    if(lockedUntil>Date.now()) fail("Admin access temporarily locked after repeated failed attempts.",429);
+    const ok=typeof b.adminCode==="string" && await checkPassword(b.adminCode,hash);
+    if(!ok) {
+      const attempts=Number(await setting(db,"admin_login_failures") || 0)+1;
+      await putSetting(db,"admin_login_failures",String(attempts));
+      if(attempts>=5) {
+        await putSetting(db,"admin_locked_until",String(Date.now()+15*60*1000));
+        await putSetting(db,"admin_login_failures","0");
+      }
+      fail("Admin Code is incorrect.",401);
+    }
+    await putSetting(db,"admin_login_failures","0");
+    await putSetting(db,"admin_locked_until","0");
+    return json({accessToken:await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env),role:"ADMIN"});
   }
   if(path==="/v1/auth/register" && method==="POST") {
     const b=await bodyJson(req), id=String(b.userId || ""), name=String(b.displayName || "").trim();
@@ -242,6 +269,77 @@ async function handle(req,env) {
 
   const noAuthRoutes=["/v1/admin/drive/connect"];
   const user=await auth(req,env,false);
+  if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
+  const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+  const featureDefaults={chat_messages:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true};
+  async function featureEnabled(name) {
+    const stored=await setting(db,"feature_enabled_"+name);
+    return stored===null ? true : stored==="true";
+  }
+  async function requireFeature(name) {
+    if(!(await featureEnabled(name))) fail("This feature is currently disabled by the administrator.",403);
+  }
+  async function toolEnabled(number) {
+    const master=await setting(db,"tools_master_enabled");
+    const individual=await setting(db,"tool_enabled_"+number);
+    return (master===null || master==="true") && (individual===null || individual==="true");
+  }
+  if(path==="/v1/features" && method==="GET") {
+    const features={};
+    for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
+    const master=(await setting(db,"tools_master_enabled"))!=="false";
+    return json({features,toolsMasterEnabled:master});
+  }
+  if(path==="/v1/tools/authorize" && method==="POST") {
+    const b=await bodyJson(req), number=Number(b.toolNumber);
+    if(!Number.isInteger(number) || number<1 || number>104) fail("Tool number must be between 1 and 104.",400);
+    const enabled=await toolEnabled(number);
+    await audit(db,user.sub,enabled?"tool_authorized":"tool_blocked","tool_"+number,"","agent-tool");
+    if(!enabled) fail("This Agent AI tool is disabled by the administrator.",403);
+    return json({allowed:true,toolNumber:number});
+  }
+  if(path==="/v1/admin/config" && method==="GET") {
+    adminOnly();
+    const features={};
+    for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
+    const tools={};
+    for(let i=1;i<=104;i++) tools[String(i)]=await toolEnabled(i);
+    return json({features,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))!=="false",tools});
+  }
+  if(path==="/v1/admin/config" && method==="PATCH") {
+    adminOnly();
+    const b=await bodyJson(req);
+    if(typeof b.toolsMasterEnabled==="boolean") await putSetting(db,"tools_master_enabled",String(b.toolsMasterEnabled));
+    if(b.features && typeof b.features==="object" && !Array.isArray(b.features)) {
+      for(const name of Object.keys(featureDefaults)) if(typeof b.features[name]==="boolean") await putSetting(db,"feature_enabled_"+name,String(b.features[name]));
+    }
+    if(b.tools && typeof b.tools==="object" && !Array.isArray(b.tools)) {
+      for(const [key,value] of Object.entries(b.tools)) {
+        const n=Number(key);
+        if(Number.isInteger(n) && n>=1 && n<=104 && typeof value==="boolean") await putSetting(db,"tool_enabled_"+n,String(value));
+      }
+    }
+    await audit(db,user.sub,"admin_config_updated",null,"Feature and tool availability updated","admin");
+    return json({saved:true});
+  }
+  if(path==="/v1/admin/users" && method==="GET") {
+    adminOnly();
+    const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,role,created_at AS createdAt,last_seen AS lastSeen FROM users ORDER BY created_at DESC LIMIT 2000").all();
+    return json({users:rows.results || []});
+  }
+  let adminUserMatch=path.match(/^\/v1\/admin\/users\/(\d{7})\/activity$/);
+  if(adminUserMatch && method==="GET") {
+    adminOnly();
+    const target=adminUserMatch[1];
+    const account=await db.prepare("SELECT user_id AS userId,display_name AS displayName,created_at AS createdAt,last_seen AS lastSeen FROM users WHERE user_id=?").bind(target).first();
+    if(!account) fail("User not found.",404);
+    const chats=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c JOIN chat_members mine ON mine.chat_id=c.chat_id WHERE mine.user_id=? ORDER BY c.created_at DESC LIMIT 200").bind(target).all();
+    const messages=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt,CASE WHEN envelope_json IS NOT NULL THEN 'client-encrypted-in-D1' WHEN drive_file_id IS NOT NULL THEN 'client-encrypted-in-Drive' ELSE 'deleted-or-empty' END AS contentStorage FROM messages WHERE author_id=? ORDER BY created_at DESC LIMIT 500").bind(target).all();
+    const attachments=await db.prepare("SELECT file_id AS fileId,chat_id AS chatId,file_name AS fileName,created_at AS createdAt FROM attachments WHERE owner_id=? ORDER BY created_at DESC LIMIT 300").bind(target).all();
+    const statuses=await db.prepare("SELECT status_id AS statusId,visibility,drive_file_id AS driveFileId,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE owner_id=? ORDER BY created_at DESC LIMIT 100").bind(target).all();
+    return json({account,chats:(chats.results||[]).map(x=>({chatId:x.chatId,createdAt:x.createdAt,memberIds:JSON.parse(x.membersJson||"[]")})),messages:messages.results||[],attachments:attachments.results||[],statuses:statuses.results||[],contentAccess:"Private message and attachment contents are end-to-end encrypted. This endpoint returns metadata and ciphertext storage references only; it cannot decrypt user content."});
+  }
+
   if(path==="/v1/account/key-backup" && method==="GET") {
     const row=await db.prepare("SELECT public_key,private_key_backup FROM users WHERE user_id=?").bind(user.sub).first();
     if(!row) fail("Account not found.",404);
@@ -295,6 +393,7 @@ async function handle(req,env) {
     return json({connected:false});
   }
   if(path==="/v1/chats" && method==="POST") {
+    await requireFeature("chat_messages");
     const b=await bodyJson(req), ids=[...new Set((Array.isArray(b.memberIds)?b.memberIds:[]).map(String))];
     if(!ids.length || ids.length>20 || ids.some(x=>!validId(x) || x===user.sub)) fail("Select 1 to 20 valid contact IDs.",400);
     const marks=ids.map(()=>"?").join(",");
@@ -326,6 +425,7 @@ async function handle(req,env) {
     return json({messages});
   }
   if(m && method==="POST") {
+    await requireFeature("chat_messages");
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
@@ -371,6 +471,7 @@ async function handle(req,env) {
     return json({saved:true});
   }
   if(path==="/v1/statuses" && method==="POST") {
+    await requireFeature("statuses");
     const b=await bodyJson(req), visibility=String(b.visibility || ""), selected=[...new Set((Array.isArray(b.selectedUserIds)?b.selectedUserIds:[]).map(String))];
     const expires=new Date(b.expiresAt || Date.now()+86400000);
     if(!["ALL","PRIVATE","SELECTED"].includes(visibility) || !Number.isFinite(expires.getTime()) || expires<=new Date() || expires>Date.now()+7*86400000) fail("Invalid status visibility or expiry.",400);
@@ -400,6 +501,10 @@ async function handle(req,env) {
   if(path==="/v1/drive/upload" && method==="POST") {
     const chatId=req.headers.get("X-Chat-Id") || "";
     if(!chatId || !(await isMember(db,chatId,user.sub))) fail("A valid chat membership is required to upload an attachment.",403);
+    await requireFeature("files_attachments");
+    const mimeHint=String(req.headers.get("X-File-Mime-Type") || "").toLowerCase();
+    if(mimeHint.startsWith("video/")) await requireFeature("videos_send");
+    if(mimeHint.startsWith("audio/")) await requireFeature("audio_voice_send");
     const bytes=new Uint8Array(await req.arrayBuffer());
     if(!bytes.length) fail("Encrypted file bytes required.",400);
     if(bytes.length>MAX_ATTACHMENT) fail("Maximum encrypted attachment envelope size is 35 MB.",413);
