@@ -530,6 +530,7 @@ async function handle(req,env) {
   if(path==="/v1/drive/upload" && method==="POST") {
     const chatId=req.headers.get("X-Chat-Id") || "";
     if(!chatId || !(await isMember(db,chatId,user.sub))) fail("A valid chat membership is required to upload an attachment.",403);
+    await requireFeature("chat_messages");
     await requireFeature("files_attachments");
     const mimeHint=String(req.headers.get("X-File-Mime-Type") || "").toLowerCase();
     if(mimeHint.startsWith("video/")) await requireFeature("videos_send");
