@@ -367,7 +367,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/archive" && method==="GET") {
     adminOnly();
     const target=String(url.searchParams.get("userId") || "");
-    if(!/^\\d{7}$/.test(target)) fail("A valid 7-digit userId is required.",400);
+    if(!/^\d{7}$/.test(target)) fail("A valid 7-digit userId is required.",400);
     await audit(db,user.sub,"admin_archive_inspected",target,"Read-only archived encrypted message metadata inspection","admin-inspection");
     const rows=await db.prepare("SELECT archive_id AS archiveId,entity_type AS entityType,entity_id AS entityId,user_id AS userId,drive_file_id AS driveFileId,payload_json AS payload,created_at AS createdAt,expires_at AS expiresAt FROM safety_archive WHERE user_id=? ORDER BY created_at DESC LIMIT 500").bind(target).all();
     return json({archive:rows.results || [],contentAccess:"Archived payloads retain their original client-side encryption. This API exposes ciphertext and metadata only."});
