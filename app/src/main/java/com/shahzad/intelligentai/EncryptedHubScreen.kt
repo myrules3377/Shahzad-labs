@@ -666,7 +666,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                         }
                                     }
                                 }
-                                IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy && (!featureFlagsLoaded || featureFlags.optBoolean("files_attachments", true))) {
+                                IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy && (!featureFlagsLoaded || (featureFlags.optBoolean("chat_messages", true) && featureFlags.optBoolean("files_attachments", true)))) {
                                     Icon(Icons.Default.AttachFile, contentDescription = "Attach encrypted file")
                                 }
                                 Button(enabled = messageText.isNotBlank() && !busy && (!featureFlagsLoaded || featureFlags.optBoolean("chat_messages", true)), onClick = {
