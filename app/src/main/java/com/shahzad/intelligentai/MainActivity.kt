@@ -427,7 +427,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val serverUrl = vault.get("hub_backend_url").orEmpty()
+    val serverUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
     val chatAccessToken = accessToken?.takeIf { it.isNotBlank() }
         ?: vault.get("account_${userId}_access_token").orEmpty()
         .ifBlank { vault.get("session_access_token").orEmpty() }
