@@ -70,53 +70,6 @@ object AdminAttemptGuard {
     }
 }
 
-object LocalOwnerAccess {
-    private const val ITERATIONS = 210_000
-    private const val SALT_KEY = "local_owner_salt"
-    private const val HASH_KEY = "local_owner_hash"
-    private const val ENABLED_KEY = "local_owner_enabled"
-
-    fun isEnabled(vault: SecureVault): Boolean = vault.get(ENABLED_KEY) == "true"
-    fun isConfigured(vault: SecureVault): Boolean = vault.has(SALT_KEY) && vault.has(HASH_KEY)
-
-    fun setEnabled(vault: SecureVault, enabled: Boolean) {
-        vault.put(ENABLED_KEY, enabled.toString())
-    }
-
-    fun create(vault: SecureVault, first: CharArray, confirm: CharArray) {
-        try {
-            require(first.size >= 8) { "Local admin code kam az kam 8 characters ka hona chahiye." }
-            require(MessageDigest.isEqual(first.concatToString().toByteArray(), confirm.concatToString().toByteArray())) {
-                "Dono codes match nahi karte."
-            }
-            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            val spec = PBEKeySpec(first, salt, ITERATIONS, 256)
-            val hash = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
-                finally { spec.clearPassword() }
-            vault.put(SALT_KEY, android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
-            vault.put(HASH_KEY, android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
-            vault.put(ENABLED_KEY, "true")
-        } finally {
-            first.fill('\u0000')
-            confirm.fill('\u0000')
-        }
-    }
-
-    fun verify(vault: SecureVault, code: CharArray): Boolean {
-        return try {
-            val saltText = vault.get(SALT_KEY) ?: return false
-            val hashText = vault.get(HASH_KEY) ?: return false
-            val salt = android.util.Base64.decode(saltText, android.util.Base64.NO_WRAP)
-            val expected = android.util.Base64.decode(hashText, android.util.Base64.NO_WRAP)
-            val spec = PBEKeySpec(code, salt, ITERATIONS, 256)
-            val actual = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
-                finally { spec.clearPassword() }
-            MessageDigest.isEqual(expected, actual)
-        } catch (_: Exception) { false }
-        finally { code.fill('\u0000') }
-    }
-}
-
 object LocalAuthStore {
     private const val ITERATIONS = 210_000
     private const val KEY_BITS = 256
@@ -199,18 +152,6 @@ object LocalAuthStore {
         vault.put("session_photo_uri", "")
         vault.put("session_role", "ADMIN")
         return AppSession("admin", "Administrator", null, AppRole.ADMIN, token)
-    }
-
-    fun startLocalAdminSession(vault: SecureVault): AppSession {
-        vault.put("session_active", "true")
-        vault.put("session_user_id", "local-owner")
-        vault.put("session_display_name", "Administrator")
-        vault.put("session_photo_uri", "")
-        vault.put("session_role", "ADMIN")
-        vault.put("session_local_admin", "true")
-        vault.remove("session_admin_token")
-        vault.remove("session_access_token")
-        return AppSession("local-owner", "Administrator", null, AppRole.ADMIN, null)
     }
 
     fun logout(vault: SecureVault) {
@@ -537,7 +478,7 @@ object AdminAuthClient {
                 connection.readTimeout = 10_000
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
-                val body = org.json.JSONObject().put("masterCode", masterCode).toString()
+                val body = org.json.JSONObject().put("adminCode", masterCode).toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
