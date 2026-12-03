@@ -4,7 +4,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Chat-Id,X-File-Name,X-File-Mime-Type,X-File-Original-Size",
   "Access-Control-Max-Age": "86400"
 };
-const ISSUER = "shahzad-prime";
+const ISSUER = "shahzad-premium"; // Keep the established issuer so existing sessions remain valid.
 const MAX_ATTACHMENT = 35 * 1024 * 1024;
 const sockets = new Map();
 
@@ -457,6 +457,7 @@ async function handle(req,env) {
     return json({messages});
   }
   if(m && method==="POST") {
+    if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts are read-only and cannot send messages as users.",403);
     await requireFeature("chat_messages");
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
     const b=await bodyJson(req), envelope=b.envelope;
