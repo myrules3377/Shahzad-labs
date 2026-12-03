@@ -196,6 +196,8 @@ fun AuthGatewayScreen(
     var adminPassword by remember { mutableStateOf("") }
     var adminSetupToken by remember { mutableStateOf("") }
     var adminSetupConfigured by remember { mutableStateOf(false) }
+    var adminLegacyConfigured by remember { mutableStateOf(false) }
+    var legacyAdminCode by remember { mutableStateOf("") }
     var adminSetupChecked by remember { mutableStateOf(false) }
     var cooldownRemaining by remember { mutableLongStateOf(AdminAttemptGuard.remainingMs(vault)) }
     LaunchedEffect(cooldownRemaining) {
@@ -242,7 +244,10 @@ fun AuthGatewayScreen(
                         if (adminMode) {
                             adminSetupChecked = false
                             runCatching { HubApi.adminSetupStatus(serverUrl) }
-                                .onSuccess { adminSetupConfigured = it.optBoolean("configured", false) }
+                                .onSuccess {
+                                    adminSetupConfigured = it.optBoolean("configured", false)
+                                    adminLegacyConfigured = it.optBoolean("legacyConfigured", false)
+                                }
                                 .onFailure { error = it.message ?: "Admin setup status check failed." }
                             adminSetupChecked = true
                         }
@@ -252,6 +257,13 @@ fun AuthGatewayScreen(
                         CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                     } else if (!adminSetupConfigured) {
                         Text("First-time single Admin setup", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                        if (adminLegacyConfigured) {
+                            Text("Existing Admin setup detected. Enter the previous Admin Code once to migrate it to your new Gmail + custom code.",
+                                color = Color(0xFFFFD58A), fontSize = 11.sp)
+                            OutlinedTextField(legacyAdminCode, { legacyAdminCode = it.take(128); error = "" },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Previous Admin Code (migration only)") },
+                                visualTransformation = PasswordVisualTransformation())
+                        }
                         OutlinedTextField(adminEmail, { adminEmail = it.trim().take(254); error = "" },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Admin Gmail address") })
                         OutlinedTextField(adminPassword, { adminPassword = it; error = "" },
@@ -267,15 +279,16 @@ fun AuthGatewayScreen(
                             color = Color(0xFFBCE8E4), fontSize = 10.sp)
                         Button(
                             enabled = !busy && adminEmail.endsWith("@gmail.com", ignoreCase = true) &&
-                                adminPassword.length >= 10 && masterCode.length in 4..12 && adminSetupToken.isNotBlank(),
+                                adminPassword.length >= 10 && masterCode.length in 4..12 && adminSetupToken.isNotBlank() &&
+                                (!adminLegacyConfigured || legacyAdminCode.isNotBlank()),
                             onClick = {
                                 busy = true; error = ""
                                 scope.launch {
                                     try {
-                                        val result = HubApi.adminSetup(serverUrl, adminSetupToken, adminEmail, adminPassword, masterCode)
+                                        val result = HubApi.adminSetup(serverUrl, adminSetupToken, adminEmail, adminPassword, masterCode, legacyAdminCode)
                                         val token = result.getString("accessToken")
                                         adminSetupConfigured = true
-                                        adminPassword = ""; adminSetupToken = ""; masterCode = ""
+                                        adminPassword = ""; adminSetupToken = ""; masterCode = ""; legacyAdminCode = ""
                                         onAuthenticated(LocalAuthStore.startAdminSession(vault, token, serverUrl))
                                     } catch (e: Exception) {
                                         error = e.message ?: "Admin setup failed."
@@ -317,7 +330,7 @@ fun AuthGatewayScreen(
                         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Verifying..." else "Unlock administrator") }
                     }
                     TextButton(onClick = {
-                        adminMode = false; masterCode = ""; adminPassword = ""; adminSetupToken = ""; error = ""
+                        adminMode = false; masterCode = ""; adminPassword = ""; adminSetupToken = ""; legacyAdminCode = ""; error = ""
                     }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         Text("Back to user login", color = Color(0xFF9DEBE3))
                     }
