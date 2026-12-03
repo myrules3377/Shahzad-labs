@@ -108,6 +108,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var editText by remember { mutableStateOf("") }
     var reactionComment by remember { mutableStateOf("") }
     var reactionTarget by remember { mutableStateOf<String?>(null) }
+    var featureFlags by remember { mutableStateOf(JSONObject()) }
+    var featureFlagsLoaded by remember { mutableStateOf(false) }
+
     var refresh by remember { mutableIntStateOf(0) }
     var realtimeTick by remember { mutableIntStateOf(0) }
     var serverConnected by remember { mutableStateOf(false) }
@@ -201,6 +204,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
     LaunchedEffect(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        runCatching { HubApi.features(baseUrl, token) }
+            .onSuccess { featureFlags = it.optJSONObject("features") ?: JSONObject(); featureFlagsLoaded = true }
+            .onFailure { featureFlagsLoaded = false }
         var cursor = 0L
         while (true) {
             try {
@@ -367,6 +373,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 require(bytes.size <= 25 * 1024 * 1024) { "Is version mein har audio/video/file ki maximum size 25 MB hai." }
                 val fileName = displayFileName(context, uri)
                 val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                require(featureFlags.optBoolean("files_attachments", true)) { "Admin ne Files / Attachments feature OFF ki hui hai." }
+                if (mime.startsWith("video/", true)) require(featureFlags.optBoolean("videos_send", true)) { "Admin ne Videos Send OFF kiya hua hai." }
+                if (mime.startsWith("audio/", true)) require(featureFlags.optBoolean("audio_voice_send", true)) { "Admin ne Audio / Voice Send OFF kiya hua hai." }
                 val keys = getRecipientKeys(chat.members)
                 val encryptedEnvelope = MessageCrypto.encryptBytes(bytes, keys)
                     .put("contentType", mime)
@@ -652,10 +661,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                         }
                                     }
                                 }
-                                IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                                IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy && (!featureFlagsLoaded || featureFlags.optBoolean("files_attachments", true))) {
                                     Icon(Icons.Default.AttachFile, contentDescription = "Attach encrypted file")
                                 }
-                                Button(enabled = messageText.isNotBlank() && !busy, onClick = {
+                                Button(enabled = messageText.isNotBlank() && !busy && (!featureFlagsLoaded || featureFlags.optBoolean("chat_messages", true)), onClick = {
                                     runAction {
                                         val chat = selectedChat!!
                                         val keys = getRecipientKeys(chat.members)
@@ -696,7 +705,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         }
                         OutlinedTextField(statusText, { statusText = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
                             label = { Text("Encrypted status text") })
-                        Button(enabled = statusText.isNotBlank() && !busy, onClick = {
+                        Button(enabled = statusText.isNotBlank() && !busy && (!featureFlagsLoaded || featureFlags.optBoolean("statuses", true)), onClick = {
                             runAction {
                                 val selected = when (statusVisibility) {
                                     "PRIVATE" -> emptyList()
