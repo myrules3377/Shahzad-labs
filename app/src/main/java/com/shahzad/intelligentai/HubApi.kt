@@ -206,13 +206,29 @@ object HubApi {
     suspend fun adminSetupStatus(baseUrl: String): Boolean =
         request(baseUrl, "", "GET", "/v1/admin/setup/status").optBoolean("configured", false)
 
-    suspend fun adminSetup(baseUrl: String, setupToken: String, newCode: String): String =
-        request(baseUrl, "", "POST", "/v1/admin/setup",
-            JSONObject().put("setupToken", setupToken).put("newMasterCode", newCode)).getString("accessToken")
+    suspend fun adminSetupStatus(baseUrl: String): JSONObject =
+        request(baseUrl, "", "GET", "/v1/admin/setup/status")
 
-    suspend fun adminUnlock(baseUrl: String, masterCode: String): String =
+    suspend fun adminSetup(baseUrl: String, setupToken: String, email: String, password: String, adminCode: String): JSONObject =
+        request(baseUrl, "", "POST", "/v1/admin/setup",
+            JSONObject().put("setupToken", setupToken).put("email", email)
+                .put("password", password).put("adminCode", adminCode))
+
+    suspend fun adminUnlock(baseUrl: String, adminCode: String): String =
         request(baseUrl, "", "POST", "/v1/admin/unlock",
-            JSONObject().put("masterCode", masterCode)).getString("accessToken")
+            JSONObject().put("adminCode", adminCode)).getString("accessToken")
+
+    suspend fun adminConfig(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/config")
+
+    suspend fun updateAdminConfig(baseUrl: String, token: String, changes: JSONObject): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/admin/config", changes)
+
+    suspend fun adminUsers(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/admin/users").optJSONArray("users") ?: JSONArray()
+
+    suspend fun adminUserActivity(baseUrl: String, token: String, userId: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/users/$userId/activity")
 
     suspend fun adminDriveStatus(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/drive/status")
