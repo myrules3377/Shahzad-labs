@@ -82,7 +82,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val baseUrl = vault.get("hub_backend_url").orEmpty()
+    val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
     val token = accessToken?.takeIf { it.isNotBlank() }
         ?: vault.get("account_${userId}_access_token").orEmpty()
         .ifBlank { vault.get("session_access_token").orEmpty() }
@@ -202,7 +202,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     LaunchedEffect(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
         var cursor = 0L
-        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+        while (true) {
             try {
                 val result = HubApi.pollRealtime(baseUrl, token, cursor)
                 val events = result.optJSONArray("events") ?: JSONArray()
