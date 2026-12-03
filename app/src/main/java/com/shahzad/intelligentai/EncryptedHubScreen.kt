@@ -437,7 +437,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 label = { Text("Contact 7-digit ID") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                             )
-                            Button(enabled = contactId.length == 7 && !busy, onClick = {
+                            Button(enabled = contactId.length == 7 && !busy && (!featureFlagsLoaded || featureFlags.optBoolean("chat_messages", true)), onClick = {
                                 runAction {
                                     require(contactId != userId) { "Apna ID contact ke taur par select nahi kar sakte." }
                                     val results = HubApi.searchUsers(baseUrl, token, contactId)
