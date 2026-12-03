@@ -181,6 +181,11 @@ object HubApi {
     suspend fun statuses(baseUrl: String, token: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/statuses").optJSONArray("statuses") ?: JSONArray()
 
+    suspend fun pollRealtime(baseUrl: String, token: String, afterEventId: Long): JSONObject {
+        val safeCursor = afterEventId.coerceAtLeast(0L)
+        return request(baseUrl, token, "GET", "/v1/realtime/poll?after=$safeCursor")
+    }
+
     fun connectRealtime(baseUrl: String, token: String, onEvent: (JSONObject) -> Unit): WebSocket {
         val wsBase = baseUrl.trim().trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
         val request = Request.Builder().url("$wsBase/v1/realtime").header("Authorization", "Bearer $token").build()
