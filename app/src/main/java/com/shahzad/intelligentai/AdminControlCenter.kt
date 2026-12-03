@@ -195,7 +195,7 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
                 Text("Uploaded files", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                 for (i in 0 until attachments.length()) {
                     val file = attachments.optJSONObject(i) ?: continue
-                    Text("${file.optString("fileName")} • ${file.optString("createdAt")} • ${file.optString("fileId")}",
+                    Text("${file.optString("fileName")} • ${file.optString("mimeType")} • ${file.optLong("size")} bytes • ${file.optString("createdAt")} • ${file.optString("fileId")}",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("Status records", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
