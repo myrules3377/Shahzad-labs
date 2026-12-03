@@ -76,7 +76,7 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("All Agent AI Tools", fontWeight = FontWeight.SemiBold)
-                    Text(if (config.optBoolean("toolsMasterEnabled", true)) "Master switch: ON" else "Master switch: OFF",
+                    Text(if (config.optBoolean("toolsMasterEnabled", false)) "Master switch: ON" else "Master switch: OFF",
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
