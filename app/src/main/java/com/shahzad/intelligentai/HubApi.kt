@@ -221,6 +221,13 @@ object HubApi {
     suspend fun adminConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/config")
 
+    suspend fun features(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/features")
+
+    suspend fun authorizeTool(baseUrl: String, token: String, toolNumber: Int): Boolean =
+        request(baseUrl, token, "POST", "/v1/tools/authorize",
+            JSONObject().put("toolNumber", toolNumber)).optBoolean("allowed", false)
+
     suspend fun updateAdminConfig(baseUrl: String, token: String, changes: JSONObject): JSONObject =
         request(baseUrl, token, "PATCH", "/v1/admin/config", changes)
 
