@@ -291,12 +291,12 @@ async function handle(req,env) {
   async function toolEnabled(number) {
     const master=await setting(db,"tools_master_enabled");
     const individual=await setting(db,"tool_enabled_"+number);
-    return (master===null || master==="true") && (individual===null || individual==="true");
+    return master==="true" && (individual===null || individual==="true");
   }
   if(path==="/v1/features" && method==="GET") {
     const features={};
     for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
-    const master=(await setting(db,"tools_master_enabled"))!=="false";
+    const master=(await setting(db,"tools_master_enabled"))==="true";
     return json({features,toolsMasterEnabled:master});
   }
   if(path==="/v1/tools/authorize" && method==="POST") {
@@ -316,7 +316,7 @@ async function handle(req,env) {
       const stored=await setting(db,"tool_enabled_"+i);
       tools[String(i)]=stored===null ? true : stored==="true";
     }
-    return json({features,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))!=="false",tools});
+    return json({features,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))==="true",tools});
   }
   if(path==="/v1/admin/config" && method==="PATCH") {
     adminOnly();
@@ -346,7 +346,7 @@ async function handle(req,env) {
     const account=await db.prepare("SELECT user_id AS userId,display_name AS displayName,created_at AS createdAt,last_seen AS lastSeen FROM users WHERE user_id=?").bind(target).first();
     if(!account) fail("User not found.",404);
     const chats=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c JOIN chat_members mine ON mine.chat_id=c.chat_id WHERE mine.user_id=? ORDER BY c.created_at DESC LIMIT 200").bind(target).all();
-    const messages=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt,CASE WHEN envelope_json IS NOT NULL THEN 'client-encrypted-in-D1' WHEN drive_file_id IS NOT NULL THEN 'client-encrypted-in-Drive' ELSE 'deleted-or-empty' END AS contentStorage FROM messages WHERE author_id=? ORDER BY created_at DESC LIMIT 500").bind(target).all();
+    const messages=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt,CASE WHEN envelope_json IS NOT NULL THEN 'client-encrypted-in-D1' WHEN drive_file_id IS NOT NULL THEN 'client-encrypted-in-Drive' ELSE 'deleted-or-empty' END AS contentStorage FROM messages undefined").bind(target).all();
     const attachmentRows=await db.prepare("SELECT file_id AS fileId,chat_id AS chatId,file_name AS fileName,created_at AS createdAt FROM attachments WHERE owner_id=? ORDER BY created_at DESC LIMIT 300").bind(target).all();
     const attachments=[];
     for(const file of (attachmentRows.results || [])) {
