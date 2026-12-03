@@ -533,11 +533,13 @@ async function handle(req,env) {
     if(!bytes.length) fail("Encrypted file bytes required.",400);
     if(bytes.length>MAX_ATTACHMENT) fail("Maximum encrypted attachment envelope size is 35 MB.",413);
     const name=cleanName(req.headers.get("X-File-Name")), mime=String(req.headers.get("X-File-Mime-Type") || "application/octet-stream").slice(0,120);
+    const parsedOriginalSize=Number(req.headers.get("X-File-Original-Size") || bytes.length);
+    const originalSize=Number.isSafeInteger(parsedOriginalSize) && parsedOriginalSize>=0 && parsedOriginalSize<=25*1024*1024 ? parsedOriginalSize : bytes.length;
     const file=await driveWrite(db,env,user.sub+"-"+Date.now()+"-"+name+".enc",bytes,"application/octet-stream");
     await db.prepare("INSERT INTO attachments(file_id,chat_id,owner_id,file_name) VALUES(?,?,?,?)").bind(file.id,chatId,user.sub,name).run();
-    await putSetting(db,"attachment_meta:"+file.id,JSON.stringify({mimeType:mime,size:bytes.length,driveMimeType:file.mimeType || "application/octet-stream"}));
+    await putSetting(db,"attachment_meta:"+file.id,JSON.stringify({mimeType:mime,size:originalSize,encryptedSize:bytes.length,driveMimeType:file.mimeType || "application/octet-stream"}));
     await emit(db,await chatMembers(db,chatId),{type:"attachment_uploaded",chatId,fileId:file.id,ownerId:user.sub});
-    return json({fileId:file.id,name,size:bytes.length,mimeType:mime},201);
+    return json({fileId:file.id,name,size:originalSize,encryptedSize:bytes.length,mimeType:mime},201);
   }
   m=path.match(/^\/v1\/drive\/files\/([^/]+)$/);
   if(m && method==="GET") {
