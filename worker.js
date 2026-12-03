@@ -1,7 +1,7 @@
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Chat-Id,X-File-Name,X-File-Mime-Type",
+  "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Chat-Id,X-File-Name,X-File-Mime-Type,X-File-Original-Size",
   "Access-Control-Max-Age": "86400"
 };
 const ISSUER = "shahzad-premium";
