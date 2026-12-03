@@ -128,7 +128,7 @@ object LocalAuthStore {
         val role = if (vault.get("session_role") == "ADMIN") AppRole.ADMIN else AppRole.USER
         if (id.isBlank() || name.isBlank()) return null
         val localAdminSession = role == AppRole.ADMIN && vault.get("session_local_admin") == "true"
-        if (role == AppRole.ADMIN && !localAdminSession && vault.get("session_admin_token").isNullOrBlank()) return null
+        if (role == AppRole.ADMIN && (localAdminSession || vault.get("session_admin_token").isNullOrBlank())) return null
         if (role == AppRole.USER && !vault.has("account_${id}_password_hash")) return null
         val token = if (role == AppRole.ADMIN) vault.get("session_admin_token") else vault.get("session_access_token")
         return AppSession(id, name, vault.get("session_photo_uri"), role, token)
@@ -249,11 +249,13 @@ fun AuthGatewayScreen(
     var password by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<String?>(null) }
     // Endpoint is internal app configuration, never a user/admin form field.
-    val serverUrl = remember { vault.get("hub_backend_url").orEmpty().trim().trimEnd('/') }
+    val serverUrl = remember { vault.get("hub_backend_url").orEmpty().trim().trimEnd('/').ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" } }
     var masterCode by remember { mutableStateOf("") }
-    var useLocalAdmin by remember { mutableStateOf(LocalOwnerAccess.isEnabled(vault)) }
-    var localCode by remember { mutableStateOf("") }
-    var localConfirm by remember { mutableStateOf("") }
+    var adminEmail by remember { mutableStateOf("") }
+    var adminPassword by remember { mutableStateOf("") }
+    var adminSetupToken by remember { mutableStateOf("") }
+    var adminSetupConfigured by remember { mutableStateOf(false) }
+    var adminSetupChecked by remember { mutableStateOf(false) }
     var cooldownRemaining by remember { mutableLongStateOf(AdminAttemptGuard.remainingMs(vault)) }
     LaunchedEffect(cooldownRemaining) {
         while (cooldownRemaining > 0L) {
@@ -295,105 +297,87 @@ fun AuthGatewayScreen(
                 )
 
                 if (adminMode) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Local Admin Access", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Device-only code; online server features need separate authorization.",
-                                color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                    LaunchedEffect(adminMode) {
+                        if (adminMode) {
+                            adminSetupChecked = false
+                            runCatching { HubApi.adminSetupStatus(serverUrl) }
+                                .onSuccess { adminSetupConfigured = it.optBoolean("configured", false) }
+                                .onFailure { error = it.message ?: "Admin setup status check failed." }
+                            adminSetupChecked = true
                         }
-                        Switch(checked = useLocalAdmin, onCheckedChange = { enabled ->
-                            useLocalAdmin = enabled
-                            LocalOwnerAccess.setEnabled(vault, enabled)
-                            localCode = ""; localConfirm = ""; error = ""
-                        })
                     }
-                    if (useLocalAdmin) {
-                        if (!LocalOwnerAccess.isConfigured(vault)) {
-                            OutlinedTextField(localCode, { localCode = it; error = "" },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                label = { Text("Create local admin code (8+ characters)") },
-                                visualTransformation = PasswordVisualTransformation())
-                            OutlinedTextField(localConfirm, { localConfirm = it; error = "" },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                label = { Text("Confirm local admin code") },
-                                visualTransformation = PasswordVisualTransformation())
-                            Button(enabled = localCode.length >= 8 && localConfirm.isNotBlank(),
-                                onClick = {
+                    Text("Server-verified administrator access", color = Color(0xFFBCE8E4), fontSize = 11.sp)
+                    if (!adminSetupChecked) {
+                        CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    } else if (!adminSetupConfigured) {
+                        Text("First-time single Admin setup", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                        OutlinedTextField(adminEmail, { adminEmail = it.trim().take(254); error = "" },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Admin Gmail address") })
+                        OutlinedTextField(adminPassword, { adminPassword = it; error = "" },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Admin account password (10+ characters)") },
+                            visualTransformation = PasswordVisualTransformation())
+                        OutlinedTextField(masterCode, { masterCode = it.filter(Char::isLetterOrDigit).take(12); error = "" },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Your simple Admin Code (4–12 letters/digits)") },
+                            visualTransformation = PasswordVisualTransformation())
+                        OutlinedTextField(adminSetupToken, { adminSetupToken = it; error = "" },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("One-time Cloudflare setup authorization token") },
+                            visualTransformation = PasswordVisualTransformation())
+                        Text("Setup authorization token sirf pehli registration ke liye hai. Admin Code aap khud set karenge; baad mein unlock ke liye sirf woh code use hoga.",
+                            color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                        Button(
+                            enabled = !busy && adminEmail.endsWith("@gmail.com", ignoreCase = true) &&
+                                adminPassword.length >= 10 && masterCode.length in 4..12 && adminSetupToken.isNotBlank(),
+                            onClick = {
+                                busy = true; error = ""
+                                scope.launch {
                                     try {
-                                        LocalOwnerAccess.create(vault, localCode.toCharArray(), localConfirm.toCharArray())
-                                        localCode = ""; localConfirm = ""
-                                        error = "Local Admin Access enabled. Ab apne code se login karein."
-                                    } catch (e: Exception) { error = e.message ?: "Local code setup failed." }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Save and enable local access") }
-                        } else {
-                            OutlinedTextField(localCode, { localCode = it; error = "" },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                label = { Text("Local administrator code") },
-                                visualTransformation = PasswordVisualTransformation())
-                            Button(enabled = localCode.isNotBlank(), onClick = {
-                                val remaining = AdminAttemptGuard.remainingMs(vault)
-                                if (remaining > 0L) {
-                                    error = "Too many incorrect codes. Wait ${(remaining + 999L) / 1000L} seconds."
-                                } else if (LocalOwnerAccess.verify(vault, localCode.toCharArray())) {
-                                    AdminAttemptGuard.clear(vault)
-                                    onAuthenticated(LocalAuthStore.startLocalAdminSession(vault))
-                                } else {
-                                    val waitMs = AdminAttemptGuard.recordFailure(vault)
-                                    error = if (waitMs > 0L) "7 incorrect attempts. Access paused for ${waitMs / 1000L} seconds."
-                                        else "Local admin code incorrect."
+                                        val result = HubApi.adminSetup(serverUrl, adminSetupToken, adminEmail, adminPassword, masterCode)
+                                        val token = result.getString("accessToken")
+                                        adminSetupConfigured = true
+                                        adminPassword = ""; adminSetupToken = ""; masterCode = ""
+                                        onAuthenticated(LocalAuthStore.startAdminSession(vault, token, serverUrl))
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Admin setup failed."
+                                    } finally {
+                                        adminPassword = ""; adminSetupToken = ""; busy = false
+                                    }
                                 }
-                                localCode = ""
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Unlock local administrator") }
-                        }
+                            }, modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (busy) "Creating locked Admin..." else "Create the one permanent Admin") }
                     } else {
-                    OutlinedTextField(
-                        value = masterCode,
-                        onValueChange = { masterCode = it; error = "" },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Secret administrator code") },
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                    if (cooldownRemaining > 0L) {
-                        Text("Too many incorrect codes. Try again in ${(cooldownRemaining + 999L) / 1000L} seconds.",
+                        Text("Admin registration permanently locked", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                        OutlinedTextField(masterCode, { masterCode = it.filter(Char::isLetterOrDigit).take(12); error = "" },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Your custom Admin Code") },
+                            visualTransformation = PasswordVisualTransformation())
+                        if (cooldownRemaining > 0L) Text(
+                            "Too many incorrect attempts. Wait " + ((cooldownRemaining + 999L) / 1000L) + " seconds.",
                             color = Color(0xFFFFD58A), fontSize = 12.sp)
-                    }
-                    Button(
-                        enabled = !busy && masterCode.isNotBlank() && cooldownRemaining <= 0L,
-                        onClick = {
-                            error = ""
-                            cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
-                            if (cooldownRemaining > 0L) {
+                        Button(enabled = !busy && masterCode.isNotBlank() && cooldownRemaining <= 0L, onClick = {
+                            val remaining = AdminAttemptGuard.remainingMs(vault)
+                            if (remaining > 0L) {
                                 error = "Please wait before trying again."
-                            } else if (serverUrl.isBlank()) {
-                                error = "Admin server is not configured in this app build. The server address must be provisioned internally; no URL is entered here."
                             } else {
-                                busy = true
+                                busy = true; error = ""
                                 scope.launch {
                                     try {
                                         val token = HubApi.adminUnlock(serverUrl, masterCode)
-                                        AdminAttemptGuard.clear(vault)
-                                        cooldownRemaining = 0L
+                                        AdminAttemptGuard.clear(vault); cooldownRemaining = 0L
                                         onAuthenticated(LocalAuthStore.startAdminSession(vault, token, serverUrl))
                                     } catch (e: Exception) {
                                         val waitMs = AdminAttemptGuard.recordFailure(vault)
                                         cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
-                                        error = if (waitMs > 0L) {
-                                            "7 incorrect attempts. Access paused for ${waitMs / 1000L} seconds."
-                                        } else {
-                                            e.message ?: "Administrator verification failed."
-                                        }
+                                        error = if (waitMs > 0L) "Local retry lock activated for " + (waitMs / 1000L) + " seconds."
+                                            else e.message ?: "Admin verification failed."
                                     } finally {
-                                        masterCode = ""
-                                        busy = false
+                                        masterCode = ""; busy = false
                                     }
                                 }
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (busy) "Verifying..." else "Unlock administrator") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Verifying..." else "Unlock administrator") }
                     }
-                    TextButton(onClick = { adminMode = false; masterCode = ""; localCode = ""; localConfirm = ""; error = "" }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    TextButton(onClick = {
+                        adminMode = false; masterCode = ""; adminPassword = ""; adminSetupToken = ""; error = ""
+                    }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         Text("Back to user login", color = Color(0xFF9DEBE3))
                     }
                 } else {
