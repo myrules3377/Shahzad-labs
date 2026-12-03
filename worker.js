@@ -207,7 +207,8 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/setup/status" && method==="GET") {
     const email=await setting(db,"admin_email");
-    return json({configured:!!email,adminEmail:email ? email.replace(/^(.{2}).*(@gmail\.com)$/i,"$1••••$2") : null});
+    const configured=!!email || !!(await setting(db,"admin_setup_completed_at")) || !!(await setting(db,"admin_master_hash"));
+    return json({configured,adminEmail:email ? email.replace(/^(.{2}).*(@gmail\.com)$/i,"$1••••$2") : null});
   }
   if(path==="/v1/admin/setup" && method==="POST") {
     const b=await bodyJson(req);
