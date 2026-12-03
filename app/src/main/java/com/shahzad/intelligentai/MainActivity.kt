@@ -436,6 +436,34 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var activeSpeechId by remember { mutableStateOf<String?>(null) }
+    var agentTtsReady by remember { mutableStateOf(false) }
+    val agentTts = remember(context) { TextToSpeech(context) { status -> agentTtsReady = status == TextToSpeech.SUCCESS } }
+    DisposableEffect(agentTts) {
+        agentTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { activeSpeechId = null }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { activeSpeechId = null }
+        })
+        onDispose { agentTts.stop(); agentTts.shutdown() }
+    }
+    fun speakAgentMessage(messageId: String, text: String) {
+        if (activeSpeechId == messageId) {
+            agentTts.stop()
+            activeSpeechId = null
+        } else if (agentTtsReady && text.isNotBlank()) {
+            val locale = when {
+                Regex("[\\u0600-\\u06FF]").containsMatchIn(text) -> java.util.Locale("ur", "PK")
+                Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> java.util.Locale("hi", "IN")
+                else -> java.util.Locale.US
+            }
+            if (agentTts.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE) {
+                activeSpeechId = messageId
+                agentTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, messageId)
+            } else Toast.makeText(context, "Selected device TTS language available nahi.", Toast.LENGTH_SHORT).show()
+        } else Toast.makeText(context, "Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
+    }
     val clipboard = LocalClipboardManager.current
     val serverUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
     val chatAccessToken = accessToken?.takeIf { it.isNotBlank() }
@@ -482,7 +510,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         }
                     } else {
                         Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
-                        if (message.role == "assistant") AgentSpeechButton(message.text)
+                        if (message.role == "assistant") AgentSpeechButton(activeSpeechId == message.id) { speakAgentMessage(message.id, message.text) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = {
                                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text))
@@ -586,7 +614,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 ) {
                     Column(Modifier.padding(15.dp)) {
                         if (reply.isNotBlank()) Text(ChatAnswerSanitizer.clean(reply), color = MaterialTheme.colorScheme.onSurface)
-                        if (reply.isNotBlank()) AgentSpeechButton(reply)
+                        if (reply.isNotBlank()) AgentSpeechButton(activeSpeechId == "agent-current-reply") { speakAgentMessage("agent-current-reply", reply) }
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
                         if (reply.isNotBlank()) ChatFeedbackCard(vault, userId, reply, serverUrl, chatAccessToken)
                     }
@@ -934,38 +962,13 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
 }
 
 @Composable
-private fun AgentSpeechButton(text: String) {
-    val context = LocalContext.current
-    var ready by remember { mutableStateOf(false) }
-    var speaking by remember { mutableStateOf(false) }
-    val engine = remember(context) { TextToSpeech(context) { status -> ready = status == TextToSpeech.SUCCESS } }
-    DisposableEffect(engine) {
-        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { speaking = false }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { speaking = false }
-        })
-        onDispose { engine.stop(); engine.shutdown() }
-    }
-    TextButton(onClick = {
-        if (speaking) { engine.stop(); speaking = false }
-        else if (ready && text.isNotBlank()) {
-            val locale = when {
-                Regex("[\\u0600-\\u06FF]").containsMatchIn(text) -> java.util.Locale("ur", "PK")
-                Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> java.util.Locale("hi", "IN")
-                else -> java.util.Locale.US
-            }
-            val result = engine.setLanguage(locale)
-            if (result >= TextToSpeech.LANG_AVAILABLE) {
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "agent-message")
-                speaking = true
-            } else Toast.makeText(context, "Selected device TTS language available nahi.", Toast.LENGTH_SHORT).show()
-        } else Toast.makeText(context, "Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
-    }) {
-        Icon(if (speaking) Icons.Default.Stop else Icons.Default.VolumeUp, contentDescription = if (speaking) "Stop reading" else "Read message", modifier = Modifier.size(16.dp))
+private fun AgentSpeechButton(isSpeaking: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(if (isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+            contentDescription = if (isSpeaking) "Stop reading" else "Read message",
+            modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
-        Text(if (speaking) "Stop voice" else "Listen", fontSize = 10.sp)
+        Text(if (isSpeaking) "Stop voice" else "Listen", fontSize = 10.sp)
     }
 }
 
