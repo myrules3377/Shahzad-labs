@@ -44,6 +44,7 @@ async function signToken(payload, secret) {
   return input+"."+b64u(sig);
 }
 async function verifyToken(token, env) {
+  if(typeof env.JWT_SECRET!=="string" || env.JWT_SECRET.length<32) fail("JWT_SECRET must contain at least 32 characters.",503);
   const p=String(token || "").split(".");
   if(p.length!==3) fail("Session is invalid or expired. Please sign in again.",401);
   let header,payload;
@@ -54,6 +55,7 @@ async function verifyToken(token, env) {
   return payload;
 }
 async function issueToken(user, env) {
+  if(typeof env.JWT_SECRET!=="string" || env.JWT_SECRET.length<32) fail("JWT_SECRET must contain at least 32 characters.",503);
   const now=Math.floor(Date.now()/1000);
   return signToken({sub:user.user_id,role:user.role,name:user.display_name,iss:ISSUER,iat:now,exp:now+7*86400},env.JWT_SECRET);
 }
@@ -206,7 +208,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/setup/status" && method==="GET") return json({configured:!!(await setting(db,"admin_master_hash"))});
   if(path==="/v1/admin/setup" && method==="POST") {
     const b=await bodyJson(req);
-    if(!safeEqual(b.setupToken,env.ADMIN_SETUP_TOKEN)) fail("One-time server setup token is invalid.",403);
+    if(typeof env.ADMIN_SETUP_TOKEN!=="string" || env.ADMIN_SETUP_TOKEN.length<24 || !safeEqual(b.setupToken,env.ADMIN_SETUP_TOKEN)) fail("One-time server setup token is invalid or not configured.",403);
     if(typeof b.newMasterCode!=="string" || b.newMasterCode.length<10 || b.newMasterCode.length>128) fail("Create a master code with at least 10 characters.",400);
     const hash=await hashPassword(b.newMasterCode);
     const result=await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_master_hash',?) ON CONFLICT(key) DO NOTHING").bind(hash).run();
