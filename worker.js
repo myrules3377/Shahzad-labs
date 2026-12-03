@@ -303,7 +303,10 @@ async function handle(req,env) {
     const features={};
     for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
     const tools={};
-    for(let i=1;i<=104;i++) tools[String(i)]=await toolEnabled(i);
+    for(let i=1;i<=104;i++) {
+      const stored=await setting(db,"tool_enabled_"+i);
+      tools[String(i)]=stored===null ? true : stored==="true";
+    }
     return json({features,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))!=="false",tools});
   }
   if(path==="/v1/admin/config" && method==="PATCH") {
