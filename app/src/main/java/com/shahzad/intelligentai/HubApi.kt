@@ -203,9 +203,6 @@ object HubApi {
         })
     }
 
-    suspend fun adminSetupStatus(baseUrl: String): Boolean =
-        request(baseUrl, "", "GET", "/v1/admin/setup/status").optBoolean("configured", false)
-
     suspend fun adminSetupStatus(baseUrl: String): JSONObject =
         request(baseUrl, "", "GET", "/v1/admin/setup/status")
 
