@@ -1,6 +1,17 @@
 package com.shahzad.intelligentai
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +31,10 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.ThumbDown
@@ -36,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +71,12 @@ private data class HubUiMessage(
 )
 private data class HubUiStatus(val id: String, val ownerId: String, val text: String, val createdAt: String)
 
+private fun messageSpeechLocale(text: String): Locale = when {
+    Regex("[\\u0600-\\u06FF]").containsMatchIn(text) -> Locale("ur", "PK")
+    Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> Locale("hi", "IN")
+    else -> Locale.US
+}
+
 @Composable
 fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?) {
     val context = LocalContext.current
@@ -69,6 +91,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var busy by remember { mutableStateOf(false) }
     var contactId by remember { mutableStateOf("") }
     var messageText by remember { mutableStateOf("") }
+    var speechLanguage by remember { mutableStateOf("ur-PK") }
+    var speechLanguageMenu by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+    var activeSpeechMessageId by remember { mutableStateOf<String?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
     var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
@@ -88,28 +115,106 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var trustRefresh by remember { mutableIntStateOf(0) }
     val hubMessageScrollState = rememberScrollState()
 
+    val speechRecognizer = remember(context) {
+        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        } else null
+    }
+    val speechEngine = remember(context) {
+        TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+
+    DisposableEffect(speechRecognizer) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) { listening = true }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { listening = false }
+            override fun onError(errorCode: Int) {
+                listening = false
+                if (errorCode != SpeechRecognizer.ERROR_NO_MATCH &&
+                    errorCode != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    Toast.makeText(context, "On-device speech recognition error ($errorCode).", Toast.LENGTH_SHORT).show()
+                }
+            }
+            override fun onResults(results: android.os.Bundle?) {
+                listening = false
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) messageText = spoken
+            }
+            override fun onPartialResults(partialResults: android.os.Bundle?) {
+                val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!partial.isNullOrBlank()) messageText = partial
+            }
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+        })
+        onDispose {
+            speechRecognizer?.destroy()
+        }
+    }
+
+    DisposableEffect(speechEngine) {
+        speechEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post {
+                    if (activeSpeechMessageId == utteranceId) activeSpeechMessageId = null
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post { activeSpeechMessageId = null }
+            }
+        })
+        onDispose {
+            speechEngine.stop()
+            speechEngine.shutdown()
+        }
+    }
+
+    val startVoiceCapture: () -> Unit = {
+        val recognizer = speechRecognizer
+        if (recognizer == null) {
+            Toast.makeText(context, "Is device par offline/on-device speech recognition available nahi hai.", Toast.LENGTH_LONG).show()
+        } else {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLanguage)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            runCatching {
+                recognizer.startListening(intent)
+                listening = true
+            }.onFailure {
+                listening = false
+                Toast.makeText(context, "Speech recognizer start nahi hua: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceCapture()
+        else Toast.makeText(context, "Voice input ke liye microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
+    }
+
     LaunchedEffect(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
-        while (true) {
-            val disconnected = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val connection = runCatching {
-                HubApi.connectRealtime(baseUrl, token) { event ->
-                    realtimeTick++
-                    if (event.optString("type") in setOf("connection_error", "connection_closed")) {
-                        disconnected.complete(Unit)
-                    }
-                }
-            }.getOrNull()
-            if (connection == null) {
-                kotlinx.coroutines.delay(2000)
-                continue
-            }
+        var cursor = 0L
+        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
             try {
-                disconnected.await()
-            } finally {
-                connection.close(1000, "Reconnect realtime channel")
+                val result = HubApi.pollRealtime(baseUrl, token, cursor)
+                val events = result.optJSONArray("events") ?: JSONArray()
+                for (index in 0 until events.length()) {
+                    val event = events.optJSONObject(index) ?: continue
+                    cursor = maxOf(cursor, event.optLong("eventId", cursor))
+                    realtimeTick++
+                }
+            } catch (_: Exception) {
+                // Polling retries automatically; chat requests still report their own errors.
             }
-            kotlinx.coroutines.delay(2000)
+            kotlinx.coroutines.delay(2500)
         }
     }
 
@@ -421,6 +526,33 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                                     Icon(Icons.Default.ContentCopy, contentDescription = "Copy message", modifier = Modifier.size(17.dp))
                                                 }
                                             }
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                IconButton(onClick = {
+                                                    if (activeSpeechMessageId == message.id) {
+                                                        speechEngine.stop()
+                                                        activeSpeechMessageId = null
+                                                    } else if (ttsReady) {
+                                                        speechEngine.stop()
+                                                        val locale = messageSpeechLocale(message.text)
+                                                        val languageStatus = speechEngine.setLanguage(locale)
+                                                        if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                                                            languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                                            Toast.makeText(context, "Is device par ${locale.displayLanguage} voice installed/supported nahi hai.", Toast.LENGTH_LONG).show()
+                                                        } else {
+                                                            activeSpeechMessageId = message.id
+                                                            speechEngine.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, message.id)
+                                                        }
+                                                    } else {
+                                                        Toast.makeText(context, "Android Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }) {
+                                                    Icon(
+                                                        if (activeSpeechMessageId == message.id) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                                        contentDescription = if (activeSpeechMessageId == message.id) "Stop reading" else "Read message aloud",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
                                             if (!message.fileId.isNullOrBlank()) {
                                                 TextButton(onClick = {
                                                     runAction {
@@ -493,6 +625,33 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 placeholder = { Text("Write an encrypted message...") }
                             )
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                IconButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        if (listening) {
+                                            speechRecognizer?.stopListening()
+                                            listening = false
+                                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                            startVoiceCapture()
+                                        } else {
+                                            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    }
+                                ) {
+                                    Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic,
+                                        contentDescription = if (listening) "Stop voice input" else "Voice to text")
+                                }
+                                Box {
+                                    TextButton(onClick = { speechLanguageMenu = true }) { Text(speechLanguage.substringBefore("-").uppercase()) }
+                                    DropdownMenu(expanded = speechLanguageMenu, onDismissRequest = { speechLanguageMenu = false }) {
+                                        listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (code, label) ->
+                                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                speechLanguage = code
+                                                speechLanguageMenu = false
+                                            })
+                                        }
+                                    }
+                                }
                                 IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                                     Icon(Icons.Default.AttachFile, contentDescription = "Attach encrypted file")
                                 }
