@@ -385,7 +385,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 File(localBackupDirectory, localBackupName)
                     .writeBytes(encryptedEnvelope.toString().toByteArray(Charsets.UTF_8))
                 val stored = HubApi.uploadFile(baseUrl, token, chat.id, fileName,
-                    encryptedEnvelope.toString().toByteArray(Charsets.UTF_8), mime)
+                    encryptedEnvelope.toString().toByteArray(Charsets.UTF_8), mime, bytes.size.toLong())
                 val payload = JSONObject()
                     .put("fileId", stored.getString("fileId"))
                     .put("fileName", fileName)
