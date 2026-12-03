@@ -209,10 +209,12 @@ object HubApi {
     suspend fun adminSetupStatus(baseUrl: String): JSONObject =
         request(baseUrl, "", "GET", "/v1/admin/setup/status")
 
-    suspend fun adminSetup(baseUrl: String, setupToken: String, email: String, password: String, adminCode: String): JSONObject =
-        request(baseUrl, "", "POST", "/v1/admin/setup",
-            JSONObject().put("setupToken", setupToken).put("email", email)
-                .put("password", password).put("adminCode", adminCode))
+    suspend fun adminSetup(baseUrl: String, setupToken: String, email: String, password: String, adminCode: String, legacyMasterCode: String = ""): JSONObject {
+        val body = JSONObject().put("setupToken", setupToken).put("email", email)
+            .put("password", password).put("adminCode", adminCode)
+        if (legacyMasterCode.isNotBlank()) body.put("legacyMasterCode", legacyMasterCode)
+        return request(baseUrl, "", "POST", "/v1/admin/setup", body)
+    }
 
     suspend fun adminUnlock(baseUrl: String, adminCode: String): String =
         request(baseUrl, "", "POST", "/v1/admin/unlock",
