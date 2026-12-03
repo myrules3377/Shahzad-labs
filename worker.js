@@ -224,18 +224,23 @@ async function handle(req,env) {
     const currentCodeHash=await setting(db,"admin_code_hash");
     const legacyHash=await setting(db,"admin_master_hash");
     if(existing || currentCodeHash) fail("Admin registration is permanently locked. Only the existing Admin can unlock.",409);
-    if(legacyHash) {
+    const legacyMigration=!!legacyHash;
+    if(legacyMigration) {
       if(typeof b.legacyMasterCode!=="string" || !(await checkPassword(b.legacyMasterCode,legacyHash))) fail("Previous Admin Code is required to migrate the existing administrator.",403);
-    } else {
-      if(await setting(db,"admin_setup_completed_at")) fail("Admin registration is permanently locked.",409);
-      const lock=await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_setup_completed_at',?) ON CONFLICT(key) DO NOTHING").bind(new Date().toISOString()).run();
-      if(!lock.meta || lock.meta.changes!==1) fail("Admin registration is permanently locked.",409);
+    } else if(await setting(db,"admin_setup_completed_at")) {
+      fail("Admin registration is permanently locked.",409);
     }
     const passwordHash=await hashPassword(password), codeHash=await hashPassword(code);
-    await putSetting(db,"admin_email",email);
-    await putSetting(db,"admin_password_hash",passwordHash);
-    await putSetting(db,"admin_code_hash",codeHash);
-    await putSetting(db,"admin_login_failures","0");
+    const lockKey=legacyMigration ? "admin_credentials_migrated" : "admin_setup_completed_at";
+    const statements=[
+      db.prepare("INSERT INTO app_settings(key,value) VALUES(?,?)").bind(lockKey,new Date().toISOString()),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_email',?)").bind(email),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_password_hash',?)").bind(passwordHash),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_code_hash',?)").bind(codeHash),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_login_failures','0') ON CONFLICT(key) DO UPDATE SET value='0',updated_at=CURRENT_TIMESTAMP")
+    ];
+    try { await db.batch(statements); }
+    catch { fail("Admin registration is already locked or setup could not be committed atomically.",409); }
     const accessToken=await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env);
     return json({accessToken,role:"ADMIN",adminEmail:email},201);
   }
