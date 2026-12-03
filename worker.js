@@ -338,9 +338,15 @@ async function handle(req,env) {
     if(!account) fail("User not found.",404);
     const chats=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c JOIN chat_members mine ON mine.chat_id=c.chat_id WHERE mine.user_id=? ORDER BY c.created_at DESC LIMIT 200").bind(target).all();
     const messages=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt,CASE WHEN envelope_json IS NOT NULL THEN 'client-encrypted-in-D1' WHEN drive_file_id IS NOT NULL THEN 'client-encrypted-in-Drive' ELSE 'deleted-or-empty' END AS contentStorage FROM messages WHERE author_id=? ORDER BY created_at DESC LIMIT 500").bind(target).all();
-    const attachments=await db.prepare("SELECT file_id AS fileId,chat_id AS chatId,file_name AS fileName,created_at AS createdAt FROM attachments WHERE owner_id=? ORDER BY created_at DESC LIMIT 300").bind(target).all();
+    const attachmentRows=await db.prepare("SELECT file_id AS fileId,chat_id AS chatId,file_name AS fileName,created_at AS createdAt FROM attachments WHERE owner_id=? ORDER BY created_at DESC LIMIT 300").bind(target).all();
+    const attachments=[];
+    for(const file of (attachmentRows.results || [])) {
+      const meta=await setting(db,"attachment_meta:"+file.fileId);
+      let details={}; try { details=meta ? JSON.parse(meta) : {}; } catch {}
+      attachments.push({...file,mimeType:details.mimeType || "application/octet-stream",size:details.size || null});
+    }
     const statuses=await db.prepare("SELECT status_id AS statusId,visibility,drive_file_id AS driveFileId,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE owner_id=? ORDER BY created_at DESC LIMIT 100").bind(target).all();
-    return json({account,chats:(chats.results||[]).map(x=>({chatId:x.chatId,createdAt:x.createdAt,memberIds:JSON.parse(x.membersJson||"[]")})),messages:messages.results||[],attachments:attachments.results||[],statuses:statuses.results||[],contentAccess:"Private message and attachment contents are end-to-end encrypted. This endpoint returns metadata and ciphertext storage references only; it cannot decrypt user content."});
+    return json({account,chats:(chats.results||[]).map(x=>({chatId:x.chatId,createdAt:x.createdAt,memberIds:JSON.parse(x.membersJson||"[]")})),messages:messages.results||[],attachments,statuses:statuses.results||[],contentAccess:"Private message and attachment contents are end-to-end encrypted. This endpoint returns metadata and ciphertext storage references only; it cannot decrypt user content."});
   }
 
   if(path==="/v1/account/key-backup" && method==="GET") {
@@ -441,6 +447,7 @@ async function handle(req,env) {
   }
   m=path.match(/^\/v1\/messages\/([^/]+)$/);
   if(m && method==="PATCH") {
+    await requireFeature("chat_messages");
     const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT message_id,chat_id,author_id FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
     if(!row) fail("Message not found.",404); if(row.author_id!==user.sub) fail("Only the message author can edit it.",403);
     const b=await bodyJson(req), envelope=b.envelope;
@@ -450,6 +457,7 @@ async function handle(req,env) {
     return json({updated:true});
   }
   if(m && method==="DELETE") {
+    await requireFeature("chat_messages");
     const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT message_id,chat_id,author_id,drive_file_id FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
     if(!row) fail("Message not found.",404); if(row.author_id!==user.sub) fail("Only the message author can delete it.",403);
     await db.prepare("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE message_id=?").bind(id).run();
@@ -459,6 +467,7 @@ async function handle(req,env) {
   }
   m=path.match(/^\/v1\/messages\/([^/]+)\/reactions$/);
   if(m && method==="POST") {
+    await requireFeature("chat_messages");
     const id=decodeURIComponent(m[1]), b=await bodyJson(req), reaction=String(b.reaction || "");
     if(!["thumbs_up","thumbs_down","comment"].includes(reaction)) fail("Unsupported reaction.",400);
     const row=await db.prepare("SELECT chat_id FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
