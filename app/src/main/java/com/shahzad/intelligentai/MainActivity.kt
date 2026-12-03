@@ -152,12 +152,13 @@ private fun ShahzadApp(vault: SecureVault) {
                             )
                             when (page) {
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
-                                "Tools", "More", "Explore" -> if (isAdmin) {
+                                "Tools", "More" -> if (isAdmin) {
                                     ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
                                         manualSectionId = sectionId
                                         manualToolId = toolId
                                     }
-                                } else RestrictedFeatureNotice(if (page == "Explore") "Internet & Research" else "Tools Hub")
+                                } else RestrictedFeatureNotice("Tools Hub")
+                                "Explore" -> AgentToolsInfoScreen()
                                 "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                     PrivateArchiveCard(vault, current.userId)
@@ -1554,6 +1555,18 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
 }
 
 @Composable
+private fun AgentToolsInfoScreen() {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.Explore, null, tint = Accent, modifier = Modifier.size(42.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("Explore with Agent AI", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Specialist tools ab front screen par list nahi hote. Apna sawal Agent AI chat mein likhein; enabled tools zaroorat par background mein select honge.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+    }
+}
+
+@Composable
 private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, onManualSelection: (String, String) -> Unit) {
     val sections = ToolRegistry.sections
     var selectedSection by remember(manualSectionId) { mutableIntStateOf(sections.indexOfFirst { it.id == manualSectionId }.takeIf { it >= 0 } ?: 0) }
@@ -1571,8 +1584,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     val canRunWithTextApi = section.id in setOf("study", "code") && vault.has("agent_key")
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("104 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("6 sections • sirf selected section ke tools load hote hain", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("ADMIN TOOL CATALOGUE", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("104 specialist tools • admin-only catalogue; users access enabled tools through Agent AI", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         ScrollableTabRow(selectedTabIndex = selectedSection) {
             sections.forEachIndexed { index, item ->
@@ -1595,7 +1608,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     Column(Modifier.fillMaxWidth().padding(13.dp)) {
                         Text(section.title, fontWeight = FontWeight.Bold)
                         Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Loaded now: ${tools.size}/89 total tools", fontSize = 11.sp, color = Accent)
+                        Text("Loaded now: ${tools.size}/104 total tools", fontSize = 11.sp, color = Accent)
                         val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
                         val sectionStatus = when {
                             error.isNotBlank() -> "Error"
