@@ -8,6 +8,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import android.content.Context
@@ -939,14 +940,20 @@ private fun AgentSpeechButton(text: String) {
     var speaking by remember { mutableStateOf(false) }
     val engine = remember(context) { TextToSpeech(context) { status -> ready = status == TextToSpeech.SUCCESS } }
     DisposableEffect(engine) {
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { speaking = false }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { speaking = false }
+        })
         onDispose { engine.stop(); engine.shutdown() }
     }
     TextButton(onClick = {
         if (speaking) { engine.stop(); speaking = false }
         else if (ready && text.isNotBlank()) {
             val locale = when {
-                Regex("[\\\\u0600-\\\\u06FF]").containsMatchIn(text) -> java.util.Locale("ur", "PK")
-                Regex("[\\\\u0900-\\\\u097F]").containsMatchIn(text) -> java.util.Locale("hi", "IN")
+                Regex("[\\u0600-\\u06FF]").containsMatchIn(text) -> java.util.Locale("ur", "PK")
+                Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> java.util.Locale("hi", "IN")
                 else -> java.util.Locale.US
             }
             val result = engine.setLanguage(locale)
