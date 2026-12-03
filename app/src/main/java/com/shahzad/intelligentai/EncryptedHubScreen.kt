@@ -392,7 +392,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     .put("mimeType", mime)
                     .put("displayText", "Attachment: $fileName")
                 val messageEnvelope = MessageCrypto.encryptText("@@SHAHZAD_FILE@@" + payload.toString(), keys)
-                HubApi.sendMessage(baseUrl, token, chat.id, messageEnvelope, "file")
+                val attachmentMessageType = when {
+                    mime.startsWith("video/", true) -> "video"
+                    mime.startsWith("audio/", true) -> "audio"
+                    else -> "file"
+                }
+                HubApi.sendMessage(baseUrl, token, chat.id, messageEnvelope, attachmentMessageType)
                 ChatHistoryStore.append(vault, "hub_file", fileName, userId)
                 loadMessages(chat)
                 refresh++
