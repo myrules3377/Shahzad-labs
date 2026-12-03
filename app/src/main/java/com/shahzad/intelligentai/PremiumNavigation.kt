@@ -110,30 +110,17 @@ internal fun PremiumHomeDashboard(
                 }
             }
         }
-        item { DashboardSectionTitle("Main Features") }
+        item { DashboardSectionTitle("Workspace") }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🌐", "Internet & Research", Modifier.weight(1f), onExplore)
-                    DashboardTile("🛠", "Tools Hub", Modifier.weight(1f), onTools)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("📁", "Files & Folders", Modifier.weight(1f), onLibrary)
-                    DashboardTile("☁", "Google Drive", Modifier.weight(1f), onLibrary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
-                    DashboardTile("🎨", "Generate Image / Video", Modifier.weight(1f), onTools)
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardTile("📁", "Files & Folders", Modifier.weight(1f), onLibrary)
+                DashboardTile("☁", "Google Drive", Modifier.weight(1f), onLibrary)
             }
         }
-        item { DashboardSectionTitle("Quick Features") }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashboardMiniTile("∑", "Math Solver", Modifier.weight(1f), onTools)
-                DashboardMiniTile("✓", "Grammar", Modifier.weight(1f), onTools)
-                DashboardMiniTile("☷", "MCQ Test", Modifier.weight(1f), onTools)
-                DashboardMiniTile("◎", "Related MCQ", Modifier.weight(1f), onTools)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
+                DashboardTile("＋", "New Chat", Modifier.weight(1f), onNewChat)
             }
         }
         item {
