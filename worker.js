@@ -207,8 +207,9 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/setup/status" && method==="GET") {
     const email=await setting(db,"admin_email");
-    const configured=!!email || !!(await setting(db,"admin_setup_completed_at")) || !!(await setting(db,"admin_master_hash"));
-    return json({configured,adminEmail:email ? email.replace(/^(.{2}).*(@gmail\.com)$/i,"$1••••$2") : null});
+    const configured=!!email || !!(await setting(db,"admin_code_hash"));
+    const legacyConfigured=!!(await setting(db,"admin_master_hash")) && !configured;
+    return json({configured,legacyConfigured,adminEmail:email ? email.replace(/^(.{2}).*(@gmail\.com)$/i,"$1••••$2") : null});
   }
   if(path==="/v1/admin/setup" && method==="POST") {
     const b=await bodyJson(req);
@@ -220,10 +221,17 @@ async function handle(req,env) {
     if(password.length<10 || password.length>128) fail("Admin account password must be 10–128 characters.",400);
     if(!/^[A-Za-z0-9]{4,12}$/.test(code)) fail("Custom Admin Code must be 4–12 letters or digits.",400);
     const existing=await setting(db,"admin_email");
-    if(existing || await setting(db,"admin_setup_completed_at") || await setting(db,"admin_master_hash")) fail("Admin registration is permanently locked. Only the existing Admin can unlock.",409);
+    const currentCodeHash=await setting(db,"admin_code_hash");
+    const legacyHash=await setting(db,"admin_master_hash");
+    if(existing || currentCodeHash) fail("Admin registration is permanently locked. Only the existing Admin can unlock.",409);
+    if(legacyHash) {
+      if(typeof b.legacyMasterCode!=="string" || !(await checkPassword(b.legacyMasterCode,legacyHash))) fail("Previous Admin Code is required to migrate the existing administrator.",403);
+    } else {
+      if(await setting(db,"admin_setup_completed_at")) fail("Admin registration is permanently locked.",409);
+      const lock=await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_setup_completed_at',?) ON CONFLICT(key) DO NOTHING").bind(new Date().toISOString()).run();
+      if(!lock.meta || lock.meta.changes!==1) fail("Admin registration is permanently locked.",409);
+    }
     const passwordHash=await hashPassword(password), codeHash=await hashPassword(code);
-    const lock=await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_setup_completed_at',?) ON CONFLICT(key) DO NOTHING").bind(new Date().toISOString()).run();
-    if(!lock.meta || lock.meta.changes!==1) fail("Admin registration is permanently locked.",409);
     await putSetting(db,"admin_email",email);
     await putSetting(db,"admin_password_hash",passwordHash);
     await putSetting(db,"admin_code_hash",codeHash);
@@ -232,7 +240,7 @@ async function handle(req,env) {
     return json({accessToken,role:"ADMIN",adminEmail:email},201);
   }
   if(path==="/v1/admin/unlock" && method==="POST") {
-    const b=await bodyJson(req), hash=await setting(db,"admin_code_hash");
+    const b=await bodyJson(req), hash=await setting(db,"admin_code_hash") || await setting(db,"admin_master_hash");
     if(!hash) fail("Admin setup has not been completed.",409);
     const lockedUntil=Number(await setting(db,"admin_locked_until") || 0);
     if(lockedUntil>Date.now()) fail("Admin access temporarily locked after repeated failed attempts.",429);
