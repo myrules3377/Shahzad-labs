@@ -64,7 +64,8 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
         "videos_send" to "Videos Send",
         "audio_voice_send" to "Audio / Voice Send",
         "files_attachments" to "Files / Attachments",
-        "statuses" to "Statuses"
+        "statuses" to "Statuses",
+        "app_issue" to "App Issue Reports"
     )
 
     Card(shape = RoundedCornerShape(20.dp)) {

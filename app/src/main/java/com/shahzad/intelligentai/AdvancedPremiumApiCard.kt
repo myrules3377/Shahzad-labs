@@ -44,9 +44,9 @@ fun AdvancedPremiumApiCard(vault: SecureVault) {
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("ADVANCED PREMIUM APIs", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text("ADVANCED PRIME APIs", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text(
-            "Har premium service ki API yahan configure karein. Keys encrypted device vault mein save hoti hain. " +
+            "Har Prime service ki API yahan configure karein. Keys encrypted device vault mein save hoti hain. " +
                 "Saved ka matlab connected nahi: provider adapter aur live connection test pass hone par hi Active status dikhna chahiye.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall

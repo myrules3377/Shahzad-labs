@@ -255,4 +255,10 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/feedback",
             JSONObject().put("category", category).put("message", message))
     }
+
+    suspend fun sendAppIssue(baseUrl: String, token: String, message: String) {
+        require(message.isNotBlank() && message.length <= 4000) { "Issue detail 1–4000 characters honi chahiye." }
+        request(baseUrl, token, "POST", "/v1/feedback",
+            JSONObject().put("category", "app_issue").put("message", message))
+    }
 }

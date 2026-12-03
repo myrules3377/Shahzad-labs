@@ -108,6 +108,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var editText by remember { mutableStateOf("") }
     var reactionComment by remember { mutableStateOf("") }
     var reactionTarget by remember { mutableStateOf<String?>(null) }
+    var issueTarget by remember { mutableStateOf<String?>(null) }
+    var issueText by remember { mutableStateOf("") }
     var featureFlags by remember { mutableStateOf(JSONObject()) }
     var featureFlagsLoaded by remember { mutableStateOf(false) }
 
@@ -614,6 +616,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                                     TextButton(onClick = { reactionTarget = message.id }) { Text("Comment") }
                                                 }
                                             }
+                                            if (!featureFlagsLoaded || featureFlags.optBoolean("app_issue", true)) {
+                                                TextButton(onClick = { issueTarget = message.id; issueText = "" }) { Text("⚑ App Issue") }
+                                            }
                                             if (editingMessage == message.id) {
                                                 OutlinedTextField(editText, { editText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Edit message") })
                                                 Row {
@@ -751,6 +756,23 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             }
         }
 
+        if (issueTarget != null) {
+            AlertDialog(
+                onDismissRequest = { issueTarget = null; issueText = "" },
+                title = { Text("Report App Issue") },
+                text = { OutlinedTextField(issueText, { issueText = it.take(4000) }, label = { Text("Describe the issue") }, minLines = 3) },
+                confirmButton = {
+                    TextButton(enabled = issueText.isNotBlank() && !busy, onClick = {
+                        runAction {
+                            HubApi.sendAppIssue(baseUrl, token, "Message ${issueTarget}: $issueText")
+                            issueTarget = null
+                            issueText = ""
+                        }
+                    }) { Text("Submit") }
+                },
+                dismissButton = { TextButton(onClick = { issueTarget = null }) { Text("Cancel") } }
+            )
+        }
         if (reactionTarget != null) {
             AlertDialog(
                 onDismissRequest = { reactionTarget = null; reactionComment = "" },

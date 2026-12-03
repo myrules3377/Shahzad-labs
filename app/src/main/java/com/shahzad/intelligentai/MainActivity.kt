@@ -490,7 +490,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
+                    Text(if (message.role == "user") "YOU" else "SHAHZAD PRIME", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
                     if (editingMessageId == message.id) {
                         OutlinedTextField(
                             value = editedMessageText,
@@ -630,7 +630,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 onValueChange = { prompt = it },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
-                placeholder = { Text("Ask Shahzad premium...") },
+                placeholder = { Text("Ask Shahzad Prime...") },
                 shape = RoundedCornerShape(18.dp)
             )
             AgentVoiceInput(value = prompt, onValueChange = { prompt = it })
@@ -1063,7 +1063,7 @@ private fun VideoPreview(url: String, context: Context) {
             else if (downloadState != "downloading") {
                 runCatching {
                     downloadState = "downloading"; downloadMessage = "Download in progress…"
-                    val request = DownloadManager.Request(Uri.parse(url.trim())).setTitle("Shahzad premium media")
+                    val request = DownloadManager.Request(Uri.parse(url.trim())).setTitle("Shahzad Prime media")
                         .setDescription("Media download")
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
@@ -1276,7 +1276,7 @@ private fun PrivateArchiveCard(vault: SecureVault, userId: String = "admin") {
                     session.forEach { entry ->
                         val stamp = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
                             .format(java.util.Date(entry.createdAt))
-                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PREMIUM", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PRIME", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(stamp, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(entry.text, fontSize = 13.sp)
                     }
@@ -1552,7 +1552,7 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
-        Text("Shahzad premium", fontWeight = FontWeight.Bold)
+        Text("Shahzad Prime", fontWeight = FontWeight.Bold)
         Text("Enter your private PIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
