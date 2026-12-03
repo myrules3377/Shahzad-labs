@@ -1144,6 +1144,12 @@ private fun VaultScreen(vault: SecureVault) {
         item { ChatLanguageCard(vault) }
         item { AdvancedPremiumApiCard(vault) }
         item { PrivateArchiveCard(vault, "admin") }
+        item {
+            AdminControlCenterCard(
+                vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                vault.get("session_admin_token").orEmpty()
+            )
+        }
         item { AdminBackendSettingsCard(vault, vault.get("session_admin_token").orEmpty()) }
         item { AdminMonitoringCard(vault, vault.get("hub_backend_url").orEmpty(), vault.get("session_admin_token").orEmpty()) }
         item {
