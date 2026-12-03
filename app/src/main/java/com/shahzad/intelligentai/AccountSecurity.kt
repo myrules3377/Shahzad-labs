@@ -267,7 +267,7 @@ fun AuthGatewayScreen(
                         OutlinedTextField(adminEmail, { adminEmail = it.trim().take(254); error = "" },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Admin Gmail address") })
                         OutlinedTextField(adminPassword, { adminPassword = it; error = "" },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Admin account password (10+ characters)") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Custom Admin password (not your Google/Gmail password; 10+ characters)") },
                             visualTransformation = PasswordVisualTransformation())
                         OutlinedTextField(masterCode, { masterCode = it.filter(Char::isLetterOrDigit).take(12); error = "" },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Your simple Admin Code (4–12 letters/digits)") },
