@@ -1,6 +1,15 @@
 package com.shahzad.intelligentai
 
 import android.app.DownloadManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -472,6 +481,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         }
                     } else {
                         Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
+                        if (message.role == "assistant") AgentSpeechButton(message.text)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = {
                                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text))
@@ -575,6 +585,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 ) {
                     Column(Modifier.padding(15.dp)) {
                         if (reply.isNotBlank()) Text(ChatAnswerSanitizer.clean(reply), color = MaterialTheme.colorScheme.onSurface)
+                        if (reply.isNotBlank()) AgentSpeechButton(reply)
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
                         if (reply.isNotBlank()) ChatFeedbackCard(vault, userId, reply, serverUrl, chatAccessToken)
                     }
@@ -592,6 +603,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
+            AgentVoiceInput(value = prompt, onValueChange = { prompt = it })
             if (grammarSuggestion != null) {
                 Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -841,6 +853,112 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Scroll to latest response")
             }
         }
+    }
+}
+
+
+@Composable
+private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
+    val context = LocalContext.current
+    var language by remember { mutableStateOf("ur-PK") }
+    var languageMenu by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+    val recognizer = remember(context) {
+        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else null
+    }
+    DisposableEffect(recognizer) {
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { listening = true }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { listening = false }
+            override fun onError(errorCode: Int) {
+                listening = false
+                if (errorCode != SpeechRecognizer.ERROR_NO_MATCH && errorCode != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                    Toast.makeText(context, "On-device speech recognition error ($errorCode).", Toast.LENGTH_SHORT).show()
+            }
+            override fun onResults(results: Bundle?) {
+                listening = false
+                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    ?.takeIf { it.isNotBlank() }?.let(onValueChange)
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    ?.takeIf { it.isNotBlank() }?.let(onValueChange)
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        onDispose { recognizer?.destroy() }
+    }
+    fun startListening() {
+        val engine = recognizer
+        if (engine == null) {
+            Toast.makeText(context, "Is device par on-device speech recognition available nahi hai (Android 12+ required).", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        runCatching { engine.startListening(intent); listening = true }
+            .onFailure { listening = false; Toast.makeText(context, "Speech recognizer start nahi hua.", Toast.LENGTH_SHORT).show() }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startListening()
+        else Toast.makeText(context, "Voice input ke liye microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+        Box {
+            TextButton(onClick = { languageMenu = true }) { Text(when(language) { "ur-PK" -> "Urdu"; "hi-IN" -> "Hindi"; else -> "English" }) }
+            DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (tag,label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { language = tag; languageMenu = false })
+                }
+            }
+        }
+        IconButton(onClick = {
+            if (listening) { recognizer?.stopListening(); listening = false }
+            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+            else permission.launch(Manifest.permission.RECORD_AUDIO)
+        }) {
+            Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Stop voice input" else "Start voice input",
+                tint = if (listening) MaterialTheme.colorScheme.error else Accent)
+        }
+    }
+}
+
+@Composable
+private fun AgentSpeechButton(text: String) {
+    val context = LocalContext.current
+    var ready by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
+    val engine = remember(context) { TextToSpeech(context) { status -> ready = status == TextToSpeech.SUCCESS } }
+    DisposableEffect(engine) {
+        onDispose { engine.stop(); engine.shutdown() }
+    }
+    TextButton(onClick = {
+        if (speaking) { engine.stop(); speaking = false }
+        else if (ready && text.isNotBlank()) {
+            val locale = when {
+                Regex("[\\\\u0600-\\\\u06FF]").containsMatchIn(text) -> java.util.Locale("ur", "PK")
+                Regex("[\\\\u0900-\\\\u097F]").containsMatchIn(text) -> java.util.Locale("hi", "IN")
+                else -> java.util.Locale.US
+            }
+            val result = engine.setLanguage(locale)
+            if (result >= TextToSpeech.LANG_AVAILABLE) {
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "agent-message")
+                speaking = true
+            } else Toast.makeText(context, "Selected device TTS language available nahi.", Toast.LENGTH_SHORT).show()
+        } else Toast.makeText(context, "Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
+    }) {
+        Icon(if (speaking) Icons.Default.Stop else Icons.Default.VolumeUp, contentDescription = if (speaking) "Stop reading" else "Read message", modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(if (speaking) "Stop voice" else "Listen", fontSize = 10.sp)
     }
 }
 
