@@ -34,6 +34,7 @@ internal fun PremiumHomeDashboard(
     onSettings: () -> Unit,
     onNewChat: () -> Unit,
     userName: String,
+    userId: String,
     userPhotoUri: String?
 ) {
     LazyColumn(
@@ -88,9 +89,9 @@ internal fun PremiumHomeDashboard(
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Welcome to", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text(userName, color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("Your private workspace", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                        Text("Welcome to $userName", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Your VIP ID: $userId", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Your private workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }
@@ -113,14 +114,26 @@ internal fun PremiumHomeDashboard(
         item { DashboardSectionTitle("Workspace") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardTile("📁", "Files & Folders", Modifier.weight(1f), onLibrary)
-                DashboardTile("☁", "Google Drive", Modifier.weight(1f), onLibrary)
+                DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
+                DashboardTile("＋", "New Chat", Modifier.weight(1f), onNewChat)
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
-                DashboardTile("＋", "New Chat", Modifier.weight(1f), onNewChat)
+            Surface(
+                modifier = Modifier.fillMaxWidth().clickable { onExplore() },
+                shape = RoundedCornerShape(16.dp),
+                color = PremiumPanel,
+                border = BorderStroke(1.dp, PremiumGreen.copy(alpha = 0.7f))
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("◎", color = PremiumGreen, fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Advance Chat", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text("Open your private contact conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    Text("→", color = PremiumGreen, fontSize = 20.sp)
+                }
             }
         }
         item {
@@ -208,10 +221,8 @@ private fun DashboardMiniTile(symbol: String, title: String, modifier: Modifier,
 internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("Home", "⌂", "Home"),
-        Triple("Explore", "◎", "Explore"),
         Triple("Archive", "◷", "History"),
-        Triple("Library", "▤", "Library"),
-        Triple("More", "⋮", "More")
+        Triple("Hub", "☏", "Advance Chat")
     )
     Surface(color = Color(0xFF071511), shadowElevation = 10.dp) {
         Row(
@@ -220,7 +231,7 @@ internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) ->
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (page, symbol, label) ->
-                val selected = selectedPage == page || (page == "More" && selectedPage == "Tools")
+                val selected = selectedPage == page
                 Column(
                     modifier = Modifier.weight(1f).clickable { onSelect(page) }.padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
