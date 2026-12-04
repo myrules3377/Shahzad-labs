@@ -425,7 +425,7 @@ async function handle(req,env) {
     const c=googleConfig(env), state=b64u(crypto.getRandomValues(new Uint8Array(32)));
     await db.prepare("INSERT INTO drive_oauth_states(state,admin_user,expires_at) VALUES(?,?,?)").bind(state,user.sub,new Date(Date.now()+30*60*1000).toISOString()).run();
     const authUrl=new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    authUrl.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",access_type:"offline",prompt:"consent",scope:"https://www.googleapis.com/auth/drive.file",state}).toString();
+    authUrl.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",access_type:"offline",prompt:"consent select_account",include_granted_scopes:"true",scope:"https://www.googleapis.com/auth/drive.file",state}).toString();
     return json({authorizationUrl:authUrl.toString()});
   }
   if(path==="/v1/drive/oauth/callback" && method==="GET") return driveCallback(req,env,db);
@@ -654,8 +654,16 @@ async function driveCallback(req,env,db) {
   const c=googleConfig(env);
   const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:c.clientId,client_secret:c.clientSecret,redirect_uri:c.redirect,grant_type:"authorization_code"})});
   const tokens=await tokenResponse.json().catch(()=>({}));
-  if(!tokenResponse.ok || !tokens.refresh_token) return new Response("Google did not return a refresh token. Revoke previous consent and reconnect.",{status:400});
-  await putSetting(db,"drive_refresh_token_enc",await encryptSecret(tokens.refresh_token,env));
+  if(!tokenResponse.ok || !tokens.access_token) {
+    console.error("google_drive_token_exchange_failed", {status:tokenResponse.status,error:tokens.error || "unknown"});
+    return new Response("Google authorization code exchange failed. Check the OAuth Client ID, Client Secret, redirect URI, and Google Drive API configuration, then reconnect.",{status:502,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
+  }
+  if(tokens.refresh_token) {
+    await putSetting(db,"drive_refresh_token_enc",await encryptSecret(tokens.refresh_token,env));
+  } else {
+    const existing=await setting(db,"drive_refresh_token_enc");
+    if(!existing) return new Response("Google granted temporary access but did not issue offline access. Remove this app's existing access from your Google Account, then reconnect and approve offline access.",{status:400,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
+  }
   await putSetting(db,"drive_connected_at",new Date().toISOString());
   return new Response("<!doctype html><html><meta name='viewport' content='width=device-width'><body style='font-family:system-ui;padding:24px;background:#062532;color:#eaffff'><h2>Google Drive connected</h2><p>Return to Shahzad Prime and refresh connection status.</p></body></html>",{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
 }
