@@ -507,7 +507,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 Text("Private realtime chat • encrypted messages",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
-            IconButton(onClick = { refresh++; runAction { loadChats(); loadStatuses(); selectedChat?.let { loadMessages(it) } } }) {
+            IconButton(onClick = { refresh++; runAction { loadChats(); loadDirectoryUsers(); loadStatuses(); selectedChat?.let { loadMessages(it) } } }) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh")
             }
         }
@@ -555,7 +555,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             }
                         }
                         if (showNewContact) {
-                            HorizontalDivider()
+                            Divider()
                             Text("New Contact", fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(
                                 value = contactId, onValueChange = {
