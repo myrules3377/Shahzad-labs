@@ -52,7 +52,7 @@ internal fun typographyForStyle(style: String): Typography {
 }
 
 @Composable
-internal fun LanguageStyleScreen(vault: SecureVault) {
+internal fun LanguageStyleScreen(vault: SecureVault, onApply: (String) -> Unit) {
     var selected by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -89,6 +89,7 @@ internal fun LanguageStyleScreen(vault: SecureVault) {
         }
         Button(onClick = {
             vault.put("language_style", selected)
+            onApply(selected)
             saved = true
         }, modifier = Modifier.fillMaxWidth()) { Text(if (saved) "Applied" else "Apply style") }
     }
