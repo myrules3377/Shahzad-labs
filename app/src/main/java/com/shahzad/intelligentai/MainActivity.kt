@@ -139,7 +139,7 @@ private fun ShahzadApp(vault: SecureVault) {
                     }
                 ) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding)) {
-                        VipWallpaperBackground(Modifier.fillMaxSize(), if (wallpapersEnabled) wallpaperId else "ocean", vault)
+                        VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId, vault)
                         Column(Modifier.fillMaxSize()) {
                             TopBar(
                                 vault = vault,
