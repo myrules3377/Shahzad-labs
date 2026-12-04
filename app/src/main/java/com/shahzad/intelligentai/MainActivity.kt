@@ -139,7 +139,7 @@ private fun ShahzadApp(vault: SecureVault) {
                     }
                 ) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding)) {
-                        VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId)
+                        VipWallpaperBackground(Modifier.fillMaxSize(), if (wallpapersEnabled) wallpaperId else "ocean", vault)
                         Column(Modifier.fillMaxSize()) {
                             TopBar(
                                 vault = vault,
@@ -163,7 +163,10 @@ private fun ShahzadApp(vault: SecureVault) {
                                 onHub = { page = "Hub" },
                                 wallpapers = { page = "Wallpapers" },
                                 onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
-                                onLanguageChanged = { LanguageToolEngine.setActiveLanguage(vault, it) }
+                                onLanguageChanged = {
+                                    if (it == "Language Style") page = "Language Style"
+                                    else LanguageToolEngine.setActiveLanguage(vault, it)
+                                }
                             )
                             when (page) {
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
@@ -179,7 +182,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                     manualToolId = null
                                 }
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"))
-                                "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled || isAdmin) { selected ->
+                                "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled, isAdmin, vault) { selected ->
                                     wallpaperId = selected
                                     vault.put("vip_wallpaper_selected", selected)
                                 }
@@ -189,10 +192,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                         if (isAdmin) page = "More"
                                         else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
                                     },
-                                    onExplore = {
-                                        if (isAdmin) page = "Explore"
-                                        else scope.launch { snackbarHostState.showSnackbar("Internet & Research is available to the administrator only.") }
-                                    },
+                                    onExplore = { page = "Hub" },
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
                                     onSettings = {
