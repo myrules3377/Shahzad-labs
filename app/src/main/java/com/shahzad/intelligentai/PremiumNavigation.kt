@@ -210,10 +210,10 @@ private fun DashboardMiniTile(symbol: String, title: String, modifier: Modifier,
 internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("Home", "⌂", "Home"),
-        Triple("Explore", "◎", "Explore"),
+        Triple("AdvanceChat", "✉", "Advance Chat"),
+        Triple("Status", "◉", "Status"),
         Triple("Archive", "◷", "History"),
-        Triple("Library", "▤", "Library"),
-        Triple("More", "⋮", "More")
+        Triple("LanguageStyle", "Aa", "Language")
     )
     Surface(color = Color(0xFF071511), shadowElevation = 10.dp) {
         Row(
@@ -222,7 +222,7 @@ internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) ->
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (page, symbol, label) ->
-                val selected = selectedPage == page || (page == "More" && selectedPage == "Tools")
+                val selected = selectedPage == page || (page == "AdvanceChat" && selectedPage == "Chat")
                 Column(
                     modifier = Modifier.weight(1f).clickable { onSelect(page) }.padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
