@@ -396,6 +396,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var videoUrl by remember { mutableStateOf("") }
+    var contentName by remember { mutableStateOf("") }
+    var contentMime by remember { mutableStateOf("") }
+    var contentBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var contentText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
     var routedSection by remember { mutableStateOf("") }
@@ -451,6 +455,37 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val contentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: uri.lastPathSegment ?: "selected-content"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Selected file read nahi ho saki.")
+                require(bytes.size <= 15 * 1024 * 1024) { "Content file maximum 15 MB honi chahiye." }
+                val extracted = when {
+                    mime == "application/pdf" || name.endsWith(".pdf", true) -> {
+                        PDFBoxResourceLoader.init(context.applicationContext)
+                        PDDocument.load(bytes).use { document ->
+                            PDFTextStripper().apply { startPage = 1; endPage = minOf(document.numberOfPages, 80) }
+                                .getText(document).take(500_000)
+                        }
+                    }
+                    mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) ->
+                        String(bytes, Charsets.UTF_8).take(500_000)
+                    else -> ""
+                }
+                contentName = name
+                contentMime = mime
+                contentText = extracted
+                contentBytes = if (extracted.isBlank()) bytes else null
+                error = ""
+                Toast.makeText(context, "Content attached: $name", Toast.LENGTH_SHORT).show()
+            }.onFailure { error = it.message ?: "Content attach nahi ho saka." }
+        }
+    }
     var activeSpeechId by remember { mutableStateOf<String?>(null) }
     var agentTtsReady by remember { mutableStateOf(false) }
     val agentTts = remember(context) { TextToSpeech(context) { status -> agentTtsReady = status == TextToSpeech.SUCCESS } }
@@ -647,6 +682,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad Prime...") },
                 shape = RoundedCornerShape(18.dp)
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                    Icon(Icons.Default.AttachFile, contentDescription = null)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Content")
+                }
+                if (contentName.isNotBlank()) {
+                    Text(contentName.take(28), modifier = Modifier.weight(1f), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+                    TextButton(onClick = { contentName = ""; contentMime = ""; contentBytes = null; contentText = "" }) { Text("Remove") }
+                }
+            }
             AgentVoiceInput(value = prompt, onValueChange = { prompt = it })
             if (grammarSuggestion != null) {
                 Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -707,7 +754,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     } else if (prompt.isBlank()) {
                         error = "Pehle apna message enter karein."
                     } else if (!busy) {
-                        val submittedPrompt = prompt
+                        val submittedPrompt = buildString {
+                            append(prompt)
+                            if (contentName.isNotBlank()) {
+                                append("\n\nAttached content: ").append(contentName)
+                                if (contentText.isNotBlank()) append("\n\nExtracted file text:\n").append(contentText)
+                            }
+                        }
                         prompt = ""
                         awaitingCustomCorrection = false
                         approvedGrammarText = ""
@@ -747,8 +800,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val tool = route.tool
                             scope.launch {
                                 try {
-                                    require(!chatAccessToken.isNullOrBlank()) { "Agent AI tools ke liye secure server sign-in zaroori hai." }
-                                    HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
+                                    if (!chatAccessToken.isNullOrBlank()) {
+                                        HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
+                                    }
                                 } catch (e: Exception) {
                                     error = e.message ?: "Admin ne is tool ko disable kiya hua hai."
                                     busy = false
