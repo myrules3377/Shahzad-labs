@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -189,6 +190,7 @@ fun AuthGatewayScreen(
 ) {
     var registerMode by remember { mutableStateOf(false) }
     var adminMode by remember { mutableStateOf(false) }
+    var adminEntryTaps by remember { mutableIntStateOf(0) }
     var userId by remember { mutableStateOf("") }
     var userName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -237,7 +239,7 @@ fun AuthGatewayScreen(
             ) {
                 Icon(if (adminMode) Icons.Default.AdminPanelSettings else Icons.Default.Person,
                     contentDescription = null, tint = Color(0xFFFFD58A), modifier = Modifier.size(40.dp).align(Alignment.CenterHorizontally))
-                Text("Welcome", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text("Welcome", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { adminEntryTaps++; if (adminEntryTaps >= 7) { adminMode = true; adminEntryTaps = 0; error = ""; password = "" } })
                 Text(
                     if (adminMode) "Administrator Access" else if (registerMode) "Create your account" else "Sign in to your workspace",
                     color = Color(0xFFBCE8E4), modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -446,10 +448,7 @@ fun AuthGatewayScreen(
                     TextButton(onClick = { registerMode = !registerMode; error = ""; password = "" }) {
                         Text(if (registerMode) "Already registered? Login" else "New user? Create account", color = Color(0xFF9DEBE3))
                     }
-                    HorizontalDivider(color = Color(0x5560CFC7))
-                    TextButton(onClick = { adminMode = true; error = ""; password = "" }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text("Administrator access", color = Color(0xFFFFD58A))
-                    }
+
                 }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Text("Your session is stored in encrypted Android local storage.",
