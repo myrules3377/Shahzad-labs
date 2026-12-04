@@ -841,7 +841,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                         ChatHistoryStore.load(vault, userId).dropLast(1)
                                                     ),
                                                     responseLanguage = language,
-                                                    backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+                                                    backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                                                    attachmentMimeType = contentMime.takeIf { contentBytes != null },
+                                                    attachmentBytes = contentBytes
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -905,7 +907,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 ChatHistoryStore.load(vault, userId).dropLast(1)
                                             ),
                                             responseLanguage = requestedLanguage,
-                                            backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+                                            backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                                            attachmentMimeType = contentMime.takeIf { contentBytes != null },
+                                            attachmentBytes = contentBytes
                                         )
                                         reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
                                             LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
