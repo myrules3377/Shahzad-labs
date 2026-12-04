@@ -64,6 +64,10 @@ object AdminAttemptGuard {
         return delayMs
     }
 
+    fun applyServerCooldown(vault: SecureVault, delayMs: Long = BASE_DELAY_MS, now: Long = System.currentTimeMillis()) {
+        vault.put(LOCK_UNTIL, (now + delayMs.coerceAtLeast(1_000L)).toString())
+    }
+
     fun clear(vault: SecureVault) {
         vault.remove(FAILURE_COUNT)
         vault.remove(LOCK_UNTIL)
@@ -318,10 +322,22 @@ fun AuthGatewayScreen(
                                         AdminAttemptGuard.clear(vault); cooldownRemaining = 0L
                                         onAuthenticated(LocalAuthStore.startAdminSession(vault, token, serverUrl))
                                     } catch (e: Exception) {
-                                        val waitMs = AdminAttemptGuard.recordFailure(vault)
-                                        cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
-                                        error = if (waitMs > 0L) "Local retry lock activated for " + (waitMs / 1000L) + " seconds."
-                                            else e.message ?: "Admin verification failed."
+                                        when {
+                                            e is HubApiException && e.statusCode == 401 -> {
+                                                val waitMs = AdminAttemptGuard.recordFailure(vault)
+                                                cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
+                                                error = if (waitMs > 0L) "Too many incorrect attempts. Wait " + (waitMs / 1000L) + " seconds."
+                                                    else e.message ?: "Admin verification failed."
+                                            }
+                                            e is HubApiException && e.statusCode == 429 -> {
+                                                AdminAttemptGuard.applyServerCooldown(vault)
+                                                cooldownRemaining = AdminAttemptGuard.remainingMs(vault)
+                                                error = e.message ?: "Administrator access is temporarily locked."
+                                            }
+                                            else -> {
+                                                error = e.message ?: "Admin verification failed. Check your connection and try again."
+                                            }
+                                        }
                                     } finally {
                                         masterCode = ""; busy = false
                                     }
