@@ -144,6 +144,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                 archive = { page = "Archive" },
                                 onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                 displayName = current.displayName,
+                                userId = current.userId,
                                 userPhotoUri = current.photoUri,
                                 isAdmin = isAdmin,
                                 onHub = { page = "Hub" },
@@ -213,6 +214,7 @@ private fun TopBar(
     archive: () -> Unit,
     onNewChat: () -> Unit,
     displayName: String,
+    userId: String,
     userPhotoUri: String?,
     isAdmin: Boolean,
     onHub: () -> Unit,
@@ -242,8 +244,12 @@ private fun TopBar(
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text("Welcome to $displayName", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
-            Text(if (isAdmin) "Administrator" else "Member workspace", fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (isAdmin) "Administrator" else "Member workspace", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!isAdmin) Surface(color = Color(0xFF174D4A), shape = RoundedCornerShape(7.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.75f))) {
+                    Text("ID  $userId", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), color = Color(0xFFB7FFE8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
         Box {
             TextButton(onClick = { languageExpanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
