@@ -82,12 +82,25 @@ private fun ShahzadApp(vault: SecureVault) {
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf("Home") }
+    var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected") ?: "ocean") }
+    var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
     var chatSessionStartedAt by remember { mutableLongStateOf(0L) }
     var manualSectionId by remember { mutableStateOf<String?>(null) }
     var manualToolId by remember { mutableStateOf<String?>(null) }
     var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(session?.userId, session?.accessToken) {
+        val active = session
+        val token = active?.accessToken ?: vault.get("session_access_token")
+        if (active != null && !token.isNullOrBlank()) {
+            runCatching { HubApi.features(vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }, token) }
+                .onSuccess {
+                    wallpapersEnabled = it.optJSONObject("features")?.optBoolean("wallpapers", true) ?: true
+                    vault.put("vip_wallpapers_enabled", wallpapersEnabled.toString())
+                }
+        }
+    }
     val colors = if (dark) darkColorScheme(
         primary = Accent, secondary = Teal, background = Color(0xFF041B25),
         surface = Color(0xCC0C303A), surfaceVariant = Color(0xCC17434A),
@@ -126,7 +139,7 @@ private fun ShahzadApp(vault: SecureVault) {
                     }
                 ) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding)) {
-                        MarineWaterBackground(Modifier.fillMaxSize())
+                        VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId)
                         Column(Modifier.fillMaxSize()) {
                             TopBar(
                                 vault = vault,
@@ -148,6 +161,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                 userPhotoUri = current.photoUri,
                                 isAdmin = isAdmin,
                                 onHub = { page = "Hub" },
+                                wallpapers = { page = "Wallpapers" },
                                 onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
                                 onLanguageChanged = { LanguageToolEngine.setActiveLanguage(vault, it) }
                             )
@@ -174,6 +188,10 @@ private fun ShahzadApp(vault: SecureVault) {
                                     manualToolId = null
                                 }
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"))
+                                "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled || isAdmin) { selected ->
+                                    wallpaperId = selected
+                                    vault.put("vip_wallpaper_selected", selected)
+                                }
                                 else -> PremiumHomeDashboard(
                                     onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
                                     onTools = {
@@ -218,6 +236,7 @@ private fun TopBar(
     userPhotoUri: String?,
     isAdmin: Boolean,
     onHub: () -> Unit,
+    wallpapers: () -> Unit,
     onLogout: () -> Unit,
     onLanguageChanged: (String) -> Unit
 ) {
@@ -281,6 +300,8 @@ private fun TopBar(
                     onClick = { menuExpanded = false; onHub() })
                 DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
                     onClick = { menuExpanded = false; archive() })
+                DropdownMenuItem(text = { Text("VIP Wallpapers") }, leadingIcon = { Icon(Icons.Default.Palette, null) },
+                    onClick = { menuExpanded = false; wallpapers() })
                 if (isAdmin) {
                     DropdownMenuItem(text = { Text("Tools Hub") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
                         onClick = { menuExpanded = false; tools() })
