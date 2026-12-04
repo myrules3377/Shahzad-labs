@@ -134,6 +134,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var contactId by remember { mutableStateOf("") }
     var contactName by remember { mutableStateOf("") }
     var contactConfirmed by remember { mutableStateOf(false) }
+    var showNewContact by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf(savedHubContacts(vault, userId)) }
     var directoryUsers by remember { mutableStateOf<List<HubContact>>(emptyList()) }
     var statusMediaUri by remember { mutableStateOf<Uri?>(null) }
@@ -500,8 +501,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("ENCRYPTED HUB", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Text("Realtime chat • encrypted payloads stored in Google Drive",
+                Text("Welcome to Advance Chat", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text("Your VIP ID: $userId", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("Private realtime chat • encrypted messages",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
             IconButton(onClick = { refresh++; runAction { loadChats(); loadStatuses(); selectedChat?.let { loadMessages(it) } } }) {
@@ -526,47 +528,83 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Start a private chat", fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = contactId, onValueChange = { contactId = it.filter(Char::isDigit).take(7) },
-                                modifier = Modifier.weight(1f), singleLine = true,
-                                label = { Text("Contact 7-digit ID") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            )
-                            Button(enabled = contactId.length == 7 && !busy && (!featureFlagsLoaded || featureFlags.optBoolean("chat_messages", true)), onClick = {
-                                runAction {
-                                    require(contactId != userId) { "Apna ID contact ke taur par select nahi kar sakte." }
-                                    val results = HubApi.searchUsers(baseUrl, token, contactId)
-                                    val exists = (0 until results.length()).any { results.optJSONObject(it)?.optString("userId") == contactId }
-                                    require(exists) { "Yeh contact shared server par registered nahi." }
-                                    val id = HubApi.createChat(baseUrl, token, listOf(contactId))
-                                    loadChats()
-                                    selectedChat = chats.firstOrNull { it.id == id } ?: HubConversation(id, listOf(userId, contactId), "")
-                                    contactId = ""
-                                    loadMessages(selectedChat!!)
-                                }
-                            }) { Text("Open") }
+                        Text("Contacts", fontWeight = FontWeight.Bold)
+                        if (contacts.isEmpty()) {
+                            Text("Abhi koi contact add nahi hua. New Contact dabayein aur registered 7-digit VIP ID search karein.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
-                        if (chats.isNotEmpty()) {
-                            Text("Your conversations", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                            chats.forEach { chat ->
-                                val others = chat.members.filter { it != userId }.joinToString(", ")
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selectedChat?.id == chat.id) Color(0x3336BDA9) else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        selectedChat = chat
-                                        runAction { loadMessages(chat) }
+                        contacts.forEach { contact ->
+                            val chat = chats.firstOrNull { contact.id in it.members }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selectedChat?.id == chat?.id && chat != null) Color(0x3336BDA9) else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth().clickable(enabled = chat != null) {
+                                    selectedChat = chat
+                                    if (chat != null) runAction { loadMessages(chat) }
+                                }
+                            ) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(contact.name.take(1).uppercase(), color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Text(contact.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text("VIP ID: \${contact.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                ) {
-                                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("ID: $others", modifier = Modifier.weight(1f), fontSize = 12.sp)
-                                        Text(if (selectedChat?.id == chat.id) "OPEN" else "Open chat",
-                                            color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
-                                    }
+                                    Text(if (chat != null) "Open" else "Unavailable", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                                 }
                             }
+                        }
+                        if (showNewContact) {
+                            HorizontalDivider()
+                            Text("New Contact", fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = contactId, onValueChange = {
+                                    contactId = it.filter(Char::isDigit).take(7)
+                                    contactName = ""
+                                    contactConfirmed = false
+                                },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("7-digit VIP ID") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            )
+                            if (contactConfirmed) {
+                                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                        Text("Confirm contact name", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(contactName, fontWeight = FontWeight.Bold)
+                                        Text("VIP ID: $contactId", fontSize = 11.sp)
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { contactConfirmed = false; contactName = "" }, modifier = Modifier.weight(1f)) { Text("Change ID") }
+                                    Button(enabled = !busy, onClick = {
+                                        runAction {
+                                            val id = HubApi.createChat(baseUrl, token, listOf(contactId))
+                                            val updated = (contacts.filterNot { it.id == contactId } + HubContact(contactId, contactName))
+                                            contacts = updated
+                                            saveHubContacts(vault, userId, updated)
+                                            loadChats()
+                                            selectedChat = HubConversation(id, listOf(userId, contactId), "")
+                                            loadMessages(selectedChat!!)
+                                            contactId = ""; contactName = ""; contactConfirmed = false; showNewContact = false
+                                        }
+                                    }, modifier = Modifier.weight(1f)) { Text("Confirm & Add") }
+                                }
+                            } else {
+                                Button(enabled = contactId.length == 7 && contactId != userId && !busy, onClick = {
+                                    runAction {
+                                        val results = HubApi.searchUsers(baseUrl, token, contactId)
+                                        val match = (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+                                            .firstOrNull { it.optString("userId") == contactId }
+                                        require(match != null) { "Yeh 7-digit ID registered nahi mili." }
+                                        contactName = match.optString("displayName").ifBlank { "User" }
+                                        contactConfirmed = true
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Find & Verify Name") }
+                            }
+                            TextButton(onClick = { showNewContact = false; contactId = ""; contactName = ""; contactConfirmed = false }) { Text("Cancel") }
+                        } else {
+                            Button(onClick = { showNewContact = true; contactId = ""; contactName = ""; contactConfirmed = false },
+                                modifier = Modifier.fillMaxWidth()) { Text("＋  New Contact") }
                         }
                     }
                 }
