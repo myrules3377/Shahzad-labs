@@ -68,14 +68,14 @@ async function auth(req, env, admin) {
 async function hashPassword(password) {
   const salt=crypto.getRandomValues(new Uint8Array(16));
   const material=await crypto.subtle.importKey("raw",utf8(password),"PBKDF2",false,["deriveBits"]);
-  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:210000,hash:"SHA-256"},material,256);
-  return "pbkdf2$210000$"+b64u(salt)+"$"+b64u(bits);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:100000,hash:"SHA-256"},material,256);
+  return "pbkdf2$100000$"+b64u(salt)+"$"+b64u(bits);
 }
 async function checkPassword(password, encoded) {
   const p=String(encoded || "").split("$");
-  if(p.length!==4 || p[0]!=="pbkdf2" || Number(p[1])!==210000) return false;
+  if(p.length!==4 || p[0]!=="pbkdf2" || Number(p[1])!==100000) return false;
   const material=await crypto.subtle.importKey("raw",utf8(password),"PBKDF2",false,["deriveBits"]);
-  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64u(p[2]),iterations:210000,hash:"SHA-256"},material,256);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64u(p[2]),iterations:100000,hash:"SHA-256"},material,256);
   return safeEqual(b64u(bits),p[3]);
 }
 async function setting(db,key) {
