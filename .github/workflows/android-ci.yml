@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, feature/premium-dual-interface ]
+    branches: [ main, feature/premium-dual-interface, feature/advance-chat-admin-ui ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
