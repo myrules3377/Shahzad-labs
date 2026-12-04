@@ -101,28 +101,6 @@ internal fun PremiumHomeDashboard(
                 }
             }
         }
-        item { DashboardSectionTitle("Main Features") }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🌐", "Internet & Research", Modifier.weight(1f), onExplore)
-                    DashboardTile("🛠", "Tools Hub", Modifier.weight(1f), onTools)
-                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
-                    DashboardTile("🎨", "Generate Image / Video", Modifier.weight(1f), onTools)
-                }
-            }
-        }
-        item { DashboardSectionTitle("Quick Features") }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashboardMiniTile("∑", "Math Solver", Modifier.weight(1f), onTools)
-                DashboardMiniTile("✓", "Grammar", Modifier.weight(1f), onTools)
-                DashboardMiniTile("☷", "MCQ Test", Modifier.weight(1f), onTools)
-                DashboardMiniTile("◎", "Related MCQ", Modifier.weight(1f), onTools)
-            }
-        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent Activity", color = PremiumGold, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
