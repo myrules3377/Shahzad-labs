@@ -852,7 +852,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         if (statusVisibility == "SELECTED") {
                             Text("Choose viewers by name and VIP ID", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                             if (directoryUsers.isEmpty()) Text("No other registered users were found.", fontSize = 11.sp)
-                            directoryUsers.forEach { person ->
+                            contacts.forEach { person ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked = person.id in selectedStatusContactIds, onCheckedChange = { checked ->
                                         selectedStatusContactIds = if (checked) selectedStatusContactIds + person.id else selectedStatusContactIds - person.id
