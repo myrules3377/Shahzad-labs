@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -129,7 +129,7 @@ fun VipWallpaperPickerScreen(
                                 globalEnabled = next
                                 vault.put("vip_wallpapers_enabled", next.toString())
                             }.onFailure {
-                                Toast.makeText(context, "Server setting update nahi hui: \${it.message}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "Server setting update nahi hui: ${it.message}", Toast.LENGTH_LONG).show()
                             }
                         }
                     })
