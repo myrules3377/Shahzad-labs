@@ -917,7 +917,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                     }
                                 }
                             }
-                            }
                         }
                     }
                 }
