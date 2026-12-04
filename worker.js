@@ -545,14 +545,26 @@ async function handle(req,env) {
       if((found.results || []).length!==selected.length) fail("One or more selected contacts do not exist.",404);
     }
     const envelope=b.envelope, driveFileId=await envelopeToDrive(db,env,envelope,"status"), id=randomId();
-    await db.prepare("INSERT INTO statuses(status_id,owner_id,envelope_json,drive_file_id,visibility,selected_user_ids_json,expires_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.sub,JSON.stringify(envelope),driveFileId,visibility,JSON.stringify(selected),expires.toISOString()).run();
+    // Keep large encrypted media envelopes in Drive, not a multi-megabyte D1 TEXT value.
+    const serializedEnvelope=JSON.stringify(envelope);
+    const inlineEnvelope=serializedEnvelope.length<=900000 ? serializedEnvelope : null;
+    await db.prepare("INSERT INTO statuses(status_id,owner_id,envelope_json,drive_file_id,visibility,selected_user_ids_json,expires_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.sub,inlineEnvelope,driveFileId,visibility,JSON.stringify(selected),expires.toISOString()).run();
     const recipients=visibility==="PRIVATE" ? [user.sub] : visibility==="SELECTED" ? [...selected,user.sub] : (await db.prepare("SELECT user_id FROM users").all()).results.map(x=>x.user_id);
     await emit(db,recipients,{type:"status_created",statusId:id});
     return json({statusId:id,createdAt:new Date().toISOString(),visibility},201);
   }
   if(path==="/v1/statuses" && method==="GET") {
     const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE expires_at>? AND (owner_id=? OR visibility='ALL' OR (visibility='SELECTED' AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(new Date().toISOString(),user.sub,user.sub).all();
-    return json({statuses:(rows.results || []).map(x=>({statusId:x.statusId,ownerId:x.ownerId,envelope:x.envelopeJson ? JSON.parse(x.envelopeJson) : null,driveFileId:x.driveFileId,visibility:x.visibility,createdAt:x.createdAt,expiresAt:x.expiresAt}))});
+    const statuses=[];
+    for(const row of (rows.results || [])) {
+      let envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null;
+      if(!envelope && row.driveFileId) {
+        try { envelope=JSON.parse(fromUtf8(await driveRead(db,env,row.driveFileId))); }
+        catch { envelope=null; }
+      }
+      statuses.push({statusId:row.statusId,ownerId:row.ownerId,envelope,driveFileId:row.driveFileId,visibility:row.visibility,createdAt:row.createdAt,expiresAt:row.expiresAt});
+    }
+    return json({statuses});
   }
   m=path.match(/^\/v1\/statuses\/([^/]+)$/);
   if(m && method==="DELETE") {
