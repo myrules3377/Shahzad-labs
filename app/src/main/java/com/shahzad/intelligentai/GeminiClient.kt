@@ -24,7 +24,15 @@ object GeminiClient {
     }
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
-    suspend fun ask(apiKey: String, model: String, prompt: String, responseLanguage: String = "", backupModels: List<String> = emptyList()): String = withContext(Dispatchers.IO) {
+    suspend fun ask(
+        apiKey: String,
+        model: String,
+        prompt: String,
+        responseLanguage: String = "",
+        backupModels: List<String> = emptyList(),
+        attachmentMimeType: String? = null,
+        attachmentBytes: ByteArray? = null
+    ): String = withContext(Dispatchers.IO) {
         MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(QuestionText.extract(prompt).trim())
@@ -43,7 +51,7 @@ object GeminiClient {
             for (candidate in models) {
                 if (System.nanoTime() >= deadline) break
                 try {
-                    return@withContext request(apiKey, candidate, preparedPrompt)
+                    return@withContext request(apiKey, candidate, preparedPrompt, attachmentMimeType, attachmentBytes)
                 } catch (failure: Exception) {
                     val code = (failure as? GeminiRequestException)?.httpCode
                     if (code == 401 || code == 403) break
@@ -115,16 +123,29 @@ Verified answer: $answer
         val terms = listOf("about this app", "about app", "what is this app", "what does this app", "who owns this app", "who is the owner", "who made this app", "how this app works", "app ke bare", "app kya hai", "owner kaun", "is app mein kya", "app features")
         return if (terms.any { input.contains(it) }) InternetAssistant.appGuide() else null
     }
-    private fun request(apiKey: String, model: String, prompt: String): String {
+    private fun request(
+        apiKey: String,
+        model: String,
+        prompt: String,
+        attachmentMimeType: String? = null,
+        attachmentBytes: ByteArray? = null
+    ): String {
         val safeModel = normalizeModelName(model) ?: DEFAULT_MODEL
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent"
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        if (attachmentBytes != null && !attachmentMimeType.isNullOrBlank()) {
+            require(attachmentBytes.size <= 15 * 1024 * 1024) { "AI content attachment maximum 15 MB hai." }
+            parts.put(JSONObject().put("inlineData", JSONObject()
+                .put("mimeType", attachmentMimeType)
+                .put("data", android.util.Base64.encodeToString(attachmentBytes, android.util.Base64.NO_WRAP))))
+        }
         val body = JSONObject().put("contents", JSONArray().put(
-            JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            JSONObject().put("parts", parts)
         )).toString()
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 2_000
-            readTimeout = 5_000
+            connectTimeout = if (attachmentBytes == null) 2_000 else 15_000
+            readTimeout = if (attachmentBytes == null) 5_000 else 60_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("x-goog-api-key", apiKey)
