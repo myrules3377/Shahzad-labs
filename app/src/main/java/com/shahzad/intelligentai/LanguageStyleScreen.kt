@@ -29,6 +29,25 @@ private fun fontForLanguageStyle(style: String): FontFamily = when (style) {
     else -> FontFamily.SansSerif
 }
 
+
+internal fun responseStyleInstruction(style: String): String = when (style) {
+    "Professional" -> "Write in a professional, clear, structured tone."
+    "Casual" -> "Use a relaxed, natural conversational tone."
+    "Roman Urdu" -> "Write in Roman Urdu using simple Latin letters."
+    "Formal" -> "Use formal and respectful wording."
+    "Creative" -> "Use engaging examples and creative explanations without inventing facts."
+    "Friendly" -> "Use a friendly, encouraging and easy-to-understand tone."
+    "Academic" -> "Use precise academic language, definitions and evidence."
+    "Simple" -> "Explain with short sentences and everyday examples."
+    "Classic" -> "Use polished, traditional wording and clear structure."
+    "Developer" -> "Use developer-focused language, code examples and practical steps when relevant."
+    "Technical" -> "Use accurate technical terms and explain them clearly."
+    "Handwritten" -> "Use a natural, personal-sounding but respectful writing style."
+    "Minimal" -> "Be concise and include only essential details."
+    "Elegant" -> "Use polished, refined wording with clear headings."
+    else -> "Use a clear, helpful and structured writing style."
+}
+
 internal fun typographyForStyle(style: String): Typography {
     val family = fontForLanguageStyle(style)
     val base = Typography()
