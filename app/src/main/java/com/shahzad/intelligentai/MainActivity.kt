@@ -119,7 +119,9 @@ private fun ShahzadApp(vault: SecureVault) {
                                 onLibrary = { page = "AdvanceChat" },
                                 onHistory = { page = "Archive" },
                                 onSettings = { page = "Settings" },
-                                onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" }
+                                onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
+                                userName = vault.get("profile_name") ?: "User",
+                                vipId = vault.get("vip_id") ?: (1000000..9999999).random().toString().also { vault.put("vip_id", it) }
                             )
                         }
                     }
