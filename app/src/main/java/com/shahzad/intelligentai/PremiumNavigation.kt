@@ -30,7 +30,9 @@ internal fun PremiumHomeDashboard(
     onLibrary: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    userName: String = "User",
+    vipId: String = "Not set"
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -77,9 +79,9 @@ internal fun PremiumHomeDashboard(
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Welcome to", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text("Shahzad premium", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("AI • Research • Productivity", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                        Text("Welcome to $userName", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Your VIP ID: $vipId", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("AI • Research • Productivity", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }
@@ -97,32 +99,6 @@ internal fun PremiumHomeDashboard(
                     Text("Ask Anything...", color = Color(0xFFE7E2D8), modifier = Modifier.weight(1f), fontSize = 15.sp)
                     Text("➤", color = PremiumGreen, fontSize = 22.sp)
                 }
-            }
-        }
-        item { DashboardSectionTitle("Main Features") }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🌐", "Internet & Research", Modifier.weight(1f), onExplore)
-                    DashboardTile("🛠", "Tools Hub", Modifier.weight(1f), onTools)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("📁", "Files & Folders", Modifier.weight(1f), onLibrary)
-                    DashboardTile("☁", "Google Drive", Modifier.weight(1f), onLibrary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
-                    DashboardTile("🎨", "Generate Image / Video", Modifier.weight(1f), onTools)
-                }
-            }
-        }
-        item { DashboardSectionTitle("Quick Features") }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashboardMiniTile("∑", "Math Solver", Modifier.weight(1f), onTools)
-                DashboardMiniTile("✓", "Grammar", Modifier.weight(1f), onTools)
-                DashboardMiniTile("☷", "MCQ Test", Modifier.weight(1f), onTools)
-                DashboardMiniTile("◎", "Related MCQ", Modifier.weight(1f), onTools)
             }
         }
         item {
@@ -210,10 +186,10 @@ private fun DashboardMiniTile(symbol: String, title: String, modifier: Modifier,
 internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("Home", "⌂", "Home"),
-        Triple("Explore", "◎", "Explore"),
+        Triple("AdvanceChat", "✉", "Advance Chat"),
+        Triple("Status", "◉", "Status"),
         Triple("Archive", "◷", "History"),
-        Triple("Library", "▤", "Library"),
-        Triple("More", "⋮", "More")
+        Triple("LanguageStyle", "Aa", "Language")
     )
     Surface(color = Color(0xFF071511), shadowElevation = 10.dp) {
         Row(
@@ -222,7 +198,7 @@ internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) ->
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (page, symbol, label) ->
-                val selected = selectedPage == page || (page == "More" && selectedPage == "Tools")
+                val selected = selectedPage == page || (page == "AdvanceChat" && selectedPage == "Chat")
                 Column(
                     modifier = Modifier.weight(1f).clickable { onSelect(page) }.padding(vertical = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
