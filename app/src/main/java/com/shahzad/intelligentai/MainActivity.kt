@@ -559,7 +559,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             }, enabled = editedMessageText.isNotBlank()) { Text("Save edit") }
                         }
                     } else {
-                        Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
+                        if (message.role == "assistant") AgentFormattedAnswer(message.text)
+                        else Text(ChatAnswerSanitizer.clean(message.text), color = Color(0xFFFFFFFF), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         if (message.role == "assistant") AgentSpeechButton(activeSpeechId == message.id) { speakAgentMessage(message.id, message.text) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = {
@@ -663,7 +664,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(15.dp)) {
-                        if (reply.isNotBlank()) Text(ChatAnswerSanitizer.clean(reply), color = MaterialTheme.colorScheme.onSurface)
+                        if (reply.isNotBlank()) AgentFormattedAnswer(reply)
                         if (reply.isNotBlank()) AgentSpeechButton(activeSpeechId == "agent-current-reply") { speakAgentMessage("agent-current-reply", reply) }
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
                         if (reply.isNotBlank()) ChatFeedbackCard(vault, userId, reply, serverUrl, chatAccessToken)
@@ -789,10 +790,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 ToolRoute(manualTool, 100, "User manually selected this tool.")
                             } else {
                                 SmartQuestionAnalyzer.analyze(submittedPrompt)
+                                    ?: ToolRoute(ToolRegistry.allTools.first(), 1, "General question fallback.")
                             }
 
                         if (route == null) {
-                            error = "General question mode: apna sawal dobara likhein."
+                            error = "Agent tools registry unavailable."
                             busy = false
                         } else {
                             routedTool = route.tool
@@ -1975,6 +1977,28 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun AgentFormattedAnswer(value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        value.lines().forEach { raw ->
+            val line = raw.trim()
+            when {
+                line.isBlank() -> Spacer(Modifier.height(3.dp))
+                line.startsWith("#") -> Text(line.trimStart('#', ' ').trim(),
+                    color = Accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                line.startsWith("**") && line.endsWith("**") && line.length > 4 ->
+                    Text(line.removePrefix("**").removeSuffix("**"), color = Teal, fontWeight = FontWeight.Bold)
+                line.startsWith("- ") || line.startsWith("• ") ->
+                    Text("• " + line.drop(2), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                Regex("^\\d+[.)]\\s").containsMatchIn(line) ->
+                    Text(line, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                else -> Text(line, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
             }
         }
     }
