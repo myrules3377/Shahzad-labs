@@ -910,8 +910,9 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
     var languageMenu by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     val recognizer = remember(context) {
-        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else null
+        // Use Android's configured speech service; it can use on-device recognition or the
+        // installed network-backed provider when offline recognition is unavailable.
+        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
     }
     DisposableEffect(recognizer) {
         recognizer?.setRecognitionListener(object : RecognitionListener {
@@ -941,7 +942,7 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
     fun startListening() {
         val engine = recognizer
         if (engine == null) {
-            Toast.makeText(context, "Is device par on-device speech recognition available nahi hai (Android 12+ required).", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Speech recognition service available nahi. Google app / speech services update karein.", Toast.LENGTH_LONG).show()
             return
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -952,7 +953,7 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         runCatching { engine.startListening(intent); listening = true }
-            .onFailure { listening = false; Toast.makeText(context, "Speech recognizer start nahi hua.", Toast.LENGTH_SHORT).show() }
+            .onFailure { listening = false; Toast.makeText(context, "Speech recognizer start nahi hua. Microphone permission aur Speech Services check karein.", Toast.LENGTH_SHORT).show() }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startListening()
