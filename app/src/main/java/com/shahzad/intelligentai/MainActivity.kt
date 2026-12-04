@@ -73,7 +73,7 @@ private fun ShahzadApp(vault: SecureVault) {
         onBackground = Color(0xFFF5EBDD), onSurface = Color(0xFFF5EBDD),
         onSurfaceVariant = Color(0xFFB9C8BE)
     ) else lightColorScheme(primary = Color(0xFF9A7940), secondary = Color(0xFF177A57))
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, typography = typographyForStyle(vault.get("language_style") ?: "Professional")) {
         if (!unlocked && vault.pinEnabled()) {
             PinGate(vault) { unlocked = true }
         } else {
@@ -94,33 +94,29 @@ private fun ShahzadApp(vault: SecureVault) {
                         fontSize = 112.sp, fontWeight = FontWeight.Black)
                     Column(Modifier.fillMaxSize()) {
                         TopBar(vault, dark, { dark = !dark }, { page = "Home" }, { page = "Settings" },
-                            { page = "More" }, { page = "Archive" }, onNewChat = {
+                            { page = "AdvanceChat" }, { page = "Archive" }, onNewChat = {
                                 chatSessionStartedAt = System.currentTimeMillis()
                                 page = "Chat"
                             })
                         when (page) {
                             "Settings" -> VaultScreen(vault)
-                            "Tools", "More", "Explore" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
+                            "Tools", "More" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
                                 manualSectionId = sectionId
                                 manualToolId = toolId
                             }
+                            "Explore" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) { manualSectionId = null; manualToolId = null }
+                            "AdvanceChat", "Chat" -> AdvanceChatScreen(vault)
+                            "Status" -> StatusScreen(vault)
+                            "LanguageStyle" -> LanguageStyleScreen(vault)
                             "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                 Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                 PrivateArchiveCard(vault)
                             }
-                            "Library" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
-                                DriveLibraryCard(vault)
-                            }
-                            "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) {
-                                manualSectionId = null
-                                manualToolId = null
-                            }
-                            else -> PremiumHomeDashboard(
+                                                        else -> PremiumHomeDashboard(
                                 onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
-                                onTools = { page = "More" },
+                                onTools = { page = "AdvanceChat" },
                                 onExplore = { page = "Explore" },
-                                onLibrary = { page = "Library" },
+                                onLibrary = { page = "AdvanceChat" },
                                 onHistory = { page = "Archive" },
                                 onSettings = { page = "Settings" },
                                 onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" }
