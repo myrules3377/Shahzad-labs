@@ -93,16 +93,26 @@ object HybridResearchEngine {
             }
         }
         if (online.isEmpty()) {
-            val fallback = runCatching { PublicWebClient.answer(cleanQuestion, false, "Roman Urdu") }.getOrNull()
-            if (!fallback.isNullOrBlank()) {
-                online = listOf(
+            online = runCatching { PublicHtmlSearch.search(cleanQuestion, 5) }
+                .getOrDefault(emptyList())
+                .map { page ->
                     ResearchSource(
-                        title = "Public research fallback",
-                        location = extractSourceUrl(fallback).ifBlank { "Wikipedia / quick-facts public retrieval" },
-                        excerpt = fallback.take(2400),
+                        title = page.title,
+                        location = page.url,
+                        excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(2600),
                         sourceType = "public-search"
                     )
-                )
+                }
+            if (online.isEmpty()) {
+                val fallback = runCatching { PublicWebClient.answer(cleanQuestion, false, "Roman Urdu") }.getOrNull()
+                if (!fallback.isNullOrBlank()) {
+                    online = listOf(ResearchSource(
+                        title = "Local knowledge fallback",
+                        location = "On-device knowledge",
+                        excerpt = fallback.take(2400),
+                        sourceType = "local-fallback"
+                    ))
+                }
             }
         }
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
