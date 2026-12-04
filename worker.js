@@ -287,7 +287,7 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
-  const featureDefaults={chat_messages:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true};
+  const featureDefaults={chat_messages:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? true : stored==="true";
