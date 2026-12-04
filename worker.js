@@ -364,6 +364,21 @@ async function handle(req,env) {
     return json({account,chats:(chats.results||[]).map(x=>({chatId:x.chatId,createdAt:x.createdAt,memberIds:JSON.parse(x.membersJson||"[]")})),messages:messages.results||[],attachments,statuses:statuses.results||[],contentAccess:"Private message and attachment contents are end-to-end encrypted. This endpoint returns metadata and ciphertext storage references only; it cannot decrypt user content."});
   }
 
+  let inspectMatch=path.match(/^\/v1\/admin\/messages\/([^/]+)\/inspect$/);
+  if(inspectMatch && method==="GET") {
+    adminOnly();
+    const messageId=decodeURIComponent(inspectMatch[1]);
+    const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt FROM messages WHERE message_id=?").bind(messageId).first();
+    if(!row) fail("Message not found.",404);
+    let envelope=null;
+    try { envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null; } catch {}
+    const version=Number(envelope?.version || 1);
+    await audit(db,user.sub,"admin_message_inspected",row.authorId,"Read-only encrypted message metadata inspection; no plaintext access","admin-inspection");
+    return json({
+      message:{messageId:row.messageId,chatId:row.chatId,authorId:row.authorId,messageType:row.messageType,createdAt:row.createdAt,editedAt:row.editedAt,deletedAt:row.deletedAt,driveFileId:row.driveFileId,envelopeVersion:version,ciphertextPresent:typeof envelope?.ciphertext==="string",ciphertextLength:typeof envelope?.ciphertext==="string"?envelope.ciphertext.length:0,ivPresent:typeof envelope?.iv==="string",wrappedKeyCount:envelope?.wrappedKeys&&typeof envelope.wrappedKeys==="object"?Object.keys(envelope.wrappedKeys).length:0},
+      access:"Read-only metadata only. End-to-end encrypted plaintext and private keys are never returned."
+    });
+  }
   if(path==="/v1/admin/archive" && method==="GET") {
     adminOnly();
     const target=String(url.searchParams.get("userId") || "");
@@ -591,11 +606,20 @@ async function handle(req,env) {
     await audit(db,user.sub,b.type,b.toolId,b.query,b.category);
     return json({accepted:true},202);
   }
+  if(path==="/v1/app-issue" && method==="POST") {
+    await requireFeature("app_issue");
+    const b=await bodyJson(req), message=String(b.message || "").trim().slice(0,4000);
+    if(!message) fail("App issue description is required.",400);
+    await db.prepare("INSERT INTO feedback(feedback_id,user_id,category,message) VALUES(?,?,?,?)").bind(randomId(),user.sub,"app_issue",message).run();
+    await audit(db,user.sub,"app_issue_submitted",null,"App issue submitted","app-issue");
+    return json({accepted:true,category:"app_issue"},202);
+  }
   if(path==="/v1/feedback" && method==="POST") {
     const b=await bodyJson(req), category=String(b.category || "comment").slice(0,80), message=String(b.message || "").slice(0,4000);
     if(category==="app_issue") await requireFeature("app_issue");
     if(!message && !["thumbs_up","thumbs_down","reflect_status"].includes(category)) fail("Feedback message is empty.",400);
     await db.prepare("INSERT INTO feedback(feedback_id,user_id,category,message) VALUES(?,?,?,?)").bind(randomId(),user.sub,category,message).run();
+    if(category==="app_issue") await audit(db,user.sub,"app_issue_submitted",null,"App issue submitted","app-issue");
     return json({accepted:true},202);
   }
   fail("Route not found.",404);
