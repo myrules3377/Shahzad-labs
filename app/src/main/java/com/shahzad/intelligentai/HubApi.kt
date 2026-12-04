@@ -13,6 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
+class HubApiException(val statusCode: Int, message: String) : IllegalStateException(message)
+
 object HubApi {
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -55,7 +57,7 @@ object HubApi {
             val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrNull()
-                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Server request failed (HTTP $code).")
+                throw HubApiException(code, message?.takeIf { it.isNotBlank() } ?: "Server request failed (HTTP $code).")
             }
             if (raw.isBlank()) JSONObject() else JSONObject(raw)
         } finally { connection.disconnect() }
