@@ -97,6 +97,7 @@ fun VipWallpaperPickerScreen(
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var wallpaperTitle by remember { mutableStateOf("") }
+    var pendingWallpaperUri by remember { mutableStateOf<Uri?>(null) }
     var globalEnabled by remember(enabled) { mutableStateOf(enabled) }
     val custom = remember(refresh) {
         val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
@@ -105,19 +106,7 @@ fun VipWallpaperPickerScreen(
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
-            if (vipWallpapers.size + rows.length() >= 1000) {
-                Toast.makeText(context, "VIP Wallpapers ki maximum limit 1,000 hai.", Toast.LENGTH_LONG).show()
-            } else if (wallpaperTitle.isBlank()) {
-                Toast.makeText(context, "Pehle wallpaper ka naam likhein.", Toast.LENGTH_SHORT).show()
-            } else {
-                val id = "custom_" + System.currentTimeMillis()
-                rows.put(JSONObject().put("id", id).put("title", wallpaperTitle.trim().take(80)).put("uri", uri.toString()))
-                vault.put("vip_custom_wallpapers", rows.toString())
-                wallpaperTitle = ""
-                refresh++
-                Toast.makeText(context, "Wallpaper add ho gaya.", Toast.LENGTH_SHORT).show()
-            }
+            pendingWallpaperUri = uri
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -151,7 +140,28 @@ fun VipWallpaperPickerScreen(
                 OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Choose downloaded wallpaper")
                 }
-                Text("Phone par pehle download ki hui image select karein. Add More karne ke liye title aur image dono required hain.",
+                if (pendingWallpaperUri != null) {
+                    AsyncImage(model = pendingWallpaperUri, contentDescription = "Wallpaper preview",
+                        modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
+                    Button(onClick = {
+                        val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
+                        if (wallpaperTitle.isBlank()) {
+                            Toast.makeText(context, "Pehle wallpaper ka naam likhein.", Toast.LENGTH_SHORT).show()
+                        } else if (vipWallpapers.size + 1 + rows.length() >= 1000) {
+                            Toast.makeText(context, "VIP Wallpapers ki maximum limit 1,000 hai.", Toast.LENGTH_LONG).show()
+                        } else {
+                            val id = "custom_" + System.currentTimeMillis()
+                            rows.put(JSONObject().put("id", id).put("title", wallpaperTitle.trim().take(80))
+                                .put("uri", pendingWallpaperUri.toString()))
+                            vault.put("vip_custom_wallpapers", rows.toString())
+                            wallpaperTitle = ""
+                            pendingWallpaperUri = null
+                            refresh++
+                            Toast.makeText(context, "Wallpaper add ho gaya.", Toast.LENGTH_SHORT).show()
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Add More") }
+                }
+                Text("Phone par pehle download ki hui image select karein. Total limit 1,000 wallpapers hai.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
