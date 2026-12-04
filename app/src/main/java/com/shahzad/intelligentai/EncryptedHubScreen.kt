@@ -548,7 +548,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                     Text(contact.name.take(1).uppercase(), color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                         Text(contact.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Text("VIP ID: \${contact.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Text(if (chat != null) "Open" else "Unavailable", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                                 }
@@ -859,7 +859,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                     })
                                     Column(Modifier.weight(1f)) {
                                         Text(person.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        Text("VIP ID: \${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
