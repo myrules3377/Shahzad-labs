@@ -470,11 +470,31 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         PDFBoxResourceLoader.init(context.applicationContext)
                         PDDocument.load(bytes).use { document ->
                             PDFTextStripper().apply { startPage = 1; endPage = minOf(document.numberOfPages, 80) }
-                                .getText(document).take(500_000)
+                                .getText(document).take(60_000)
                         }
                     }
                     mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) ->
-                        String(bytes, Charsets.UTF_8).take(500_000)
+                        String(bytes, Charsets.UTF_8).take(60_000)
+                    name.endsWith(".docx", true) -> {
+                        var xml = ""
+                        java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+                            var entry = zip.nextEntry
+                            while (entry != null) {
+                                if (entry.name == "word/document.xml") {
+                                    val output = java.io.ByteArrayOutputStream()
+                                    zip.copyTo(output)
+                                    xml = output.toString("UTF-8")
+                                    break
+                                }
+                                entry = zip.nextEntry
+                            }
+                        }
+                        Regex("(?s)<w:t[^>]*>(.*?)</w:t>").findAll(xml)
+                            .joinToString(" ") { it.groupValues[1]
+                                .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                                .replace("&quot;", "\"").replace("&apos;", "'") }
+                            .take(60_000)
+                    }
                     else -> ""
                 }
                 contentName = name
@@ -857,7 +877,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 val evidence = research.toVisibleEvidence()
-                                                val combinedAnswer = localAnswer + if (evidence.isBlank()) "" else "\n\n" + evidence
+                                                val mediaNote = if (contentBytes != null) "\n\nNote: Gemini/API connected nahi hai, is liye attached media ka direct visual/audio analysis available nahi. Written instruction, local library aur public research se madad ki gayi." else ""
+                                                val combinedAnswer = localAnswer + (if (evidence.isBlank()) "" else "\n\n" + evidence) + mediaNote
                                                 val targetLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 reply = ChatAnswerSanitizer.clean(
                                                     LanguageToolEngine.verifyAndRewrite(combinedAnswer, targetLanguage)
