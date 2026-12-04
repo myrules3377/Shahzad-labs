@@ -51,7 +51,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,7 +75,43 @@ private data class HubUiMessage(
     val fileId: String? = null,
     val fileName: String? = null
 )
-private data class HubUiStatus(val id: String, val ownerId: String, val text: String, val createdAt: String)
+private data class HubUiStatus(
+    val id: String,
+    val ownerId: String,
+    val text: String,
+    val createdAt: String,
+    val mediaPath: String? = null,
+    val mediaMime: String = "",
+    val mediaName: String = ""
+)
+private data class HubContact(val id: String, val name: String)
+
+private fun savedHubContacts(vault: SecureVault, userId: String): List<HubContact> {
+    val json = runCatching { JSONArray(vault.get("hub_contacts_$userId") ?: "[]") }.getOrElse { JSONArray() }
+    return (0 until json.length()).mapNotNull { i ->
+        json.optJSONObject(i)?.let { HubContact(it.optString("id"), it.optString("name")) }
+    }.filter { it.id.matches(Regex("^\\d{7}$")) && it.name.isNotBlank() }
+}
+
+private fun saveHubContacts(vault: SecureVault, userId: String, contacts: List<HubContact>) {
+    val json = JSONArray()
+    contacts.distinctBy { it.id }.forEach { json.put(JSONObject().put("id", it.id).put("name", it.name)) }
+    vault.put("hub_contacts_$userId", json.toString())
+}
+
+@Composable
+private fun HubStatusVideo(path: String) {
+    val context = LocalContext.current
+    val player = remember(path) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+            prepare()
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    AndroidView(factory = { PlayerView(it).apply { this.player = player } },
+        modifier = Modifier.fillMaxWidth().height(210.dp))
+}
 
 private fun messageSpeechLocale(text: String): Locale = when {
     Regex("[\\u0600-\\u06FF]").containsMatchIn(text) -> Locale("ur", "PK")
@@ -90,6 +132,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var contactId by remember { mutableStateOf("") }
+    var contactName by remember { mutableStateOf("") }
+    var contactConfirmed by remember { mutableStateOf(false) }
+    var contacts by remember { mutableStateOf(savedHubContacts(vault, userId)) }
+    var directoryUsers by remember { mutableStateOf<List<HubContact>>(emptyList()) }
+    var statusMediaUri by remember { mutableStateOf<Uri?>(null) }
+    var statusMediaName by remember { mutableStateOf("") }
+    var statusMediaMime by remember { mutableStateOf("") }
     var messageText by remember { mutableStateOf("") }
     var speechLanguage by remember { mutableStateOf("ur-PK") }
     var speechLanguageMenu by remember { mutableStateOf(false) }
@@ -203,6 +252,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         if (granted) startVoiceCapture()
         else Toast.makeText(context, "Voice input ke liye microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
     }
+    val statusMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            statusMediaUri = uri
+            statusMediaMime = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+            statusMediaName = displayFileName(context, uri)
+        }
+    }
 
     LaunchedEffect(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
@@ -226,6 +283,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         }
     }
 
+    suspend fun loadDirectoryUsers() {
+        val data = HubApi.allUsers(baseUrl, token)
+        directoryUsers = (0 until data.length()).mapNotNull { index ->
+            val row = data.optJSONObject(index) ?: return@mapNotNull null
+            HubContact(row.optString("userId"), row.optString("displayName").ifBlank { "User" })
+        }.filter { it.id != userId }
+    }
+
     suspend fun loadChats() {
         val data = HubApi.chats(baseUrl, token)
         chats = (0 until data.length()).mapNotNull { index ->
@@ -244,14 +309,38 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
             val id = item.optString("statusId")
             val owner = item.optString("ownerId")
-            val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
-                .getOrDefault("[Encrypted status could not be opened on this device.]")
+            val mime = envelope.optString("contentType", "text/plain")
+            val mediaMime = mime.lowercase()
+            var mediaPath: String? = null
+            val captionEnvelope = envelope.optJSONObject("captionEnvelope")
+            val text = if (mediaMime.startsWith("image/") || mediaMime.startsWith("video/") || mediaMime.startsWith("audio/")) {
+                runCatching {
+                    val bytes = MessageCrypto.decryptBytes(vault, userId, envelope)
+                    val extension = when {
+                        mediaMime.contains("png") -> "png"
+                        mediaMime.contains("webp") -> "webp"
+                        mediaMime.contains("gif") -> "gif"
+                        mediaMime.contains("mp4") -> "mp4"
+                        mediaMime.contains("webm") -> "webm"
+                        mediaMime.contains("mpeg") -> "mp3"
+                        mediaMime.contains("wav") -> "wav"
+                        else -> if (mediaMime.startsWith("image/")) "jpg" else if (mediaMime.startsWith("video/")) "mp4" else "audio"
+                    }
+                    val file = File(context.cacheDir, "hub_status_$id.$extension")
+                    file.writeBytes(bytes)
+                    mediaPath = file.absolutePath
+                    captionEnvelope?.let { MessageCrypto.decryptText(vault, userId, it) }.orEmpty()
+                }.getOrElse { "[Encrypted media status could not be opened on this device.]" }
+            } else {
+                runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
+                    .getOrDefault("[Encrypted status could not be opened on this device.]")
+            }
             val createdAt = item.optString("createdAt")
             val timestamp = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
             vault.put("hub_status_envelope_$id", envelope.toString())
             ChatHistoryStore.upsert(vault, userId, "hub_status_$id", "hub_status",
                 "Status by $owner\n$text", timestamp)
-            HubUiStatus(id, owner, text, createdAt)
+            HubUiStatus(id, owner, text, createdAt, mediaPath, mediaMime, envelope.optString("originalName"))
         }
     }
 
@@ -324,6 +413,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             serverConnected = true
             MessageCrypto.ensureKeyPair(vault, userId)
             loadChats()
+            loadDirectoryUsers()
             loadStatuses()
         }.onFailure {
             serverConnected = false
