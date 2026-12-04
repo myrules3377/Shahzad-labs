@@ -1203,67 +1203,147 @@ private fun VaultScreen(vault: SecureVault) {
     var pinMessage by remember { mutableStateOf("") }
     var showSecrets by remember { mutableStateOf(false) }
     var privacyEnabled by remember { mutableStateOf(PrivacyFilter.enabled(vault)) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("API VAULT", fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("Private API slots • encrypted on this device", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    var expandedSection by remember { mutableStateOf("1. Admin Control Center") }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Card(shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Privacy Filter", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
-                    Text(if (privacyEnabled) "On • sensitive-looking credentials require your confirmation before public sharing." else "Off • no content screening; long and multi-line messages are not blocked.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (privacyEnabled) "ON" else "OFF", Modifier.weight(1f), color = if (privacyEnabled) Teal else Accent, fontWeight = FontWeight.Bold)
-                        Switch(checked = privacyEnabled, onCheckedChange = {
-                            privacyEnabled = it
-                            vault.put("privacy_filter_enabled", it.toString())
-                        })
+            Text("ADMIN PANEL", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text("8 organized sections • tools remain available to the AI Agent in the background.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        item {
+            AdminSectionCard("1. Admin Control Center", expandedSection == "1. Admin Control Center",
+                { expandedSection = if (expandedSection == "1. Admin Control Center") "" else "1. Admin Control Center" }) {
+                AdminControlCenterCard(
+                    vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                    vault.get("session_admin_token").orEmpty()
+                )
+                AdminBackendSettingsCard(vault, vault.get("session_admin_token").orEmpty())
+                Card(shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Privacy Filter", fontWeight = FontWeight.Bold, color = Accent)
+                        Text(if (privacyEnabled) "ON • sensitive-looking credentials require confirmation." else "OFF • no content screening.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (privacyEnabled) "Active" else "Not Set", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Switch(checked = privacyEnabled, onCheckedChange = {
+                                privacyEnabled = it
+                                vault.put("privacy_filter_enabled", it.toString())
+                            })
+                        }
                     }
                 }
             }
         }
-        items(sections) { section ->
-            VaultCard(section, vault, showSecrets) { refresh++ }
-        }
-        item { GitHubConnectCard(vault) }
-        item { DriveLibraryCard(vault) }
-        item { ChatLanguageCard(vault) }
-        item { AdvancedPremiumApiCard(vault) }
-        item { PrivateArchiveCard(vault, "admin") }
         item {
-            AdminControlCenterCard(
-                vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
-                vault.get("session_admin_token").orEmpty()
-            )
-        }
-        item { AdminBackendSettingsCard(vault, vault.get("session_admin_token").orEmpty()) }
-        item { AdminMonitoringCard(vault, vault.get("hub_backend_url").orEmpty(), vault.get("session_admin_token").orEmpty()) }
-        item {
-            var securityRefresh by remember { mutableIntStateOf(0) }
-            Card(shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("6. Security & Private Lock", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(if (securityRefresh >= 0 && vault.hasPin()) "PIN is configured" else "PIN not set", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    StatusPill(if (vault.pinEnabled()) "Active" else "Not Set", vault.pinEnabled())
-                    OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("New PIN (4–8 digits)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(confirmPin, { confirmPin = it.filter(Char::isDigit).take(8) }, label = { Text("Confirm PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {
-                        if (pin.length < 4 || pin != confirmPin) pinMessage = "PIN 4–8 digits ka ho aur dono fields match karein."
-                        else { vault.setPin(pin.toCharArray()); pin = ""; confirmPin = ""; pinMessage = "PIN saved."; securityRefresh++ }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Save / change PIN") }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("App lock", Modifier.weight(1f))
-                        Switch(checked = vault.pinEnabled(), onCheckedChange = {
-                            if (it && !vault.hasPin()) pinMessage = "Pehle PIN set karein." else { vault.setLockEnabled(it); securityRefresh++ }
-                        })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Reveal saved keys", Modifier.weight(1f))
-                        Switch(showSecrets, { showSecrets = it })
-                    }
-                    if (pinMessage.isNotBlank()) Text(pinMessage, color = MaterialTheme.colorScheme.secondary)
-                }
+            AdminSectionCard("2. AI & Text API", expandedSection == "2. AI & Text API",
+                { expandedSection = if (expandedSection == "2. AI & Text API") "" else "2. AI & Text API" }) {
+                sections.take(4).forEach { section -> VaultCard(section, vault, showSecrets) { refresh++ } }
             }
         }
-        item { Text("Key status means saved locally; provider validity is checked when that service is called.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item {
+            AdminSectionCard("3. Media & Generation APIs", expandedSection == "3. Media & Generation APIs",
+                { expandedSection = if (expandedSection == "3. Media & Generation APIs") "" else "3. Media & Generation APIs" }) {
+                sections.drop(4).filter { it.keyName != "github_token" }.forEach { section ->
+                    VaultCard(section, vault, showSecrets) { refresh++ }
+                }
+                AdvancedPremiumApiCard(vault)
+            }
+        }
+        item {
+            AdminSectionCard("4. GitHub & Build", expandedSection == "4. GitHub & Build",
+                { expandedSection = if (expandedSection == "4. GitHub & Build") "" else "4. GitHub & Build" }) {
+                sections.firstOrNull { it.keyName == "github_token" }?.let { section ->
+                    VaultCard(section, vault, showSecrets) { refresh++ }
+                }
+                GitHubConnectCard(vault)
+            }
+        }
+        item {
+            AdminSectionCard("5. Drive & Knowledge Storage", expandedSection == "5. Drive & Knowledge Storage",
+                { expandedSection = if (expandedSection == "5. Drive & Knowledge Storage") "" else "5. Drive & Knowledge Storage" }) {
+                DriveLibraryCard(vault)
+                PrivateArchiveCard(vault, "admin")
+            }
+        }
+        item {
+            AdminSectionCard("6. Language & Chat Preferences", expandedSection == "6. Language & Chat Preferences",
+                { expandedSection = if (expandedSection == "6. Language & Chat Preferences") "" else "6. Language & Chat Preferences" }) {
+                ChatLanguageCard(vault)
+                Text("App-wide font and writing appearance: use Language Style from the top menu.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            AdminSectionCard("7. Monitoring & Feedback", expandedSection == "7. Monitoring & Feedback",
+                { expandedSection = if (expandedSection == "7. Monitoring & Feedback") "" else "7. Monitoring & Feedback" }) {
+                AdminMonitoringCard(vault, vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                    vault.get("session_admin_token").orEmpty())
+            }
+        }
+        item {
+            AdminSectionCard("8. Security & VIP Visual Assets", expandedSection == "8. Security & VIP Visual Assets",
+                { expandedSection = if (expandedSection == "8. Security & VIP Visual Assets") "" else "8. Security & VIP Visual Assets" }) {
+                var securityRefresh by remember { mutableIntStateOf(0) }
+                Card(shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Security & Private Lock", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(if (securityRefresh >= 0 && vault.hasPin()) "PIN is configured" else "PIN not set",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusPill(if (vault.pinEnabled()) "Active" else "Not Set", vault.pinEnabled())
+                        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("New PIN (4–8 digits)") },
+                            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(confirmPin, { confirmPin = it.filter(Char::isDigit).take(8) }, label = { Text("Confirm PIN") },
+                            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            if (pin.length < 4 || pin != confirmPin) pinMessage = "PIN 4–8 digits ka ho aur dono fields match karein."
+                            else { vault.setPin(pin.toCharArray()); pin = ""; confirmPin = ""; pinMessage = "PIN saved."; securityRefresh++ }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Save / change PIN") }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("App lock", Modifier.weight(1f))
+                            Switch(checked = vault.pinEnabled(), onCheckedChange = {
+                                if (it && !vault.hasPin()) pinMessage = "Pehle PIN set karein."
+                                else { vault.setLockEnabled(it); securityRefresh++ }
+                            })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Reveal saved keys", Modifier.weight(1f))
+                            Switch(showSecrets, { showSecrets = it })
+                        }
+                        if (pinMessage.isNotBlank()) Text(pinMessage, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+                AdminIconsCard(vault)
+            }
+        }
+        item { Text("Key status means saved locally; provider validity is checked when that service is called.",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+
+@Composable
+private fun AdminSectionCard(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Accent)
+                Text(if (expanded) "Hide −" else "Open +", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+            }
+            if (expanded) {
+                HorizontalDivider()
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            }
+        }
     }
 }
 
