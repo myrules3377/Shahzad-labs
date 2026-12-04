@@ -255,8 +255,8 @@ async function handle(req,env) {
     if(!ok) {
       await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_login_failures','1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(app_settings.value AS INTEGER)+1 AS TEXT),updated_at=CURRENT_TIMESTAMP").run();
       const attempts=Number(await setting(db,"admin_login_failures") || 0);
-      if(attempts>=5) {
-        await putSetting(db,"admin_locked_until",String(Date.now()+15*60*1000));
+      if(attempts>=7) {
+        await putSetting(db,"admin_locked_until",String(Date.now()+30*1000));
         await putSetting(db,"admin_login_failures","0");
       }
       fail("Admin Code is incorrect.",401);
