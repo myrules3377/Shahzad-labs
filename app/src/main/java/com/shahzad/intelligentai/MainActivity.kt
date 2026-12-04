@@ -165,8 +165,6 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
                     onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; home() })
-                DropdownMenuItem(text = { Text("All Online Tools") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
-                    onClick = { menuExpanded = false; tools() })
                 DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
                     onClick = { menuExpanded = false; archive() })
                 DropdownMenuItem(text = { Text("Settings & API Vault") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
