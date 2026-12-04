@@ -105,7 +105,8 @@ private fun ShahzadApp(vault: SecureVault) {
                                 manualToolId = toolId
                             }
                             "Explore" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) { manualSectionId = null; manualToolId = null }
-                            "AdvanceChat", "Chat" -> AdvanceChatScreen(vault)
+                            "AdvanceChat" -> AdvanceChatScreen(vault)
+                            "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) { manualSectionId = null; manualToolId = null }
                             "Status" -> StatusScreen(vault)
                             "LanguageStyle" -> LanguageStyleScreen(vault)
                             "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
