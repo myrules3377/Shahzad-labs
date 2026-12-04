@@ -108,7 +108,7 @@ private fun ShahzadApp(vault: SecureVault) {
         onSurfaceVariant = Color(0xFFB9D7D5)
     ) else lightColorScheme(primary = Color(0xFF176E72), secondary = Color(0xFF177A80),
         background = Color(0xFFEAF7F6), surface = Color(0xDDFBFFFF))
-    MaterialTheme(colorScheme = colors) {
+    MaterialTheme(colorScheme = colors, typography = typographyForStyle(vault.get("language_style") ?: "Professional")) {
         when {
             session == null -> AuthGatewayScreen(vault) { authenticated ->
                 session = authenticated
@@ -167,20 +167,11 @@ private fun ShahzadApp(vault: SecureVault) {
                             )
                             when (page) {
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
-                                "Tools", "More" -> if (isAdmin) {
-                                    ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
-                                        manualSectionId = sectionId
-                                        manualToolId = toolId
-                                    }
-                                } else RestrictedFeatureNotice("Tools Hub")
-                                "Explore" -> AgentToolsInfoScreen()
+                                "Language Style" -> LanguageStyleScreen(vault)
+                                "Explore" -> RestrictedFeatureNotice("Research is handled by the AI Agent in the background.")
                                 "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                     PrivateArchiveCard(vault, current.userId)
-                                }
-                                "Library" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                    Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
-                                    DriveLibraryCard(vault, canUpload = isAdmin)
                                 }
                                 "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt, current.userId,
                                     current.accessToken ?: vault.get("session_access_token")) {
@@ -210,6 +201,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                     },
                                     onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                     userName = current.displayName,
+                                    userId = current.userId,
                                     userPhotoUri = current.photoUri
                                 )
                             }
@@ -263,12 +255,7 @@ private fun TopBar(
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text("Welcome to $displayName", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (isAdmin) "Administrator" else "Member workspace", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!isAdmin) Surface(color = Color(0xFF174D4A), shape = RoundedCornerShape(7.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.75f))) {
-                    Text("ID  $userId", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), color = Color(0xFFB7FFE8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+            Text(if (isAdmin) "Administrator" else "Member workspace", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box {
             TextButton(onClick = { languageExpanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -296,16 +283,16 @@ private fun TopBar(
                     onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; home() })
-                DropdownMenuItem(text = { Text("Encrypted Hub") }, leadingIcon = { Icon(Icons.Default.Lock, null) },
+                DropdownMenuItem(text = { Text("Advance Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; onHub() })
+                DropdownMenuItem(text = { Text("Language Style") }, leadingIcon = { Icon(Icons.Default.TextFields, null) },
+                    onClick = { menuExpanded = false; onLanguageChanged("Language Style") })
                 DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
                     onClick = { menuExpanded = false; archive() })
                 DropdownMenuItem(text = { Text("VIP Wallpapers") }, leadingIcon = { Icon(Icons.Default.Palette, null) },
                     onClick = { menuExpanded = false; wallpapers() })
                 if (isAdmin) {
-                    DropdownMenuItem(text = { Text("Tools Hub") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
-                        onClick = { menuExpanded = false; tools() })
-                    DropdownMenuItem(text = { Text("API Vault & Admin Panel") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
+                    DropdownMenuItem(text = { Text("Admin Panel") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
                         onClick = { menuExpanded = false; settings() })
                 }
                 DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Icon(Icons.Default.Logout, null) },
