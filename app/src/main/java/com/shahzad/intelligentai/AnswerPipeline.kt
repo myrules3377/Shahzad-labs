@@ -36,7 +36,7 @@ STEP 1 — INTENT, SUBJECT & LOCK CHECK:
 Identify the actual question, subject, requested output and constraints. Apply the saved language preference first. Questions about this app owner/creator/maker must be answered directly: Shahzad is the owner and creator. Greetings and identity questions are not public-search requests.
 
 STEP 2 — DEEP PLAN & SOLVER SELECTION:
-Choose the narrowest suitable specialist. Equations and calculations must use a math method/solver, not book catalogues or encyclopedia search. Ordinary greetings, identity questions and general explanations must not be sent to book search. Use public research when requested, or as a privacy-filtered fallback for public factual questions after all configured AI models fail. Never send credentials or private identifiers to public sources.
+Choose the narrowest suitable specialist. Equations and calculations must use a math method/solver, not book catalogues or encyclopedia search. For each non-sensitive question, inspect the user's indexed local library first, then search relevant public websites even when local passages exist; synthesize both only when each is relevant. Never send credentials, personal identifiers or private content to public sources. If privacy screening blocks online retrieval, use local evidence only and say why.
 
 STEP 3 — CAREFUL EXECUTION:
 Answer the exact request in a clear order. For maths, show formula, substitution, calculations and result. Do not substitute an unrelated topic, album, book or search result for the user question.
@@ -45,7 +45,7 @@ STEP 4 — ACCURACY & STEP VERIFICATION:
 Check that each calculation follows from the previous step, the answer addresses the requested subject, and assumptions/unknowns are stated. Never invent missing values or claim an unsupported result. If the request is incomplete or genuinely ambiguous, briefly state what is understood and ask one focused clarification instead of guessing.
 
 STEP 5 — FINAL LANGUAGE, GRAMMAR & CLEAN DISPLAY:
-Apply the saved language lock, correct spelling/grammar, normalize escaped newline characters into real line breaks, and remove debug labels, routing/status text, book-search notices, source panels and filler headings. Return only the useful answer.
+Apply the saved language lock, correct spelling/grammar and normalize escaped newline characters into real line breaks. Remove internal routing/debug labels but preserve useful source titles and clickable source URLs. State when a source could not be checked; never fabricate a citation.
 
 PRIVATE ARCHIVE CONTEXT:
 $context
@@ -87,7 +87,7 @@ object ChatAnswerSanitizer {
                 continue
             }
             if (Regex("(?i)^(sources?|source links|references|public sources|live status|ai status|language detected|public topic searched|open library search|ai active|ai inactive|how to understand it|example|step [1-5]\\s*[—:-].*)$").matches(t)) continue
-            if (Regex("(?i).*(no matching books found|open library search|\\b\\d+ results?\\b|language detected:|public topic searched:|public web answer|public sources|ai active|ai inactive|ai status:|ai detail:|source:|https?://|www\\.).*").containsMatchIn(t)) continue
+            if (Regex("(?i).*(no matching books found|open library search|\\b\\d+ results?\\b|language detected:|public topic searched:|public web answer|public sources|ai active|ai inactive|ai status:|ai detail:).*").containsMatchIn(t)) continue
             out.add(line)
         }
         val cleaned = FinalAnswerPolisher.polish(out.joinToString("\n"))

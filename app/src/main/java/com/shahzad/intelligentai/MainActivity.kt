@@ -1,7 +1,19 @@
 package com.shahzad.intelligentai
 
 import android.app.DownloadManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -23,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +47,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,6 +62,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 private val Accent = Color(0xFFD9BD82) // champagne gold
 private val Teal = Color(0xFF43B889) // emerald green
@@ -61,70 +78,141 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ShahzadApp(vault: SecureVault) {
+    var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
+    var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf("Home") }
+    var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected") ?: "ocean") }
+    var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
     var chatSessionStartedAt by remember { mutableLongStateOf(0L) }
     var manualSectionId by remember { mutableStateOf<String?>(null) }
     var manualToolId by remember { mutableStateOf<String?>(null) }
     var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
-    val colors = if (dark) darkColorScheme(
-        primary = Accent, secondary = Teal, background = RoyalInk,
-        surface = Color(0xFF10252A), surfaceVariant = Color(0xFF1A3435),
-        onBackground = Color(0xFFF5EBDD), onSurface = Color(0xFFF5EBDD),
-        onSurfaceVariant = Color(0xFFB9C8BE)
-    ) else lightColorScheme(primary = Color(0xFF9A7940), secondary = Color(0xFF177A57))
-    MaterialTheme(colorScheme = colors) {
-        if (!unlocked && vault.pinEnabled()) {
-            PinGate(vault) { unlocked = true }
-        } else {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                bottomBar = {
-                    PremiumBottomNavigation(
-                        selectedPage = page,
-                        onSelect = { selected ->
-                            page = selected
-                            if (selected == "Chat") chatSessionStartedAt = 0L
-                        }
-                    )
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(session?.userId, session?.accessToken) {
+        val active = session
+        val token = active?.accessToken ?: vault.get("session_access_token")
+        if (active != null && !token.isNullOrBlank()) {
+            runCatching { HubApi.features(vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }, token) }
+                .onSuccess {
+                    wallpapersEnabled = it.optJSONObject("features")?.optBoolean("wallpapers", true) ?: true
+                    vault.put("vip_wallpapers_enabled", wallpapersEnabled.toString())
                 }
-            ) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding)) {
-                    Text("SP", Modifier.align(Alignment.Center), color = Accent.copy(alpha = 0.035f),
-                        fontSize = 112.sp, fontWeight = FontWeight.Black)
-                    Column(Modifier.fillMaxSize()) {
-                        TopBar(vault, dark, { dark = !dark }, { page = "Home" }, { page = "Settings" },
-                            { page = "More" }, { page = "Archive" }, onNewChat = {
-                                chatSessionStartedAt = System.currentTimeMillis()
-                                page = "Chat"
-                            })
-                        when (page) {
-                            "Settings" -> VaultScreen(vault)
-                            "Tools", "More", "Explore" -> ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
-                                manualSectionId = sectionId
-                                manualToolId = toolId
+        }
+    }
+    val colors = if (dark) darkColorScheme(
+        primary = Accent, secondary = Teal, background = Color(0xFF041B25),
+        surface = Color(0xCC0C303A), surfaceVariant = Color(0xCC17434A),
+        onBackground = Color(0xFFF5EBDD), onSurface = Color(0xFFF5EBDD),
+        onSurfaceVariant = Color(0xFFB9D7D5)
+    ) else lightColorScheme(primary = Color(0xFF176E72), secondary = Color(0xFF177A80),
+        background = Color(0xFFEAF7F6), surface = Color(0xDDFBFFFF))
+    MaterialTheme(colorScheme = colors) {
+        when {
+            session == null -> AuthGatewayScreen(vault) { authenticated ->
+                session = authenticated
+                showWalkthrough = !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
+                unlocked = true
+                page = "Home"
+            }
+            showWalkthrough -> VipWalkthroughScreen {
+                session?.let { LocalAuthStore.completeWalkthrough(vault, it.userId) }
+                showWalkthrough = false
+            }
+            !unlocked && vault.pinEnabled() && session?.role == AppRole.USER -> PinGate(vault) { unlocked = true }
+            else -> {
+                val current = session!!
+                val isAdmin = current.role == AppRole.ADMIN
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
+                        PremiumBottomNavigation(selectedPage = page, onSelect = { selected ->
+                            if (!isAdmin && selected in setOf("Explore", "More", "Tools")) {
+                                scope.launch { snackbarHostState.showSnackbar("This feature is available to the administrator only.") }
+                            } else {
+                                page = selected
+                                if (selected == "Chat") chatSessionStartedAt = 0L
                             }
-                            "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
-                                PrivateArchiveCard(vault)
-                            }
-                            "Library" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                                Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
-                                DriveLibraryCard(vault)
-                            }
-                            "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt) {
-                                manualSectionId = null
-                                manualToolId = null
-                            }
-                            else -> PremiumHomeDashboard(
-                                onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
-                                onTools = { page = "More" },
-                                onExplore = { page = "Explore" },
-                                onLibrary = { page = "Library" },
-                                onHistory = { page = "Archive" },
-                                onSettings = { page = "Settings" },
-                                onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" }
+                        })
+                    }
+                ) { padding ->
+                    Box(Modifier.fillMaxSize().padding(padding)) {
+                        VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId)
+                        Column(Modifier.fillMaxSize()) {
+                            TopBar(
+                                vault = vault,
+                                dark = dark,
+                                toggleTheme = { dark = !dark },
+                                home = { page = "Home" },
+                                settings = {
+                                    if (isAdmin) page = "Settings"
+                                    else scope.launch { snackbarHostState.showSnackbar("API Vault is available to the administrator only.") }
+                                },
+                                tools = {
+                                    if (isAdmin) page = "More"
+                                    else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
+                                },
+                                archive = { page = "Archive" },
+                                onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
+                                displayName = current.displayName,
+                                userId = current.userId,
+                                userPhotoUri = current.photoUri,
+                                isAdmin = isAdmin,
+                                onHub = { page = "Hub" },
+                                wallpapers = { page = "Wallpapers" },
+                                onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
+                                onLanguageChanged = { LanguageToolEngine.setActiveLanguage(vault, it) }
                             )
+                            when (page) {
+                                "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
+                                "Tools", "More" -> if (isAdmin) {
+                                    ToolsScreen(vault, manualSectionId, manualToolId) { sectionId, toolId ->
+                                        manualSectionId = sectionId
+                                        manualToolId = toolId
+                                    }
+                                } else RestrictedFeatureNotice("Tools Hub")
+                                "Explore" -> AgentToolsInfoScreen()
+                                "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                                    Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                    PrivateArchiveCard(vault, current.userId)
+                                }
+                                "Library" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                                    Text("FILES & LIBRARY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                    DriveLibraryCard(vault, canUpload = isAdmin)
+                                }
+                                "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt, current.userId,
+                                    current.accessToken ?: vault.get("session_access_token")) {
+                                    manualSectionId = null
+                                    manualToolId = null
+                                }
+                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"))
+                                "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled || isAdmin) { selected ->
+                                    wallpaperId = selected
+                                    vault.put("vip_wallpaper_selected", selected)
+                                }
+                                else -> PremiumHomeDashboard(
+                                    onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
+                                    onTools = {
+                                        if (isAdmin) page = "More"
+                                        else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
+                                    },
+                                    onExplore = {
+                                        if (isAdmin) page = "Explore"
+                                        else scope.launch { snackbarHostState.showSnackbar("Internet & Research is available to the administrator only.") }
+                                    },
+                                    onLibrary = { page = "Library" },
+                                    onHistory = { page = "Archive" },
+                                    onSettings = {
+                                        if (isAdmin) page = "Settings"
+                                        else scope.launch { snackbarHostState.showSnackbar("API Vault is available to the administrator only.") }
+                                    },
+                                    onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
+                                    userName = current.displayName,
+                                    userPhotoUri = current.photoUri
+                                )
+                            }
                         }
                     }
                 }
@@ -134,25 +222,67 @@ private fun ShahzadApp(vault: SecureVault) {
 }
 
 @Composable
-private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, home: () -> Unit, settings: () -> Unit, tools: () -> Unit, archive: () -> Unit, onNewChat: () -> Unit) {
+private fun TopBar(
+    vault: SecureVault,
+    dark: Boolean,
+    toggleTheme: () -> Unit,
+    home: () -> Unit,
+    settings: () -> Unit,
+    tools: () -> Unit,
+    archive: () -> Unit,
+    onNewChat: () -> Unit,
+    displayName: String,
+    userId: String,
+    userPhotoUri: String?,
+    isAdmin: Boolean,
+    onHub: () -> Unit,
+    wallpapers: () -> Unit,
+    onLogout: () -> Unit,
+    onLanguageChanged: (String) -> Unit
+) {
     var menuExpanded by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = RoundedCornerShape(15.dp),
-            color = Color(0xFF122B2B),
-            border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
-            modifier = Modifier.size(46.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("SP", color = Accent, fontSize = 21.sp, fontWeight = FontWeight.Black)
+    var languageExpanded by remember { mutableStateOf(false) }
+    val language = LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (!userPhotoUri.isNullOrBlank()) {
+            AsyncImage(
+                model = userPhotoUri,
+                contentDescription = "Profile photo",
+                modifier = Modifier.size(42.dp).clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+            )
+        } else {
+            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xCC0A3440),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Accent), modifier = Modifier.size(42.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("SP", color = Accent, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                }
             }
         }
-        Spacer(Modifier.width(11.dp))
+        Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text("Shahzad premium", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text("Welcome to $displayName", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (isAdmin) "Administrator" else "Member workspace", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!isAdmin) Surface(color = Color(0xFF174D4A), shape = RoundedCornerShape(7.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.75f))) {
+                    Text("ID  $userId", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), color = Color(0xFFB7FFE8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Box {
+            TextButton(onClick = { languageExpanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(if (language.equals("Roman Urdu", true)) "UR-R" else language.take(3).uppercase(),
+                    color = Color(0xFF9DEBE3), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
+            DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
+                listOf("Roman Urdu", "English", "Urdu", "Hindi").forEach { target ->
+                    DropdownMenuItem(text = { Text(target) }, onClick = {
+                        languageExpanded = false
+                        onLanguageChanged(target)
+                    })
+                }
+            }
         }
         IconButton(onClick = toggleTheme) {
             Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme", tint = Accent)
@@ -166,12 +296,20 @@ private fun TopBar(vault: SecureVault, dark: Boolean, toggleTheme: () -> Unit, h
                     onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; home() })
-                DropdownMenuItem(text = { Text("All Online Tools") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
-                    onClick = { menuExpanded = false; tools() })
+                DropdownMenuItem(text = { Text("Encrypted Hub") }, leadingIcon = { Icon(Icons.Default.Lock, null) },
+                    onClick = { menuExpanded = false; onHub() })
                 DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
                     onClick = { menuExpanded = false; archive() })
-                DropdownMenuItem(text = { Text("Settings & API Vault") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
-                    onClick = { menuExpanded = false; settings() })
+                DropdownMenuItem(text = { Text("VIP Wallpapers") }, leadingIcon = { Icon(Icons.Default.Palette, null) },
+                    onClick = { menuExpanded = false; wallpapers() })
+                if (isAdmin) {
+                    DropdownMenuItem(text = { Text("Tools Hub") }, leadingIcon = { Icon(Icons.Default.GridView, null) },
+                        onClick = { menuExpanded = false; tools() })
+                    DropdownMenuItem(text = { Text("API Vault & Admin Panel") }, leadingIcon = { Icon(Icons.Default.Settings, null) },
+                        onClick = { menuExpanded = false; settings() })
+                }
+                DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Icon(Icons.Default.Logout, null) },
+                    onClick = { menuExpanded = false; onLogout() })
             }
         }
     }
@@ -265,7 +403,7 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 }
 
 @Composable
-private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, clearManualSelection: () -> Unit) {
+private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
@@ -279,7 +417,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var grammarSuggestion by remember { mutableStateOf<GrammarSuggestion?>(null) }
     var approvedGrammarText by remember { mutableStateOf("") }
     var awaitingCustomCorrection by remember { mutableStateOf(false) }
-    var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }) }
+    var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault, userId).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }) }
     var lastSavedReply by remember { mutableStateOf("") }
     var showQuickTest by remember { mutableStateOf(false) }
     var testTopic by remember { mutableStateOf("") }
@@ -289,10 +427,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var quizError by remember { mutableStateOf("") }
     var lastSubmittedPrompt by remember { mutableStateOf("") }
     var lastQuizReply by remember { mutableStateOf("") }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var editedMessageText by remember { mutableStateOf("") }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
-            ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply))
-            chatHistory = ChatHistoryStore.load(vault).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
+            ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply), userId)
+            chatHistory = ChatHistoryStore.load(vault, userId).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
             lastSavedReply = reply
         }
         if (reply.isNotBlank() && reply != lastQuizReply && lastSubmittedPrompt.isNotBlank()) {
@@ -324,13 +464,49 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    var activeSpeechId by remember { mutableStateOf<String?>(null) }
+    var agentTtsReady by remember { mutableStateOf(false) }
+    val agentTts = remember(context) { TextToSpeech(context) { status -> agentTtsReady = status == TextToSpeech.SUCCESS } }
+    DisposableEffect(agentTts) {
+        agentTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { activeSpeechId = null }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { activeSpeechId = null }
+        })
+        onDispose { agentTts.stop(); agentTts.shutdown() }
+    }
+    fun speakAgentMessage(messageId: String, text: String) {
+        if (activeSpeechId == messageId) {
+            agentTts.stop()
+            activeSpeechId = null
+        } else if (agentTtsReady && text.isNotBlank()) {
+            val locale = when {
+                Regex("[\\u0600-\\u06FF]").containsMatchIn(text) -> java.util.Locale("ur", "PK")
+                Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> java.util.Locale("hi", "IN")
+                else -> java.util.Locale.US
+            }
+            if (agentTts.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE) {
+                activeSpeechId = messageId
+                agentTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, messageId)
+            } else Toast.makeText(context, "Selected device TTS language available nahi.", Toast.LENGTH_SHORT).show()
+        } else Toast.makeText(context, "Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
+    }
+    val clipboard = LocalClipboardManager.current
+    val serverUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+    val chatAccessToken = accessToken?.takeIf { it.isNotBlank() }
+        ?: vault.get("account_${userId}_access_token").orEmpty()
+        .ifBlank { vault.get("session_access_token").orEmpty() }
+    val chatListState = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = chatListState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         item {
-            Text("Shahzad premium", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Text("AI CHAT", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
         }
 
         items(chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0).takeLast(40), key = { it.id }) { message ->
@@ -341,8 +517,59 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (message.role == "user") "YOU" else "SHAHZAD PREMIUM", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
-                    Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
+                    Text(if (message.role == "user") "YOU" else "SHAHZAD PRIME", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
+                    if (editingMessageId == message.id) {
+                        OutlinedTextField(
+                            value = editedMessageText,
+                            onValueChange = { editedMessageText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2,
+                            label = { Text("Edit your message") }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { editingMessageId = null; editedMessageText = "" }) { Text("Cancel") }
+                            Button(onClick = {
+                                if (ChatHistoryStore.update(vault, userId, message.id, editedMessageText)) {
+                                    chatHistory = ChatHistoryStore.load(vault, userId)
+                                }
+                                editingMessageId = null
+                                editedMessageText = ""
+                            }, enabled = editedMessageText.isNotBlank()) { Text("Save edit") }
+                        }
+                    } else {
+                        Text(ChatAnswerSanitizer.clean(message.text), color = if (message.role == "user") Color(0xFFFFFFFF) else MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = if (message.role == "user") FontWeight.Medium else FontWeight.Normal)
+                        if (message.role == "assistant") AgentSpeechButton(activeSpeechId == message.id) { speakAgentMessage(message.id, message.text) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text))
+                            }) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Copy", fontSize = 10.sp)
+                            }
+                        }
+                        if (message.role == "assistant") {
+                            ChatFeedbackCard(vault, userId, message.text, serverUrl, chatAccessToken)
+                        }
+                        if (message.role == "user") {
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { editingMessageId = message.id; editedMessageText = message.text }) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Edit", fontSize = 11.sp)
+                                }
+                                TextButton(onClick = {
+                                    ChatHistoryStore.delete(vault, userId, message.id)
+                                    chatHistory = ChatHistoryStore.load(vault, userId)
+                                    if (editingMessageId == message.id) editingMessageId = null
+                                }) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Delete", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -415,7 +642,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 ) {
                     Column(Modifier.padding(15.dp)) {
                         if (reply.isNotBlank()) Text(ChatAnswerSanitizer.clean(reply), color = MaterialTheme.colorScheme.onSurface)
+                        if (reply.isNotBlank()) AgentSpeechButton(activeSpeechId == "agent-current-reply") { speakAgentMessage("agent-current-reply", reply) }
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
+                        if (reply.isNotBlank()) ChatFeedbackCard(vault, userId, reply, serverUrl, chatAccessToken)
                     }
                 }
             }
@@ -428,9 +657,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 onValueChange = { prompt = it },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
-                placeholder = { Text("Ask Shahzad premium...") },
+                placeholder = { Text("Ask Shahzad Prime...") },
                 shape = RoundedCornerShape(18.dp)
             )
+            AgentVoiceInput(value = prompt, onValueChange = { prompt = it })
             if (grammarSuggestion != null) {
                 Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -502,8 +732,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         selectedQuizAnswers = emptyMap()
                         quizSubmitted = false
                         quizError = ""
-                        ChatHistoryStore.append(vault, "user", submittedPrompt)
-                        chatHistory = ChatHistoryStore.load(vault)
+                        ChatHistoryStore.append(vault, "user", submittedPrompt, userId)
+                        chatHistory = ChatHistoryStore.load(vault, userId)
                         busy = true
                         error = ""
                         reply = ""
@@ -528,6 +758,27 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedTool = route.tool
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
+                            scope.launch {
+                                try {
+                                    require(!chatAccessToken.isNullOrBlank()) { "Agent AI tools ke liye secure server sign-in zaroori hai." }
+                                    HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Admin ne is tool ko disable kiya hua hai."
+                                    busy = false
+                                    return@launch
+                                }
+                            val researchDeferred = scope.async {
+                                HybridResearchEngine.research(submittedPrompt, vault, serverUrl, chatAccessToken)
+                            }
+                            AdminAuditStore.log(vault, userId, "tool_use", tool.id, submittedPrompt)
+                            if (serverUrl.isNotBlank() && !chatAccessToken.isNullOrBlank()) {
+                                scope.launch {
+                                    runCatching {
+                                        HubApi.sendAudit(serverUrl, chatAccessToken, userId,
+                                            "tool_use", tool.id, submittedPrompt, "tool")
+                                    }
+                                }
+                            }
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
                                 val localResult = runCatching { runLocalTool(tool, submittedPrompt, vault) }
                                 if (localResult.isSuccess) {
@@ -536,16 +787,17 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     if (localKey.isNotBlank() && tool.number !in 81..85) {
                                         scope.launch {
                                             try {
+                                                val research = researchDeferred.await()
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 val polished = GeminiClient.ask(
                                                     localKey,
                                                     vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                     AnswerPipeline.buildPrompt(
-                                                        "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\n$localAnswer",
+                                                        "Review this specialist tool result, verify it against the user's question, correct any errors, and return only the final answer:\n$localAnswer\n\n${research.toPromptContext()}",
                                                         submittedPrompt,
                                                         tool.name,
                                                         language,
-                                                        ChatHistoryStore.load(vault).dropLast(1)
+                                                        ChatHistoryStore.load(vault, userId).dropLast(1)
                                                     ),
                                                     responseLanguage = language,
                                                     backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
@@ -556,32 +808,60 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             } finally { busy = false }
                                         }
                                     } else {
-                                        reply = ChatAnswerSanitizer.clean(localAnswer)
-                                        busy = false
+                                        scope.launch {
+                                            try {
+                                                val research = researchDeferred.await()
+                                                val evidence = research.toVisibleEvidence()
+                                                val combinedAnswer = localAnswer + if (evidence.isBlank()) "" else "\n\n" + evidence
+                                                val targetLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
+                                                reply = ChatAnswerSanitizer.clean(
+                                                    LanguageToolEngine.verifyAndRewrite(combinedAnswer, targetLanguage)
+                                                )
+                                            } catch (_: Exception) {
+                                                reply = ChatAnswerSanitizer.clean(localAnswer)
+                                            } finally { busy = false }
+                                        }
                                     }
                                 } else if (tool.number in 51..60) {
-                                    // Saved-library questions must never silently fall through to public/random search.
-                                    reply = ChatAnswerSanitizer.clean(
-                                        "Aapke saved study files ko abhi read nahi kiya ja saka. Dobara koshish karein."
-                                    )
+                                    // Keep the local-file failure visible, but include independent online evidence where available.
+                                    scope.launch {
+                                        try {
+                                            val research = researchDeferred.await()
+                                            val evidence = research.toVisibleEvidence()
+                                            reply = ChatAnswerSanitizer.clean(
+                                                "Local library mein relevant passage retrieve nahi ho saka." +
+                                                    if (evidence.isBlank()) " Online research ka result bhi available nahi mila."
+                                                    else "\n\n$evidence"
+                                            )
+                                        } catch (e: Exception) {
+                                            reply = "Local library read fail hui; online research bhi complete nahi hui: ${e.message ?: "network error"}"
+                                        } finally { busy = false }
+                                    }
                                 } else {
-                                    error = "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
+                                    scope.launch {
+                                        try {
+                                            val research = researchDeferred.await()
+                                            val evidence = research.toVisibleEvidence()
+                                            error = if (evidence.isBlank()) "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
+                                                else "Tool adapter unavailable. Retrieved evidence:\n$evidence"
+                                        } finally { busy = false }
+                                    }
                                 }
-                                busy = false
                             } else {
                                 val keyName = tool.requiredVaultKey ?: "agent_key"
                                 scope.launch {
                                     try {
+                                        val research = researchDeferred.await()
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
                                             vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                             AnswerPipeline.buildPrompt(
-                                                tool.buildPrompt(submittedPrompt),
+                                                tool.buildPrompt(submittedPrompt) + "\n\n" + research.toPromptContext(),
                                                 submittedPrompt,
                                                 tool.name,
                                                 requestedLanguage,
-                                                ChatHistoryStore.load(vault).dropLast(1)
+                                                ChatHistoryStore.load(vault, userId).dropLast(1)
                                             ),
                                             responseLanguage = requestedLanguage,
                                             backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
@@ -595,6 +875,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         busy = false
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -626,6 +907,107 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         }
 
 
+    }
+        val totalItems = chatListState.layoutInfo.totalItemsCount
+        val lastVisible = chatListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        if (totalItems > 0 && lastVisible < totalItems - 1) {
+            FloatingActionButton(
+                onClick = { scope.launch { chatListState.animateScrollToItem(totalItems - 1) } },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                containerColor = Teal,
+                contentColor = Color.White
+            ) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Scroll to latest response")
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
+    val context = LocalContext.current
+    var language by remember { mutableStateOf("ur-PK") }
+    var languageMenu by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+    val recognizer = remember(context) {
+        // Use Android's configured speech service; it can use on-device recognition or the
+        // installed network-backed provider when offline recognition is unavailable.
+        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+    }
+    DisposableEffect(recognizer) {
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { listening = true }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { listening = false }
+            override fun onError(errorCode: Int) {
+                listening = false
+                if (errorCode != SpeechRecognizer.ERROR_NO_MATCH && errorCode != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                    Toast.makeText(context, "On-device speech recognition error ($errorCode).", Toast.LENGTH_SHORT).show()
+            }
+            override fun onResults(results: Bundle?) {
+                listening = false
+                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    ?.takeIf { it.isNotBlank() }?.let(onValueChange)
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    ?.takeIf { it.isNotBlank() }?.let(onValueChange)
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        onDispose { recognizer?.destroy() }
+    }
+    fun startListening() {
+        val engine = recognizer
+        if (engine == null) {
+            Toast.makeText(context, "Speech recognition service available nahi. Google app / speech services update karein.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        runCatching { engine.startListening(intent); listening = true }
+            .onFailure { listening = false; Toast.makeText(context, "Speech recognizer start nahi hua. Microphone permission aur Speech Services check karein.", Toast.LENGTH_SHORT).show() }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startListening()
+        else Toast.makeText(context, "Voice input ke liye microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+        Box {
+            TextButton(onClick = { languageMenu = true }) { Text(when(language) { "ur-PK" -> "Urdu"; "hi-IN" -> "Hindi"; else -> "English" }) }
+            DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (tag,label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { language = tag; languageMenu = false })
+                }
+            }
+        }
+        IconButton(onClick = {
+            if (listening) { recognizer?.stopListening(); listening = false }
+            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+            else permission.launch(Manifest.permission.RECORD_AUDIO)
+        }) {
+            Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Stop voice input" else "Start voice input",
+                tint = if (listening) MaterialTheme.colorScheme.error else Accent)
+        }
+    }
+}
+
+@Composable
+private fun AgentSpeechButton(isSpeaking: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(if (isSpeaking) Icons.Default.Stop else Icons.Default.VolumeUp,
+            contentDescription = if (isSpeaking) "Stop reading" else "Read message",
+            modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(if (isSpeaking) "Stop voice" else "Listen", fontSize = 10.sp)
     }
 }
 
@@ -709,7 +1091,7 @@ private fun VideoPreview(url: String, context: Context) {
             else if (downloadState != "downloading") {
                 runCatching {
                     downloadState = "downloading"; downloadMessage = "Download in progress…"
-                    val request = DownloadManager.Request(Uri.parse(url.trim())).setTitle("Shahzad premium media")
+                    val request = DownloadManager.Request(Uri.parse(url.trim())).setTitle("Shahzad Prime media")
                         .setDescription("Media download")
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
@@ -799,7 +1181,16 @@ private fun VaultScreen(vault: SecureVault) {
         item { GitHubConnectCard(vault) }
         item { DriveLibraryCard(vault) }
         item { ChatLanguageCard(vault) }
-        item { PrivateArchiveCard(vault) }
+        item { AdvancedPremiumApiCard(vault) }
+        item { PrivateArchiveCard(vault, "admin") }
+        item {
+            AdminControlCenterCard(
+                vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                vault.get("session_admin_token").orEmpty()
+            )
+        }
+        item { AdminBackendSettingsCard(vault, vault.get("session_admin_token").orEmpty()) }
+        item { AdminMonitoringCard(vault, vault.get("hub_backend_url").orEmpty(), vault.get("session_admin_token").orEmpty()) }
         item {
             var securityRefresh by remember { mutableIntStateOf(0) }
             Card(shape = RoundedCornerShape(20.dp)) {
@@ -832,14 +1223,14 @@ private fun VaultScreen(vault: SecureVault) {
 }
 
 @Composable
-private fun PrivateArchiveCard(vault: SecureVault) {
+private fun PrivateArchiveCard(vault: SecureVault, userId: String = "admin") {
     var code by remember { mutableStateOf("") }
     var unlocked by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var selectedChat by remember { mutableStateOf<List<ChatMessage>?>(null) }
     val hasCode = vault.has("archive_lock_code")
-    val messages = remember(refresh, unlocked) { ChatHistoryStore.load(vault) }
+    val messages = remember(refresh, unlocked) { ChatHistoryStore.load(vault, userId) }
     val sessions = remember(messages) {
         val groups = mutableListOf<MutableList<ChatMessage>>()
         messages.forEach { entry ->
@@ -896,7 +1287,7 @@ private fun PrivateArchiveCard(vault: SecureVault) {
                     }
                 }
                 TextButton(onClick = {
-                    ChatHistoryStore.clear(vault); refresh++; message = "Archive cleared."
+                    ChatHistoryStore.clear(vault, userId); refresh++; message = "Archive cleared."
                 }) { Text("Clear saved history") }
             }
             if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
@@ -913,7 +1304,7 @@ private fun PrivateArchiveCard(vault: SecureVault) {
                     session.forEach { entry ->
                         val stamp = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
                             .format(java.util.Date(entry.createdAt))
-                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PREMIUM", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PRIME", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(stamp, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(entry.text, fontSize = 13.sp)
                     }
@@ -991,7 +1382,7 @@ private fun GitHubConnectCard(vault: SecureVault) {
 }
 
 @Composable
-private fun DriveLibraryCard(vault: SecureVault) {
+private fun DriveLibraryCard(vault: SecureVault, canUpload: Boolean = true) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -1070,11 +1461,18 @@ private fun DriveLibraryCard(vault: SecureVault) {
                 Text("Google Drive & Study Files", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
             Text("Google Drive ya device ke document provider se PDF, TXT aur Markdown files select karein. Access Android document picker ke zariye hota hai.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = { picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    if (canUpload) picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*"))
+                    else android.widget.Toast.makeText(context, "Bulk file upload is available to the administrator only.", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Icon(Icons.Default.Add, null)
                 Spacer(Modifier.width(6.dp))
                 Text("(+) Book / PDF Upload")
             }
+            if (!canUpload) Text("Bulk uploads are restricted to the administrator. Your existing personal library remains available.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             Text("Saved files: ${documents.length()}", color = Teal, fontWeight = FontWeight.SemiBold)
             for (index in 0 until documents.length()) {
                 val doc = documents.optJSONObject(index) ?: continue
@@ -1182,7 +1580,7 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
-        Text("Shahzad premium", fontWeight = FontWeight.Bold)
+        Text("Shahzad Prime", fontWeight = FontWeight.Bold)
         Text("Enter your private PIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
@@ -1191,6 +1589,18 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
             else { pin = ""; error = "Incorrect PIN. Try again." }
         }, modifier = Modifier.fillMaxWidth()) { Text("Unlock") }
         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun AgentToolsInfoScreen() {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.Explore, null, tint = Accent, modifier = Modifier.size(42.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("Explore with Agent AI", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Specialist tools ab front screen par list nahi hote. Apna sawal Agent AI chat mein likhein; enabled tools zaroorat par background mein select honge.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
     }
 }
 
@@ -1212,8 +1622,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     val canRunWithTextApi = section.id in setOf("study", "code") && vault.has("agent_key")
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text("104 TOOLS", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("6 sections • sirf selected section ke tools load hote hain", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("ADMIN TOOL CATALOGUE", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("104 specialist tools • admin-only catalogue; users access enabled tools through Agent AI", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         ScrollableTabRow(selectedTabIndex = selectedSection) {
             sections.forEachIndexed { index, item ->
@@ -1236,7 +1646,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     Column(Modifier.fillMaxWidth().padding(13.dp)) {
                         Text(section.title, fontWeight = FontWeight.Bold)
                         Text(section.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Loaded now: ${tools.size}/89 total tools", fontSize = 11.sp, color = Accent)
+                        Text("Loaded now: ${tools.size}/104 total tools", fontSize = 11.sp, color = Accent)
                         val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
                         val sectionStatus = when {
                             error.isNotBlank() -> "Error"

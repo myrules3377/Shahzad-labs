@@ -1,0 +1,680 @@
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Chat-Id,X-File-Name,X-File-Mime-Type,X-File-Original-Size",
+  "Access-Control-Max-Age": "86400"
+};
+const ISSUER = "shahzad-premium"; // Keep the established issuer so existing sessions remain valid.
+const MAX_ATTACHMENT = 35 * 1024 * 1024;
+const sockets = new Map();
+
+function json(data, status) {
+  return new Response(JSON.stringify(data), { status: status || 200, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+}
+function fail(message, status) { const e = new Error(message); e.status = status || 400; throw e; }
+function b64u(bytes) {
+  let s = ""; for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function unb64u(s) {
+  const raw = atob(String(s).replace(/-/g,"+").replace(/_/g,"/") + "===".slice((String(s).length + 3) % 4));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+function utf8(s) { return new TextEncoder().encode(String(s)); }
+function fromUtf8(b) { return new TextDecoder().decode(b); }
+function randomId() { return crypto.randomUUID(); }
+function safeEqual(a,b) {
+  const x=utf8(a || ""), y=utf8(b || ""); let d=x.length ^ y.length;
+  for(let i=0;i<Math.max(x.length,y.length);i++) d |= (x[i % (x.length || 1)] || 0) ^ (y[i % (y.length || 1)] || 0);
+  return d===0;
+}
+function validId(id) { return /^\d{7}$/.test(String(id || "")); }
+function cleanName(s) { return String(s || "encrypted-attachment.bin").replace(/[^A-Za-z0-9._-]/g,"_").slice(0,120) || "encrypted-attachment.bin"; }
+function bodyJson(req) { return req.json().catch(() => ({})); }
+function bearer(req) { const h=req.headers.get("Authorization") || ""; return h.startsWith("Bearer ") ? h.slice(7) : ""; }
+
+async function hmacKey(secret, usages) {
+  return crypto.subtle.importKey("raw", utf8(secret), { name:"HMAC", hash:"SHA-256" }, false, usages);
+}
+async function signToken(payload, secret) {
+  const header=b64u(utf8(JSON.stringify({alg:"HS256",typ:"JWT"})));
+  const body=b64u(utf8(JSON.stringify(payload)));
+  const input=header+"."+body;
+  const sig=await crypto.subtle.sign("HMAC", await hmacKey(secret,["sign"]), utf8(input));
+  return input+"."+b64u(sig);
+}
+async function verifyToken(token, env) {
+  if(typeof env.JWT_SECRET!=="string" || env.JWT_SECRET.length<32) fail("JWT_SECRET must contain at least 32 characters.",503);
+  const p=String(token || "").split(".");
+  if(p.length!==3) fail("Session is invalid or expired. Please sign in again.",401);
+  let header,payload;
+  try { header=JSON.parse(fromUtf8(unb64u(p[0]))); payload=JSON.parse(fromUtf8(unb64u(p[1]))); } catch { fail("Session is invalid or expired. Please sign in again.",401); }
+  if(header.alg!=="HS256" || payload.iss!==ISSUER || !payload.sub || !payload.exp || payload.exp < Math.floor(Date.now()/1000)) fail("Session is invalid or expired. Please sign in again.",401);
+  const valid=await crypto.subtle.verify("HMAC",await hmacKey(env.JWT_SECRET,["verify"]),unb64u(p[2]),utf8(p[0]+"."+p[1]));
+  if(!valid) fail("Session is invalid or expired. Please sign in again.",401);
+  return payload;
+}
+async function issueToken(user, env) {
+  if(typeof env.JWT_SECRET!=="string" || env.JWT_SECRET.length<32) fail("JWT_SECRET must contain at least 32 characters.",503);
+  const now=Math.floor(Date.now()/1000);
+  return signToken({sub:user.user_id,role:user.role,name:user.display_name,iss:ISSUER,iat:now,exp:now+7*86400},env.JWT_SECRET);
+}
+async function auth(req, env, admin) {
+  const token=bearer(req); if(!token) fail("Authentication required.",401);
+  const user=await verifyToken(token,env);
+  if(admin && user.role!=="ADMIN") fail("Administrator access required.",403);
+  return user;
+}
+async function hashPassword(password) {
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const material=await crypto.subtle.importKey("raw",utf8(password),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:100000,hash:"SHA-256"},material,256);
+  return "pbkdf2$100000$"+b64u(salt)+"$"+b64u(bits);
+}
+async function checkPassword(password, encoded) {
+  const p=String(encoded || "").split("$");
+  if(p.length!==4 || p[0]!=="pbkdf2" || Number(p[1])!==100000) return false;
+  const material=await crypto.subtle.importKey("raw",utf8(password),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64u(p[2]),iterations:100000,hash:"SHA-256"},material,256);
+  return safeEqual(b64u(bits),p[3]);
+}
+async function setting(db,key) {
+  const r=await db.prepare("SELECT value FROM app_settings WHERE key=?").bind(key).first();
+  return r ? r.value : null;
+}
+async function putSetting(db,key,value) {
+  await db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(key,String(value)).run();
+}
+async function audit(db,userId,type,toolId,query,category) {
+  await db.prepare("INSERT INTO audit_events(user_id,event_type,tool_id,query_summary,category) VALUES(?,?,?,?,?)")
+    .bind(String(userId),String(type || "activity").slice(0,80),toolId ? String(toolId).slice(0,100) : null,String(query || "").slice(0,500),String(category || "tool").slice(0,80)).run();
+}
+async function emit(db,userIds,payload) {
+  const unique=[...new Set(userIds.map(String))];
+  const frame=JSON.stringify(payload);
+  for(const id of unique) {
+    await db.prepare("INSERT INTO realtime_events(user_id,event_json) VALUES(?,?)").bind(id,frame).run();
+    for(const ws of sockets.get(id) || []) { try { ws.send(frame); } catch {} }
+  }
+}
+async function chatMembers(db,chatId) {
+  const r=await db.prepare("SELECT user_id FROM chat_members WHERE chat_id=?").bind(chatId).all();
+  return (r.results || []).map(x=>x.user_id);
+}
+async function isMember(db,chatId,userId) {
+  return !!(await db.prepare("SELECT 1 AS yes FROM chat_members WHERE chat_id=? AND user_id=?").bind(chatId,userId).first());
+}
+function b64bytes(s) {
+  const raw=atob(s); return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function driveKey(env) {
+  const raw=String(env.DRIVE_TOKEN_ENCRYPTION_KEY || "");
+  let bytes;
+  if(/^[0-9a-fA-F]{64}$/.test(raw)) bytes=Uint8Array.from(raw.match(/../g),x=>parseInt(x,16));
+  else { try { bytes=b64bytes(raw); } catch { fail("DRIVE_TOKEN_ENCRYPTION_KEY must be a 32-byte hex or base64 key.",500); } }
+  if(bytes.length!==32) fail("DRIVE_TOKEN_ENCRYPTION_KEY must decode to exactly 32 bytes.",500);
+  return crypto.subtle.importKey("raw",bytes,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+}
+async function encryptSecret(value,env) {
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},await driveKey(env),utf8(value));
+  return b64u(iv)+"."+b64u(cipher);
+}
+async function decryptSecret(packed,env) {
+  const p=String(packed || "").split(".");
+  if(p.length!==2) fail("Stored Google Drive token cannot be read.",500);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64u(p[0])},await driveKey(env),unb64u(p[1]));
+  return fromUtf8(plain);
+}
+function googleConfig(env) {
+  const clientId=String(env.GOOGLE_CLIENT_ID || "").trim();
+  const clientSecret=String(env.GOOGLE_CLIENT_secret || "").trim();
+  const redirect=String(env.GOOGLE_REDIRECT_URI || "https://restless-star-1b06.myrules3377.workers.dev/v1/drive/oauth/callback").trim();
+  if(!clientId || !clientSecret || !redirect) fail("Google Drive OAuth credentials are not configured.",503);
+  return {clientId,clientSecret,redirect};
+}
+async function driveAccessToken(db,env) {
+  const packed=await setting(db,"drive_refresh_token_enc");
+  if(!packed) fail("Google Drive is not connected by the administrator.",503);
+  const refresh=await decryptSecret(packed,env);
+  const c=googleConfig(env);
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:c.clientId,client_secret:c.clientSecret,refresh_token:refresh,grant_type:"refresh_token"})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok || !data.access_token) fail("Google Drive access token refresh failed. Reconnect Drive from Admin.",503);
+  return data.access_token;
+}
+async function driveFolder(db,env,token) {
+  let id=await setting(db,"drive_folder_id"); if(id) return id;
+  const q=encodeURIComponent("mimeType='application/vnd.google-apps.folder' and name='Shahzad Prime encrypted' and trashed=false");
+  const list=await fetch("https://www.googleapis.com/drive/v3/files?q="+q+"&fields=files(id,name)&pageSize=10",{headers:{Authorization:"Bearer "+token}});
+  const data=await list.json().catch(()=>({}));
+  if(!list.ok) fail("Google Drive folder lookup failed.",502);
+  id=data.files && data.files[0] && data.files[0].id;
+  if(!id) {
+    const create=await fetch("https://www.googleapis.com/drive/v3/files?fields=id",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name:"Shahzad Prime encrypted",mimeType:"application/vnd.google-apps.folder"})});
+    const made=await create.json().catch(()=>({}));
+    if(!create.ok || !made.id) fail("Google Drive folder could not be created.",502);
+    id=made.id;
+  }
+  await putSetting(db,"drive_folder_id",id); return id;
+}
+async function driveWrite(db,env,name,bytes,mime) {
+  const token=await driveAccessToken(db,env);
+  const folder=await driveFolder(db,env,token);
+  const boundary="----ShahzadPremium"+randomId().replace(/-/g,"");
+  const meta=utf8("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name,parents:[folder],appProperties:{app:"shahzad-prime",encrypted:"true"}})+"\r\n--"+boundary+"\r\nContent-Type: "+(mime || "application/octet-stream")+"\r\n\r\n");
+  const tail=utf8("\r\n--"+boundary+"--");
+  const data=new Uint8Array(meta.length+bytes.length+tail.length);
+  data.set(meta,0); data.set(bytes,meta.length); data.set(tail,meta.length+bytes.length);
+  const response=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"multipart/related; boundary="+boundary},body:data});
+  const file=await response.json().catch(()=>({}));
+  if(!response.ok || !file.id) fail("Google Drive file upload failed.",502);
+  return file;
+}
+async function driveRead(db,env,fileId) {
+  const token=await driveAccessToken(db,env);
+  const r=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(fileId)+"?alt=media",{headers:{Authorization:"Bearer "+token}});
+  if(!r.ok) fail("Google Drive file download failed.",502);
+  return new Uint8Array(await r.arrayBuffer());
+}
+async function driveUpdate(db,env,fileId,bytes) {
+  const token=await driveAccessToken(db,env);
+  const boundary="----ShahzadPremium"+randomId().replace(/-/g,"");
+  const head=utf8("--"+boundary+"\r\nContent-Type: application/octet-stream\r\n\r\n");
+  const tail=utf8("\r\n--"+boundary+"--");
+  const body=new Uint8Array(head.length+bytes.length+tail.length); body.set(head); body.set(bytes,head.length); body.set(tail,head.length+bytes.length);
+  const r=await fetch("https://www.googleapis.com/upload/drive/v3/files/"+encodeURIComponent(fileId)+"?uploadType=multipart",{method:"PATCH",headers:{Authorization:"Bearer "+token,"Content-Type":"multipart/related; boundary="+boundary},body});
+  if(!r.ok) fail("Google Drive file update failed.",502);
+}
+async function driveDelete(db,env,fileId) {
+  const token=await driveAccessToken(db,env);
+  const r=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(fileId),{method:"DELETE",headers:{Authorization:"Bearer "+token}});
+  if(!r.ok && r.status!==404) fail("Google Drive file delete failed.",502);
+}
+async function envelopeToDrive(db,env,envelope,prefix) {
+  if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
+  const bytes=utf8(JSON.stringify(envelope));
+  if(bytes.length>20*1024*1024) fail("Encrypted object is too large.",413);
+  const file=await driveWrite(db,env,prefix+"-"+Date.now()+"-"+randomId()+".spenc",bytes,"application/octet-stream");
+  return file.id;
+}
+
+async function handle(req,env) {
+  if(req.method==="OPTIONS") return new Response(null,{status:204,headers:CORS});
+  const url=new URL(req.url), path=url.pathname, method=req.method, db=env.dp;
+  if(!db) fail("Cloudflare D1 binding DB is missing.",503);
+  if(path==="/health" && method==="GET") {
+    const row=await db.prepare("SELECT 1 AS ok").first();
+    return json({ok:!!row,service:"Shahzad Prime hub",database:"D1",time:new Date().toISOString()});
+  }
+  if(path==="/v1/admin/setup/status" && method==="GET") {
+    const email=await setting(db,"admin_email");
+    const configured=!!email || !!(await setting(db,"admin_code_hash"));
+    const legacyConfigured=!!(await setting(db,"admin_master_hash")) && !configured;
+    return json({configured,legacyConfigured,adminEmail:email ? email.replace(/^(.{2}).*(@gmail\.com)$/i,"$1••••$2") : null});
+  }
+  if(path==="/v1/admin/setup" && method==="POST") {
+    const b=await bodyJson(req);
+    const email=String(b.email || "").trim().toLowerCase();
+    const password=String(b.password || "");
+    const code=String(b.adminCode || "");
+    if(typeof env.ADMIN_SETUP_TOKEN!=="string" || env.ADMIN_SETUP_TOKEN.length<24 || !safeEqual(b.setupToken,env.ADMIN_SETUP_TOKEN)) fail("One-time setup authorization token is missing or invalid.",403);
+    if(!/^[A-Z0-9._%+-]+@gmail\.com$/i.test(email) || email.length>254) fail("Valid Gmail address required.",400);
+    if(password.length<10 || password.length>128) fail("Admin account password must be 10–128 characters.",400);
+    if(!/^[A-Za-z0-9]{4,12}$/.test(code)) fail("Custom Admin Code must be 4–12 letters or digits.",400);
+    const existing=await setting(db,"admin_email");
+    const currentCodeHash=await setting(db,"admin_code_hash");
+    const legacyHash=await setting(db,"admin_master_hash");
+    if(existing || currentCodeHash) fail("Admin registration is permanently locked. Only the existing Admin can unlock.",409);
+    const legacyMigration=!!legacyHash;
+    if(legacyMigration) {
+      if(typeof b.legacyMasterCode!=="string" || !(await checkPassword(b.legacyMasterCode,legacyHash))) fail("Previous Admin Code is required to migrate the existing administrator.",403);
+    } else if(await setting(db,"admin_setup_completed_at")) {
+      fail("Admin registration is permanently locked.",409);
+    }
+    const passwordHash=await hashPassword(password), codeHash=await hashPassword(code);
+    const lockKey=legacyMigration ? "admin_credentials_migrated" : "admin_setup_completed_at";
+    const statements=[
+      db.prepare("INSERT INTO app_settings(key,value) VALUES(?,?)").bind(lockKey,new Date().toISOString()),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_email',?)").bind(email),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_password_hash',?)").bind(passwordHash),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_code_hash',?)").bind(codeHash),
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_login_failures','0') ON CONFLICT(key) DO UPDATE SET value='0',updated_at=CURRENT_TIMESTAMP")
+    ];
+    try { await db.batch(statements); }
+    catch { fail("Admin registration is already locked or setup could not be committed atomically.",409); }
+    const accessToken=await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env);
+    return json({accessToken,role:"ADMIN",adminEmail:email},201);
+  }
+  if(path==="/v1/admin/unlock" && method==="POST") {
+    const b=await bodyJson(req), hash=await setting(db,"admin_code_hash") || await setting(db,"admin_master_hash");
+    if(!hash) fail("Admin setup has not been completed.",409);
+    const lockedUntil=Number(await setting(db,"admin_locked_until") || 0);
+    if(lockedUntil>Date.now()) fail("Admin access temporarily locked after repeated failed attempts.",429);
+    const ok=typeof b.adminCode==="string" && await checkPassword(b.adminCode,hash);
+    if(!ok) {
+      await db.prepare("INSERT INTO app_settings(key,value) VALUES('admin_login_failures','1') ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(app_settings.value AS INTEGER)+1 AS TEXT),updated_at=CURRENT_TIMESTAMP").run();
+      const attempts=Number(await setting(db,"admin_login_failures") || 0);
+      if(attempts>=7) {
+        await putSetting(db,"admin_locked_until",String(Date.now()+30*1000));
+        await putSetting(db,"admin_login_failures","0");
+      }
+      fail("Admin Code is incorrect.",401);
+    }
+    await putSetting(db,"admin_login_failures","0");
+    await putSetting(db,"admin_locked_until","0");
+    return json({accessToken:await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env),role:"ADMIN"});
+  }
+  if(path==="/v1/auth/register" && method==="POST") {
+    const b=await bodyJson(req), id=String(b.userId || ""), name=String(b.displayName || "").trim();
+    if(!validId(id) || id==="0000000" || name.length<2 || name.length>80 || typeof b.password!=="string" || b.password.length<8 || b.password.length>128 || typeof b.publicKey!=="string" || b.publicKey.length<100 || b.publicKey.length>4096) fail("Valid 7-digit ID, name, password and encryption public key are required.",400);
+    const hash=await hashPassword(b.password);
+    try { await db.prepare("INSERT INTO users(user_id,display_name,password_hash,public_key) VALUES(?,?,?,?)").bind(id,name,hash,b.publicKey).run(); }
+    catch(e) { if(String(e.message).includes("UNIQUE") || String(e.message).includes("constraint")) fail("This user ID is already registered on the server.",409); throw e; }
+    const accessToken=await issueToken({user_id:id,role:"USER",display_name:name},env);
+    return json({accessToken,user:{userId:id,displayName:name,publicKey:b.publicKey}},201);
+  }
+  if(path==="/v1/auth/login" && method==="POST") {
+    const b=await bodyJson(req), id=String(b.userId || "");
+    if(!validId(id) || typeof b.password!=="string") fail("User ID and password are required.",400);
+    const user=await db.prepare("SELECT user_id,display_name,password_hash,public_key,private_key_backup FROM users WHERE user_id=?").bind(id).first();
+    if(!user || !(await checkPassword(b.password,user.password_hash))) fail("User ID or password is incorrect.",401);
+    await db.prepare("UPDATE users SET last_seen=CURRENT_TIMESTAMP WHERE user_id=?").bind(id).run();
+    return json({accessToken:await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name},env),user:{userId:id,displayName:user.display_name,publicKey:user.public_key},privateKeyBackup:user.private_key_backup ? JSON.parse(user.private_key_backup) : null});
+  }
+
+  const noAuthRoutes=["/v1/admin/drive/connect"];
+  const user=await auth(req,env,false);
+  if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
+  const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+  const featureDefaults={chat_messages:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
+  async function featureEnabled(name) {
+    const stored=await setting(db,"feature_enabled_"+name);
+    return stored===null ? true : stored==="true";
+  }
+  async function requireFeature(name) {
+    if(!(await featureEnabled(name))) fail("This feature is currently disabled by the administrator.",403);
+  }
+  async function toolEnabled(number) {
+    const master=await setting(db,"tools_master_enabled");
+    const individual=await setting(db,"tool_enabled_"+number);
+    return master==="true" && (individual===null || individual==="true");
+  }
+  if(path==="/v1/features" && method==="GET") {
+    const features={};
+    for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
+    const master=(await setting(db,"tools_master_enabled"))==="true";
+    return json({features,toolsMasterEnabled:master});
+  }
+  if(path==="/v1/tools/authorize" && method==="POST") {
+    const b=await bodyJson(req), number=Number(b.toolNumber);
+    if(!Number.isInteger(number) || number<1 || number>104) fail("Tool number must be between 1 and 104.",400);
+    const enabled=await toolEnabled(number);
+    await audit(db,user.sub,enabled?"tool_authorized":"tool_blocked","tool_"+number,"","agent-tool");
+    if(!enabled) fail("This Agent AI tool is disabled by the administrator.",403);
+    return json({allowed:true,toolNumber:number});
+  }
+  if(path==="/v1/admin/config" && method==="GET") {
+    adminOnly();
+    const features={};
+    for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
+    const tools={};
+    for(let i=1;i<=104;i++) {
+      const stored=await setting(db,"tool_enabled_"+i);
+      tools[String(i)]=stored===null ? true : stored==="true";
+    }
+    return json({features,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))==="true",tools});
+  }
+  if(path==="/v1/admin/config" && method==="PATCH") {
+    adminOnly();
+    const b=await bodyJson(req);
+    if(typeof b.toolsMasterEnabled==="boolean") await putSetting(db,"tools_master_enabled",String(b.toolsMasterEnabled));
+    if(b.features && typeof b.features==="object" && !Array.isArray(b.features)) {
+      for(const name of Object.keys(featureDefaults)) if(typeof b.features[name]==="boolean") await putSetting(db,"feature_enabled_"+name,String(b.features[name]));
+    }
+    if(b.tools && typeof b.tools==="object" && !Array.isArray(b.tools)) {
+      for(const [key,value] of Object.entries(b.tools)) {
+        const n=Number(key);
+        if(Number.isInteger(n) && n>=1 && n<=104 && typeof value==="boolean") await putSetting(db,"tool_enabled_"+n,String(value));
+      }
+    }
+    await audit(db,user.sub,"admin_config_updated",null,"Feature and tool availability updated","admin");
+    return json({saved:true});
+  }
+  if(path==="/v1/admin/users" && method==="GET") {
+    adminOnly();
+    const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,role,created_at AS createdAt,last_seen AS lastSeen FROM users ORDER BY created_at DESC LIMIT 2000").all();
+    return json({users:rows.results || []});
+  }
+  let adminUserMatch=path.match(/^\/v1\/admin\/users\/(\d{7})\/activity$/);
+  if(adminUserMatch && method==="GET") {
+    adminOnly();
+    const target=adminUserMatch[1];
+    await audit(db,user.sub,"admin_user_activity_inspected",target,"Read-only user activity metadata inspection","admin-inspection");
+    const account=await db.prepare("SELECT user_id AS userId,display_name AS displayName,created_at AS createdAt,last_seen AS lastSeen FROM users WHERE user_id=?").bind(target).first();
+    if(!account) fail("User not found.",404);
+    const chats=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c JOIN chat_members mine ON mine.chat_id=c.chat_id WHERE mine.user_id=? ORDER BY c.created_at DESC LIMIT 200").bind(target).all();
+    const messages=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt,CASE WHEN envelope_json IS NOT NULL THEN 'client-encrypted-in-D1' WHEN drive_file_id IS NOT NULL THEN 'client-encrypted-in-Drive' ELSE 'deleted-or-empty' END AS contentStorage FROM messages WHERE chat_id IN (SELECT chat_id FROM chat_members WHERE user_id=?) ORDER BY created_at DESC LIMIT 500").bind(target).all();
+    const attachmentRows=await db.prepare("SELECT file_id AS fileId,chat_id AS chatId,file_name AS fileName,created_at AS createdAt FROM attachments WHERE owner_id=? ORDER BY created_at DESC LIMIT 300").bind(target).all();
+    const attachments=[];
+    for(const file of (attachmentRows.results || [])) {
+      const meta=await setting(db,"attachment_meta:"+file.fileId);
+      let details={}; try { details=meta ? JSON.parse(meta) : {}; } catch {}
+      attachments.push({...file,mimeType:details.mimeType || "application/octet-stream",size:details.size || null});
+    }
+    const statuses=await db.prepare("SELECT status_id AS statusId,visibility,drive_file_id AS driveFileId,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE owner_id=? ORDER BY created_at DESC LIMIT 100").bind(target).all();
+    return json({account,chats:(chats.results||[]).map(x=>({chatId:x.chatId,createdAt:x.createdAt,memberIds:JSON.parse(x.membersJson||"[]")})),messages:messages.results||[],attachments,statuses:statuses.results||[],contentAccess:"Private message and attachment contents are end-to-end encrypted. This endpoint returns metadata and ciphertext storage references only; it cannot decrypt user content."});
+  }
+
+  let inspectMatch=path.match(/^\/v1\/admin\/messages\/([^/]+)\/inspect$/);
+  if(inspectMatch && method==="GET") {
+    adminOnly();
+    const messageId=decodeURIComponent(inspectMatch[1]);
+    const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt FROM messages WHERE message_id=?").bind(messageId).first();
+    if(!row) fail("Message not found.",404);
+    let envelope=null;
+    try { envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null; } catch {}
+    const version=Number(envelope?.version || 1);
+    await audit(db,user.sub,"admin_message_inspected",row.authorId,"Read-only encrypted message metadata inspection; no plaintext access","admin-inspection");
+    return json({
+      message:{messageId:row.messageId,chatId:row.chatId,authorId:row.authorId,messageType:row.messageType,createdAt:row.createdAt,editedAt:row.editedAt,deletedAt:row.deletedAt,driveFileId:row.driveFileId,envelopeVersion:version,ciphertextPresent:typeof envelope?.ciphertext==="string",ciphertextLength:typeof envelope?.ciphertext==="string"?envelope.ciphertext.length:0,ivPresent:typeof envelope?.iv==="string",wrappedKeyCount:envelope?.wrappedKeys&&typeof envelope.wrappedKeys==="object"?Object.keys(envelope.wrappedKeys).length:0},
+      access:"Read-only metadata only. End-to-end encrypted plaintext and private keys are never returned."
+    });
+  }
+  if(path==="/v1/admin/archive" && method==="GET") {
+    adminOnly();
+    const target=String(url.searchParams.get("userId") || "");
+    if(!/^\d{7}$/.test(target)) fail("A valid 7-digit userId is required.",400);
+    await audit(db,user.sub,"admin_archive_inspected",target,"Read-only archived encrypted message metadata inspection","admin-inspection");
+    const rows=await db.prepare("SELECT archive_id AS archiveId,entity_type AS entityType,entity_id AS entityId,user_id AS userId,drive_file_id AS driveFileId,payload_json AS payload,created_at AS createdAt,expires_at AS expiresAt FROM safety_archive WHERE user_id=? ORDER BY created_at DESC LIMIT 500").bind(target).all();
+    return json({archive:rows.results || [],contentAccess:"Archived payloads retain their original client-side encryption. This API exposes ciphertext and metadata only."});
+  }
+  if(path==="/v1/account/key-backup" && method==="GET") {
+    const row=await db.prepare("SELECT public_key,private_key_backup FROM users WHERE user_id=?").bind(user.sub).first();
+    if(!row) fail("Account not found.",404);
+    return json({publicKey:row.public_key,backup:row.private_key_backup ? JSON.parse(row.private_key_backup) : null});
+  }
+  if(path==="/v1/account/key-backup" && method==="POST") {
+    const b=await bodyJson(req), backup=b.backup;
+    if(!backup || typeof backup!=="object" || typeof backup.publicKey!=="string" || typeof backup.ciphertext!=="string" || typeof backup.iv!=="string" || typeof backup.salt!=="string") fail("A valid password-encrypted private-key backup is required.",400);
+    const serialized=JSON.stringify(backup); if(serialized.length>20000) fail("Key backup payload is too large.",413);
+    const r=await db.prepare("UPDATE users SET private_key_backup=? WHERE user_id=? AND public_key=?").bind(serialized,user.sub,backup.publicKey).run();
+    if(!r.meta || !r.meta.changes) fail("Backup public key does not match this account's registered public key.",409);
+    return json({saved:true},202);
+  }
+  if(path==="/v1/users" && method==="GET") {
+    const q=(url.searchParams.get("q") || "").trim();
+    if(q && !/^\d{1,7}$/.test(q)) fail("Search users by numeric ID only.",400);
+    const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,public_key AS publicKey FROM users WHERE user_id<>? AND (?='' OR user_id LIKE ?) ORDER BY user_id LIMIT 5000").bind(user.sub,q,q+"%").all();
+    return json({users:rows.results || []});
+  }
+  let m=path.match(/^\/v1\/users\/(\d{7})\/public-key$/);
+  if(m && method==="GET") {
+    const row=await db.prepare("SELECT public_key AS publicKey FROM users WHERE user_id=?").bind(m[1]).first();
+    if(!row) fail("Contact not found.",404); return json(row);
+  }
+  if(path==="/v1/users/public-keys" && method==="POST") {
+    const b=await bodyJson(req), ids=[...new Set((Array.isArray(b.userIds)?b.userIds:[]).map(String))];
+    if(!ids.length || ids.length>5000 || ids.some(x=>!validId(x))) fail("Provide between 1 and 5000 valid 7-digit user IDs.",400);
+    const marks=ids.map(()=>"?").join(",");
+    const rows=await db.prepare("SELECT user_id AS userId,public_key AS publicKey FROM users WHERE user_id IN ("+marks+")").bind(...ids).all();
+    return json({publicKeys:rows.results || []});
+  }
+  if(path==="/v1/admin/drive/connect" && method==="POST") {
+    if(user.role!=="ADMIN") fail("Administrator access required.",403);
+    const c=googleConfig(env), state=b64u(crypto.getRandomValues(new Uint8Array(32)));
+    await db.prepare("INSERT INTO drive_oauth_states(state,admin_user,expires_at) VALUES(?,?,?)").bind(state,user.sub,new Date(Date.now()+30*60*1000).toISOString()).run();
+    const authUrl=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authUrl.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",access_type:"offline",prompt:"consent",scope:"https://www.googleapis.com/auth/drive.file",state}).toString();
+    return json({authorizationUrl:authUrl.toString()});
+  }
+  if(path==="/v1/drive/oauth/callback" && method==="GET") return driveCallback(req,env,db);
+  if(path==="/v1/admin/drive/status" && method==="GET") {
+    if(user.role!=="ADMIN") fail("Administrator access required.",403);
+    const stored=!!(await setting(db,"drive_refresh_token_enc"));
+    let connected=false;
+    if(stored) { try { const token=await driveAccessToken(db,env); const r=await fetch("https://www.googleapis.com/drive/v3/about?fields=user",{headers:{Authorization:"Bearer "+token}}); connected=r.ok; } catch {} }
+    let oauthConfigured=false; try { googleConfig(env); oauthConfigured=true; } catch {}
+    return json({connected,tokenStored:stored,oauthConfigured,connectedAt:await setting(db,"drive_connected_at")});
+  }
+  if(path==="/v1/admin/drive/disconnect" && method==="POST") {
+    if(user.role!=="ADMIN") fail("Administrator access required.",403);
+    await db.prepare("DELETE FROM app_settings WHERE key IN ('drive_refresh_token_enc','drive_folder_id','drive_connected_at')").run();
+    return json({connected:false});
+  }
+  if(path==="/v1/chats" && method==="POST") {
+    await requireFeature("chat_messages");
+    const b=await bodyJson(req), ids=[...new Set((Array.isArray(b.memberIds)?b.memberIds:[]).map(String))];
+    if(!ids.length || ids.length>20 || ids.some(x=>!validId(x) || x===user.sub)) fail("Select 1 to 20 valid contact IDs.",400);
+    const marks=ids.map(()=>"?").join(",");
+    const found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...ids).all();
+    if((found.results || []).length!==ids.length) fail("One or more contacts were not found.",404);
+    const chatId=randomId();
+    await db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub).run();
+    for(const id of [user.sub,...ids]) await db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,id).run();
+    await emit(db,ids,{type:"chat_created",chatId,createdBy:user.sub});
+    return json({chatId,memberIds:[user.sub,...ids]},201);
+  }
+  if(path==="/v1/chats" && method==="GET") {
+    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) ORDER BY c.created_at DESC").bind(user.sub).all();
+    return json({chats:(rows.results || []).map(x=>({chatId:x.chatId,createdAt:x.createdAt,memberIds:JSON.parse(x.membersJson || "[]")}))});
+  }
+  m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
+  if(m && method==="GET") {
+    const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const rows=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt FROM messages WHERE chat_id=? ORDER BY created_at DESC LIMIT 200").bind(chatId).all();
+    const messages=[];
+    for(const row of (rows.results || []).reverse()) {
+      let envelope=null;
+      if(!row.deletedAt) {
+        if(row.envelopeJson) envelope=JSON.parse(row.envelopeJson);
+        else if(row.driveFileId) envelope=JSON.parse(fromUtf8(await driveRead(db,env,row.driveFileId)));
+      }
+      messages.push({messageId:row.messageId,chatId:row.chatId,authorId:row.authorId,driveFileId:row.driveFileId,envelope,envelopeVersion:Number(envelope?.version || 1),messageType:row.messageType,createdAt:row.createdAt,editedAt:row.editedAt,deletedAt:row.deletedAt});
+    }
+    return json({messages});
+  }
+  if(m && method==="POST") {
+    if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts are read-only and cannot send messages as users.",403);
+    await requireFeature("chat_messages");
+    const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const b=await bodyJson(req), envelope=b.envelope;
+    if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
+    const envelopeVersion=Number(envelope.version || b.envelopeVersion || 1);
+    if(![1,2].includes(envelopeVersion)) fail("Unsupported encrypted envelope version.",400);
+    envelope.version=envelopeVersion;
+    if(JSON.stringify(envelope).length>20*1024*1024) fail("Encrypted message is too large.",413);
+    const id=randomId(), type=String(b.messageType || "text").slice(0,32).toLowerCase();
+    if(type==="video" || type.startsWith("video/")) await requireFeature("videos_send");
+    if(type==="audio" || type==="voice" || type.startsWith("audio/")) await requireFeature("audio_voice_send");
+    if(type==="file" || type==="attachment") await requireFeature("files_attachments");
+    await db.prepare("INSERT INTO messages(message_id,chat_id,author_id,envelope_json,message_type) VALUES(?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type).run();
+    const message={messageId:id,chatId,authorId:user.sub,driveFileId:null,envelope,messageType:type,createdAt:new Date().toISOString()};
+    await emit(db,await chatMembers(db,chatId),{type:"message_created",chatId,message});
+    return json({message},201);
+  }
+  m=path.match(/^\/v1\/messages\/([^/]+)$/);
+  if(m && method==="PATCH") {
+    await requireFeature("chat_messages");
+    const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT message_id,chat_id,author_id FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
+    if(!row) fail("Message not found.",404); if(row.author_id!==user.sub) fail("Only the message author can edit it.",403);
+    const b=await bodyJson(req), envelope=b.envelope;
+    if(!envelope || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys) fail("Encrypted payload envelope is incomplete.",400);
+    const envelopeVersion=Number(envelope.version || b.envelopeVersion || 1);
+    if(![1,2].includes(envelopeVersion)) fail("Unsupported encrypted envelope version.",400);
+    envelope.version=envelopeVersion;
+    await db.prepare("UPDATE messages SET envelope_json=?,edited_at=CURRENT_TIMESTAMP WHERE message_id=?").bind(JSON.stringify(envelope),id).run();
+    await emit(db,await chatMembers(db,row.chat_id),{type:"message_edited",chatId:row.chat_id,messageId:id,authorId:user.sub});
+    return json({updated:true});
+  }
+  if(m && method==="DELETE") {
+    await requireFeature("chat_messages");
+    const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT message_id,chat_id,author_id,envelope_json,drive_file_id,message_type,created_at,edited_at FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
+    if(!row) fail("Message not found.",404); if(row.author_id!==user.sub) fail("Only the message author can delete it.",403);
+    await db.prepare("INSERT INTO safety_archive(archive_id,entity_type,entity_id,user_id,drive_file_id,payload_json,created_at,expires_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP,datetime('now','+3 years'))").bind(randomId(),"message",id,user.sub,row.drive_file_id,JSON.stringify(row)).run();
+    await db.prepare("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE message_id=?").bind(id).run();
+    await emit(db,await chatMembers(db,row.chat_id),{type:"message_deleted",chatId:row.chat_id,messageId:id});
+    return json({deleted:true});
+  }
+  m=path.match(/^\/v1\/messages\/([^/]+)\/reactions$/);
+  if(m && method==="POST") {
+    await requireFeature("chat_messages");
+    const id=decodeURIComponent(m[1]), b=await bodyJson(req), reaction=String(b.reaction || "");
+    if(!["thumbs_up","thumbs_down","comment"].includes(reaction)) fail("Unsupported reaction.",400);
+    const row=await db.prepare("SELECT chat_id FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
+    if(!row || !(await isMember(db,row.chat_id,user.sub))) fail("Message not found.",404);
+    let comment=null;
+    if(reaction==="comment") {
+      const e=b.commentEnvelope;
+      if(!e || typeof e.ciphertext!=="string" || typeof e.iv!=="string" || !e.wrappedKeys) fail("Comment must be submitted as a client-encrypted envelope.",400);
+      comment=JSON.stringify(e); if(comment.length>100000) fail("Encrypted comment is too large.",413);
+    }
+    await db.prepare("INSERT INTO message_reactions(message_id,user_id,reaction,comment_envelope_json) VALUES(?,?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET reaction=excluded.reaction,comment_envelope_json=excluded.comment_envelope_json,created_at=CURRENT_TIMESTAMP").bind(id,user.sub,reaction,comment).run();
+    await emit(db,await chatMembers(db,row.chat_id),{type:"reaction_updated",messageId:id,userId:user.sub,reaction});
+    return json({saved:true});
+  }
+  if(path==="/v1/statuses" && method==="POST") {
+    await requireFeature("statuses");
+    const b=await bodyJson(req), visibility=String(b.visibility || ""), selected=[...new Set((Array.isArray(b.selectedUserIds)?b.selectedUserIds:[]).map(String))];
+    const expires=new Date(b.expiresAt || Date.now()+86400000);
+    if(!["ALL","PRIVATE","SELECTED"].includes(visibility) || !Number.isFinite(expires.getTime()) || expires<=new Date() || expires>Date.now()+7*86400000) fail("Invalid status visibility or expiry.",400);
+    if(visibility==="SELECTED" && (!selected.length || selected.length>100 || selected.some(x=>!validId(x)))) fail("Choose valid selected contact IDs.",400);
+    if(visibility==="PRIVATE" && selected.length) fail("Private status cannot include contacts.",400);
+    if(visibility==="SELECTED") {
+      const marks=selected.map(()=>"?").join(","), found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...selected).all();
+      if((found.results || []).length!==selected.length) fail("One or more selected contacts do not exist.",404);
+    }
+    const envelope=b.envelope, driveFileId=await envelopeToDrive(db,env,envelope,"status"), id=randomId();
+    await db.prepare("INSERT INTO statuses(status_id,owner_id,envelope_json,drive_file_id,visibility,selected_user_ids_json,expires_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.sub,JSON.stringify(envelope),driveFileId,visibility,JSON.stringify(selected),expires.toISOString()).run();
+    const recipients=visibility==="PRIVATE" ? [user.sub] : visibility==="SELECTED" ? [...selected,user.sub] : (await db.prepare("SELECT user_id FROM users").all()).results.map(x=>x.user_id);
+    await emit(db,recipients,{type:"status_created",statusId:id});
+    return json({statusId:id,createdAt:new Date().toISOString(),visibility},201);
+  }
+  if(path==="/v1/statuses" && method==="GET") {
+    const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE expires_at>? AND (owner_id=? OR visibility='ALL' OR (visibility='SELECTED' AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(new Date().toISOString(),user.sub,user.sub).all();
+    return json({statuses:(rows.results || []).map(x=>({statusId:x.statusId,ownerId:x.ownerId,envelope:x.envelopeJson ? JSON.parse(x.envelopeJson) : null,driveFileId:x.driveFileId,visibility:x.visibility,createdAt:x.createdAt,expiresAt:x.expiresAt}))});
+  }
+  m=path.match(/^\/v1\/statuses\/([^/]+)$/);
+  if(m && method==="DELETE") {
+    const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT drive_file_id FROM statuses WHERE status_id=? AND owner_id=?").bind(id,user.sub).first();
+    if(!row) fail("Status not found.",404);
+    await db.prepare("DELETE FROM statuses WHERE status_id=? AND owner_id=?").bind(id,user.sub).run();
+    await driveDelete(db,env,row.drive_file_id); return json({deleted:true});
+  }
+  if(path==="/v1/drive/upload" && method==="POST") {
+    const chatId=req.headers.get("X-Chat-Id") || "";
+    if(!chatId || !(await isMember(db,chatId,user.sub))) fail("A valid chat membership is required to upload an attachment.",403);
+    await requireFeature("chat_messages");
+    await requireFeature("files_attachments");
+    const mimeHint=String(req.headers.get("X-File-Mime-Type") || "").toLowerCase();
+    if(mimeHint.startsWith("video/")) await requireFeature("videos_send");
+    if(mimeHint.startsWith("audio/")) await requireFeature("audio_voice_send");
+    const bytes=new Uint8Array(await req.arrayBuffer());
+    if(!bytes.length) fail("Encrypted file bytes required.",400);
+    if(bytes.length>MAX_ATTACHMENT) fail("Maximum encrypted attachment envelope size is 35 MB.",413);
+    const name=cleanName(req.headers.get("X-File-Name")), mime=String(req.headers.get("X-File-Mime-Type") || "application/octet-stream").slice(0,120);
+    const parsedOriginalSize=Number(req.headers.get("X-File-Original-Size") || bytes.length);
+    const originalSize=Number.isSafeInteger(parsedOriginalSize) && parsedOriginalSize>=0 && parsedOriginalSize<=25*1024*1024 ? parsedOriginalSize : bytes.length;
+    const file=await driveWrite(db,env,user.sub+"-"+Date.now()+"-"+name+".enc",bytes,"application/octet-stream");
+    await db.prepare("INSERT INTO attachments(file_id,chat_id,owner_id,file_name) VALUES(?,?,?,?)").bind(file.id,chatId,user.sub,name).run();
+    await putSetting(db,"attachment_meta:"+file.id,JSON.stringify({mimeType:mime,size:originalSize,encryptedSize:bytes.length,driveMimeType:file.mimeType || "application/octet-stream"}));
+    await emit(db,await chatMembers(db,chatId),{type:"attachment_uploaded",chatId,fileId:file.id,ownerId:user.sub});
+    return json({fileId:file.id,name,size:originalSize,encryptedSize:bytes.length,mimeType:mime},201);
+  }
+  m=path.match(/^\/v1\/drive\/files\/([^/]+)$/);
+  if(m && method==="GET") {
+    const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT chat_id,file_name FROM attachments WHERE file_id=?").bind(id).first();
+    if(!row || !(await isMember(db,row.chat_id,user.sub))) fail("Attachment not found.",404);
+    const bytes=await driveRead(db,env,id);
+    return new Response(bytes,{status:200,headers:{...CORS,"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename=\""+cleanName(row.file_name)+".enc\"","Cache-Control":"no-store"}});
+  }
+  if(path==="/v1/realtime/poll" && method==="GET") {
+    const after=Math.max(0,Number(url.searchParams.get("after") || 0));
+    const rows=await db.prepare("SELECT event_id AS eventId,event_json AS eventJson,created_at AS createdAt FROM realtime_events WHERE user_id=? AND event_id>? ORDER BY event_id ASC LIMIT 100").bind(user.sub,after).all();
+    const events=(rows.results || []).map(x=>({eventId:x.eventId,createdAt:x.createdAt,...JSON.parse(x.eventJson)}));
+    return json({events,cursor:events.length ? events[events.length-1].eventId : after});
+  }
+  if(path==="/v1/admin/monitoring" && method==="GET") {
+    if(user.role!=="ADMIN") fail("Administrator access required.",403);
+    const [audits,feedback,users,activity]=await Promise.all([
+      db.prepare("SELECT user_id AS userId,event_type AS type,tool_id AS toolId,query_summary AS query,category,created_at AS timestamp FROM audit_events ORDER BY created_at DESC LIMIT 250").all(),
+      db.prepare("SELECT feedback_id AS id,user_id AS userId,category,message,created_at AS timestamp FROM feedback ORDER BY created_at DESC LIMIT 250").all(),
+      db.prepare("SELECT COUNT(*) AS total FROM users").first(),
+      db.prepare("SELECT category,COUNT(*) AS total FROM audit_events WHERE created_at>=datetime('now','-7 days') GROUP BY category ORDER BY total DESC").all()
+    ]);
+    return json({audits:audits.results || [],feedback:feedback.results || [],totalUsers:users.total || 0,segments:activity.results || []});
+  }
+  if(path==="/v1/admin/audit" && method==="POST") {
+    const b=await bodyJson(req);
+    await audit(db,user.sub,b.type,b.toolId,b.query,b.category);
+    return json({accepted:true},202);
+  }
+  if(path==="/v1/app-issue" && method==="POST") {
+    await requireFeature("app_issue");
+    const b=await bodyJson(req), message=String(b.message || "").trim().slice(0,4000);
+    if(!message) fail("App issue description is required.",400);
+    await db.prepare("INSERT INTO feedback(feedback_id,user_id,category,message) VALUES(?,?,?,?)").bind(randomId(),user.sub,"app_issue",message).run();
+    await audit(db,user.sub,"app_issue_submitted",null,"App issue submitted","app-issue");
+    return json({accepted:true,category:"app_issue"},202);
+  }
+  if(path==="/v1/feedback" && method==="POST") {
+    const b=await bodyJson(req), category=String(b.category || "comment").slice(0,80), message=String(b.message || "").slice(0,4000);
+    if(category==="app_issue") await requireFeature("app_issue");
+    if(!message && !["thumbs_up","thumbs_down","reflect_status"].includes(category)) fail("Feedback message is empty.",400);
+    await db.prepare("INSERT INTO feedback(feedback_id,user_id,category,message) VALUES(?,?,?,?)").bind(randomId(),user.sub,category,message).run();
+    if(category==="app_issue") await audit(db,user.sub,"app_issue_submitted",null,"App issue submitted","app-issue");
+    return json({accepted:true},202);
+  }
+  fail("Route not found.",404);
+}
+
+async function driveCallback(req,env,db) {
+  const url=new URL(req.url), state=url.searchParams.get("state") || "", code=url.searchParams.get("code") || "";
+  if(!state || !code) return new Response("Google Drive authorization could not be verified. Return to Shahzad Prime and retry.",{status:400,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+  const row=await db.prepare("SELECT admin_user,expires_at FROM drive_oauth_states WHERE state=?").bind(state).first();
+  if(!row || new Date(row.expires_at)<=new Date()) {
+    await db.prepare("DELETE FROM drive_oauth_states WHERE state=?").bind(state).run();
+    return new Response("Google Drive authorization state is invalid or expired.",{status:400});
+  }
+  await db.prepare("DELETE FROM drive_oauth_states WHERE state=?").bind(state).run();
+  const c=googleConfig(env);
+  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:c.clientId,client_secret:c.clientSecret,redirect_uri:c.redirect,grant_type:"authorization_code"})});
+  const tokens=await tokenResponse.json().catch(()=>({}));
+  if(!tokenResponse.ok || !tokens.refresh_token) return new Response("Google did not return a refresh token. Revoke previous consent and reconnect.",{status:400});
+  await putSetting(db,"drive_refresh_token_enc",await encryptSecret(tokens.refresh_token,env));
+  await putSetting(db,"drive_connected_at",new Date().toISOString());
+  return new Response("<!doctype html><html><meta name='viewport' content='width=device-width'><body style='font-family:system-ui;padding:24px;background:#062532;color:#eaffff'><h2>Google Drive connected</h2><p>Return to Shahzad Prime and refresh connection status.</p></body></html>",{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+}
+
+export default {
+  async scheduled(event,env,ctx) {
+    const db=env.dp;
+    const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
+    for(const item of (expired.results || [])) {
+      if(item.drive_file_id) { try { await driveDelete(db,env,item.drive_file_id); } catch(e) { console.error("archive_drive_purge_failed",item.entity_id,e.message); continue; } }
+      if(item.entity_type==="message") await db.prepare("DELETE FROM messages WHERE message_id=? AND deleted_at IS NOT NULL").bind(item.entity_id).run();
+      await db.prepare("DELETE FROM safety_archive WHERE archive_id=?").bind(item.archive_id).run();
+    }
+  },
+  async fetch(request,env,ctx) {
+    try {
+      const url=new URL(request.url);
+      if(url.pathname==="/v1/drive/oauth/callback" && request.method==="GET") return await driveCallback(request,env,env.dp);
+      if(url.pathname==="/v1/realtime" && request.headers.get("Upgrade")==="websocket") {
+        const user=await auth(request,env,false), pair=new WebSocketPair(), client=pair[0], server=pair[1];
+        server.accept();
+        if(!sockets.has(user.sub)) sockets.set(user.sub,new Set());
+        sockets.get(user.sub).add(server);
+        server.send(JSON.stringify({type:"connected",userId:user.sub}));
+        server.addEventListener("close",()=>{sockets.get(user.sub)?.delete(server);if(!sockets.get(user.sub)?.size)sockets.delete(user.sub);});
+        server.addEventListener("message",event=>{try{const msg=JSON.parse(event.data);if(msg.type==="ping")server.send(JSON.stringify({type:"pong",at:Date.now()}));}catch{}});
+        return new Response(null,{status:101,webSocket:client,headers:CORS});
+      }
+      return await handle(request,env);
+    } catch(e) {
+      const status=Number(e.status) || 500;
+      if(status>=500) console.error("worker_request_failed",e && e.message);
+      return json({error:status>=500 ? "The service could not complete this request. Check Worker secrets, D1 binding and Google Drive configuration." : e.message},status);
+    }
+  }
+};

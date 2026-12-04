@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import coil.compose.AsyncImage
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -30,7 +32,9 @@ internal fun PremiumHomeDashboard(
     onLibrary: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    userName: String,
+    userPhotoUri: String?
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -51,8 +55,8 @@ internal fun PremiumHomeDashboard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Shahzad premium", color = PremiumGold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("Your intelligent workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("Your workspace", color = PremiumGold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Private AI and productivity", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
                 IconButton(onClick = onSettings) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings", tint = PremiumGold)
@@ -71,15 +75,22 @@ internal fun PremiumHomeDashboard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Surface(shape = CircleShape, color = Color(0xFF193D35), border = BorderStroke(1.dp, PremiumGold), modifier = Modifier.size(76.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("👤", fontSize = 37.sp)
+                    if (!userPhotoUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = userPhotoUri,
+                            contentDescription = "Profile photo",
+                            modifier = Modifier.size(76.dp).clip(CircleShape),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    } else {
+                        Surface(shape = CircleShape, color = Color(0xFF193D35), border = BorderStroke(1.dp, PremiumGold), modifier = Modifier.size(76.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Text("👤", fontSize = 37.sp) }
                         }
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Welcome to", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text("Shahzad premium", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("AI • Research • Productivity", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                        Text(userName, color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Your private workspace", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
                     }
                 }
             }
@@ -99,30 +110,17 @@ internal fun PremiumHomeDashboard(
                 }
             }
         }
-        item { DashboardSectionTitle("Main Features") }
+        item { DashboardSectionTitle("Workspace") }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🌐", "Internet & Research", Modifier.weight(1f), onExplore)
-                    DashboardTile("🛠", "Tools Hub", Modifier.weight(1f), onTools)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("📁", "Files & Folders", Modifier.weight(1f), onLibrary)
-                    DashboardTile("☁", "Google Drive", Modifier.weight(1f), onLibrary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
-                    DashboardTile("🎨", "Generate Image / Video", Modifier.weight(1f), onTools)
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardTile("📁", "Files & Folders", Modifier.weight(1f), onLibrary)
+                DashboardTile("☁", "Google Drive", Modifier.weight(1f), onLibrary)
             }
         }
-        item { DashboardSectionTitle("Quick Features") }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashboardMiniTile("∑", "Math Solver", Modifier.weight(1f), onTools)
-                DashboardMiniTile("✓", "Grammar", Modifier.weight(1f), onTools)
-                DashboardMiniTile("☷", "MCQ Test", Modifier.weight(1f), onTools)
-                DashboardMiniTile("◎", "Related MCQ", Modifier.weight(1f), onTools)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
+                DashboardTile("＋", "New Chat", Modifier.weight(1f), onNewChat)
             }
         }
         item {

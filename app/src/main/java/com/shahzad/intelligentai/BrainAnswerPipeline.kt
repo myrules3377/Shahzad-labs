@@ -23,36 +23,36 @@ object BrainAnswerPipeline {
         }
 
         // Brain stage 2-3: collect two independent public-source candidates.
-        val candidates = listOfNotNull(
-            runCatching { InternetAssistant.getWikipediaSummary(query) }.getOrNull()?.let(::parseSource),
-            runCatching { InternetAssistant.quickFacts(query) }.getOrNull()?.let(::parseSource)
-        ).distinctBy { it.url.ifBlank { it.title.lowercase(Locale.ROOT) } }
+        val candidates = PublicHtmlSearch.search(query, maxResults = 5).map { page ->
+            Source(
+                title = page.title,
+                text = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" "),
+                url = page.url
+            )
+        }.distinctBy { it.url }
 
-        // Brain stage 4: reject clearly unrelated results and extract only supported facts.
+        // Reject unrelated pages and only summarize facts present in the retrieved sources.
         val relevant = candidates.filter { isRelevant(query, it) }
         if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
 
-        val primary = relevant.first()
-        val sentences = primary.text
-            .split(Regex("(?<=[.!?])\\s+|\\n+"))
-            .map { it.trim() }
-            .filter { it.length > 18 && !it.startsWith("Source:", true) }
-            .distinct()
-            .take(5)
-
-        // Brain stage 5: produce a concise answer with traceable sources, not raw search output.
         val answer = buildString {
-            append(primary.title.ifBlank { query })
-            append("\n")
-            append(sentences.joinToString(" "))
-            if (sentences.isEmpty()) append(primary.text.take(900))
-            if (relevant.size > 1) {
-                append("\n\nAdditional source: ")
-                append(relevant[1].title.ifBlank { relevant[1].url })
-                if (relevant[1].url.isNotBlank()) append(" — ").append(relevant[1].url)
+            append(relevant.first().title.ifBlank { query })
+            relevant.take(3).forEachIndexed { index, source ->
+                val sentences = source.text
+                    .split(Regex("(?<=[.!?])\\s+|\n+"))
+                    .map { it.trim() }
+                    .filter { it.length > 18 && !it.startsWith("Source:", true) }
+                    .distinct()
+                    .take(if (index == 0) 4 else 2)
+                append(if (index == 0) "\n" else "\n\nCross-check: ")
+                if (index > 0) append(source.title.ifBlank { source.url }).append(" — ")
+                append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
             }
-            if (primary.url.isNotBlank()) append("\n\nSource: ").append(primary.url)
-            append("\n\nNote: Yeh jawab available public-source information par mabni hai; source ki date aur context ko zaroor check karein.")
+            append("\n\nSources checked:")
+            relevant.take(3).forEach { source ->
+                if (source.url.isNotBlank()) append("\n- ").append(source.title).append(": ").append(source.url)
+            }
+            append("\n\nNote: Yeh jawab available public HTML sources par mabni hai; source ki date aur context ko zaroor check karein.")
         }.trim()
 
         return localize(answer, responseLanguage)
@@ -71,7 +71,7 @@ object BrainAnswerPipeline {
     }
 
     private fun isRelevant(query: String, source: Source): Boolean {
-        val stop = setOf("what", "when", "where", "which", "who", "why", "how", "does", "mean", "meant", "about", "explain", "define", "please", "tell", "give", "with", "from", "into", "that", "this", "the", "and", "for")
+        val stop = setOf("what", "when", "where", "which", "who", "why", "how", "does", "mean", "meant", "about", "explain", "define", "please", "tell", "give", "with", "from", "into", "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao", "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke")
         val terms = Regex("[a-z0-9]{3,}").findAll(query.lowercase(Locale.ROOT))
             .map { it.value }.filterNot { it in stop }.toSet()
         if (terms.isEmpty()) return true
