@@ -99,36 +99,7 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
                 }
             }
             HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Individual tool switches (1–104)", fontWeight = FontWeight.Bold)
-                    Text("Master OFF ho to individual ON hone ke bawajood tools blocked rahenge.",
-                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = { showTools = !showTools }) { Text(if (showTools) "Hide" else "Manage") }
-            }
-            if (showTools) {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    ToolRegistry.allTools.sortedBy { it.number }.forEach { tool ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
-                                Text("${tool.number}. ${tool.name}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                Text(tool.sectionId, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(
-                                checked = tools.optBoolean(tool.number.toString(), true),
-                                enabled = !saving && !loading,
-                                onCheckedChange = { enabled ->
-                                    save(JSONObject().put("tools", JSONObject().put(tool.number.toString(), enabled)))
-                                }
-                            )
-                        }
-                    }
-                }
-            }
+            Text("Individual tool controls are hidden here to keep the Admin panel focused.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
