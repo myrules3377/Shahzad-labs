@@ -18,6 +18,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import coil.compose.AsyncImage
+import android.net.Uri
+import android.widget.Toast
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class VipWallpaper(val id: String, val title: String, val colors: List<Color>, val symbol: String)
 
@@ -31,7 +41,17 @@ val vipWallpapers = listOf(
 )
 
 @Composable
-fun VipWallpaperBackground(modifier: Modifier = Modifier, wallpaperId: String = "ocean") {
+fun VipWallpaperBackground(modifier: Modifier = Modifier, wallpaperId: String = "ocean", vault: SecureVault? = null) {
+    if (wallpaperId.startsWith("custom_") && vault != null) {
+        val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
+        val row = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { it.optString("id") == wallpaperId }
+        val uri = row?.optString("uri").orEmpty()
+        if (uri.isNotBlank()) {
+            AsyncImage(model = Uri.parse(uri), contentDescription = row?.optString("title") ?: "VIP wallpaper",
+                modifier = modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            return
+        }
+    }
     if (wallpaperId == "ocean") {
         MarineWaterBackground(modifier)
         return
@@ -66,17 +86,80 @@ fun VipWallpaperBackground(modifier: Modifier = Modifier, wallpaperId: String = 
 }
 
 @Composable
-fun VipWallpaperPickerScreen(selectedId: String, enabled: Boolean, onSelect: (String) -> Unit) {
+fun VipWallpaperPickerScreen(
+    selectedId: String,
+    enabled: Boolean,
+    isAdmin: Boolean,
+    vault: SecureVault,
+    onSelect: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var wallpaperTitle by remember { mutableStateOf("") }
+    var globalEnabled by remember(enabled) { mutableStateOf(enabled) }
+    val custom = remember(refresh) {
+        val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
+        (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
+            if (vipWallpapers.size + rows.length() >= 1000) {
+                Toast.makeText(context, "VIP Wallpapers ki maximum limit 1,000 hai.", Toast.LENGTH_LONG).show()
+            } else if (wallpaperTitle.isBlank()) {
+                Toast.makeText(context, "Pehle wallpaper ka naam likhein.", Toast.LENGTH_SHORT).show()
+            } else {
+                val id = "custom_" + System.currentTimeMillis()
+                rows.put(JSONObject().put("id", id).put("title", wallpaperTitle.trim().take(80)).put("uri", uri.toString()))
+                vault.put("vip_custom_wallpapers", rows.toString())
+                wallpaperTitle = ""
+                refresh++
+                Toast.makeText(context, "Wallpaper add ho gaya.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("VIP WALLPAPERS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text(if (enabled) "Wallpaper select karein; change poore app mein foran apply hoga." else "Administrator ne wallpapers feature OFF kiya hua hai.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (globalEnabled) "Wallpaper select karein; change poore app mein foran apply hoga." else "Administrator ne wallpapers feature OFF kiya hua hai.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (isAdmin) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Wallpapers enabled", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Switch(checked = globalEnabled, onCheckedChange = { next ->
+                        scope.launch {
+                            runCatching {
+                                HubApi.updateAdminConfig(
+                                    vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                                    vault.get("session_admin_token").orEmpty(),
+                                    JSONObject().put("features", JSONObject().put("wallpapers", next))
+                                )
+                            }.onSuccess {
+                                globalEnabled = next
+                                vault.put("vip_wallpapers_enabled", next.toString())
+                            }.onFailure {
+                                Toast.makeText(context, "Server setting update nahi hui: \${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    })
+                }
+                Text("Add New wallpaper (Admin only • total limit 1,000)", fontWeight = FontWeight.Bold)
+                OutlinedTextField(wallpaperTitle, { wallpaperTitle = it.take(80) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Wallpaper name") }, singleLine = true)
+                OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Choose downloaded wallpaper")
+                }
+                Text("Phone par pehle download ki hui image select karein. Add More karne ke liye title aur image dono required hain.",
+                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         items(vipWallpapers) { wallpaper ->
-            Card(Modifier.fillMaxWidth().clickable(enabled = enabled) { onSelect(wallpaper.id) }, shape = RoundedCornerShape(18.dp)) {
+            Card(Modifier.fillMaxWidth().clickable(enabled = globalEnabled) { onSelect(wallpaper.id) }, shape = RoundedCornerShape(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
                     Box(Modifier.size(112.dp, 72.dp)) {
-                        VipWallpaperBackground(Modifier.fillMaxSize(), wallpaper.id)
+                        VipWallpaperBackground(Modifier.fillMaxSize(), wallpaper.id, vault)
                         Text(wallpaper.symbol, Modifier.align(Alignment.Center), color = Color.White, fontSize = 28.sp)
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -87,8 +170,22 @@ fun VipWallpaperPickerScreen(selectedId: String, enabled: Boolean, onSelect: (St
                 }
             }
         }
+        items(custom) { wallpaper ->
+            val id = wallpaper.optString("id")
+            Card(Modifier.fillMaxWidth().clickable(enabled = globalEnabled) { onSelect(id) }, shape = RoundedCornerShape(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                    AsyncImage(model = Uri.parse(wallpaper.optString("uri")), contentDescription = wallpaper.optString("title"),
+                        modifier = Modifier.size(112.dp, 72.dp), contentScale = ContentScale.Crop)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(wallpaper.optString("title"), fontWeight = FontWeight.Bold)
+                        Text(if (selectedId == id) "Currently selected" else "Tap to apply", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (selectedId == id) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         item {
-            Card(Modifier.fillMaxWidth().clickable(enabled = enabled) { onSelect("ocean") }) {
+            Card(Modifier.fillMaxWidth().clickable(enabled = globalEnabled) { onSelect("ocean") }) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Ocean Motion", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                     if (selectedId == "ocean") Text("✓", color = MaterialTheme.colorScheme.primary)
