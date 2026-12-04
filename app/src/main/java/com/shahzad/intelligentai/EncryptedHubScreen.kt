@@ -151,6 +151,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
     var statuses by remember { mutableStateOf<List<HubUiStatus>>(emptyList()) }
     var selectedStatusIds by remember { mutableStateOf("") }
+    var selectedStatusContactIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var statusText by remember { mutableStateOf("") }
     var statusVisibility by remember { mutableStateOf("ALL") }
     var visibilityMenu by remember { mutableStateOf(false) }
@@ -822,61 +823,100 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Status privacy", fontWeight = FontWeight.Bold)
-                        Box {
-                            OutlinedButton(onClick = { visibilityMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text(when (statusVisibility) {
-                                    "PRIVATE" -> "Only You"
-                                    "SELECTED" -> "Selected Contacts"
-                                    else -> "All Viewers"
-                                })
+                        Text("Create Status", fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { statusMediaPicker.launch(arrayOf("image/*", "video/*")) },
+                            modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+                            Icon(Icons.Default.AttachFile, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (statusMediaName.isBlank()) "Choose picture or video" else "Change media")
+                        }
+                        if (statusMediaName.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(statusMediaName.take(40), Modifier.weight(1f), fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.secondary)
+                                TextButton(onClick = { statusMediaUri = null; statusMediaName = ""; statusMediaMime = "" }) { Text("Remove") }
                             }
-                            DropdownMenu(expanded = visibilityMenu, onDismissRequest = { visibilityMenu = false }) {
-                                listOf("ALL" to "All Viewers", "PRIVATE" to "Only You", "SELECTED" to "Selected Contacts").forEach { (code, label) ->
-                                    DropdownMenuItem(text = { Text(label) }, onClick = { statusVisibility = code; visibilityMenu = false })
-                                }
+                        }
+                        OutlinedTextField(statusText, { statusText = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
+                            label = { Text("Text status / caption") })
+                        Text("Who can view this status?", fontWeight = FontWeight.SemiBold)
+                        listOf("ALL" to "All Viewers", "PRIVATE" to "Only Me", "SELECTED" to "Few").forEach { (code, label) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = statusVisibility == code, onClick = {
+                                    statusVisibility = code
+                                    selectedStatusContactIds = emptySet()
+                                })
+                                Text(label)
                             }
                         }
                         if (statusVisibility == "SELECTED") {
-                            OutlinedTextField(selectedStatusIds, { selectedStatusIds = it.filter { ch -> ch.isDigit() || ch == ',' }.take(300) },
-                                modifier = Modifier.fillMaxWidth(), label = { Text("Selected 7-digit IDs (comma separated)") })
+                            Text("Choose viewers by name and VIP ID", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            if (directoryUsers.isEmpty()) Text("No other registered users were found.", fontSize = 11.sp)
+                            directoryUsers.forEach { person ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = person.id in selectedStatusContactIds, onCheckedChange = { checked ->
+                                        selectedStatusContactIds = if (checked) selectedStatusContactIds + person.id else selectedStatusContactIds - person.id
+                                    })
+                                    Column(Modifier.weight(1f)) {
+                                        Text(person.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("VIP ID: \${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
                         }
-                        OutlinedTextField(statusText, { statusText = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
-                            label = { Text("Encrypted status text") })
-                        Button(enabled = statusText.isNotBlank() && !busy && (!featureFlagsLoaded || featureFlags.optBoolean("statuses", true)), onClick = {
+                        Button(enabled = (statusText.isNotBlank() || statusMediaUri != null) && !busy &&
+                            (!featureFlagsLoaded || featureFlags.optBoolean("statuses", true)), onClick = {
                             runAction {
                                 val selected = when (statusVisibility) {
                                     "PRIVATE" -> emptyList()
-                                    "SELECTED" -> selectedStatusIds.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                                    else -> {
-                                        val users = HubApi.allUsers(baseUrl, token)
-                                        (0 until users.length()).mapNotNull { users.optJSONObject(it)?.optString("userId") }
-                                    }
+                                    "SELECTED" -> selectedStatusContactIds.toList()
+                                    else -> directoryUsers.map { it.id }
                                 }
-                                if (statusVisibility == "SELECTED") require(selected.isNotEmpty() && selected.all { it.matches(Regex("^\\d{7}$")) }) {
-                                    "Selected Contacts mein 7-digit IDs sahi enter karein."
+                                if (statusVisibility == "SELECTED") require(selected.isNotEmpty()) {
+                                    "Few ke liye kam az kam ek viewer select karein."
                                 }
                                 val keys = getRecipientKeys(selected, enforceVerifiedContacts = statusVisibility != "ALL")
-                                val envelope = MessageCrypto.encryptText(statusText, keys)
+                                val envelope = if (statusMediaUri != null) {
+                                    val bytes = context.contentResolver.openInputStream(statusMediaUri!!)?.use { it.readBytes() }
+                                        ?: throw IllegalStateException("Status media read nahi ho saki.")
+                                    require(bytes.size <= 14 * 1024 * 1024) { "Status media maximum 14 MB honi chahiye." }
+                                    MessageCrypto.encryptBytes(bytes, keys)
+                                        .put("contentType", statusMediaMime)
+                                        .put("originalName", statusMediaName)
+                                        .put("captionEnvelope", if (statusText.isNotBlank()) MessageCrypto.encryptText(statusText, keys) else JSONObject.NULL)
+                                } else MessageCrypto.encryptText(statusText, keys)
                                 HubApi.publishStatus(baseUrl, token, envelope, statusVisibility, selected)
-                                ChatHistoryStore.append(vault, "hub_status", statusText, userId)
-                                statusText = ""
+                                ChatHistoryStore.append(vault, "hub_status", statusText.ifBlank { statusMediaName }, userId)
+                                statusText = ""; statusMediaUri = null; statusMediaName = ""; statusMediaMime = ""
+                                selectedStatusContactIds = emptySet()
                                 loadStatuses()
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Publish encrypted status") }
-                        Text("All Viewers sab registered accounts ke liye (server key-directory par trust). Only You sirf aap ke liye. Selected Contacts mein har contact ka fingerprint compare/verify karna zaroori hai. Server visibility enforce karta hai.",
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Publish Status") }
+                        Text("All Viewers sab registered users ko, Only Me sirf aapko, aur Few sirf selected contacts ko dikhata hai. Selected contacts ke encryption fingerprints verify karna zaroori hai.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (statuses.isNotEmpty()) {
                             Text("Visible statuses", fontWeight = FontWeight.SemiBold)
                             statuses.forEach { status ->
+                                val ownerName = contacts.firstOrNull { it.id == status.ownerId }?.name
+                                    ?: directoryUsers.firstOrNull { it.id == status.ownerId }?.name
+                                    ?: status.ownerId
                                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(10.dp)) {
-                                        Text(if (status.ownerId == userId) "YOUR STATUS" else "STATUS • ${status.ownerId}",
+                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text(if (status.ownerId == userId) "YOUR STATUS" else "STATUS • $ownerName",
                                             fontSize = 9.sp, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
-                                        Text(status.text, fontSize = 12.sp)
+                                        if (status.mediaPath != null && status.mediaMime.startsWith("image/")) {
+                                            AsyncImage(model = File(status.mediaPath), contentDescription = status.mediaName,
+                                                modifier = Modifier.fillMaxWidth().heightIn(max = 250.dp), contentScale = ContentScale.Crop)
+                                        } else if (status.mediaPath != null && status.mediaMime.startsWith("video/")) {
+                                            HubStatusVideo(status.mediaPath)
+                                        }
+                                        if (status.mediaName.isNotBlank()) Text(status.mediaName, fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (status.text.isNotBlank()) Text(status.text, fontSize = 12.sp)
                                     }
                                 }
+                            }
                             }
                         }
                     }
