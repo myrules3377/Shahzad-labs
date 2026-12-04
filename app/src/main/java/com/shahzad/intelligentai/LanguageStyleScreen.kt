@@ -121,7 +121,7 @@ internal fun AdminIconsCard(vault: SecureVault) {
             Button(onClick = {
                 if (newIcon.isNotBlank() && icons.size < 200) {
                     val json = JSONArray()
-                    (icons + newIcon.trim()).distinct().drop(defaults.size).forEach(json::put)
+                    (icons + newIcon.trim()).distinct().drop(defaults.size).forEach { json.put(it) }
                     vault.put("admin_custom_icons", json.toString())
                     newIcon = ""
                     refresh++
