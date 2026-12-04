@@ -82,6 +82,7 @@ private fun ShahzadApp(vault: SecureVault) {
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf("Home") }
+    var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
     var chatSessionStartedAt by remember { mutableLongStateOf(0L) }
@@ -108,7 +109,7 @@ private fun ShahzadApp(vault: SecureVault) {
         onSurfaceVariant = Color(0xFFB9D7D5)
     ) else lightColorScheme(primary = Color(0xFF176E72), secondary = Color(0xFF177A80),
         background = Color(0xFFEAF7F6), surface = Color(0xDDFBFFFF))
-    MaterialTheme(colorScheme = colors, typography = typographyForStyle(vault.get("language_style") ?: "Professional")) {
+    MaterialTheme(colorScheme = colors, typography = typographyForStyle(languageStyle)) {
         when {
             session == null -> AuthGatewayScreen(vault) { authenticated ->
                 session = authenticated
@@ -170,7 +171,7 @@ private fun ShahzadApp(vault: SecureVault) {
                             )
                             when (page) {
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
-                                "Language Style" -> LanguageStyleScreen(vault)
+                                "Language Style" -> LanguageStyleScreen(vault) { languageStyle = it }
                                 "Explore" -> RestrictedFeatureNotice("Research is handled by the AI Agent in the background.")
                                 "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
