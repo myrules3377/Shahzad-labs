@@ -547,7 +547,9 @@ async function handle(req,env) {
     const envelope=b.envelope, driveFileId=await envelopeToDrive(db,env,envelope,"status"), id=randomId();
     // Keep large encrypted media envelopes in Drive, not a multi-megabyte D1 TEXT value.
     const serializedEnvelope=JSON.stringify(envelope);
-    const inlineEnvelope=serializedEnvelope.length<=900000 ? serializedEnvelope : null;
+    const inlineEnvelope=serializedEnvelope.length<=900000
+      ? serializedEnvelope
+      : JSON.stringify({storedInDrive:true,contentType:String(envelope.contentType || "application/octet-stream"),originalName:String(envelope.originalName || "")});
     await db.prepare("INSERT INTO statuses(status_id,owner_id,envelope_json,drive_file_id,visibility,selected_user_ids_json,expires_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.sub,inlineEnvelope,driveFileId,visibility,JSON.stringify(selected),expires.toISOString()).run();
     const recipients=visibility==="PRIVATE" ? [user.sub] : visibility==="SELECTED" ? [...selected,user.sub] : (await db.prepare("SELECT user_id FROM users").all()).results.map(x=>x.user_id);
     await emit(db,recipients,{type:"status_created",statusId:id});
@@ -558,7 +560,7 @@ async function handle(req,env) {
     const statuses=[];
     for(const row of (rows.results || [])) {
       let envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null;
-      if(!envelope && row.driveFileId) {
+      if((!envelope || typeof envelope.ciphertext!=="string") && row.driveFileId) {
         try { envelope=JSON.parse(fromUtf8(await driveRead(db,env,row.driveFileId))); }
         catch { envelope=null; }
       }
