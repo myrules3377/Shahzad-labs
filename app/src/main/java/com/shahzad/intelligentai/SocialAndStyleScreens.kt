@@ -248,7 +248,10 @@ internal fun typographyForStyle(style: String): Typography {
 internal fun LanguageStyleScreen(vault: SecureVault) {
     val styles = listOf("Professional", "Casual", "Roman Urdu", "Formal", "Creative", "Friendly", "Academic", "Simple", "Classic", "Developer", "Technical", "Handwritten")
     var selected by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
+    var profileName by remember { mutableStateOf(vault.get("profile_name") ?: "") }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text("Profile", fontSize = 18.sp, color = Color(0xFFD9BD82), fontWeight = FontWeight.Bold)
+        OutlinedTextField(profileName, { profileName = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Your name") }, singleLine = true)
         Text("Language Style", fontSize = 22.sp, color = Color(0xFFD9BD82), fontWeight = FontWeight.Bold)
         Text("Style choose karein; preview neeche nazar aayega.")
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -268,8 +271,8 @@ internal fun LanguageStyleScreen(vault: SecureVault) {
                     fontFamily = fontForStyle(selected), fontSize = 17.sp)
             }
         }
-        Button(onClick = { vault.put("language_style", selected) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Apply to app")
+        Button(onClick = { vault.put("language_style", selected); vault.put("profile_name", profileName.ifBlank { "User" }) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Save profile & apply style")
         }
     }
 }
