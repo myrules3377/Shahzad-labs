@@ -199,7 +199,7 @@ async function envelopeToDrive(db,env,envelope,prefix) {
 
 async function handle(req,env) {
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers:CORS});
-  const url=new URL(req.url), path=url.pathname, method=req.method, db=env.DB;
+  const url=new URL(req.url), path=url.pathname, method=req.method, db=env.dp;
   if(!db) fail("Cloudflare D1 binding DB is missing.",503);
   if(path==="/health" && method==="GET") {
     const row=await db.prepare("SELECT 1 AS ok").first();
@@ -645,7 +645,7 @@ async function driveCallback(req,env,db) {
 
 export default {
   async scheduled(event,env,ctx) {
-    const db=env.DB;
+    const db=env.dp;
     const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const item of (expired.results || [])) {
       if(item.drive_file_id) { try { await driveDelete(db,env,item.drive_file_id); } catch(e) { console.error("archive_drive_purge_failed",item.entity_id,e.message); continue; } }
@@ -656,7 +656,7 @@ export default {
   async fetch(request,env,ctx) {
     try {
       const url=new URL(request.url);
-      if(url.pathname==="/v1/drive/oauth/callback" && request.method==="GET") return await driveCallback(request,env,env.DB);
+      if(url.pathname==="/v1/drive/oauth/callback" && request.method==="GET") return await driveCallback(request,env,env.dp);
       if(url.pathname==="/v1/realtime" && request.headers.get("Upgrade")==="websocket") {
         const user=await auth(request,env,false), pair=new WebSocketPair(), client=pair[0], server=pair[1];
         server.accept();
