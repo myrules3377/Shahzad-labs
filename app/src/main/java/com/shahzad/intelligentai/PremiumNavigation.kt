@@ -30,7 +30,9 @@ internal fun PremiumHomeDashboard(
     onLibrary: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onNewChat: () -> Unit
+    onNewChat: () -> Unit,
+    userName: String = "User",
+    vipId: String = "Not set"
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -77,9 +79,9 @@ internal fun PremiumHomeDashboard(
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("Welcome to", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                        Text("Shahzad premium", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("AI • Research • Productivity", color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                        Text("Welcome to $userName", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Your VIP ID: $vipId", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("AI • Research • Productivity", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }
@@ -106,11 +108,7 @@ internal fun PremiumHomeDashboard(
                     DashboardTile("🌐", "Internet & Research", Modifier.weight(1f), onExplore)
                     DashboardTile("🛠", "Tools Hub", Modifier.weight(1f), onTools)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DashboardTile("📁", "Files & Folders", Modifier.weight(1f), onLibrary)
-                    DashboardTile("☁", "Google Drive", Modifier.weight(1f), onLibrary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
                     DashboardTile("🎨", "Generate Image / Video", Modifier.weight(1f), onTools)
                 }
