@@ -127,9 +127,11 @@ async function decryptSecret(packed,env) {
   return fromUtf8(plain);
 }
 function googleConfig(env) {
-  const redirect=env.GOOGLE_REDIRECT_URI || "https://restless-star-1b06.myrules3377.workers.dev/v1/drive/oauth/callback";
-  if(!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !redirect) fail("Google Drive OAuth credentials are not configured.",503);
-  return {clientId:env.GOOGLE_CLIENT_ID,clientSecret:env.GOOGLE_CLIENT_SECRET,redirect};
+  const clientId=String(env.GOOGLE_CLIENT_ID || "").trim();
+  const clientSecret=String(env.GOOGLE_CLIENT_secret || "").trim();
+  const redirect=String(env.GOOGLE_REDIRECT_URI || "https://restless-star-1b06.myrules3377.workers.dev/v1/drive/oauth/callback").trim();
+  if(!clientId || !clientSecret || !redirect) fail("Google Drive OAuth credentials are not configured.",503);
+  return {clientId,clientSecret,redirect};
 }
 async function driveAccessToken(db,env) {
   const packed=await setting(db,"drive_refresh_token_enc");
@@ -432,7 +434,8 @@ async function handle(req,env) {
     const stored=!!(await setting(db,"drive_refresh_token_enc"));
     let connected=false;
     if(stored) { try { const token=await driveAccessToken(db,env); const r=await fetch("https://www.googleapis.com/drive/v3/about?fields=user",{headers:{Authorization:"Bearer "+token}}); connected=r.ok; } catch {} }
-    return json({connected,tokenStored:stored,oauthConfigured:!!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI),connectedAt:await setting(db,"drive_connected_at")});
+    let oauthConfigured=false; try { googleConfig(env); oauthConfigured=true; } catch {}
+    return json({connected,tokenStored:stored,oauthConfigured,connectedAt:await setting(db,"drive_connected_at")});
   }
   if(path==="/v1/admin/drive/disconnect" && method==="POST") {
     if(user.role!=="ADMIN") fail("Administrator access required.",403);
