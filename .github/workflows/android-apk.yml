@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -33,12 +33,21 @@ jobs:
         run: |
           mkdir -p dist
           zip -j dist/APK.zip app/build/outputs/apk/debug/app-debug.apk
-          zip -r dist/Android.zip . -x ".git/*" ".gradle/*" "**/build/*" ".idea/*" "dist/*"
+          zip -r dist/Android.zip . -x ".git/*" ".gradle/*" "**/build/*" ".idea/*" "dist/*" "backend/node_modules/*" "backend/.env" "backend/.env.*"
 
-      - name: Upload Android build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: shahzad-premium-android
-          path: dist/*.zip
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish ZIP files as GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="android-${GITHUB_REF_NAME//\//-}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          NOTES="Automated Android build from branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA}."
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then
+            gh release create "$TAG" dist/APK.zip dist/Android.zip --title "Android build ${GITHUB_RUN_NUMBER}" --notes "$NOTES" --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" dist/APK.zip dist/Android.zip --title "Android build ${GITHUB_RUN_NUMBER} (preview)" --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
+          fi
