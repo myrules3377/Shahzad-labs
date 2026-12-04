@@ -423,7 +423,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/drive/connect" && method==="POST") {
     if(user.role!=="ADMIN") fail("Administrator access required.",403);
     const c=googleConfig(env), state=b64u(crypto.getRandomValues(new Uint8Array(32)));
-    await db.prepare("INSERT INTO drive_oauth_states(state,admin_user,expires_at) VALUES(?,?,?)").bind(state,user.sub,new Date(Date.now()+10*60*1000).toISOString()).run();
+    await db.prepare("INSERT INTO drive_oauth_states(state,admin_user,expires_at) VALUES(?,?,?)").bind(state,user.sub,new Date(Date.now()+30*60*1000).toISOString()).run();
     const authUrl=new URL("https://accounts.google.com/o/oauth2/v2/auth");
     authUrl.search=new URLSearchParams({client_id:c.clientId,redirect_uri:c.redirect,response_type:"code",access_type:"offline",prompt:"consent",scope:"https://www.googleapis.com/auth/drive.file",state}).toString();
     return json({authorizationUrl:authUrl.toString()});
