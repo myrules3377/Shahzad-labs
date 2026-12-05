@@ -287,7 +287,7 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
-  const featureDefaults={chat_messages:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
+  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_reports:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? true : stored==="true";
@@ -442,6 +442,78 @@ async function handle(req,env) {
     await db.prepare("DELETE FROM app_settings WHERE key IN ('drive_refresh_token_enc','drive_folder_id','drive_connected_at')").run();
     return json({connected:false});
   }
+  if(path==="/v1/channels" && method==="POST") {
+    if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts cannot create user channels.",403);
+    await requireFeature("channels");
+    const b=await bodyJson(req), name=String(b.name || "").trim(), description=String(b.description || "").trim().slice(0,500), icon=String(b.icon || "📢").slice(0,12);
+    if(name.length<2 || name.length>48) fail("Channel name must be 2–48 characters.",400);
+    const channelId=randomId();
+    await db.prepare("INSERT INTO channels(channel_id,owner_id,name,description,icon) VALUES(?,?,?,?,?)").bind(channelId,user.sub,name,description,icon).run();
+    await db.prepare("INSERT INTO channel_members(channel_id,user_id,role) VALUES(?,?,'OWNER')").bind(channelId,user.sub).run();
+    return json({channel:{channelId,ownerId:user.sub,name,description,icon,role:"OWNER",createdAt:new Date().toISOString()}},201);
+  }
+  if(path==="/v1/channels" && method==="GET") {
+    await requireFeature("channels");
+    const rows=await db.prepare("SELECT c.channel_id AS channelId,c.owner_id AS ownerId,c.name,c.description,c.icon,c.created_at AS createdAt,cm.role,(SELECT COUNT(*) FROM channel_members countm WHERE countm.channel_id=c.channel_id) AS memberCount FROM channels c JOIN channel_members cm ON cm.channel_id=c.channel_id WHERE cm.user_id=? ORDER BY c.created_at DESC").bind(user.sub).all();
+    return json({channels:rows.results || []});
+  }
+  let channelMatch=path.match(/^\\/v1\\/channels\\/([^/]+)\\/(subscribe|posts)$/);
+  if(channelMatch) {
+    const channelId=decodeURIComponent(channelMatch[1]), action=channelMatch[2];
+    const channel=await db.prepare("SELECT channel_id AS channelId,owner_id AS ownerId,name,description,icon,created_at AS createdAt FROM channels WHERE channel_id=?").bind(channelId).first();
+    if(!channel) fail("Channel not found.",404);
+    if(action==="subscribe" && method==="POST") {
+      await requireFeature("channels");
+      await db.prepare("INSERT INTO channel_members(channel_id,user_id,role) VALUES(?,?,'SUBSCRIBER') ON CONFLICT(channel_id,user_id) DO NOTHING").bind(channelId,user.sub).run();
+      return json({subscribed:true,channelId});
+    }
+    const membership=await db.prepare("SELECT role FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub).first();
+    if(!membership) fail("Subscribe to this channel first.",403);
+    if(action==="posts" && method==="GET") {
+      const rows=await db.prepare("SELECT post_id AS postId,author_id AS authorId,envelope_json AS envelopeJson,created_at AS createdAt FROM channel_posts WHERE channel_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(channelId).all();
+      return json({channel,posts:(rows.results || []).reverse().map(x=>({postId:x.postId,authorId:x.authorId,envelope:JSON.parse(x.envelopeJson),createdAt:x.createdAt}))});
+    }
+    if(action==="posts" && method==="POST") {
+      if(!["OWNER","ADMIN"].includes(membership.role)) fail("Only channel owners and admins can publish.",403);
+      const b=await bodyJson(req), envelope=b.envelope;
+      if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string") fail("Encrypted channel post envelope is incomplete.",400);
+      const postId=randomId();
+      await db.prepare("INSERT INTO channel_posts(post_id,channel_id,author_id,envelope_json) VALUES(?,?,?,?)").bind(postId,channelId,user.sub,JSON.stringify(envelope)).run();
+      return json({post:{postId,channelId,authorId:user.sub,envelope,createdAt:new Date().toISOString()}},201);
+    }
+  }
+  if(path==="/v1/chat-settings" && method==="POST") {
+    const b=await bodyJson(req), chatId=String(b.chatId || "");
+    if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const allowed=["pinned","mutedUntil","locked","disappearingSeconds"];
+    if(!allowed.some(k=>Object.prototype.hasOwnProperty.call(b,k))) fail("No supported chat setting supplied.",400);
+    const current=await db.prepare("SELECT pinned,muted_until AS mutedUntil,locked,disappearing_seconds AS disappearingSeconds FROM chat_user_settings WHERE chat_id=? AND user_id=?").bind(chatId,user.sub).first();
+    const next={pinned:current?.pinned || 0,mutedUntil:current?.mutedUntil || null,locked:current?.locked || 0,disappearingSeconds:current?.disappearingSeconds || 0};
+    if(Object.prototype.hasOwnProperty.call(b,"pinned")) next.pinned=b.pinned?1:0;
+    if(Object.prototype.hasOwnProperty.call(b,"mutedUntil")) next.mutedUntil=b.mutedUntil ? String(b.mutedUntil).slice(0,40) : null;
+    if(Object.prototype.hasOwnProperty.call(b,"locked")) next.locked=b.locked?1:0;
+    if(Object.prototype.hasOwnProperty.call(b,"disappearingSeconds")) {
+      const seconds=Number(b.disappearingSeconds);
+      if(![0,3600,86400,604800,2592000].includes(seconds)) fail("Unsupported disappearing-message duration.",400);
+      next.disappearingSeconds=seconds;
+    }
+    await db.prepare("INSERT INTO chat_user_settings(chat_id,user_id,pinned,muted_until,locked,disappearing_seconds) VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET pinned=excluded.pinned,muted_until=excluded.muted_until,locked=excluded.locked,disappearing_seconds=excluded.disappearing_seconds,updated_at=CURRENT_TIMESTAMP").bind(chatId,user.sub,next.pinned,next.mutedUntil,next.locked,next.disappearingSeconds).run();
+    return json({chatId,...next});
+  }
+  if(path==="/v1/messages/state" && method==="POST") {
+    const b=await bodyJson(req), messageId=String(b.messageId || "");
+    const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId FROM messages WHERE message_id=?").bind(messageId).first();
+    if(!row || !(await isMember(db,row.chatId,user.sub))) fail("Message not found.",404);
+    if(Object.prototype.hasOwnProperty.call(b,"starred")) {
+      await db.prepare("INSERT INTO message_user_states(message_id,user_id,starred) VALUES(?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET starred=excluded.starred").bind(messageId,user.sub,b.starred?1:0).run();
+    }
+    if(b.read===true && row.authorId!==user.sub) {
+      await db.prepare("INSERT INTO message_user_states(message_id,user_id,read_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP)").bind(messageId,user.sub).run();
+      await emit(db,[row.authorId],{type:"message_read",chatId:row.chatId,messageId,readerId:user.sub});
+    }
+    const state=await db.prepare("SELECT starred,read_at AS readAt FROM message_user_states WHERE message_id=? AND user_id=?").bind(messageId,user.sub).first();
+    return json({messageId,starred:!!state?.starred,readAt:state?.readAt || null});
+  }
   if(path==="/v1/chats" && method==="POST") {
     // The administrator is a separate app_settings identity, not a row in users.
     // Reject this unsupported operation explicitly instead of leaking a D1 FK error.
@@ -449,18 +521,27 @@ async function handle(req,env) {
     await requireFeature("chat_messages");
     const b=await bodyJson(req), ids=[...new Set((Array.isArray(b.memberIds)?b.memberIds:[]).map(String))];
     if(!ids.length || ids.length>20 || ids.some(x=>!validId(x) || x===user.sub)) fail("Select 1 to 20 valid contact IDs.",400);
+    const chatType=ids.length>1 ? "GROUP" : "DIRECT";
+    const displayName=String(b.name || "").trim().slice(0,48);
+    const icon=String(b.icon || "👥").slice(0,12);
+    if(chatType==="GROUP") {
+      await requireFeature("chat_groups");
+      if(!displayName) fail("Group name is required.",400);
+    }
     const marks=ids.map(()=>"?").join(",");
     const found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...ids).all();
     if((found.results || []).length!==ids.length) fail("One or more contacts were not found.",404);
     const chatId=randomId();
     await db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub).run();
     for(const id of [user.sub,...ids]) await db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,id).run();
-    await emit(db,ids,{type:"chat_created",chatId,createdBy:user.sub});
-    return json({chatId,memberIds:[user.sub,...ids]},201);
+    await db.prepare("INSERT INTO chat_metadata(chat_id,chat_type,display_name,icon) VALUES(?,?,?,?)")
+      .bind(chatId,chatType,displayName,icon).run();
+    await emit(db,[user.sub,...ids],{type:"chat_created",chatId,createdBy:user.sub,chatType,name:displayName,icon});
+    return json({chatId,memberIds:[user.sub,...ids],chatType,name:displayName,icon},201);
   }
   if(path==="/v1/chats" && method==="GET") {
-    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) ORDER BY c.created_at DESC").bind(user.sub).all();
-    return json({chats:(rows.results || []).map(x=>({chatId:x.chatId,createdAt:x.createdAt,memberIds:JSON.parse(x.membersJson || "[]")}))});
+    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END) AS chatType,COALESCE(meta.display_name,'') AS name,COALESCE(meta.icon,'👥') AS icon,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) ORDER BY c.created_at DESC").bind(user.sub).all();
+    return json({chats:(rows.results || []).map(x=>({chatId:x.chatId,createdAt:x.createdAt,chatType:x.chatType,name:x.name,icon:x.icon,memberIds:JSON.parse(x.membersJson || "[]")}))});
   }
   m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
   if(m && method==="GET") {
