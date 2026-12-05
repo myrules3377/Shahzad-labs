@@ -1049,7 +1049,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         color = if (message.authorId == userId) Color(0xFF30452D) else Color(0xFF132620),
                                         shape = RoundedCornerShape(13.dp),
                                         border = BorderStroke(1.dp, Color(0x887D6D45)),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth(0.86f).align(if (message.authorId == userId) Alignment.End else Alignment.Start)
                                     ) {
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
@@ -1340,7 +1340,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box {
