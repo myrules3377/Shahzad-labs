@@ -916,7 +916,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
                 Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                    Text(selectedChat!!.name.ifBlank { headerName ?: if (headerVip != null) "Unknown / Unsaved" else "VIP Contact" },
+                    val chatHeaderTitle = if (selectedChat!!.type == "DIRECT") {
+                        headerName ?: if (headerVip != null) "Unknown / Unsaved" else "VIP Contact"
+                    } else {
+                        selectedChat!!.name.ifBlank { headerName ?: "Group Chat" }
+                    }
+                    Text(chatHeaderTitle,
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                     val headerVipId = headerVip.orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
