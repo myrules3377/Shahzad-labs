@@ -153,6 +153,14 @@ object HubApi {
             JSONObject().put("targetUserId", targetUserId).put("chatId", chatId))
     }
 
+    suspend fun contacts(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/contacts").optJSONArray("contacts") ?: JSONArray()
+
+    suspend fun saveContact(baseUrl: String, token: String, targetUserId: String, displayName: String) {
+        request(baseUrl, token, "POST", "/v1/contacts",
+            JSONObject().put("targetUserId", targetUserId).put("displayName", displayName))
+    }
+
     suspend fun updatePresence(baseUrl: String, token: String, chatId: String, typing: Boolean) {
         request(baseUrl, token, "POST", "/v1/chat-presence",
             JSONObject().put("chatId", chatId).put("typing", typing))
