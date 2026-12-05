@@ -469,17 +469,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
     LaunchedEffect(selectedChat?.id, messageText) {
         val chat = selectedChat ?: return@LaunchedEffect
-        if (messageText.isNotBlank()) {
-            kotlinx.coroutines.delay(650)
-            runCatching { HubApi.updatePresence(baseUrl, token, chat.id, true) }
-        } else {
-            runCatching { HubApi.updatePresence(baseUrl, token, chat.id, false) }
-        }
-    }
-
-    LaunchedEffect(selectedChat?.id) {
-        val chat = selectedChat ?: return@LaunchedEffect
         while (true) {
+            runCatching { HubApi.updatePresence(baseUrl, token, chat.id, messageText.isNotBlank()) }
             runCatching {
                 val presence = HubApi.chatPresence(baseUrl, token, chat.id)
                 val online = presence.optJSONArray("onlineUserIds") ?: JSONArray()
@@ -487,7 +478,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 onlineUserIds = (0 until online.length()).map { online.optString(it) }
                 typingUserIds = (0 until typing.length()).map { typing.optString(it) }
             }
-            kotlinx.coroutines.delay(2500)
+            kotlinx.coroutines.delay(if (messageText.isNotBlank()) 2500 else 30000)
         }
     }
 
@@ -862,7 +853,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                         selectedChat = selectedChat!!.copy(icon = icon)
                                         refresh++
                                     },
-                                    onLockChanged = { unlockedChatId = "" }
+                                    onLockChanged = { unlockedChatId = "" },
+                                    features = featureFlags
                                 )
                             }
                             selectedChat!!.members.filter { it != userId }.forEach { contact ->
