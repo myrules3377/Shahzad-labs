@@ -48,6 +48,7 @@ internal fun AdvanceChatFeaturesPanel(
     var showLockSetup by remember { mutableStateOf(false) }
     var lockPin by remember { mutableStateOf("") }
     var reportReason by remember { mutableStateOf("") }
+    var blockedUsers by remember { mutableStateOf(org.json.JSONArray()) }
     var showReport by remember { mutableStateOf(false) }
     var selectedWallpaper by remember(chatId) { mutableStateOf(vault.get("hub_chat_wallpaper_" + chatId) ?: "Deep Emerald Night") }
     var selectedIcon by remember(chatId) { mutableStateOf(vault.get("hub_chat_icon_" + chatId) ?: "💬") }
@@ -73,6 +74,7 @@ internal fun AdvanceChatFeaturesPanel(
         runCatching { HubApi.chatSettings(baseUrl, token, chatId) }
             .onSuccess { settings = it; status = "" }
             .onFailure { status = it.message ?: "Chat settings load nahi huin." }
+        runCatching { blockedUsers = HubApi.blockedUsers(baseUrl, token) }
         loading = false
     }
 
@@ -205,12 +207,34 @@ internal fun AdvanceChatFeaturesPanel(
                         scope.launch {
                             try {
                                 HubApi.blockUser(baseUrl, token, chatId, contact)
+                                blockedUsers = HubApi.blockedUsers(baseUrl, token)
                                 status = "VIP ID " + contact + " block ho gayi."
                             } catch (e: Exception) { status = e.message ?: "Block request failed." }
                             finally { busy = false }
                         }
                     }) { Text("Block") }
                     OutlinedButton(onClick = { showReport = true; reportReason = "" }) { Text("Report") }
+                }
+            }
+            if (blockedUsers.length() > 0) {
+                Text("Blocked VIP IDs", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                for (index in 0 until blockedUsers.length()) {
+                    val blocked = blockedUsers.optJSONObject(index) ?: continue
+                    val blockedId = blocked.optString("userId")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(blocked.optString("displayName", "User") + " • " + blockedId, fontSize = 11.sp)
+                        TextButton(onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    HubApi.unblockUser(baseUrl, token, blockedId)
+                                    blockedUsers = HubApi.blockedUsers(baseUrl, token)
+                                    status = "VIP ID unblock ho gayi."
+                                } catch (e: Exception) { status = e.message ?: "Unblock request failed." }
+                                finally { busy = false }
+                            }
+                        }) { Text("Unblock") }
+                    }
                 }
             }
             if (linkSafetyEnabled) Text("Link safety: unknown shortened links, non-HTTPS pages aur unexpected login/payment requests ko open karne se pehle verify karein.",
