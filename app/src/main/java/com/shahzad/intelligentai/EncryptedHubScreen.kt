@@ -1515,26 +1515,15 @@ private fun displayFileName(context: Context, uri: Uri): String {
 @Composable
 private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
     val features = listOf(
-        Triple("🔐", "Encrypted messaging", "Messages aur attachments client-side encryption ke sath."),
-        Triple("⚡", "Realtime sync", "Server se chats aur updates refresh hote hain."),
-        Triple("🟢", "Online presence", "Contacts ka online/offline status."),
-        Triple("⌨️", "Typing indicators", "Jab contact message type kar raha ho."),
-        Triple("✓✓", "Read receipts", "Message read status ki indication."),
-        Triple("✏️", "Edit & delete", "Apne sent messages edit ya delete karein."),
-        Triple("⭐", "Starred messages", "Zaroori messages save karein."),
-        Triple("📌", "Pin chats", "Important chats ko list mein upar rakhein."),
-        Triple("🔕", "Mute controls", "Chat notifications ko waqt ke liye mute karein."),
-        Triple("⏳", "Disappearing messages", "Supported chat expiry options."),
-        Triple("🔒", "Chat PIN lock", "Individual chat ke liye local PIN."),
-        Triple("🛡️", "Block & report", "Contacts ko block ya report karein."),
-        Triple("🔗", "Link warnings", "Unknown aur shortened links ke liye caution."),
-        Triple("🧠", "AI chat summary", "Gemini se conversation ka summary."),
-        Triple("💬", "AI quick replies", "Context-based reply suggestions."),
-        Triple("@", "AI ask & draft polish", "Chat se sawal aur draft ko improve karein."),
-        Triple("🌐", "Message translation", "Roman Urdu, Urdu, English aur Hindi."),
-        Triple("📎", "File Q&A", "Supported image, PDF, text aur audio files par sawal."),
-        Triple("⏰", "Reminder detection", "Chat mein likhe deadlines aur action items."),
-        Triple("🎨", "Appearance & spaces", "Custom wallpapers/icons, groups aur channels.")
+        Triple("📌", "Pin Chat", "Important chats ko list mein upar rakhein."),
+        Triple("🔕", "Mute", "Chat notifications ko waqt ke liye mute karein."),
+        Triple("⏳", "Disappearing Messages", "Supported chat expiry options."),
+        Triple("🔒", "Chat Lock", "Individual chat ko local PIN se lock karein."),
+        Triple("🛡️", "Block / Report", "Contacts ko block ya report karein."),
+        Triple("✨", "Gemini AI Tools", "Chat summary aur smart reply tools."),
+        Triple("🌐", "Translation", "Messages ko supported languages mein translate karein."),
+        Triple("🎨", "Wallpapers", "Chat appearance aur wallpaper customize karein."),
+        Triple("🖼️", "Custom Chat Icon", "Conversation ka icon customize karein.")
     )
     val accents = listOf(AdvanceChatTheme.Card)
     Column(
