@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.*
@@ -475,12 +477,17 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         }
     }
 
-    LaunchedEffect(selectedChat?.id, realtimeTick) {
+    LaunchedEffect(selectedChat?.id) {
         val chat = selectedChat ?: return@LaunchedEffect
-        runCatching {
-            val presence = HubApi.chatPresence(baseUrl, token, chat.id)
-            onlineUserIds = (0 until (presence.optJSONArray("onlineUserIds")?.length() ?: 0)).map { presence.getJSONArray("onlineUserIds").optString(it) }
-            typingUserIds = (0 until (presence.optJSONArray("typingUserIds")?.length() ?: 0)).map { presence.getJSONArray("typingUserIds").optString(it) }
+        while (true) {
+            runCatching {
+                val presence = HubApi.chatPresence(baseUrl, token, chat.id)
+                val online = presence.optJSONArray("onlineUserIds") ?: JSONArray()
+                val typing = presence.optJSONArray("typingUserIds") ?: JSONArray()
+                onlineUserIds = (0 until online.length()).map { online.optString(it) }
+                typingUserIds = (0 until typing.length()).map { typing.optString(it) }
+            }
+            kotlinx.coroutines.delay(2500)
         }
     }
 
@@ -811,13 +818,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 }
 
                 if (selectedChat != null) {
-                    Card(shape = RoundedCornerShape(18.dp)) {
+                    val chatWallpaper = vault.get("hub_chat_wallpaper_" + selectedChat!!.id).orEmpty()
+                    val chatSurface = when (chatWallpaper) {
+                        "Pitch AMOLED Stealth" -> Color(0xFF050608)
+                        "Gold Geometric Dark", "Velvet Gold" -> Color(0xFF211A12)
+                        "Royal Olive Mist" -> Color(0xFF18251A)
+                        "Midnight Grid" -> Color(0xFF10182A)
+                        else -> Color(0xFF0D2925)
+                    }
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = chatSurface)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val currentChatTitle = selectedChat!!.name.ifBlank { vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty() }
-                            Text(
-                                currentChatTitle.ifBlank { "Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}" },
-                                fontWeight = FontWeight.Bold, fontSize = 13.sp
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(selectedChat!!.icon, fontSize = 20.sp)
+                                Text(
+                                    currentChatTitle.ifBlank { "Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}" },
+                                    modifier = Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp
+                                )
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 val otherIds = selectedChat!!.members.filter { it != userId }
                                 Text(
