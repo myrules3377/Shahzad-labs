@@ -83,9 +83,52 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/account/key-backup", JSONObject().put("backup", backup))
     }
 
-    suspend fun createChat(baseUrl: String, token: String, memberIds: List<String>): String =
-        request(baseUrl, token, "POST", "/v1/chats", JSONObject().put("memberIds", JSONArray(memberIds)))
+    suspend fun createChat(
+        baseUrl: String, token: String, memberIds: List<String>,
+        name: String = "", icon: String = "👥"
+    ): String =
+        request(baseUrl, token, "POST", "/v1/chats",
+            JSONObject().put("memberIds", JSONArray(memberIds)).put("name", name).put("icon", icon))
             .getString("chatId")
+
+    suspend fun createChannel(baseUrl: String, token: String, name: String, description: String, icon: String = "📢"): JSONObject =
+        request(baseUrl, token, "POST", "/v1/channels",
+            JSONObject().put("name", name).put("description", description).put("icon", icon))
+            .optJSONObject("channel") ?: JSONObject()
+
+    suspend fun channels(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/channels").optJSONArray("channels") ?: JSONArray()
+
+    suspend fun subscribeChannel(baseUrl: String, token: String, channelId: String) {
+        request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/subscribe")
+    }
+
+    suspend fun channelPosts(baseUrl: String, token: String, channelId: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/posts")
+
+    suspend fun publishChannelPost(baseUrl: String, token: String, channelId: String, envelope: JSONObject): JSONObject =
+        request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/posts",
+            JSONObject().put("envelope", envelope))
+
+    suspend fun updateChatSettings(
+        baseUrl: String, token: String, chatId: String,
+        pinned: Boolean? = null, mutedUntil: String? = null,
+        locked: Boolean? = null, disappearingSeconds: Int? = null
+    ): JSONObject {
+        val body = JSONObject().put("chatId", chatId)
+        pinned?.let { body.put("pinned", it) }
+        mutedUntil?.let { body.put("mutedUntil", it) }
+        locked?.let { body.put("locked", it) }
+        disappearingSeconds?.let { body.put("disappearingSeconds", it) }
+        return request(baseUrl, token, "POST", "/v1/chat-settings", body)
+    }
+
+    suspend fun updateMessageState(baseUrl: String, token: String, messageId: String, read: Boolean? = null, starred: Boolean? = null): JSONObject {
+        val body = JSONObject().put("messageId", messageId)
+        read?.let { body.put("read", it) }
+        starred?.let { body.put("starred", it) }
+        return request(baseUrl, token, "POST", "/v1/messages/state", body)
+    }
 
     suspend fun chats(baseUrl: String, token: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/chats").optJSONArray("chats") ?: JSONArray()
