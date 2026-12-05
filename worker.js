@@ -287,7 +287,7 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
-  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
+  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? true : stored==="true";
@@ -491,6 +491,10 @@ async function handle(req,env) {
   if(path==="/v1/chat-settings" && method==="POST") {
     const b=await bodyJson(req), chatId=String(b.chatId || "");
     if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    if(Object.prototype.hasOwnProperty.call(b,"pinned")) await requireFeature("chat_pin");
+    if(Object.prototype.hasOwnProperty.call(b,"mutedUntil")) await requireFeature("chat_mute");
+    if(Object.prototype.hasOwnProperty.call(b,"locked")) await requireFeature("chat_lock");
+    if(Object.prototype.hasOwnProperty.call(b,"disappearingSeconds")) await requireFeature("chat_disappearing");
     const allowed=["pinned","mutedUntil","locked","disappearingSeconds"];
     if(!allowed.some(k=>Object.prototype.hasOwnProperty.call(b,k))) fail("No supported chat setting supplied.",400);
     const current=await db.prepare("SELECT pinned,muted_until AS mutedUntil,locked,disappearing_seconds AS disappearingSeconds FROM chat_user_settings WHERE chat_id=? AND user_id=?").bind(chatId,user.sub).first();
@@ -568,9 +572,11 @@ async function handle(req,env) {
     const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId FROM messages WHERE message_id=?").bind(messageId).first();
     if(!row || !(await isMember(db,row.chatId,user.sub))) fail("Message not found.",404);
     if(Object.prototype.hasOwnProperty.call(b,"starred")) {
+      await requireFeature("chat_star");
       await db.prepare("INSERT INTO message_user_states(message_id,user_id,starred) VALUES(?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET starred=excluded.starred").bind(messageId,user.sub,b.starred?1:0).run();
     }
     if(b.read===true && row.authorId!==user.sub) {
+      await requireFeature("chat_read_receipts");
       await db.prepare("INSERT INTO message_user_states(message_id,user_id,read_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP)").bind(messageId,user.sub).run();
       await emit(db,[row.authorId],{type:"message_read",chatId:row.chatId,messageId,readerId:user.sub});
     }
@@ -625,8 +631,11 @@ async function handle(req,env) {
     if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts are read-only and cannot send messages as users.",403);
     await requireFeature("chat_messages");
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
-    const blocked=await db.prepare("SELECT 1 AS yes FROM blocked_users WHERE (blocker_id=? AND blocked_user_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) OR (blocked_user_id=? AND blocker_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) LIMIT 1").bind(user.sub,chatId,user.sub,user.sub,chatId,user.sub).first();
-    if(blocked) fail("Message cannot be sent because a participant is blocked.",403);
+    const chatSize=await db.prepare("SELECT COUNT(*) AS memberCount FROM chat_members WHERE chat_id=?").bind(chatId).first();
+    if(Number(chatSize?.memberCount || 0)<=2) {
+      const blocked=await db.prepare("SELECT 1 AS yes FROM blocked_users WHERE (blocker_id=? AND blocked_user_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) OR (blocked_user_id=? AND blocker_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) LIMIT 1").bind(user.sub,chatId,user.sub,user.sub,chatId,user.sub).first();
+      if(blocked) fail("Message cannot be sent because a participant is blocked.",403);
+    }
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
     const envelopeVersion=Number(envelope.version || b.envelopeVersion || 1);
