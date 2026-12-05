@@ -773,7 +773,7 @@ async function handle(req,env) {
     if(visibility==="SELECTED" || (visibility==="ALL" && selected.length)) {
       const marks=selected.map(()=>"?").join(",");
       const found=await db.prepare("SELECT u.user_id FROM users u WHERE u.user_id IN ("+marks+") AND EXISTS(SELECT 1 FROM user_contacts c WHERE c.owner_id=? AND c.contact_id=u.user_id)").bind(...selected,user.sub).all();
-      if((found.results || []).length!==selected.length) fail("Every status viewer must be a saved contact or an existing chat member.",403);
+      if((found.results || []).length!==selected.length) fail("Every status viewer must be a saved contact.",403);
     }
     const envelope=b.envelope, id=randomId();
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted status envelope is incomplete.",400);
