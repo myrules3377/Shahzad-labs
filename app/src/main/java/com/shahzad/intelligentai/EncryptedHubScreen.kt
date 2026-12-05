@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.media3.common.MediaItem
@@ -359,6 +361,26 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 for (index in 0 until events.length()) {
                     val event = events.optJSONObject(index) ?: continue
                     cursor = maxOf(cursor, event.optLong("eventId", cursor))
+                    if (event.optString("type") == "message_created" && event.optString("chatId") != selectedChat?.id) {
+                        val incoming = event.optJSONObject("message")
+                        val senderId = incoming?.optString("authorId").orEmpty()
+                        val canNotify = Build.VERSION.SDK_INT < 33 ||
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                        if (canNotify) {
+                            runCatching {
+                                NotificationManagerCompat.from(context).notify(
+                                    (event.optLong("eventId", System.currentTimeMillis()) % Int.MAX_VALUE).toInt(),
+                                    NotificationCompat.Builder(context, "hub_messages")
+                                        .setSmallIcon(android.R.drawable.sym_action_chat)
+                                        .setContentTitle("New Advance Chat message")
+                                        .setContentText(if (senderId.isBlank()) "A new message arrived" else "VIP ID: $senderId")
+                                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                                        .setAutoCancel(true)
+                                        .build()
+                                )
+                            }
+                        }
+                    }
                     realtimeTick++
                 }
             } catch (_: Exception) {
@@ -458,6 +480,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         messageLoadSequence[chat.id] = requestSequence
         val data = HubApi.messages(baseUrl, token, chat.id)
         if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
+        for (i in 0 until data.length()) {
+            val incoming = data.optJSONObject(i) ?: continue
+            val incomingId = incoming.optString("messageId")
+            if (incoming.optString("authorId") != userId && incomingId.isNotBlank()) {
+                runCatching { HubApi.markMessageDelivered(baseUrl, token, incomingId) }
+            }
+        }
         runCatching { HubApi.markChatRead(baseUrl, token, chat.id) }
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
@@ -653,6 +682,34 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 saveHubPending(vault, userId, chat.id, current.map { if (it.id == temporaryId) it.copy(status = "Failed", error = exact) else it })
                 messages = messages.map { if (it.id == temporaryId) it.copy(deliveryStatus = "Failed", deliveryError = exact) else it }
                 error = exact
+            }
+        }
+    }
+
+    LaunchedEffect(selectedChat?.id, baseUrl, token) {
+        while (true) {
+            kotlinx.coroutines.delay(12000)
+            val chat = selectedChat ?: continue
+            if (!busy && baseUrl.isNotBlank() && token.isNotBlank()) {
+                val retryable = loadHubPending(vault, userId, chat.id).filter { it.status == "Pending" || it.status == "Failed" }
+                for (row in retryable) {
+                    runCatching {
+                        val keys = getRecipientKeys(chat.members)
+                        val envelope = MessageCrypto.encryptText(row.text, keys)
+                        HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text", row.id)
+                        saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
+                            if (it.id == row.id) it.copy(status = "Sent", error = "") else it
+                        })
+                        messages = messages.map { if (it.id == row.id) it.copy(deliveryStatus = "Sent", deliveryError = "") else it }
+                    }.onFailure { failure ->
+                        val exact = failure.message ?: failure.javaClass.simpleName
+                        saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
+                            if (it.id == row.id) it.copy(status = "Failed", error = exact) else it
+                        })
+                        messages = messages.map { if (it.id == row.id) it.copy(deliveryStatus = "Failed", deliveryError = exact) else it }
+                        error = exact
+                    }
+                }
             }
         }
     }
@@ -1077,6 +1134,28 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     modifier = Modifier.fillMaxWidth().height(88.dp), contentScale = ContentScale.Crop)
                             }
                             val currentChatTitle = selectedChat!!.name.ifBlank { vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty() }
+                            val unknownVipIds = selectedChat!!.members.filter { it != userId && contacts.none { contact -> contact.id == it } }
+                            unknownVipIds.forEach { unknownVip ->
+                                Surface(color = Color(0xFF342A18), shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, AdvanceChatTheme.Gold)) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Unknown / Unsaved • VIP ID: $unknownVip", color = AdvanceChatTheme.GoldHighlight,
+                                            fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = { saveUnknownVipId = unknownVip; unknownContactName = "" }) {
+                                                Text("Save to Contacts")
+                                            }
+                                            OutlinedButton(onClick = {
+                                                runAction {
+                                                    HubApi.blockChatUser(baseUrl, token, unknownVip, selectedChat!!.id)
+                                                    loadChats()
+                                                    error = "VIP ID $unknownVip blocked."
+                                                }
+                                            }) { Text("Block VIP ID") }
+                                        }
+                                    }
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(" ", fontSize = 1.sp)
                             }
@@ -1575,6 +1654,28 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 },
                 confirmButton = { TextButton(onClick = { showStatusPicker = false; statusViewerSearch = "" }) { Text("Done (${selectedStatusContactIds.size})") } },
                 dismissButton = { TextButton(onClick = { showStatusPicker = false }) { Text("Close") } }
+            )
+        }
+        saveUnknownVipId?.let { vipId ->
+            AlertDialog(
+                onDismissRequest = { saveUnknownVipId = null; unknownContactName = "" },
+                title = { Text("Save VIP Contact") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("VIP ID: $vipId")
+                        OutlinedTextField(unknownContactName, { unknownContactName = it.take(60) },
+                            label = { Text("Contact name") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = unknownContactName.isNotBlank(), onClick = {
+                        contacts = (contacts + HubContact(vipId, unknownContactName.trim())).distinctBy { it.id }
+                        saveHubContacts(vault, userId, contacts)
+                        saveUnknownVipId = null
+                        unknownContactName = ""
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { saveUnknownVipId = null; unknownContactName = "" }) { Text("Cancel") } }
             )
         }
         selectedStatusViewer?.let { status ->
