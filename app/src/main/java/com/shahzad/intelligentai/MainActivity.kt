@@ -132,8 +132,8 @@ private fun ShahzadApp(
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
-    LaunchedEffect(notificationChatId) { if (!notificationChatId.isNullOrBlank()) page = "Hub" }
+    var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else if (vault.get("advance_chat_policy_agreed_${session?.userId}") == "true") "Hub" else "HubPolicy") }
+    LaunchedEffect(notificationChatId, session?.userId) { if (!notificationChatId.isNullOrBlank()) page = if (vault.get("advance_chat_policy_agreed_${session?.userId}") == "true") "Hub" else "HubPolicy" }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
@@ -213,7 +213,7 @@ private fun ShahzadApp(
                                 userId = current.userId,
                                 userPhotoUri = current.photoUri,
                                 isAdmin = isAdmin,
-                                onHub = { page = "Hub" },
+                                onHub = { page = if (vault.get("advance_chat_policy_agreed_${current.userId}") == "true") "Hub" else "HubPolicy" },
                                 wallpapers = { page = "Wallpapers" },
                                 onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
                                 onLanguageChanged = {
@@ -234,7 +234,7 @@ private fun ShahzadApp(
                                     manualSectionId = null
                                     manualToolId = null
                                 }
-                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
+                                "HubPolicy" -> AdvanceChatPolicyScreen(\n                                    onBack = { page = "Home" },\n                                    onAgree = { vault.put("advance_chat_policy_agreed_${current.userId}", "true"); page = "Hub" }\n                                )\n                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
                                     initialSenderVipId = notificationSenderVipId,
                                     onNotificationChatOpened = onNotificationChatOpened)
@@ -248,7 +248,7 @@ private fun ShahzadApp(
                                         if (isAdmin) page = "More"
                                         else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
                                     },
-                                    onExplore = { page = "Hub" },
+                                    onExplore = { page = if (vault.get("advance_chat_policy_agreed_${current.userId}") == "true") "Hub" else "HubPolicy" },
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
                                     onSettings = {
