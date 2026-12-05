@@ -492,7 +492,7 @@ async function handle(req,env) {
   if(path==="/v1/chat-settings" && method==="GET") {
     const chatId=String(url.searchParams.get("chatId") || "");
     if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
-    const row=await db.prepare("SELECT pinned,muted_until AS mutedUntil,locked,disappearing_seconds AS disappearingSeconds FROM chat_user_settings WHERE chat_id=? AND user_id=?").bind(chatId,user.sub).first();
+    const row=await db.prepare("SELECT settings.pinned,settings.muted_until AS mutedUntil,settings.locked,chats.disappearing_seconds AS disappearingSeconds FROM chats LEFT JOIN chat_user_settings settings ON settings.chat_id=chats.chat_id AND settings.user_id=? WHERE chats.chat_id=?").bind(user.sub,chatId).first();
     return json({chatId,pinned:!!row?.pinned,mutedUntil:row?.mutedUntil || null,locked:!!row?.locked,disappearingSeconds:Number(row?.disappearingSeconds || 0)});
   }
   if(path==="/v1/chat-settings" && method==="POST") {
@@ -514,7 +514,8 @@ async function handle(req,env) {
       if(![0,3600,86400,604800,2592000].includes(seconds)) fail("Unsupported disappearing-message duration.",400);
       next.disappearingSeconds=seconds;
     }
-    await db.prepare("INSERT INTO chat_user_settings(chat_id,user_id,pinned,muted_until,locked,disappearing_seconds) VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET pinned=excluded.pinned,muted_until=excluded.muted_until,locked=excluded.locked,disappearing_seconds=excluded.disappearing_seconds,updated_at=CURRENT_TIMESTAMP").bind(chatId,user.sub,next.pinned,next.mutedUntil,next.locked,next.disappearingSeconds).run();
+    await db.prepare("INSERT INTO chat_user_settings(chat_id,user_id,pinned,muted_until,locked,disappearing_seconds) VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET pinned=excluded.pinned,muted_until=excluded.muted_until,locked=excluded.locked,updated_at=CURRENT_TIMESTAMP").bind(chatId,user.sub,next.pinned,next.mutedUntil,next.locked,next.disappearingSeconds).run();
+    if(Object.prototype.hasOwnProperty.call(b,"disappearingSeconds")) await db.prepare("UPDATE chats SET disappearing_seconds=? WHERE chat_id=?").bind(next.disappearingSeconds,chatId).run();
     return json({chatId,pinned:!!next.pinned,mutedUntil:next.mutedUntil,locked:!!next.locked,disappearingSeconds:Number(next.disappearingSeconds || 0)});
   }
   if(path==="/v1/chat-presence" && method==="POST") {
@@ -616,7 +617,7 @@ async function handle(req,env) {
     return json({chatId,memberIds:[user.sub,...ids],chatType,name:displayName,icon},201);
   }
   if(path==="/v1/chats" && method==="GET") {
-    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END) AS chatType,COALESCE(meta.display_name,'') AS name,COALESCE(meta.icon,'👥') AS icon,COALESCE(settings.pinned,0) AS pinned,settings.muted_until AS mutedUntil,COALESCE(settings.locked,0) AS locked,COALESCE(settings.disappearing_seconds,0) AS disappearingSeconds,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id LEFT JOIN chat_user_settings settings ON settings.chat_id=c.chat_id AND settings.user_id=? WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) ORDER BY COALESCE(settings.pinned,0) DESC,c.created_at DESC").bind(user.sub,user.sub).all();
+    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END) AS chatType,COALESCE(meta.display_name,'') AS name,COALESCE(meta.icon,'👥') AS icon,COALESCE(settings.pinned,0) AS pinned,settings.muted_until AS mutedUntil,COALESCE(settings.locked,0) AS locked,COALESCE(c.disappearing_seconds,0) AS disappearingSeconds,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id LEFT JOIN chat_user_settings settings ON settings.chat_id=c.chat_id AND settings.user_id=? WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) ORDER BY COALESCE(settings.pinned,0) DESC,c.created_at DESC").bind(user.sub,user.sub).all();
     return json({chats:(rows.results || []).map(x=>({chatId:x.chatId,createdAt:x.createdAt,chatType:x.chatType,name:x.name,icon:x.icon,pinned:!!x.pinned,mutedUntil:x.mutedUntil,locked:!!x.locked,disappearingSeconds:Number(x.disappearingSeconds || 0),memberIds:JSON.parse(x.membersJson || "[]")}))});
   }
   m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
@@ -653,7 +654,7 @@ async function handle(req,env) {
     if(type==="video" || type.startsWith("video/")) await requireFeature("videos_send");
     if(type==="audio" || type==="voice" || type.startsWith("audio/")) await requireFeature("audio_voice_send");
     if(type==="file" || type==="attachment") await requireFeature("files_attachments");
-    const expiry=await db.prepare("SELECT disappearing_seconds FROM chat_user_settings WHERE chat_id=? AND user_id=?").bind(chatId,user.sub).first();
+    const expiry=await db.prepare("SELECT disappearing_seconds FROM chats WHERE chat_id=?").bind(chatId).first();
     const seconds=Number(expiry?.disappearing_seconds || 0);
     const expiresAt=seconds>0 ? new Date(Date.now()+seconds*1000).toISOString() : null;
     await db.prepare("INSERT INTO messages(message_id,chat_id,author_id,envelope_json,message_type,expires_at) VALUES(?,?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type,expiresAt).run();
