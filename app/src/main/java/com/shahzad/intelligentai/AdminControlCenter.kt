@@ -22,6 +22,15 @@ import org.json.JSONObject
 @Composable
 internal fun AdminControlCenterCard(baseUrl: String, token: String) {
     val scope = rememberCoroutineScope()
+    var config by remember { mutableStateOf(JSONObject()) }
+    var users by remember { mutableStateOf(JSONArray()) }
+    var selectedUser by remember { mutableStateOf("") }
+    var activity by remember { mutableStateOf<JSONObject?>(null) }
+    var showTools by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf("") }
     val context = LocalContext.current
     var pendingExport by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -35,15 +44,6 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
         }
         pendingExport = null
     }
-    var config by remember { mutableStateOf(JSONObject()) }
-    var users by remember { mutableStateOf(JSONArray()) }
-    var selectedUser by remember { mutableStateOf("") }
-    var activity by remember { mutableStateOf<JSONObject?>(null) }
-    var showTools by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(true) }
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
-    var notice by remember { mutableStateOf("") }
 
     fun refresh() {
         scope.launch {
