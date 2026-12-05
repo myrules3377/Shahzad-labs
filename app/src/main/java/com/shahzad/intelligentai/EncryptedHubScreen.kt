@@ -1072,7 +1072,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             }
                             Box(Modifier.fillMaxWidth().heightIn(min = 80.dp, max = 310.dp)) {
                                 Canvas(Modifier.matchParentSize()) {
-                                    val ink = AdvanceChatTheme.SecondaryText.copy(alpha = 0.075f)
+                                    val ink = AdvanceChatTheme.SecondaryText.copy(alpha = 0.10f)
                                     val step = 76.dp.toPx()
                                     var x = 18f
                                     while (x < size.width) {
@@ -1081,6 +1081,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             drawCircle(color = ink, radius = 11.dp.toPx(), center = Offset(x, y), style = Stroke(width = 1.dp.toPx()))
                                             drawLine(ink, Offset(x - 8.dp.toPx(), y + 16.dp.toPx()), Offset(x + 8.dp.toPx(), y + 16.dp.toPx()), strokeWidth = 1.dp.toPx())
                                             drawLine(ink, Offset(x - 5.dp.toPx(), y + 20.dp.toPx()), Offset(x + 5.dp.toPx(), y + 20.dp.toPx()), strokeWidth = 1.dp.toPx())
+                                            drawLine(ink, Offset(x - 7.dp.toPx(), y - 7.dp.toPx()), Offset(x + 7.dp.toPx(), y + 7.dp.toPx()), strokeWidth = 1.dp.toPx())
+                                            drawLine(ink, Offset(x + 7.dp.toPx(), y - 7.dp.toPx()), Offset(x - 7.dp.toPx(), y + 7.dp.toPx()), strokeWidth = 1.dp.toPx())
                                             y += step
                                         }
                                         x += step
@@ -1099,7 +1101,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
                                                 color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 9.sp)
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(message.text, modifier = Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                Text(message.text, modifier = Modifier.weight(1f), fontSize = 13.sp, color = Color.White)
                                                 IconButton(onClick = { clipboard.setText(AnnotatedString(message.text)) }) {
                                                     Icon(Icons.Default.ContentCopy, contentDescription = "Copy message", modifier = Modifier.size(17.dp))
                                                 }
@@ -1270,7 +1272,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         messageText = ""
                                         loadMessages(chat)
                                     }
-                                }, modifier = Modifier.weight(1f)) {
+                                }, modifier = Modifier.weight(1f).shadow(8.dp, RoundedCornerShape(24.dp), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold),
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF081B12))) {
                                     Icon(Icons.Default.Send, null); Spacer(Modifier.width(6.dp)); Text("Send encrypted message")
                                 }
                             }
