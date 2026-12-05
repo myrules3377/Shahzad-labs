@@ -519,8 +519,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 author != userId && item.isNull("myReadAt"),
                 when {
                     author != userId -> "Received"
-                    readCount > 0 -> "Read"
-                    item.optInt("deliveredCount", 0) > 0 -> "Delivered"
+                    item.optInt("recipientCount", 0) > 0 && readCount >= item.optInt("recipientCount", 0) -> "Read"
+                    item.optInt("recipientCount", 0) > 0 && item.optInt("deliveredCount", 0) >= item.optInt("recipientCount", 0) -> "Delivered"
                     else -> "Sent"
                 })
         }
@@ -906,6 +906,28 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = Color(0xFFCBB98B))
                                     }
                                     Text(if (chat != null) "Open" else "Unavailable", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        val unknownChats = chats.filter { chat ->
+                            chat.type == "DIRECT" && chat.members.any { member -> member != userId && contacts.none { it.id == member } }
+                        }.filter { activeFilter == "All" || activeFilter == "Contacts" }
+                            .filter { chat -> chat.members.any { it.contains(searchQuery) } || "unknown unsaved".contains(searchQuery, ignoreCase = true) }
+                        unknownChats.forEach { chat ->
+                            val vip = chat.members.firstOrNull { it != userId }.orEmpty()
+                            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF302717),
+                                border = BorderStroke(1.dp, AdvanceChatTheme.Gold),
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    selectedChat = chat
+                                    runAction { loadMessages(chat) }
+                                }) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("?", color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.Bold)
+                                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                        Text("Unknown / Unsaved", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text("VIP ID: $vip", fontSize = 10.sp, color = Color(0xFFCBB98B))
+                                    }
+                                    Text("Open", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                                 }
                             }
                         }
