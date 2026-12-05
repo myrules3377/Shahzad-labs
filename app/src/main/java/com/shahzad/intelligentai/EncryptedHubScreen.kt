@@ -101,7 +101,9 @@ private data class HubUiMessage(
     val starred: Boolean = false,
     val readCount: Int = 0,
     val recipientCount: Int = 0,
-    val unread: Boolean = false
+    val unread: Boolean = false,
+    val deliveryStatus: String = "Sent",
+    val deliveryError: String = ""
 )
 private data class HubUiStatus(
     val id: String,
@@ -113,6 +115,22 @@ private data class HubUiStatus(
     val mediaName: String = ""
 )
 private data class HubContact(val id: String, val name: String)
+
+private data class HubPendingMessage(val id: String, val text: String, val createdAt: String, val status: String, val error: String = "")
+
+private fun hubPendingKey(userId: String, chatId: String) = "hub_pending_${userId}_${chatId}"
+private fun loadHubPending(vault: SecureVault, userId: String, chatId: String): List<HubPendingMessage> {
+    val rows = runCatching { JSONArray(vault.get(hubPendingKey(userId, chatId)) ?: "[]") }.getOrElse { JSONArray() }
+    return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row ->
+        HubPendingMessage(row.optString("id"), row.optString("text"), row.optString("createdAt"), row.optString("status", "Pending"), row.optString("error"))
+    } }.filter { it.id.isNotBlank() && it.text.isNotBlank() }
+}
+private fun saveHubPending(vault: SecureVault, userId: String, chatId: String, rows: List<HubPendingMessage>) {
+    val json = JSONArray()
+    rows.forEach { json.put(JSONObject().put("id", it.id).put("text", it.text).put("createdAt", it.createdAt).put("status", it.status).put("error", it.error)) }
+    vault.put(hubPendingKey(userId, chatId), json.toString())
+}
+
 
 private fun savedHubContacts(vault: SecureVault, userId: String): List<HubContact> {
     val json = runCatching { JSONArray(vault.get("hub_contacts_$userId") ?: "[]") }.getOrElse { JSONArray() }
@@ -428,9 +446,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         runCatching { HubApi.markChatRead(baseUrl, token, chat.id) }
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
-        val knownIds = mutableSetOf<String>().apply {
-            for (i in 0 until savedIds.length()) add(savedIds.optString(i))
-        }
+        val knownIds = mutableSetOf<String>().apply { for (i in 0 until savedIds.length()) add(savedIds.optString(i)) }
         val loaded = (0 until data.length()).mapNotNull { index ->
             val item = data.optJSONObject(index) ?: return@mapNotNull null
             val id = item.optString("messageId")
@@ -449,22 +465,26 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             val file = parseAttachmentText(text)
             val displayText = file?.optString("displayText") ?: text
             val timestamp = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
-            // Keep both the original ciphertext envelope and an encrypted-at-rest readable archive.
             vault.put("hub_message_envelope_$id", envelope.toString())
             ChatHistoryStore.upsert(vault, userId, "hub_$id", "hub_message",
                 "Chat ${chat.id} • Sender $author\n$displayText", timestamp)
             knownIds.add(id)
+            val readCount = item.optInt("readCount", 0)
             HubUiMessage(id, author, displayText, createdAt,
                 file?.optString("fileId")?.takeIf { it.isNotBlank() },
                 file?.optString("fileName")?.takeIf { it.isNotBlank() },
-                item.optBoolean("starred", false), item.optInt("readCount", 0), item.optInt("recipientCount", 0),
-                author != userId && item.isNull("myReadAt"))
+                item.optBoolean("starred", false), readCount, item.optInt("recipientCount", 0),
+                author != userId && item.isNull("myReadAt"),
+                if (author == userId && readCount > 0) "Delivered" else "Sent")
         }
-        // Keep older locally backed-up messages beyond the server's 200-message response window.
         vault.put(indexKey, JSONArray(knownIds.toList()).toString())
-        messages = loaded
+        val pending = loadHubPending(vault, userId, chat.id).map { row ->
+            HubUiMessage(row.id, userId, row.text, row.createdAt, deliveryStatus = row.status, deliveryError = row.error)
+        }
+        messages = (loaded + pending).distinctBy { it.id }.sortedBy {
+            runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
+        }
     }
-
     suspend fun getRecipientKeys(
         recipientIds: List<String>,
         enforceVerifiedContacts: Boolean = true
@@ -562,35 +582,49 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
-    // Shared send handler for the Send button and keyboard IME action.
+    // Persist before network I/O; failed optimistic messages remain visible and recoverable.
     val sendChatMessage: () -> Unit = send@{
         val chat = selectedChat
         val outgoingText = messageText.trim()
-        if (chat == null) {
-            error = "Pehle conversation open karein."
-            return@send
-        }
+        if (chat == null) { error = "Pehle conversation open karein."; return@send }
         if (outgoingText.isBlank() || busy) return@send
         if (chat.id.isBlank() || chat.members.none { it != userId }) {
-            error = "Selected conversation ya recipient VIP ID valid nahi hai."
-            return@send
+            error = "Selected conversation ya recipient VIP ID valid nahi hai."; return@send
         }
         val temporaryId = "local-" + java.util.UUID.randomUUID().toString()
-        messages = messages + HubUiMessage(temporaryId, userId, outgoingText, java.time.Instant.now().toString())
+        val createdAt = java.time.Instant.now().toString()
+        val pendingRow = HubPendingMessage(temporaryId, outgoingText, createdAt, "Pending")
+        saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id) + pendingRow)
+        messages = (messages + HubUiMessage(temporaryId, userId, outgoingText, createdAt, deliveryStatus = "Pending")).distinctBy { it.id }
         messageText = ""
         runAction {
             try {
                 val keys = getRecipientKeys(chat.members)
                 val envelope = MessageCrypto.encryptText(outgoingText, keys)
-                HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text")
-                ChatHistoryStore.append(vault, "hub_user", outgoingText, userId)
-                runCatching { loadMessages(chat) }.onFailure {
-                    error = "Message server par send ho gaya, lekin refresh fail hua: ${it.message}"
+                val response = HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text")
+                val serverMessage = response.optJSONObject("message") ?: response
+                val serverId = serverMessage.optString("messageId")
+                val sentAt = serverMessage.optString("createdAt").ifBlank { createdAt }
+                saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).filterNot { it.id == temporaryId })
+                messages = messages.map { row ->
+                    if (row.id == temporaryId) row.copy(id = serverId.ifBlank { temporaryId }, createdAt = sentAt, deliveryStatus = "Sent", deliveryError = "") else row
                 }
+                if (serverId.isNotBlank()) {
+                    val idx = "hub_chat_message_index_${userId}_${chat.id}"
+                    val ids = runCatching { JSONArray(vault.get(idx) ?: "[]") }.getOrElse { JSONArray() }
+                    if ((0 until ids.length()).none { ids.optString(it) == serverId }) ids.put(serverId)
+                    vault.put(idx, ids.toString())
+                }
+                ChatHistoryStore.upsert(vault, userId, "hub_${serverId.ifBlank { temporaryId }}", "hub_message",
+                    "Chat ${chat.id} • Sender $userId\n$outgoingText",
+                    runCatching { java.time.Instant.parse(sentAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis()))
+                runCatching { loadMessages(chat) }.onFailure { error = "Message server par save ho gaya; refresh issue: ${it.message}" }
             } catch (e: Exception) {
-                messages = messages.filterNot { it.id == temporaryId }
-                messageText = outgoingText
-                throw e
+                val exact = e.message ?: e.javaClass.simpleName
+                val current = loadHubPending(vault, userId, chat.id)
+                saveHubPending(vault, userId, chat.id, current.map { if (it.id == temporaryId) it.copy(status = "Failed", error = exact) else it })
+                messages = messages.map { if (it.id == temporaryId) it.copy(deliveryStatus = "Failed", deliveryError = exact) else it }
+                error = exact
             }
         }
     }
