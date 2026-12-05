@@ -269,7 +269,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var showHubMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf("All") }
-    var activeBottomTab by remember { mutableStateOf("Advance Chat") }
+    var activeBottomTab by remember { mutableStateOf("Chat") }
+    var showHubHistory by remember { mutableStateOf(false) }
+    var hubHistoryRows by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var showCreateMenu by remember { mutableStateOf(false) }
     var onlineUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var typingUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -993,7 +995,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         Text(contact.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
                                     }
-                                    Text(if (chat != null) "Open" else "Unavailable", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                    Text(if (chat != null) "Open" else "Unavailable", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                                 }
                             }
                         }
@@ -1028,7 +1030,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 val icon = group.icon.ifBlank { vault.get("hub_chat_icon_${group.id}").orEmpty().ifBlank { "👥" } }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0x337D6D45)),
+                                    color = AdvanceChatTheme.Card, border = AdvanceChatTheme.GoldBorder,
                                     modifier = Modifier.fillMaxWidth().clickable {
                                         selectedChat = group
                                         runAction { loadMessages(group) }
@@ -1045,7 +1047,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             }
                                             Text("${group.members.size} members", fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
-                                        Text("Open", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                        Text("Open", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                                     }
                                 }
                             }
@@ -1060,7 +1062,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     contactConfirmed = false
                                 },
                                 modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                label = { Text("7-digit VIP ID") },
+                                label = { Text("7-digit VIP ID", color = AdvanceChatTheme.SecondaryText) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                             )
                             if (contactConfirmed) {
@@ -1105,7 +1107,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             Divider()
                             Text("Channels", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
                             channels.filter { (activeFilter == "All" || activeFilter == "Channels") && it.optString("name").contains(searchQuery, ignoreCase = true) }.forEach { channel ->
-                                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0x337D6D45)),
+                                Surface(shape = RoundedCornerShape(12.dp), color = AdvanceChatTheme.Card, border = AdvanceChatTheme.GoldBorder,
                                     modifier = Modifier.fillMaxWidth().clickable { selectedChannel = channel; selectedChat = null; runAction { loadChannelPosts(channel) } }) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(channel.optString("icon", "📢"), fontSize = 20.sp)
@@ -1113,18 +1115,18 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             Text(channel.optString("name"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                             Text(channel.optString("description"), fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
-                                        Text(channel.optString("role"), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text(channel.optString("role"), fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
                                     }
                                 }
                             }
                         }
                         if (showNewChannel) {
                             Divider()
-                            Text("Create a Channel", fontWeight = FontWeight.SemiBold)
+                            Text("Create a Channel", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(channelName, { channelName = it.take(48) }, modifier = Modifier.fillMaxWidth(),
-                                singleLine = true, label = { Text("Channel name") })
+                                singleLine = true, label = { Text("Channel name", color = AdvanceChatTheme.SecondaryText) })
                             OutlinedTextField(channelDescription, { channelDescription = it.take(500) }, modifier = Modifier.fillMaxWidth(),
-                                minLines = 2, maxLines = 3, label = { Text("Description (optional)") })
+                                minLines = 2, maxLines = 3, label = { Text("Description (optional)", color = AdvanceChatTheme.SecondaryText) })
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 listOf("📢", "📚", "📰", "🎓", "⭐").forEach { icon ->
                                     FilterChip(selected = channelIcon == icon, onClick = { channelIcon = icon },
@@ -1144,13 +1146,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                         if (showNewGroup) {
                             Divider()
-                            Text("Create a private encrypted group", fontWeight = FontWeight.SemiBold)
+                            Text("Create a private encrypted group", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(
                                 value = groupName,
                                 onValueChange = { groupName = it.take(48) },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
-                                label = { Text("Group name") }
+                                label = { Text("Group name", color = AdvanceChatTheme.SecondaryText) }
                             )
                             Text("Group icon", fontSize = 11.sp, color = AdvanceChatTheme.SecondaryText)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1979,6 +1981,92 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 dismissButton = { TextButton(onClick = { reactionTarget = null }) { Text("Cancel") } }
             )
         }
+        // Persistent in-screen navigation: Home, History and Chat.
+        Divider(color = AdvanceChatTheme.Gold.copy(alpha = 0.65f), thickness = 1.dp)
+        Row(
+            Modifier.fillMaxWidth().background(AdvanceChatTheme.BackgroundTop).padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val navItems = listOf(
+                Triple("Home", Icons.Default.Home, "Home"),
+                Triple("History", Icons.Default.History, "History"),
+                Triple("Chat", Icons.Default.Chat, "Chat")
+            )
+            navItems.forEach { (label, icon, tab) ->
+                val selected = activeBottomTab == tab
+                Column(
+                    modifier = Modifier.weight(1f).clickable {
+                        activeBottomTab = tab
+                        when (tab) {
+                            "Home" -> {
+                                showHubHistory = false
+                                selectedChat = null
+                                selectedChannel = null
+                                showAdvancedFeatures = false
+                                activeFilter = "All"
+                            }
+                            "History" -> {
+                                hubHistoryRows = ChatHistoryStore.load(vault, userId).asReversed()
+                                showHubHistory = true
+                            }
+                            "Chat" -> {
+                                showHubHistory = false
+                                selectedChannel = null
+                                if (selectedChat == null && chats.isNotEmpty()) {
+                                    selectedChat = chats.first()
+                                    runAction { loadMessages(chats.first()) }
+                                }
+                            }
+                        }
+                    }.padding(vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(icon, contentDescription = label, tint = if (selected) AdvanceChatTheme.Gold else AdvanceChatTheme.SecondaryText,
+                        modifier = Modifier.size(21.dp))
+                    Text(label, color = if (selected) AdvanceChatTheme.Gold else AdvanceChatTheme.SecondaryText,
+                        fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
+        }
+    }
+
+    if (showHubHistory) {
+        AlertDialog(
+            onDismissRequest = { showHubHistory = false; activeBottomTab = "Chat" },
+            title = { Text("Chat History", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold) },
+            text = {
+                if (hubHistoryRows.isEmpty()) {
+                    Text("Abhi local history mein koi saved message nahi hai.", color = AdvanceChatTheme.SecondaryText)
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(hubHistoryRows, key = { it.id }) { row ->
+                            Surface(
+                                color = AdvanceChatTheme.Card,
+                                shape = RoundedCornerShape(10.dp),
+                                border = AdvanceChatTheme.GoldBorder
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(row.role.replace('_', ' ').uppercase(), color = AdvanceChatTheme.Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(row.text, color = AdvanceChatTheme.White, fontSize = 12.sp, maxLines = 4)
+                                    Text(java.text.DateFormat.getDateTimeInstance().format(Date(row.createdAt)),
+                                        color = AdvanceChatTheme.SecondaryText, fontSize = 9.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHubHistory = false; activeBottomTab = "Chat" }) {
+                    Text("Close", color = AdvanceChatTheme.Gold)
+                }
+            },
+            containerColor = AdvanceChatTheme.BackgroundBottom,
+            titleContentColor = AdvanceChatTheme.Gold,
+            textContentColor = AdvanceChatTheme.White
+        )
     }
 
     if (error.isNotBlank()) {
