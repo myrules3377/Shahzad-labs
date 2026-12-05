@@ -504,7 +504,7 @@ async function handle(req,env) {
       next.disappearingSeconds=seconds;
     }
     await db.prepare("INSERT INTO chat_user_settings(chat_id,user_id,pinned,muted_until,locked,disappearing_seconds) VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET pinned=excluded.pinned,muted_until=excluded.muted_until,locked=excluded.locked,disappearing_seconds=excluded.disappearing_seconds,updated_at=CURRENT_TIMESTAMP").bind(chatId,user.sub,next.pinned,next.mutedUntil,next.locked,next.disappearingSeconds).run();
-    return json({chatId,...next});
+    return json({chatId,pinned:!!next.pinned,mutedUntil:next.mutedUntil,locked:!!next.locked,disappearingSeconds:Number(next.disappearingSeconds || 0)});
   }
   if(path==="/v1/chat-presence" && method==="POST") {
     await requireFeature("chat_presence");
@@ -625,6 +625,8 @@ async function handle(req,env) {
     if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts are read-only and cannot send messages as users.",403);
     await requireFeature("chat_messages");
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const blocked=await db.prepare("SELECT 1 AS yes FROM blocked_users WHERE (blocker_id=? AND blocked_user_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) OR (blocked_user_id=? AND blocker_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) LIMIT 1").bind(user.sub,chatId,user.sub,user.sub,chatId,user.sub).first();
+    if(blocked) fail("Message cannot be sent because a participant is blocked.",403);
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
     const envelopeVersion=Number(envelope.version || b.envelopeVersion || 1);
