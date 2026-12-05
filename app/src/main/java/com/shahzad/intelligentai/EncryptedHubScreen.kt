@@ -1447,6 +1447,72 @@ private fun displayFileName(context: Context, uri: Uri): String {
 
 
 @Composable
+private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
+    val features = listOf(
+        Triple("🔐", "Encrypted messaging", "Messages aur attachments client-side encryption ke sath."),
+        Triple("⚡", "Realtime sync", "Server se chats aur updates refresh hote hain."),
+        Triple("🟢", "Online presence", "Contacts ka online/offline status."),
+        Triple("⌨️", "Typing indicators", "Jab contact message type kar raha ho."),
+        Triple("✓✓", "Read receipts", "Message read status ki indication."),
+        Triple("✏️", "Edit & delete", "Apne sent messages edit ya delete karein."),
+        Triple("⭐", "Starred messages", "Zaroori messages save karein."),
+        Triple("📌", "Pin chats", "Important chats ko list mein upar rakhein."),
+        Triple("🔕", "Mute controls", "Chat notifications ko waqt ke liye mute karein."),
+        Triple("⏳", "Disappearing messages", "Supported chat expiry options."),
+        Triple("🔒", "Chat PIN lock", "Individual chat ke liye local PIN."),
+        Triple("🛡️", "Block & report", "Contacts ko block ya report karein."),
+        Triple("🔗", "Link warnings", "Unknown aur shortened links ke liye caution."),
+        Triple("🧠", "AI chat summary", "Gemini se conversation ka summary."),
+        Triple("💬", "AI quick replies", "Context-based reply suggestions."),
+        Triple("@", "AI ask & draft polish", "Chat se sawal aur draft ko improve karein."),
+        Triple("🌐", "Message translation", "Roman Urdu, Urdu, English aur Hindi."),
+        Triple("📎", "File Q&A", "Supported image, PDF, text aur audio files par sawal."),
+        Triple("⏰", "Reminder detection", "Chat mein likhe deadlines aur action items."),
+        Triple("🎨", "Appearance & spaces", "Custom wallpapers/icons, groups aur channels.")
+    )
+    val accents = listOf(
+        Color(0xFF20B8A6), Color(0xFF4D9DE0), Color(0xFF9B7EDE),
+        Color(0xFFE5A84B), Color(0xFFDB789A)
+    )
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("ADVANCE CHAT", color = Color(0xFFFFD58A), fontSize = 23.sp, fontWeight = FontWeight.Black)
+        Text("20 VIP features • private conversations • connected workspace",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        features.chunked(2).forEachIndexed { rowIndex, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                row.forEachIndexed { columnIndex, item ->
+                    val accent = accents[(rowIndex * 2 + columnIndex) % accents.size]
+                    Surface(
+                        modifier = Modifier.weight(1f).heightIn(min = 100.dp),
+                        shape = RoundedCornerShape(15.dp),
+                        color = accent.copy(alpha = 0.13f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.58f))
+                    ) {
+                        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(item.first, fontSize = 21.sp)
+                            Text(item.second, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface)
+                            Text(item.third, fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF167E78))) {
+            Text("Continue to Advance Chat", fontWeight = FontWeight.Bold)
+        }
+        Text("Note: AI actions require a configured Gemini API key. Online functions require an active account and server connection.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+    }
+}
+
+@Composable
 private fun HubInfoCard(title: String, detail: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
