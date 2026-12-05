@@ -150,6 +150,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var channelIcon by remember { mutableStateOf("📢") }
     var channels by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<JSONObject?>(null) }
+    var channelPostText by remember { mutableStateOf("") }
+    var channelPosts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var contacts by remember { mutableStateOf(savedHubContacts(vault, userId)) }
     var directoryUsers by remember { mutableStateOf<List<HubContact>>(emptyList()) }
     var statusMediaUri by remember { mutableStateOf<Uri?>(null) }
@@ -329,6 +331,21 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     suspend fun loadChannels() {
         val data = HubApi.channels(baseUrl, token)
         channels = (0 until data.length()).mapNotNull { data.optJSONObject(it) }
+    }
+
+    suspend fun loadChannelPosts(channel: JSONObject) {
+        val channelId = channel.optString("channelId")
+        if (channelId.isBlank()) { channelPosts = emptyList(); return }
+        val data = HubApi.channelPosts(baseUrl, token, channelId)
+        val posts = data.optJSONArray("posts") ?: JSONArray()
+        channelPosts = (0 until posts.length()).mapNotNull { index ->
+            val item = posts.optJSONObject(index) ?: return@mapNotNull null
+            val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
+            val author = item.optString("authorId")
+            val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
+                .getOrElse { "[Encrypted channel post could not be opened on this device.]" }
+            author to text
+        }
     }
 
     suspend fun loadStatuses() {
@@ -698,7 +715,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             Text("Channels", fontWeight = FontWeight.Bold)
                             channels.forEach { channel ->
                                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.fillMaxWidth().clickable { selectedChannel = channel; selectedChat = null }) {
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedChannel = channel; selectedChat = null; runAction { loadChannelPosts(channel) } }) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(channel.optString("icon", "📢"), fontSize = 20.sp)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -725,9 +742,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             }
                             Button(enabled = !busy && channelName.trim().length >= 2, onClick = {
                                 runAction {
-                                    HubApi.createChannel(baseUrl, token, channelName.trim(), channelDescription.trim(), channelIcon)
+                                    val created = HubApi.createChannel(baseUrl, token, channelName.trim(), channelDescription.trim(), channelIcon)
                                     channelName = ""; channelDescription = ""; channelIcon = "📢"; showNewChannel = false
                                     loadChannels()
+                                    selectedChannel = created
+                                    loadChannelPosts(created)
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Create Channel") }
                             TextButton(onClick = { showNewChannel = false; channelName = ""; channelDescription = "" }) { Text("Cancel") }
@@ -802,8 +821,38 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 TextButton(onClick = { selectedChannel = null }) { Text("Close") }
                             }
                             Text(selectedChannel!!.optString("description"), fontSize = 12.sp)
-                            Text("Channel membership and metadata are synced with Cloudflare. Channel post composer will be enabled after encryption-key distribution is added.",
-                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("ENCRYPTED CHANNEL POSTS", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            channelPosts.forEach { post ->
+                                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(9.dp)) {
+                                        Text("VIP ID " + post.first, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary)
+                                        Text(post.second, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                            if (selectedChannel!!.optString("role") == "OWNER" || selectedChannel!!.optString("role") == "ADMIN") {
+                                OutlinedTextField(channelPostText, { channelPostText = it }, modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Write encrypted channel post") }, minLines = 2, maxLines = 5)
+                                Button(enabled = channelPostText.isNotBlank() && !busy, onClick = {
+                                    runAction {
+                                        val channelId = selectedChannel!!.optString("channelId")
+                                        val memberRows = HubApi.channelMembers(baseUrl, token, channelId)
+                                        val memberIds = (0 until memberRows.length()).mapNotNull { memberRows.optJSONObject(it)?.optString("userId") }
+                                        val keys = HubApi.publicKeys(baseUrl, token, memberIds)
+                                        require(memberIds.all { keys.containsKey(it) }) { "Channel member encryption key missing hai." }
+                                        val envelope = MessageCrypto.encryptText(channelPostText, keys)
+                                        HubApi.publishChannelPost(baseUrl, token, channelId, envelope)
+                                        channelPostText = ""
+                                        loadChannelPosts(selectedChannel!!)
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Publish encrypted post") }
+                            } else {
+                                Text("Sirf channel owner/admin encrypted post publish kar sakta hai.",
+                                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { runAction { loadChannelPosts(selectedChannel!!) } }) { Text("Refresh posts") }
                         }
                     }
                 }
