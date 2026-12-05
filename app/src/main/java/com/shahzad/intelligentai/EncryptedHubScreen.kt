@@ -190,7 +190,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var searchQuery by remember { mutableStateOf("") }
     var showHubMenu by remember { mutableStateOf(false) }
     var showCreateMenu by remember { mutableStateOf(false) }
-    var showCreateContent by remember { mutableStateOf(false) }
     var onlineUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var typingUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var unlockedChatId by remember { mutableStateOf("") }
@@ -605,7 +604,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         selectedChat = null
                         selectedChannel = null
                         showAdvancedFeatures = false
-                        showCreateContent = false
                     })
                     DropdownMenuItem(text = { Text("Refresh") }, onClick = {
                         showHubMenu = false
@@ -766,7 +764,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                         contactName = match.optString("displayName").ifBlank { "User" }
                                         contactConfirmed = true
                                     }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Find & Verify Name") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("View Contact") }
                             }
                             TextButton(onClick = { showNewContact = false; contactId = ""; contactName = ""; contactConfirmed = false }) { Text("Cancel") }
                         } else {
@@ -1211,7 +1209,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     }
                 }
 
-                if (showCreateContent) {
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Create Status", fontWeight = FontWeight.Bold)
@@ -1311,7 +1308,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         }
                     }
                 }
-                }
+                
             }
         }
 
@@ -1333,11 +1330,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         }
                     }
                     DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
-                        DropdownMenuItem(text = { Text("New content") }, onClick = {
+                        DropdownMenuItem(text = { Text("New Contact") }, onClick = {
                             showCreateMenu = false
                             selectedChat = null
                             selectedChannel = null
-                            showCreateContent = true
+                            showNewContact = true
+                            showNewGroup = false
+                            showNewChannel = false
+                            contactId = ""
+                            contactName = ""
+                            contactConfirmed = false
                         })
                         DropdownMenuItem(text = { Text("New group") }, onClick = {
                             showCreateMenu = false
