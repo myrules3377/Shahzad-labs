@@ -598,6 +598,16 @@ async function handle(req,env) {
     await emit(db,(authors.results || []).map(x=>x.authorId),{type:"chat_read",chatId,readerId:user.sub});
     return json({read:true,chatId});
   }
+  m=path.match(/^\/v1\/messages\/([^/]+)\/delivered$/);
+  if(m && method==="POST") {
+    const messageId=decodeURIComponent(m[1]);
+    const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(messageId).first();
+    if(!row || !(await isMember(db,row.chatId,user.sub))) fail("Message not found.",404);
+    if(row.authorId===user.sub) fail("Sender cannot acknowledge their own message.",400);
+    await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP)").bind(messageId,user.sub).run();
+    await emit(db,[row.authorId],{type:"message_delivered",chatId:row.chatId,messageId,recipientId:user.sub});
+    return json({messageId,delivered:true});
+  }
   if(path==="/v1/messages/state" && method==="POST") {
     const b=await bodyJson(req), messageId=String(b.messageId || "");
     const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId FROM messages WHERE message_id=?").bind(messageId).first();
@@ -646,7 +656,16 @@ async function handle(req,env) {
   m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
   if(m && method==="GET") {
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
-    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS authorId,m.envelope_json AS envelopeJson,m.drive_file_id AS driveFileId,m.message_type AS messageType,m.created_at AS createdAt,m.edited_at AS editedAt,m.deleted_at AS deletedAt,m.expires_at AS expiresAt,(SELECT COUNT(*) FROM message_user_states rs WHERE rs.message_id=m.message_id AND rs.read_at IS NOT NULL AND rs.user_id<>m.author_id) AS readCount,(SELECT COUNT(*) FROM chat_members rc WHERE rc.chat_id=m.chat_id AND rc.user_id<>m.author_id) AS recipientCount,(SELECT starred FROM message_user_states ss WHERE ss.message_id=m.message_id AND ss.user_id=?) AS starred,(SELECT read_at FROM message_user_states mine WHERE mine.message_id=m.message_id AND mine.user_id=?) AS myReadAt FROM messages m WHERE m.chat_id=? AND (m.expires_at IS NULL OR datetime(m.expires_at)>CURRENT_TIMESTAMP) ORDER BY m.created_at DESC LIMIT 200").bind(user.sub,user.sub,chatId).all();
+    const incoming=await db.prepare("SELECT message_id AS messageId,author_id AS authorId FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(chatId,user.sub).all();
+    const newlyDelivered=[];
+    for(const item of (incoming.results || [])) {
+      const result=await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP)").bind(item.messageId,user.sub).run();
+      if(Number(result.meta?.changes || 0)>0) newlyDelivered.push(item);
+    }
+    for(const authorId of [...new Set(newlyDelivered.map(x=>x.authorId))]) {
+      await emit(db,[authorId],{type:"messages_delivered",chatId,recipientId:user.sub,messageIds:newlyDelivered.filter(x=>x.authorId===authorId).map(x=>x.messageId)});
+    }
+    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS authorId,m.envelope_json AS envelopeJson,m.drive_file_id AS driveFileId,m.message_type AS messageType,m.created_at AS createdAt,m.edited_at AS editedAt,m.deleted_at AS deletedAt,m.expires_at AS expiresAt,(SELECT COUNT(*) FROM message_user_states ds WHERE ds.message_id=m.message_id AND ds.delivered_at IS NOT NULL AND ds.user_id<>m.author_id) AS deliveredCount,(SELECT COUNT(*) FROM message_user_states rs WHERE rs.message_id=m.message_id AND rs.read_at IS NOT NULL AND rs.user_id<>m.author_id) AS readCount,(SELECT COUNT(*) FROM chat_members rc WHERE rc.chat_id=m.chat_id AND rc.user_id<>m.author_id) AS recipientCount,(SELECT starred FROM message_user_states ss WHERE ss.message_id=m.message_id AND ss.user_id=?) AS starred,(SELECT read_at FROM message_user_states mine WHERE mine.message_id=m.message_id AND mine.user_id=?) AS myReadAt FROM messages m WHERE m.chat_id=? AND (m.expires_at IS NULL OR datetime(m.expires_at)>CURRENT_TIMESTAMP) ORDER BY m.created_at DESC LIMIT 200").bind(user.sub,user.sub,chatId).all();
     const messages=[];
     for(const row of (rows.results || []).reverse()) {
       let envelope=null;
@@ -654,7 +673,7 @@ async function handle(req,env) {
         if(row.envelopeJson) envelope=JSON.parse(row.envelopeJson);
         else if(row.driveFileId) envelope=JSON.parse(fromUtf8(await driveRead(db,env,row.driveFileId)));
       }
-      messages.push({messageId:row.messageId,chatId:row.chatId,authorId:row.authorId,driveFileId:row.driveFileId,envelope,envelopeVersion:Number(envelope?.version || 1),messageType:row.messageType,createdAt:row.createdAt,editedAt:row.editedAt,deletedAt:row.deletedAt,expiresAt:row.expiresAt,readCount:Number(row.readCount || 0),recipientCount:Number(row.recipientCount || 0),starred:!!row.starred,myReadAt:row.myReadAt || null});
+      messages.push({messageId:row.messageId,chatId:row.chatId,authorId:row.authorId,driveFileId:row.driveFileId,envelope,envelopeVersion:Number(envelope?.version || 1),messageType:row.messageType,createdAt:row.createdAt,editedAt:row.editedAt,deletedAt:row.deletedAt,expiresAt:row.expiresAt,readCount:Number(row.readCount || 0),deliveredCount:Number(row.deliveredCount || 0),recipientCount:Number(row.recipientCount || 0),starred:!!row.starred,myReadAt:row.myReadAt || null});
     }
     return json({messages});
   }
@@ -673,14 +692,21 @@ async function handle(req,env) {
     if(![1,2].includes(envelopeVersion)) fail("Unsupported encrypted envelope version.",400);
     envelope.version=envelopeVersion;
     if(JSON.stringify(envelope).length>20*1024*1024) fail("Encrypted message is too large.",413);
-    const id=randomId(), type=String(b.messageType || "text").slice(0,32).toLowerCase();
+    const clientMessageId=String(b.clientMessageId || "");
+    if(clientMessageId && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientMessageId)) fail("clientMessageId must be a UUID v4.",400);
+    const id=clientMessageId || randomId(), type=String(b.messageType || "text").slice(0,32).toLowerCase();
+    const existing=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,created_at AS createdAt FROM messages WHERE message_id=?").bind(id).first();
+    if(existing) {
+      if(existing.chatId!==chatId || existing.authorId!==user.sub) fail("Message ID already belongs to another message.",409);
+      return json({message:{messageId:id,chatId,authorId:user.sub,messageType:type,createdAt:existing.createdAt,duplicate:true}},200);
+    }
     if(type==="video" || type.startsWith("video/")) await requireFeature("videos_send");
     if(type==="audio" || type==="voice" || type.startsWith("audio/")) await requireFeature("audio_voice_send");
     if(type==="file" || type==="attachment") await requireFeature("files_attachments");
     const expiry=await db.prepare("SELECT disappearing_seconds FROM chats WHERE chat_id=?").bind(chatId).first();
     const seconds=Number(expiry?.disappearing_seconds || 0);
     const expiresAt=seconds>0 ? new Date(Date.now()+seconds*1000).toISOString() : null;
-    await db.prepare("INSERT INTO messages(message_id,chat_id,author_id,envelope_json,message_type,expires_at) VALUES(?,?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type,expiresAt).run();
+    await db.prepare("INSERT OR IGNORE INTO messages(message_id,chat_id,author_id,envelope_json,message_type,expires_at) VALUES(?,?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type,expiresAt).run();
     const message={messageId:id,chatId,authorId:user.sub,driveFileId:null,envelope,messageType:type,createdAt:new Date().toISOString()};
     await emit(db,await chatMembers(db,chatId),{type:"message_created",chatId,message});
     return json({message},201);
@@ -730,9 +756,10 @@ async function handle(req,env) {
     const b=await bodyJson(req), visibility=String(b.visibility || ""), selected=[...new Set((Array.isArray(b.selectedUserIds)?b.selectedUserIds:[]).map(String))];
     const expires=new Date(b.expiresAt || Date.now()+86400000);
     if(!["ALL","PRIVATE","SELECTED"].includes(visibility) || !Number.isFinite(expires.getTime()) || expires<=new Date() || expires>Date.now()+7*86400000) fail("Invalid status visibility or expiry.",400);
-    if(visibility==="SELECTED" && (!selected.length || selected.length>100 || selected.some(x=>!validId(x)))) fail("Choose valid selected contact IDs.",400);
+    if((visibility==="SELECTED" || visibility==="ALL") && (selected.length>100 || selected.some(x=>!validId(x)))) fail("Choose valid contact IDs.",400);
+    if(visibility==="SELECTED" && !selected.length) fail("Choose at least one selected viewer.",400);
     if(visibility==="PRIVATE" && selected.length) fail("Private status cannot include contacts.",400);
-    if(visibility==="SELECTED") {
+    if(visibility==="SELECTED" || (visibility==="ALL" && selected.length)) {
       const marks=selected.map(()=>"?").join(","), found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...selected).all();
       if((found.results || []).length!==selected.length) fail("One or more selected contacts do not exist.",404);
     }
@@ -745,12 +772,12 @@ async function handle(req,env) {
       ? JSON.stringify({storedInDrive:true,contentType:String(envelope.contentType || "application/octet-stream"),originalName:String(envelope.originalName || "")})
       : serializedEnvelope;
     await db.prepare("INSERT INTO statuses(status_id,owner_id,envelope_json,drive_file_id,visibility,selected_user_ids_json,expires_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.sub,inlineEnvelope,driveFileId,visibility,JSON.stringify(selected),expires.toISOString()).run();
-    const recipients=visibility==="PRIVATE" ? [user.sub] : visibility==="SELECTED" ? [...selected,user.sub] : (await db.prepare("SELECT user_id FROM users").all()).results.map(x=>x.user_id);
+    const recipients=visibility==="PRIVATE" ? [user.sub] : [...selected,user.sub];
     await emit(db,recipients,{type:"status_created",statusId:id});
     return json({statusId:id,createdAt:new Date().toISOString(),visibility},201);
   }
   if(path==="/v1/statuses" && method==="GET") {
-    const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE expires_at>? AND (owner_id=? OR visibility='ALL' OR (visibility='SELECTED' AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(new Date().toISOString(),user.sub,user.sub).all();
+    const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE expires_at>? AND (owner_id=? OR ((visibility='ALL' OR visibility='SELECTED') AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(new Date().toISOString(),user.sub,user.sub).all();
     const statuses=[];
     for(const row of (rows.results || [])) {
       let envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null;
