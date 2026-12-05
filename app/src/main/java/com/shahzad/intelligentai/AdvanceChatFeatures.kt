@@ -1,0 +1,295 @@
+package com.shahzad.intelligentai
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+@Composable
+internal fun AdvanceChatFeaturesPanel(
+    vault: SecureVault,
+    baseUrl: String,
+    token: String,
+    userId: String,
+    chatId: String,
+    members: List<String>,
+    recentMessages: List<Pair<String, String>>,
+    currentDraft: String,
+    onDraft: (String) -> Unit,
+    onClose: () -> Unit,
+    onIconChanged: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var settings by remember(chatId) { mutableStateOf(JSONObject()) }
+    var loading by remember(chatId) { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var aiPrompt by remember { mutableStateOf("") }
+    var aiResult by remember { mutableStateOf("") }
+    var aiBusy by remember { mutableStateOf(false) }
+    var pendingAiAction by remember { mutableStateOf("") }
+    var showAiConsent by remember { mutableStateOf(false) }
+    var showLockSetup by remember { mutableStateOf(false) }
+    var lockPin by remember { mutableStateOf("") }
+    var reportReason by remember { mutableStateOf("") }
+    var showReport by remember { mutableStateOf(false) }
+    var selectedWallpaper by remember(chatId) { mutableStateOf(vault.get("hub_chat_wallpaper_" + chatId) ?: "Deep Emerald Night") }
+    var selectedIcon by remember(chatId) { mutableStateOf(vault.get("hub_chat_icon_" + chatId) ?: "💬") }
+
+    LaunchedEffect(chatId, baseUrl, token) {
+        loading = true
+        runCatching { HubApi.chatSettings(baseUrl, token, chatId) }
+            .onSuccess { settings = it; status = "" }
+            .onFailure { status = it.message ?: "Chat settings load nahi huin." }
+        loading = false
+    }
+
+    fun updateSetting(pinned: Boolean? = null, mutedUntil: String? = null, locked: Boolean? = null, disappearingSeconds: Int? = null) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                settings = HubApi.updateChatSettings(baseUrl, token, chatId,
+                    pinned = pinned, mutedUntil = mutedUntil, locked = locked,
+                    disappearingSeconds = disappearingSeconds)
+                status = "Chat setting save ho gayi."
+            } catch (e: Exception) {
+                status = e.message ?: "Setting save nahi hui."
+            } finally { busy = false }
+        }
+    }
+
+    fun requestAi(action: String) {
+        pendingAiAction = action
+        showAiConsent = true
+    }
+
+    fun executeAi() {
+        val apiKey = vault.get("agent_key").orEmpty()
+        if (apiKey.isBlank()) {
+            status = "Gemini API key Not Set hai. Admin API Vault mein Agent & Text API key add karein."
+            showAiConsent = false
+            return
+        }
+        val contextText = recentMessages.takeLast(35).joinToString("\n") { pair ->
+            (if (pair.first == userId) "Me" else "Contact " + pair.first) + ": " + pair.second.take(1600)
+        }
+        val actionPrompt = when (pendingAiAction) {
+            "summary" -> "Summarize this chat in clear Roman Urdu. Separate decisions, important facts and pending actions. Do not invent details."
+            "translate" -> "Translate the recent messages into natural Roman Urdu. Preserve sender labels and meaning."
+            "quick" -> "Suggest three short, respectful and context-aware replies in Roman Urdu. Return only three numbered options."
+            "unread" -> "Create an unread catch-up summary in Roman Urdu. Highlight what changed and what needs a reply."
+            "polish" -> "Improve the user's draft for grammar, clarity and respectful tone. Preserve the original meaning. Return only the revised draft."
+            "reminders" -> "Find explicit dates, deadlines and action items in the chat. Return a short list. Do not invent dates."
+            "ask" -> "Answer the user's question using only the chat context. If context does not contain the answer, say so."
+            else -> "Help with this chat context in Roman Urdu."
+        }
+        val draft = if (pendingAiAction == "polish" || pendingAiAction == "ask") aiPrompt.ifBlank { currentDraft } else currentDraft
+        val prompt = actionPrompt + "\n\nUSER DRAFT / QUESTION:\n" + draft + "\n\nCHAT CONTEXT:\n" + contextText
+        showAiConsent = false
+        aiBusy = true
+        scope.launch {
+            try {
+                aiResult = GeminiClient.ask(
+                    apiKey = apiKey,
+                    model = vault.get("agent_model").orEmpty(),
+                    prompt = prompt,
+                    responseLanguage = "Roman Urdu",
+                    backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
+                        .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+                )
+                status = "Gemini response ready."
+            } catch (e: Exception) {
+                status = e.message ?: "Gemini request failed."
+            } finally { aiBusy = false }
+        }
+    }
+
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("ADVANCE CHAT • VIP CONTROLS", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = onClose) { Text("Close") }
+            }
+            Text("Privacy controls", fontWeight = FontWeight.Bold)
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Pin chat", fontWeight = FontWeight.SemiBold)
+                    Text("Pinned chats list mein upar rahengi.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.optBoolean("pinned", false), enabled = !busy && !loading,
+                    onCheckedChange = { updateSetting(pinned = it) })
+            }
+            Text("Mute notifications", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("1 hour" to 60, "8 hours" to 480, "1 week" to 10080).forEach { pair ->
+                    OutlinedButton(enabled = !busy, onClick = {
+                        updateSetting(mutedUntil = java.time.Instant.now().plusSeconds(pair.second * 60L).toString())
+                    }) { Text(pair.first, fontSize = 10.sp) }
+                }
+                OutlinedButton(enabled = !busy, onClick = { updateSetting(mutedUntil = "") }) { Text("Off", fontSize = 10.sp) }
+            }
+            Text("Disappearing messages", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Off" to 0, "1h" to 3600, "1d" to 86400, "7d" to 604800, "30d" to 2592000).forEach { pair ->
+                    FilterChip(selected = settings.optInt("disappearingSeconds", 0) == pair.second,
+                        onClick = { updateSetting(disappearingSeconds = pair.second) }, label = { Text(pair.first, fontSize = 10.sp) })
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Chat lock (PIN)", fontWeight = FontWeight.SemiBold)
+                    Text(if (vault.has("hub_chat_lock_pin_" + chatId)) "Local PIN is configured." else "Set a private PIN for this chat.",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton(onClick = { showLockSetup = true }) { Text("Set PIN") }
+            }
+            HorizontalDivider()
+            Text("Safety", fontWeight = FontWeight.Bold)
+            members.filter { it != userId }.forEach { contact ->
+                Text("VIP ID: " + contact, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                HubApi.blockUser(baseUrl, token, chatId, contact)
+                                status = "VIP ID " + contact + " block ho gayi."
+                            } catch (e: Exception) { status = e.message ?: "Block request failed." }
+                            finally { busy = false }
+                        }
+                    }) { Text("Block") }
+                    OutlinedButton(onClick = { showReport = true; reportReason = "" }) { Text("Report") }
+                }
+            }
+            Text("Link safety: unknown shortened links, non-HTTPS pages aur unexpected login/payment requests ko open karne se pehle verify karein.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider()
+            Text("Gemini AI tools", fontWeight = FontWeight.Bold)
+            Text("AI features ke liye Agent & Text API key chahiye. Recent decrypted chat text Google Gemini ko bhejne se pehle har request par permission li jayegi.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(aiPrompt, { aiPrompt = it }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("@AI question / draft") }, minLines = 2, maxLines = 4)
+            val aiActions = listOf(
+                "summary" to "Summarize chat",
+                "translate" to "Translate to Roman Urdu",
+                "quick" to "Gemini quick replies",
+                "unread" to "Unread catch-up",
+                "polish" to "Polish draft",
+                "reminders" to "Detect reminders",
+                "ask" to "@AI ask"
+            )
+            aiActions.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    row.forEach { pair ->
+                        OutlinedButton(Modifier.weight(1f), enabled = !aiBusy, onClick = { requestAi(pair.first) }) {
+                            Text(pair.second, fontSize = 10.sp)
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (aiResult.isNotBlank()) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(aiResult, fontSize = 12.sp)
+                        Button(onClick = { onDraft(aiResult); status = "AI text draft mein add ho gaya." }) { Text("Use as message draft") }
+                    }
+                }
+            }
+            HorizontalDivider()
+            Text("Chat appearance", fontWeight = FontWeight.Bold)
+            Text("VIP wallpapers", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            listOf("Deep Emerald Night", "Gold Geometric Dark", "Pitch AMOLED Stealth",
+                "Royal Olive Mist", "Midnight Grid", "Velvet Gold").chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    row.forEach { name ->
+                        FilterChip(selected = selectedWallpaper == name, onClick = {
+                            selectedWallpaper = name
+                            vault.put("hub_chat_wallpaper_" + chatId, name)
+                            status = "Chat wallpaper selection save ho gayi."
+                        }, label = { Text(name, fontSize = 9.sp) })
+                    }
+                }
+            }
+            Text("Custom chat icon", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("💬", "👥", "⭐", "📚", "🛡️", "🌙", "💎", "🚀").forEach { icon ->
+                    FilterChip(selected = selectedIcon == icon, onClick = {
+                        selectedIcon = icon
+                        vault.put("hub_chat_icon_" + chatId, icon)
+                        onIconChanged(icon)
+                    }, label = { Text(icon) })
+                }
+            }
+            Text("Voice transcription: chat screen ka microphone Android on-device speech recognition use karta hai. AI summary ke liye text Gemini ko tabhi bheja jayega jab aap consent dein.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (status.isNotBlank()) Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+        }
+    }
+
+    if (showAiConsent) {
+        AlertDialog(
+            onDismissRequest = { showAiConsent = false },
+            title = { Text("Send chat context to Gemini?") },
+            text = { Text("Recent decrypted chat text Google Gemini API ko bheja jayega. Yeh content Gemini ko bhejne ke dauran end-to-end encrypted nahi rehta. Sirf tab Continue karein jab aap agree karte hain.") },
+            confirmButton = { Button(onClick = { executeAi() }) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { showAiConsent = false }) { Text("Cancel") } }
+        )
+    }
+    if (showLockSetup) {
+        AlertDialog(
+            onDismissRequest = { showLockSetup = false; lockPin = "" },
+            title = { Text("Set chat PIN") },
+            text = {
+                OutlinedTextField(lockPin, { lockPin = it.filter(Char::isDigit).take(8) },
+                    label = { Text("4–8 digit PIN") }, singleLine = true)
+            },
+            confirmButton = {
+                Button(enabled = lockPin.length in 4..8, onClick = {
+                    vault.put("hub_chat_lock_pin_" + chatId, lockPin)
+                    updateSetting(locked = true)
+                    lockPin = ""
+                    showLockSetup = false
+                    status = "Chat PIN encrypted Vault mein save ho gaya."
+                }) { Text("Save PIN") }
+            },
+            dismissButton = { TextButton(onClick = { showLockSetup = false; lockPin = "" }) { Text("Cancel") } }
+        )
+    }
+    if (showReport) {
+        AlertDialog(
+            onDismissRequest = { showReport = false },
+            title = { Text("Report VIP ID") },
+            text = { OutlinedTextField(reportReason, { reportReason = it.take(500) }, label = { Text("Reason") }, minLines = 2) },
+            confirmButton = {
+                Button(enabled = reportReason.trim().length >= 3, onClick = {
+                    val target = members.firstOrNull { it != userId } ?: return@Button
+                    busy = true
+                    scope.launch {
+                        try {
+                            HubApi.reportUser(baseUrl, token, chatId, target, reportReason.trim())
+                            status = "Report submit ho gayi."
+                            showReport = false
+                        } catch (e: Exception) { status = e.message ?: "Report submit nahi hui." }
+                        finally { busy = false }
+                    }
+                }) { Text("Submit report") }
+            },
+            dismissButton = { TextButton(onClick = { showReport = false }) { Text("Cancel") } }
+        )
+    }
+}
