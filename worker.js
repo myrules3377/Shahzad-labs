@@ -789,7 +789,7 @@ async function handle(req,env) {
     return json({statusId:id,createdAt:new Date().toISOString(),visibility},201);
   }
   if(path==="/v1/statuses" && method==="GET") {
-    const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE expires_at>? AND (owner_id=? OR ((visibility='ALL' OR visibility='SELECTED') AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(new Date().toISOString(),user.sub,user.sub).all();
+    const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE expires_at>? AND (owner_id=? OR (visibility='ALL' AND EXISTS(SELECT 1 FROM user_contacts c WHERE c.owner_id=statuses.owner_id AND c.contact_id=?)) OR (visibility='SELECTED' AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(new Date().toISOString(),user.sub,user.sub,user.sub).all();
     const statuses=[];
     for(const row of (rows.results || [])) {
       let envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null;
