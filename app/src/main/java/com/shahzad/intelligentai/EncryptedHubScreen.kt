@@ -20,6 +20,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -872,7 +873,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     val headerVipId = selectedChat!!.members.firstOrNull { it != userId }.orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("VIP ID: $headerVipId", color = Color(0xFFCBB98B), fontSize = 10.sp)
+                        Text("VIP ID: $headerVipId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                         if (headerVipId.isNotBlank()) TextButton(
                             onClick = { clipboard.setText(AnnotatedString(headerVipId)); Toast.makeText(context, "VIP ID copied", Toast.LENGTH_SHORT).show() },
                             contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
@@ -900,7 +901,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     Text("ADVANCE CHAT", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.1.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Lock, contentDescription = "Secure chat", tint = AdvanceChatTheme.Gold, modifier = Modifier.size(14.dp))
-                        Text("VIP ID: $userId", color = Color(0xFFCBB98B), fontSize = 10.sp)
+                        Text("VIP ID: $userId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                     }
                 }
                 Box {
@@ -928,7 +929,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         textStyle = androidx.compose.ui.text.TextStyle(color = AdvanceChatTheme.White, fontSize = 14.sp),
                         cursorBrush = SolidColor(AdvanceChatTheme.Gold),
                         decorationBox = { innerTextField ->
-                            Box {
+                            Box(contentAlignment = Alignment.CenterStart) {
                                 if (searchQuery.isEmpty()) Text("Search contacts, groups, channels...", color = AdvanceChatTheme.SecondaryText, fontSize = 13.sp)
                                 innerTextField()
                             }
@@ -942,7 +943,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 listOf("All", "Contacts", "Groups", "Channels").forEach { label ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clickable { activeFilter = label }.padding(horizontal = 7.dp, vertical = 3.dp)) {
-                        Text(label, color = if (activeFilter == label) Color.White else Color(0xFFA8B5AD),
+                        Text(label, color = if (activeFilter == label) Color.White else AdvanceChatTheme.SecondaryText,
                             fontSize = 12.sp, fontWeight = if (activeFilter == label) FontWeight.Bold else FontWeight.Normal)
                         if (activeFilter == label) Spacer(Modifier.padding(top = 4.dp).width(25.dp).height(2.dp).background(AdvanceChatTheme.Gold))
                     }
@@ -990,7 +991,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     Text(contact.name.take(1).uppercase(), color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                         Text(contact.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = Color(0xFFCBB98B))
+                                        Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
                                     }
                                     Text(if (chat != null) "Open" else "Unavailable", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                                 }
@@ -1002,7 +1003,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             .filter { chat -> chat.members.any { it.contains(searchQuery) } || "unknown unsaved".contains(searchQuery, ignoreCase = true) }
                         unknownChats.forEach { chat ->
                             val vip = chat.members.firstOrNull { it != userId }.orEmpty()
-                            Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF302717),
+                            Surface(shape = RoundedCornerShape(12.dp), color = AdvanceChatTheme.Card,
                                 border = BorderStroke(1.dp, AdvanceChatTheme.Gold),
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     selectedChat = chat
@@ -1012,7 +1013,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     Text("?", color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.Bold)
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                         Text("Unknown / Unsaved", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Text("VIP ID: $vip", fontSize = 10.sp, color = Color(0xFFCBB98B))
+                                        Text("VIP ID: $vip", fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
                                     }
                                     Text("Open", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                                 }
@@ -1042,7 +1043,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                 if (!group.mutedUntil.isNullOrBlank()) Text("🔕", fontSize = 11.sp)
                                                 if (group.locked) Icon(Icons.Default.Lock, contentDescription = "Locked chat", tint = AdvanceChatTheme.Gold, modifier = Modifier.size(13.dp))
                                             }
-                                            Text("${group.members.size} members", fontSize = 10.sp, color = Color(0xFFA8B5AD))
+                                            Text("${group.members.size} members", fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
                                         Text("Open", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                                     }
@@ -1051,7 +1052,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                         if (showNewContact) {
                             Divider()
-                            Text("New Contact", fontWeight = FontWeight.SemiBold)
+                            Text("New Contact", color = AdvanceChatTheme.White, fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(
                                 value = contactId, onValueChange = {
                                     contactId = it.filter(Char::isDigit).take(7)
@@ -1065,7 +1066,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             if (contactConfirmed) {
                                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                        Text("Confirm contact name", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Confirm contact name", fontSize = 11.sp, color = AdvanceChatTheme.SecondaryText)
                                         Text(contactName, fontWeight = FontWeight.Bold)
                                         Text("VIP ID: $contactId", fontSize = 11.sp)
                                     }
@@ -1110,7 +1111,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         Text(channel.optString("icon", "📢"), fontSize = 20.sp)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Text(channel.optString("name"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                            Text(channel.optString("description"), fontSize = 10.sp, color = Color(0xFFA8B5AD))
+                                            Text(channel.optString("description"), fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
                                         Text(channel.optString("role"), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
                                     }
@@ -1151,13 +1152,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 singleLine = true,
                                 label = { Text("Group name") }
                             )
-                            Text("Group icon", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Group icon", fontSize = 11.sp, color = AdvanceChatTheme.SecondaryText)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 listOf("👥", "⭐", "📚", "💬", "🛡️").forEach { icon ->
                                     FilterChip(selected = groupIcon == icon, onClick = { groupIcon = icon }, label = { Text(icon, fontSize = 18.sp) })
                                 }
                             }
-                            Text("Select members (maximum 20)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Select members (maximum 20)", fontSize = 11.sp, color = AdvanceChatTheme.SecondaryText)
                             directoryUsers.forEach { person ->
                                 Row(
                                     Modifier.fillMaxWidth().clickable {
@@ -1174,11 +1175,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     )
                                     Column {
                                         Text(person.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                     }
                                 }
                             }
-                            Text("${selectedGroupIds.size}/20 members selected", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${selectedGroupIds.size}/20 members selected", fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                             Button(
                                 enabled = !busy && groupName.isNotBlank() && selectedGroupIds.isNotEmpty() && selectedGroupIds.size <= 20,
                                 onClick = {
@@ -1206,7 +1207,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(selectedChannel!!.optString("name"), fontWeight = FontWeight.Bold)
                                     Text("Channel • ${selectedChannel!!.optString("memberCount", "1")} subscribers",
-                                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                 }
                                 TextButton(onClick = { selectedChannel = null }) { Text("Close") }
                             }
@@ -1240,7 +1241,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Publish encrypted post") }
                             } else {
                                 Text("Sirf channel owner/admin encrypted post publish kar sakta hai.",
-                                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                             }
                             TextButton(onClick = { runAction { loadChannelPosts(selectedChannel!!) } }) { Text("Refresh posts") }
                         }
@@ -1260,7 +1261,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             val currentChatTitle = selectedChat!!.name.ifBlank { vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty() }
                             val unknownVipIds = selectedChat!!.members.filter { it != userId && contacts.none { contact -> contact.id == it } }
                             unknownVipIds.forEach { unknownVip ->
-                                Surface(color = Color(0xFF342A18), shape = RoundedCornerShape(12.dp),
+                                Surface(color = AdvanceChatTheme.Card, shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, AdvanceChatTheme.Gold)) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text("Unknown / Unsaved • VIP ID: $unknownVip", color = AdvanceChatTheme.GoldHighlight,
@@ -1291,7 +1292,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         otherIds.any { it in onlineUserIds } -> "online"
                                         else -> "offline / not active"
                                     },
-                                    fontSize = 10.sp, color = if (otherIds.any { it in onlineUserIds || it in typingUserIds }) Color(0xFF62DDA7) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontSize = 10.sp, color = if (otherIds.any { it in onlineUserIds || it in typingUserIds }) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText
                                 )
                                 OutlinedButton(onClick = { showAdvancedFeatures = !showAdvancedFeatures }) {
                                     Text(if (showAdvancedFeatures) "Hide VIP tools" else "Advance Chat Features")
@@ -1328,10 +1329,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             color = if (verified) Color(0xFF62DDA7) else Color(0xFFFFC66D),
                                             fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                         Text(if (fingerprint.isBlank()) "Fingerprint unavailable" else fingerprint,
-                                            fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            fontSize = 9.sp, color = AdvanceChatTheme.White)
                                         if (!verified) {
                                             Text("Is SHA-256 fingerprint ko contact se kisi doosre trusted channel par compare karein.",
-                                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                             Button(
                                                 enabled = fingerprint.isNotBlank(),
                                                 onClick = {
@@ -1438,7 +1439,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                 }) {
                                                     Icon(if (message.starred) Icons.Default.Star else Icons.Default.StarBorder,
                                                         contentDescription = if (message.starred) "Unsave message" else "Save message",
-                                                        tint = if (message.starred) Color(0xFFFFD58A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        tint = if (message.starred) Color(0xFFFFD58A) else AdvanceChatTheme.SecondaryText,
                                                         modifier = Modifier.size(18.dp))
                                                 }
                                                 Column(horizontalAlignment = Alignment.End) {
@@ -1498,7 +1499,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             if (Regex("(?i)(https?://|www\\.)").containsMatchIn(message.text)) {
                                                 val unsafeLink = Regex("(?i)http://|bit\\.ly|tinyurl\\.com|t\\.co/").containsMatchIn(message.text)
                                                 Text(if (unsafeLink) "⚠ Link detected • verify the sender and destination before opening." else "🔗 Link detected • check the domain before opening.",
-                                                    fontSize = 10.sp, color = if (unsafeLink) Color(0xFFFFC66D) else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    fontSize = 10.sp, color = if (unsafeLink) Color(0xFFFFC66D) else AdvanceChatTheme.SecondaryText)
                                             }
                                             if (!message.fileId.isNullOrBlank()) {
                                                 TextButton(onClick = {
@@ -1702,7 +1703,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Publish Status") }
                         Text("All Viewers sirf saved contacts ko, Only Me sirf aapko, aur Few sirf selected saved contacts ko dikhata hai.",
-                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                         if (statuses.isNotEmpty()) {
                             Text("Visible statuses", fontWeight = FontWeight.SemiBold)
                             statuses.forEach { status ->
@@ -1732,10 +1733,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                 Text(if (status.ownerId == userId) "YOUR STATUS" else ownerName,
                                                     fontSize = 10.sp, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
                                             }
-                                            Text("VIP ID: ${status.ownerId}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("VIP ID: ${status.ownerId}", fontSize = 9.sp, color = AdvanceChatTheme.SecondaryText)
                                             Text(status.text.ifBlank { status.mediaName.ifBlank { "Media status" } }.take(90),
-                                                fontSize = 12.sp, maxLines = 2, color = MaterialTheme.colorScheme.onSurface)
-                                            Text(status.createdAt.take(16), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                fontSize = 12.sp, maxLines = 2, color = AdvanceChatTheme.White)
+                                            Text(status.createdAt.take(16), fontSize = 9.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
                                         Text("›", color = AdvanceChatTheme.Gold, fontSize = 22.sp)
                                     }
@@ -1756,13 +1757,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box {
-                    Box(Modifier.size(52.dp).shadow(8.dp, RoundedCornerShape(18.dp), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold).background(Brush.linearGradient(listOf(Color(0xFFF3D574), Color(0xFFD4AF37), Color(0xFFA67C1E))), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(52.dp).shadow(8.dp, RoundedCornerShape(18.dp), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold).background(Brush.linearGradient(listOf(Color(0xFFF3D574), Color(0xFFD4AF37), Color(0xFFA67C1E))), RoundedCornerShape(18.dp)).border(AdvanceChatTheme.GoldBorder, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
                         IconButton(onClick = { showCreateMenu = true }, modifier = Modifier.size(52.dp)) {
                             Icon(Icons.Default.Add, contentDescription = "Create new content, group or channel", tint = Color(0xFF081B12))
                         }
                     }
                     DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
-                        DropdownMenuItem(text = { Text("New Contact") }, onClick = {
+                        DropdownMenuItem(text = { Text("New Contact", color = AdvanceChatTheme.White) }, onClick = {
                             showCreateMenu = false
                             selectedChat = null
                             selectedChannel = null
@@ -1773,7 +1774,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             contactName = ""
                             contactConfirmed = false
                         })
-                        DropdownMenuItem(text = { Text("New group") }, onClick = {
+                        DropdownMenuItem(text = { Text("New group", color = AdvanceChatTheme.White) }, onClick = {
                             showCreateMenu = false
                             selectedChat = null
                             selectedChannel = null
@@ -1781,7 +1782,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             showNewChannel = false
                             showNewContact = false
                         })
-                        DropdownMenuItem(text = { Text("New channel") }, onClick = {
+                        DropdownMenuItem(text = { Text("New channel", color = AdvanceChatTheme.White) }, onClick = {
                             showCreateMenu = false
                             selectedChat = null
                             selectedChannel = null
@@ -1813,7 +1814,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     })
                                     Column(Modifier.weight(1f)) {
                                         Text(person.name, fontWeight = FontWeight.SemiBold)
-                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                     }
                                 }
                             }
@@ -1866,7 +1867,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             HubStatusVideo(status.mediaPath)
                         } else Spacer(Modifier.weight(1f))
                         if (status.text.isNotBlank()) Text(status.text, color = Color.White, fontSize = 16.sp)
-                        Text(status.createdAt, color = Color.LightGray, fontSize = 10.sp)
+                        Text(status.createdAt, color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                     }
                 }
             }
@@ -2021,7 +2022,7 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
     ) {
         Text("ADVANCE CHAT", color = AdvanceChatTheme.Gold, fontSize = 23.sp, fontWeight = FontWeight.Black)
         Text("20 VIP features • private conversations • connected workspace",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            color = AdvanceChatTheme.SecondaryText, fontSize = 12.sp)
         features.take(9).chunked(3).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { columnIndex, item ->
@@ -2035,9 +2036,9 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
                         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box(Modifier.size(40.dp).shadow(8.dp, RoundedCornerShape(12.dp), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold).background(Brush.linearGradient(listOf(Color(0xFFF3D574), Color(0xFFD4AF37), Color(0xFFA67C1E))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text(item.first, fontSize = 21.sp, color = Color(0xFF081B12)) }
                             Text(item.second, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface)
+                                color = AdvanceChatTheme.White)
                             Text(item.third, fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                color = AdvanceChatTheme.SecondaryText)
                         }
                     }
                 }
@@ -2050,7 +2051,7 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
             Text("Continue", fontWeight = FontWeight.Black, fontSize = 16.sp)
         }
         Text("AI actions require a configured Gemini API key. Online chat requires an active account and server connection.",
-            color = Color(0xFFA8B5AD), fontSize = 10.sp)
+            color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
     }
 }
 
@@ -2067,7 +2068,7 @@ private fun HubInfoCard(title: String, detail: String) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(title, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(detail, color = AdvanceChatTheme.SecondaryText, fontSize = 12.sp)
         }
     }
 }
