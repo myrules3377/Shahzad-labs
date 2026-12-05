@@ -599,7 +599,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 }
                 Text(selectedChat!!.icon, fontSize = 23.sp)
                 Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                    Text(selectedChat!!.name.ifBlank { "VIP Contact" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(selectedChat!!.name.ifBlank { contacts.firstOrNull { contact -> contact.id == selectedChat!!.members.firstOrNull { member -> member != userId } }?.name ?: "VIP Contact" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text("VIP ID " + selectedChat!!.members.firstOrNull { it != userId }.orEmpty() + " (UR-R)", color = Color(0xFFCBB98B), fontSize = 10.sp)
                 }
                 IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Text("☎", color = Color(0xFFD4B46A), fontSize = 19.sp) }
