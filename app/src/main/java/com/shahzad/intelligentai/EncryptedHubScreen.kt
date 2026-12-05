@@ -490,6 +490,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
     LaunchedEffect(selectedChat?.id, messageText) {
         val chat = selectedChat ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
         while (true) {
             runCatching { HubApi.updatePresence(baseUrl, token, chat.id, messageText.isNotBlank()) }
             runCatching {
