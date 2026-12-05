@@ -148,6 +148,11 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/messages/$messageId/delivered", JSONObject())
     }
 
+    suspend fun blockChatUser(baseUrl: String, token: String, targetUserId: String, chatId: String) {
+        request(baseUrl, token, "POST", "/v1/chat-blocks",
+            JSONObject().put("targetUserId", targetUserId).put("chatId", chatId))
+    }
+
     suspend fun updatePresence(baseUrl: String, token: String, chatId: String, typing: Boolean) {
         request(baseUrl, token, "POST", "/v1/chat-presence",
             JSONObject().put("chatId", chatId).put("typing", typing))
