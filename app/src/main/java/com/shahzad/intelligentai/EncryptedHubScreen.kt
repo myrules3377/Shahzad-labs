@@ -66,7 +66,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class HubConversation(val id: String, val members: List<String>, val createdAt: String)
+private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥")
 private data class HubUiMessage(
     val id: String,
     val authorId: String,
@@ -139,6 +139,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var groupName by remember { mutableStateOf("") }
     var selectedGroupIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var groupIcon by remember { mutableStateOf("👥") }
+    var showNewChannel by remember { mutableStateOf(false) }
+    var channelName by remember { mutableStateOf("") }
+    var channelDescription by remember { mutableStateOf("") }
+    var channelIcon by remember { mutableStateOf("📢") }
+    var channels by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selectedChannel by remember { mutableStateOf<JSONObject?>(null) }
     var contacts by remember { mutableStateOf(savedHubContacts(vault, userId)) }
     var directoryUsers by remember { mutableStateOf<List<HubContact>>(emptyList()) }
     var statusMediaUri by remember { mutableStateOf<Uri?>(null) }
@@ -304,8 +310,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             val membersJson = item.optJSONArray("memberIds") ?: JSONArray()
             HubConversation(item.optString("chatId"),
                 (0 until membersJson.length()).map { membersJson.optString(it) },
-                item.optString("createdAt"))
+                item.optString("createdAt"), item.optString("chatType", "DIRECT"),
+                item.optString("name"), item.optString("icon", "👥"))
         }
+    }
+
+    suspend fun loadChannels() {
+        val data = HubApi.channels(baseUrl, token)
+        channels = (0 until data.length()).mapNotNull { data.optJSONObject(it) }
     }
 
     suspend fun loadStatuses() {
@@ -511,7 +523,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 Text("Private realtime chat • encrypted messages",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
             }
-            IconButton(onClick = { refresh++; runAction { loadChats(); loadDirectoryUsers(); loadStatuses(); selectedChat?.let { loadMessages(it) } } }) {
+            IconButton(onClick = { refresh++; runAction { loadChats(); loadDirectoryUsers(); loadChannels(); loadStatuses(); selectedChat?.let { loadMessages(it) } } }) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh")
             }
         }
@@ -558,13 +570,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 }
                             }
                         }
-                        val groupChats = chats.filter { it.members.size > 2 }
+                        val groupChats = chats.filter { it.type == "GROUP" || it.members.size > 2 }
                         if (groupChats.isNotEmpty()) {
                             Divider()
                             Text("Groups", fontWeight = FontWeight.Bold)
                             groupChats.forEach { group ->
-                                val title = vault.get("hub_chat_name_${group.id}").orEmpty().ifBlank { "Group • ${group.members.size} members" }
-                                val icon = vault.get("hub_chat_icon_${group.id}").orEmpty().ifBlank { "👥" }
+                                val title = group.name.ifBlank { vault.get("hub_chat_name_${group.id}").orEmpty().ifBlank { "Group • ${group.members.size} members" } }
+                                val icon = group.icon.ifBlank { vault.get("hub_chat_icon_${group.id}").orEmpty().ifBlank { "👥" } }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (selectedChat?.id == group.id) Color(0x3336BDA9) else MaterialTheme.colorScheme.surfaceVariant,
@@ -641,6 +653,49 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             onClick = { showNewGroup = !showNewGroup; showNewContact = false },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("＋  New Group") }
+                        OutlinedButton(
+                            onClick = { showNewChannel = !showNewChannel; showNewContact = false; showNewGroup = false },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("＋  New Channel") }
+                        if (channels.isNotEmpty()) {
+                            Divider()
+                            Text("Channels", fontWeight = FontWeight.Bold)
+                            channels.forEach { channel ->
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedChannel = channel; selectedChat = null }) {
+                                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(channel.optString("icon", "📢"), fontSize = 20.sp)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text(channel.optString("name"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                            Text(channel.optString("description"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text(channel.optString("role"), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                        if (showNewChannel) {
+                            Divider()
+                            Text("Create a Channel", fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(channelName, { channelName = it.take(48) }, modifier = Modifier.fillMaxWidth(),
+                                singleLine = true, label = { Text("Channel name") })
+                            OutlinedTextField(channelDescription, { channelDescription = it.take(500) }, modifier = Modifier.fillMaxWidth(),
+                                minLines = 2, maxLines = 3, label = { Text("Description (optional)") })
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                listOf("📢", "📚", "📰", "🎓", "⭐").forEach { icon ->
+                                    FilterChip(selected = channelIcon == icon, onClick = { channelIcon = icon },
+                                        label = { Text(icon, fontSize = 18.sp) })
+                                }
+                            }
+                            Button(enabled = !busy && channelName.trim().length >= 2, onClick = {
+                                runAction {
+                                    HubApi.createChannel(baseUrl, token, channelName.trim(), channelDescription.trim(), channelIcon)
+                                    channelName = ""; channelDescription = ""; channelIcon = "📢"; showNewChannel = false
+                                    loadChannels()
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Create Channel") }
+                            TextButton(onClick = { showNewChannel = false; channelName = ""; channelDescription = "" }) { Text("Cancel") }
+                        }
                         if (showNewGroup) {
                             Divider()
                             Text("Create a private encrypted group", fontWeight = FontWeight.SemiBold)
@@ -684,11 +739,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 onClick = {
                                     runAction {
                                         val ids = selectedGroupIds.toList()
-                                        val id = HubApi.createChat(baseUrl, token, ids)
-                                        vault.put("hub_chat_name_$id", groupName.trim())
-                                        vault.put("hub_chat_icon_$id", groupIcon)
+                                        val id = HubApi.createChat(baseUrl, token, ids, groupName.trim(), groupIcon)
                                         loadChats()
-                                        selectedChat = HubConversation(id, listOf(userId) + ids, "")
+                                        selectedChat = HubConversation(id, listOf(userId) + ids, "", "GROUP", groupName.trim(), groupIcon)
                                         loadMessages(selectedChat!!)
                                         groupName = ""; selectedGroupIds = emptySet(); groupIcon = "👥"; showNewGroup = false
                                     }
@@ -700,10 +753,29 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     }
                 }
 
+                if (selectedChannel != null) {
+                    Card(shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(selectedChannel!!.optString("icon", "📢"), fontSize = 24.sp)
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(selectedChannel!!.optString("name"), fontWeight = FontWeight.Bold)
+                                    Text("Channel • ${selectedChannel!!.optString("memberCount", "1")} subscribers",
+                                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { selectedChannel = null }) { Text("Close") }
+                            }
+                            Text(selectedChannel!!.optString("description"), fontSize = 12.sp)
+                            Text("Channel membership and metadata are synced with Cloudflare. Channel post composer will be enabled after encryption-key distribution is added.",
+                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
                 if (selectedChat != null) {
                     Card(shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val currentChatTitle = vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty()
+                            val currentChatTitle = selectedChat!!.name.ifBlank { vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty() }
                             Text(
                                 currentChatTitle.ifBlank { "Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}" },
                                 fontWeight = FontWeight.Bold, fontSize = 13.sp
