@@ -1463,7 +1463,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         },
                                                         color = when (message.deliveryStatus) {
                                                             "Failed" -> Color(0xFFFFA2A2)
-                                                            "Read" -> Color(0xFF34B7F1)
+                                                            "Read" -> Color(0xFF62DDA7)
                                                             else -> AdvanceChatTheme.GoldHighlight
                                                         },
                                                         fontSize = 9.sp)
@@ -1547,7 +1547,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         Icon(Icons.Default.ThumbUp, "Like", tint = Color(0xFF70E4B1))
                                                     }
                                                     IconButton(onClick = { runAction { HubApi.react(baseUrl, token, message.id, "thumbs_down") } }) {
-                                                        Icon(Icons.Default.ThumbDown, "Dislike", tint = Color(0xFFFFA2A2))
+                                                        Icon(Icons.Default.ThumbDown, "Dislike", tint = AdvanceChatTheme.GoldHighlight)
                                                     }
                                                     TextButton(onClick = { reactionTarget = message.id }) { Text("Comment", color = AdvanceChatTheme.White) }
                                                 }
