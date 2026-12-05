@@ -849,7 +849,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                         val channelId = selectedChannel!!.optString("channelId")
                                         val memberRows = HubApi.channelMembers(baseUrl, token, channelId)
                                         val memberIds = (0 until memberRows.length()).mapNotNull { memberRows.optJSONObject(it)?.optString("userId") }
-                                        val keys = HubApi.publicKeys(baseUrl, token, memberIds)
+                                        val keys = getRecipientKeys(memberIds, enforceVerifiedContacts = true)
                                         require(memberIds.all { keys.containsKey(it) }) { "Channel member encryption key missing hai." }
                                         val envelope = MessageCrypto.encryptText(channelPostText, keys)
                                         HubApi.publishChannelPost(baseUrl, token, channelId, envelope)
