@@ -307,6 +307,11 @@ object HubApi {
     suspend fun statuses(baseUrl: String, token: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/statuses").optJSONArray("statuses") ?: JSONArray()
 
+    suspend fun markStatusViewed(baseUrl: String, token: String, statusId: String) {
+        val safeId = java.net.URLEncoder.encode(statusId, "UTF-8")
+        request(baseUrl, token, "POST", "/v1/statuses/$safeId/view", JSONObject())
+    }
+
     suspend fun pollRealtime(baseUrl: String, token: String, afterEventId: Long): JSONObject {
         val safeCursor = afterEventId.coerceAtLeast(0L)
         return request(baseUrl, token, "GET", "/v1/realtime/poll?after=$safeCursor")
