@@ -135,6 +135,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var contactName by remember { mutableStateOf("") }
     var contactConfirmed by remember { mutableStateOf(false) }
     var showNewContact by remember { mutableStateOf(false) }
+    var showNewGroup by remember { mutableStateOf(false) }
+    var groupName by remember { mutableStateOf("") }
+    var selectedGroupIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var groupIcon by remember { mutableStateOf("👥") }
     var contacts by remember { mutableStateOf(savedHubContacts(vault, userId)) }
     var directoryUsers by remember { mutableStateOf<List<HubContact>>(emptyList()) }
     var statusMediaUri by remember { mutableStateOf<Uri?>(null) }
@@ -554,6 +558,32 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 }
                             }
                         }
+                        val groupChats = chats.filter { it.members.size > 2 }
+                        if (groupChats.isNotEmpty()) {
+                            Divider()
+                            Text("Groups", fontWeight = FontWeight.Bold)
+                            groupChats.forEach { group ->
+                                val title = vault.get("hub_chat_name_${group.id}").orEmpty().ifBlank { "Group • ${group.members.size} members" }
+                                val icon = vault.get("hub_chat_icon_${group.id}").orEmpty().ifBlank { "👥" }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selectedChat?.id == group.id) Color(0x3336BDA9) else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedChat = group
+                                        runAction { loadMessages(group) }
+                                    }
+                                ) {
+                                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(icon, fontSize = 20.sp)
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                            Text("${group.members.size} members", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("Open", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
                         if (showNewContact) {
                             Divider()
                             Text("New Contact", fontWeight = FontWeight.SemiBold)
@@ -607,14 +637,77 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             Button(onClick = { showNewContact = true; contactId = ""; contactName = ""; contactConfirmed = false },
                                 modifier = Modifier.fillMaxWidth()) { Text("＋  New Contact") }
                         }
+                        OutlinedButton(
+                            onClick = { showNewGroup = !showNewGroup; showNewContact = false },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("＋  New Group") }
+                        if (showNewGroup) {
+                            Divider()
+                            Text("Create a private encrypted group", fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = groupName,
+                                onValueChange = { groupName = it.take(48) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Group name") }
+                            )
+                            Text("Group icon", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                listOf("👥", "⭐", "📚", "💬", "🛡️").forEach { icon ->
+                                    FilterChip(selected = groupIcon == icon, onClick = { groupIcon = icon }, label = { Text(icon, fontSize = 18.sp) })
+                                }
+                            }
+                            Text("Select members (maximum 20)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            directoryUsers.forEach { person ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        selectedGroupIds = if (person.id in selectedGroupIds) selectedGroupIds - person.id else selectedGroupIds + person.id
+                                    }.padding(vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = person.id in selectedGroupIds,
+                                        onCheckedChange = { checked ->
+                                            selectedGroupIds = if (checked) selectedGroupIds + person.id else selectedGroupIds - person.id
+                                        },
+                                        enabled = selectedGroupIds.size < 20 || person.id in selectedGroupIds
+                                    )
+                                    Column {
+                                        Text(person.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            Text("${selectedGroupIds.size}/20 members selected", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(
+                                enabled = !busy && groupName.isNotBlank() && selectedGroupIds.isNotEmpty() && selectedGroupIds.size <= 20,
+                                onClick = {
+                                    runAction {
+                                        val ids = selectedGroupIds.toList()
+                                        val id = HubApi.createChat(baseUrl, token, ids)
+                                        vault.put("hub_chat_name_$id", groupName.trim())
+                                        vault.put("hub_chat_icon_$id", groupIcon)
+                                        loadChats()
+                                        selectedChat = HubConversation(id, listOf(userId) + ids, "")
+                                        loadMessages(selectedChat!!)
+                                        groupName = ""; selectedGroupIds = emptySet(); groupIcon = "👥"; showNewGroup = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Create Group") }
+                            TextButton(onClick = { showNewGroup = false; groupName = ""; selectedGroupIds = emptySet() }) { Text("Cancel") }
+                        }
                     }
                 }
 
                 if (selectedChat != null) {
                     Card(shape = RoundedCornerShape(18.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}",
-                                fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            val currentChatTitle = vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty()
+                            Text(
+                                currentChatTitle.ifBlank { "Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}" },
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp
+                            )
                             selectedChat!!.members.filter { it != userId }.forEach { contact ->
                                 val fingerprint = contactFingerprints[contact].orEmpty()
                                 val verified = fingerprint.isNotBlank() && trustRefresh >= 0 &&
