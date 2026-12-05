@@ -25,7 +25,8 @@ internal fun AdvanceChatFeaturesPanel(
     currentDraft: String,
     onDraft: (String) -> Unit,
     onClose: () -> Unit,
-    onIconChanged: (String) -> Unit
+    onIconChanged: (String) -> Unit,
+    onLockChanged: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var settings by remember(chatId) { mutableStateOf(JSONObject()) }
@@ -262,6 +263,7 @@ internal fun AdvanceChatFeaturesPanel(
                 Button(enabled = lockPin.length in 4..8, onClick = {
                     vault.put("hub_chat_lock_pin_" + chatId, lockPin)
                     updateSetting(locked = true)
+                    onLockChanged()
                     lockPin = ""
                     showLockSetup = false
                     status = "Chat PIN encrypted Vault mein save ho gaya."
