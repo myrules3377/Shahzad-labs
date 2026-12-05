@@ -432,6 +432,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             MessageCrypto.ensureKeyPair(vault, userId)
             loadChats()
             loadDirectoryUsers()
+            loadChannels()
             loadStatuses()
         }.onFailure {
             serverConnected = false
