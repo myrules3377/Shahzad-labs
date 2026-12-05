@@ -250,10 +250,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var contactFingerprints by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var trustRefresh by remember { mutableIntStateOf(0) }
     val hubMessageListState = rememberLazyListState()
-    val statusViewerCandidates = remember(contacts, chats) {
-        (contacts + chats.flatMap { chat -> chat.members.filter { it != userId }.map { id ->
-            HubContact(id, contacts.firstOrNull { it.id == id }?.name ?: id)
-        } }).filter { it.id != userId }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    val statusViewerCandidates = remember(contacts) {
+        contacts.filter { it.id != userId }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
     }
 
     val speechRecognizer = remember(context) {
@@ -1538,7 +1536,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 val selected = when (statusVisibility) {
                                     "PRIVATE" -> emptyList()
                                     "SELECTED" -> selectedStatusContactIds.toList()
-                                    else -> (contacts.map { it.id } + chats.flatMap { it.members }).filter { it != userId }.distinct()
+                                    else -> contacts.map { it.id }.filter { it != userId }.distinct()
                                 }
                                 if (statusVisibility == "SELECTED") require(selected.isNotEmpty()) {
                                     "Few ke liye kam az kam ek viewer select karein."
