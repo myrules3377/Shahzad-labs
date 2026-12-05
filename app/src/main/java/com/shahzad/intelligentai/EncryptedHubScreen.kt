@@ -73,7 +73,10 @@ private data class HubUiMessage(
     val text: String,
     val createdAt: String,
     val fileId: String? = null,
-    val fileName: String? = null
+    val fileName: String? = null,
+    val starred: Boolean = false,
+    val readCount: Int = 0,
+    val recipientCount: Int = 0
 )
 private data class HubUiStatus(
     val id: String,
@@ -173,6 +176,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var issueText by remember { mutableStateOf("") }
     var featureFlags by remember { mutableStateOf(JSONObject()) }
     var featureFlagsLoaded by remember { mutableStateOf(false) }
+    var showAdvancedFeatures by remember { mutableStateOf(false) }
+    var onlineUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var typingUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var unlockedChatId by remember { mutableStateOf("") }
+    var chatUnlockInput by remember { mutableStateOf("") }
 
     var refresh by remember { mutableIntStateOf(0) }
     var realtimeTick by remember { mutableIntStateOf(0) }
@@ -308,10 +316,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         chats = (0 until data.length()).mapNotNull { index ->
             val item = data.optJSONObject(index) ?: return@mapNotNull null
             val membersJson = item.optJSONArray("memberIds") ?: JSONArray()
-            HubConversation(item.optString("chatId"),
+            val chatId = item.optString("chatId")
+            HubConversation(chatId,
                 (0 until membersJson.length()).map { membersJson.optString(it) },
                 item.optString("createdAt"), item.optString("chatType", "DIRECT"),
-                item.optString("name"), item.optString("icon", "👥"))
+                item.optString("name"), vault.get("hub_chat_icon_" + chatId).orEmpty().ifBlank { item.optString("icon", "👥") })
         }
     }
 
@@ -364,6 +373,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
     suspend fun loadMessages(chat: HubConversation) {
         val data = HubApi.messages(baseUrl, token, chat.id)
+        runCatching { HubApi.markChatRead(baseUrl, token, chat.id) }
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
         val knownIds = mutableSetOf<String>().apply {
@@ -394,7 +404,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             knownIds.add(id)
             HubUiMessage(id, author, displayText, createdAt,
                 file?.optString("fileId")?.takeIf { it.isNotBlank() },
-                file?.optString("fileName")?.takeIf { it.isNotBlank() })
+                file?.optString("fileName")?.takeIf { it.isNotBlank() },
+                item.optBoolean("starred", false), item.optInt("readCount", 0), item.optInt("recipientCount", 0))
         }
         // Keep older locally backed-up messages beyond the server's 200-message response window.
         vault.put(indexKey, JSONArray(knownIds.toList()).toString())
@@ -444,6 +455,32 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         val chat = selectedChat ?: return@LaunchedEffect
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
             runCatching { loadMessages(chat) }.onFailure { error = it.message ?: "Messages load nahi hue." }
+        }
+    }
+
+    LaunchedEffect(selectedChat?.id) {
+        val chat = selectedChat ?: return@LaunchedEffect
+        unlockedChatId = if (vault.has("hub_chat_lock_pin_" + chat.id)) "" else chat.id
+        chatUnlockInput = ""
+        showAdvancedFeatures = false
+    }
+
+    LaunchedEffect(selectedChat?.id, messageText) {
+        val chat = selectedChat ?: return@LaunchedEffect
+        if (messageText.isNotBlank()) {
+            kotlinx.coroutines.delay(650)
+            runCatching { HubApi.updatePresence(baseUrl, token, chat.id, true) }
+        } else {
+            runCatching { HubApi.updatePresence(baseUrl, token, chat.id, false) }
+        }
+    }
+
+    LaunchedEffect(selectedChat?.id, realtimeTick) {
+        val chat = selectedChat ?: return@LaunchedEffect
+        runCatching {
+            val presence = HubApi.chatPresence(baseUrl, token, chat.id)
+            onlineUserIds = (0 until (presence.optJSONArray("onlineUserIds")?.length() ?: 0)).map { presence.getJSONArray("onlineUserIds").optString(it) }
+            typingUserIds = (0 until (presence.optJSONArray("typingUserIds")?.length() ?: 0)).map { presence.getJSONArray("typingUserIds").optString(it) }
         }
     }
 
@@ -781,6 +818,35 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 currentChatTitle.ifBlank { "Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}" },
                                 fontWeight = FontWeight.Bold, fontSize = 13.sp
                             )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                val otherIds = selectedChat!!.members.filter { it != userId }
+                                Text(
+                                    when {
+                                        otherIds.any { it in typingUserIds } -> "typing…"
+                                        otherIds.any { it in onlineUserIds } -> "online"
+                                        else -> "offline / not active"
+                                    },
+                                    fontSize = 10.sp, color = if (otherIds.any { it in onlineUserIds || it in typingUserIds }) Color(0xFF62DDA7) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedButton(onClick = { showAdvancedFeatures = !showAdvancedFeatures }) {
+                                    Text(if (showAdvancedFeatures) "Hide VIP tools" else "Advance Chat Features")
+                                }
+                            }
+                            if (showAdvancedFeatures) {
+                                AdvanceChatFeaturesPanel(
+                                    vault = vault, baseUrl = baseUrl, token = token, userId = userId,
+                                    chatId = selectedChat!!.id, members = selectedChat!!.members,
+                                    recentMessages = messages.map { it.authorId to it.text },
+                                    currentDraft = messageText,
+                                    onDraft = { messageText = it },
+                                    onClose = { showAdvancedFeatures = false },
+                                    onIconChanged = { icon ->
+                                        selectedChat = selectedChat!!.copy(icon = icon)
+                                        refresh++
+                                    },
+                                    onLockChanged = { unlockedChatId = "" }
+                                )
+                            }
                             selectedChat!!.members.filter { it != userId }.forEach { contact ->
                                 val fingerprint = contactFingerprints[contact].orEmpty()
                                 val verified = fingerprint.isNotBlank() && trustRefresh >= 0 &&
@@ -839,6 +905,23 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                             }
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                                 IconButton(onClick = {
+                                                    runAction {
+                                                        val next = !message.starred
+                                                        HubApi.updateMessageState(baseUrl, token, message.id, starred = next)
+                                                        loadMessages(selectedChat!!)
+                                                    }
+                                                }) {
+                                                    Icon(if (message.starred) Icons.Default.Star else Icons.Default.StarBorder,
+                                                        contentDescription = if (message.starred) "Unsave message" else "Save message",
+                                                        tint = if (message.starred) Color(0xFFFFD58A) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp))
+                                                }
+                                                if (message.authorId == userId) {
+                                                    Text(if (message.readCount > 0) "✓✓" else "✓",
+                                                        color = if (message.readCount > 0) Color(0xFF62DDA7) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        fontSize = 12.sp)
+                                                }
+                                                IconButton(onClick = {
                                                     if (activeSpeechMessageId == message.id) {
                                                         speechEngine.stop()
                                                         activeSpeechMessageId = null
@@ -863,6 +946,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 }
+                                            }
+                                            if (Regex("(?i)(https?://|www\\.)").containsMatchIn(message.text)) {
+                                                val unsafeLink = Regex("(?i)http://|bit\\.ly|tinyurl\\.com|t\\.co/").containsMatchIn(message.text)
+                                                Text(if (unsafeLink) "⚠ Link detected • verify the sender and destination before opening." else "🔗 Link detected • check the domain before opening.",
+                                                    fontSize = 10.sp, color = if (unsafeLink) Color(0xFFFFC66D) else MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             if (!message.fileId.isNullOrBlank()) {
                                                 TextButton(onClick = {
@@ -897,7 +985,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                                             loadMessages(selectedChat!!)
                                                         }
                                                     }) {
-                                                        Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp)); Text("Delete", fontSize = 10.sp)
+                                                        Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp)); Text("Delete for everyone", fontSize = 10.sp)
                                                     }
                                                 }
                                             } else {
@@ -1104,6 +1192,31 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     }) { Text("Submit") }
                 },
                 dismissButton = { TextButton(onClick = { issueTarget = null }) { Text("Cancel") } }
+            )
+        }
+        if (selectedChat != null && vault.has("hub_chat_lock_pin_" + selectedChat!!.id) && unlockedChatId != selectedChat!!.id) {
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Chat locked") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Is chat ko kholne ke liye apna local PIN enter karein.")
+                        OutlinedTextField(chatUnlockInput, { chatUnlockInput = it.filter(Char::isDigit).take(8) },
+                            label = { Text("Chat PIN") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val expected = vault.get("hub_chat_lock_pin_" + selectedChat!!.id).orEmpty()
+                        if (chatUnlockInput == expected) {
+                            unlockedChatId = selectedChat!!.id
+                            chatUnlockInput = ""
+                        } else {
+                            chatUnlockInput = ""
+                            error = "Chat PIN incorrect."
+                        }
+                    }, enabled = chatUnlockInput.length in 4..8) { Text("Unlock chat") }
+                }
             )
         }
         if (reactionTarget != null) {
