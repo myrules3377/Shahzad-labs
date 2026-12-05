@@ -615,7 +615,7 @@ async function handle(req,env) {
     const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(messageId).first();
     if(!row || !(await isMember(db,row.chatId,user.sub))) fail("Message not found.",404);
     if(row.authorId===user.sub) fail("Sender cannot acknowledge their own message.",400);
-    await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP)").bind(messageId,user.sub).run();
+    await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP) WHERE message_user_states.delivered_at IS NULL").bind(messageId,user.sub).run();
     await emit(db,[row.authorId],{type:"message_delivered",chatId:row.chatId,messageId,recipientId:user.sub});
     return json({messageId,delivered:true});
   }
