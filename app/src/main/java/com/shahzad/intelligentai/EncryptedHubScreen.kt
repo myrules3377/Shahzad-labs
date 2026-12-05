@@ -1194,6 +1194,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         when (message.deliveryStatus) { "Pending" -> "Pending"; "Failed" -> "Failed ⚠"; "Delivered" -> "Delivered ✓✓"; else -> "Sent ✓" },
                                                         color = if (message.deliveryStatus == "Failed") Color(0xFFFFA2A2) else AdvanceChatTheme.GoldHighlight,
                                                         fontSize = 9.sp)
+                                                    if (message.deliveryError.isNotBlank()) Text(message.deliveryError, color = Color(0xFFFFA2A2), fontSize = 9.sp, maxLines = 3)
                                                 }
                                                 if (message.authorId == userId) {
                                                     Icon(Icons.Default.DoneAll, contentDescription = "Message delivery status", tint = if (message.readCount > 0) Color(0xFF62DDA7) else AdvanceChatTheme.Gold, modifier = Modifier.size(15.dp))
