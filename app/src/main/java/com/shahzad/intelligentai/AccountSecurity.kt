@@ -447,15 +447,20 @@ fun AuthGatewayScreen(
                                                 val backup = backupResponse.optJSONObject("backup") ?: loginResponse.optJSONObject("privateKeyBackup")
                                                 val localPublicKey = vault.get("hub_rsa_public_" + userId)
                                                 val localPrivateExists = vault.has("hub_rsa_private_" + userId)
-                                                if (!localPrivateExists || localPublicKey != remotePublicKey) {
+                                                if (!localPrivateExists) {
                                                     require(backup != null) {
-                                                        "Is account ka encrypted chat-key backup server par nahi mila. Pehle original phone par new version se login karke backup create karein."
+                                                        "Is account ka encrypted chat-key backup server par nahi mila. Original device par key backup verify karna zaroori hai."
                                                     }
                                                     val restored = MessageCrypto.restorePasswordEncryptedBackup(vault, userId, password.toCharArray(), backup)
                                                     require(restored == remotePublicKey) { "Server public key aur encrypted key backup match nahi karte." }
-                                                } else if (backup == null) {
-                                                    val newBackup = MessageCrypto.createPasswordEncryptedBackup(vault, userId, password.toCharArray())
-                                                    HubApi.saveKeyBackup(serverUrl, centralToken, newBackup)
+                                                } else {
+                                                    require(localPublicKey == remotePublicKey) {
+                                                        "Is device ki existing private chat key server account se match nahi karti. Safety ke liye local key overwrite nahi ki gayi; original device/key backup verify karein."
+                                                    }
+                                                    if (backup == null) {
+                                                        val newBackup = MessageCrypto.createPasswordEncryptedBackup(vault, userId, password.toCharArray())
+                                                        HubApi.saveKeyBackup(serverUrl, centralToken, newBackup)
+                                                    }
                                                 }
                                                 if (hasLocalAccount) LocalAuthStore.login(vault, userId, password.toCharArray())
                                                 else LocalAuthStore.register(vault, userId, remoteUser.optString("displayName").ifBlank { "User" }, password.toCharArray(), photoUri)
