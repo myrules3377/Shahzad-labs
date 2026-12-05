@@ -135,7 +135,9 @@ private data class HubUiStatus(
     val createdAt: String,
     val mediaPath: String? = null,
     val mediaMime: String = "",
-    val mediaName: String = ""
+    val mediaName: String = "",
+    val viewedByMe: Boolean = false,
+    val viewCount: Int = 0
 )
 private data class HubContact(val id: String, val name: String)
 
@@ -1592,11 +1594,20 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                 }
 
-                if (selectedChat == null) {
+                if (selectedChat == null && activeFilter == "Your Status") {
                 Card(Modifier.fillMaxWidth().wrapContentHeight(), shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card), border = AdvanceChatTheme.GoldBorder) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("+ My Status", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
+                        if (!showStatusComposer) {
+                            OutlinedButton(onClick = { showStatusComposer = true }, modifier = Modifier.fillMaxWidth(),
+                                border = AdvanceChatTheme.GoldBorder) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = AdvanceChatTheme.Gold)
+                                Spacer(Modifier.width(6.dp))
+                                Text("+ Add Status", color = AdvanceChatTheme.Gold)
+                            }
+                        }
+                        if (showStatusComposer) {
+                        Text("Create Status", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
                         OutlinedButton(onClick = { statusMediaPicker.launch(arrayOf("image/*", "video/*")) },
                             modifier = Modifier.fillMaxWidth().height(46.dp), enabled = !busy,
                             shape = RoundedCornerShape(22.dp), border = AdvanceChatTheme.GoldBorder,
@@ -1660,6 +1671,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }, modifier = Modifier.fillMaxWidth().height(46.dp)) { Text("Publish Status", color = AdvanceChatTheme.White) }
                         Text("All Viewers sirf saved contacts ko, Only Me sirf aapko, aur Few sirf selected saved contacts ko dikhata hai.",
                             fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
+                        TextButton(onClick = { showStatusComposer = false }) { Text("Cancel", color = AdvanceChatTheme.Gold) }
+                        }
                         if (statuses.isNotEmpty()) {
                             Text("Visible statuses", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.SemiBold)
                             statuses.forEach { status ->
@@ -1667,8 +1680,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     ?: directoryUsers.firstOrNull { it.id == status.ownerId }?.name
                                     ?: status.ownerId
                                 Surface(shape = RoundedCornerShape(14.dp), color = AdvanceChatTheme.Card,
-                                    border = AdvanceChatTheme.GoldBorder,
-                                    modifier = Modifier.fillMaxWidth().clickable { selectedStatusViewer = status }) {
+                                    border = BorderStroke(if (status.viewedByMe) 1.dp else 2.dp,
+                                        if (status.viewedByMe) Color(0xFF806B42) else AdvanceChatTheme.Gold),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        runAction {
+                                            HubApi.markStatusViewed(baseUrl, token, status.id)
+                                            statuses = statuses.map { if (it.id == status.id) it.copy(viewedByMe = true) else it }
+                                            selectedStatusViewer = status.copy(viewedByMe = true)
+                                        }
+                                    }) {
                                     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         if (status.mediaPath != null && status.mediaMime.startsWith("image/")) {
