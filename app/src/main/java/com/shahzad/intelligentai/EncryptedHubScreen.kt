@@ -633,17 +633,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 Modifier.weight(1f).fillMaxWidth().padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Welcome to Advance Chat", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Text("Your VIP ID: $userId", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                Text("Private realtime chat • encrypted messages",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-            }
-            IconButton(onClick = { refresh++; runAction { loadChats(); loadDirectoryUsers(); loadChannels(); loadStatuses(); selectedChat?.let { loadMessages(it) } } }) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh")
-            }
-        }
+
 
         when {
             baseUrl.isBlank() -> HubInfoCard("Server URL missing", "Login screen par apne shared HTTPS server ka URL save karein. Admin backend deploy aur configure kare.")
