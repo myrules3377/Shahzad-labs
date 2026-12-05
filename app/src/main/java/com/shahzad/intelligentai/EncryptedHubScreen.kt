@@ -131,7 +131,7 @@ private fun messageSpeechLocale(text: String): Locale = when {
 }
 
 @Composable
-fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?) {
+fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -616,6 +616,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     }
                 }
             } else {
+                TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text("←", color = Color(0xFFD4B46A), fontSize = 23.sp)
+                }
                 Column(Modifier.weight(1f)) {
                     Text("ADVANCE CHAT", color = Color(0xFFD4B46A), fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.1.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
