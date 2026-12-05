@@ -208,6 +208,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
+    val messageLoadSequence = remember { mutableMapOf<String, Long>() }
+    var saveUnknownVipId by remember { mutableStateOf<String?>(null) }
+    var unknownContactName by remember { mutableStateOf("") }
     var statuses by remember { mutableStateOf<List<HubUiStatus>>(emptyList()) }
     var selectedStatusIds by remember { mutableStateOf("") }
     var selectedStatusContactIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -245,9 +248,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var contactFingerprints by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var trustRefresh by remember { mutableIntStateOf(0) }
     val hubMessageListState = rememberLazyListState()
-    val statusViewerCandidates = remember(directoryUsers, contacts, chats) {
-        (directoryUsers + contacts + chats.flatMap { chat -> chat.members.filter { it != userId }.map { id ->
-            HubContact(id, contacts.firstOrNull { it.id == id }?.name ?: directoryUsers.firstOrNull { it.id == id }?.name ?: id)
+    val statusViewerCandidates = remember(contacts, chats) {
+        (contacts + chats.flatMap { chat -> chat.members.filter { it != userId }.map { id ->
+            HubContact(id, contacts.firstOrNull { it.id == id }?.name ?: id)
         } }).filter { it.id != userId }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
     }
 
@@ -451,7 +454,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
 
     suspend fun loadMessages(chat: HubConversation) {
+        val requestSequence = (messageLoadSequence[chat.id] ?: 0L) + 1L
+        messageLoadSequence[chat.id] = requestSequence
         val data = HubApi.messages(baseUrl, token, chat.id)
+        if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
         runCatching { HubApi.markChatRead(baseUrl, token, chat.id) }
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
@@ -461,9 +467,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             val id = item.optString("messageId")
             if (id.isBlank()) return@mapNotNull null
             if (item.optString("deletedAt").isNotBlank()) {
-                vault.remove("hub_message_envelope_$id")
-                ChatHistoryStore.remove(vault, userId, "hub_$id")
-                knownIds.remove(id)
+                // A server tombstone must not erase locally persisted outgoing messages.
                 return@mapNotNull null
             }
             val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
@@ -484,13 +488,21 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 file?.optString("fileName")?.takeIf { it.isNotBlank() },
                 item.optBoolean("starred", false), readCount, item.optInt("recipientCount", 0),
                 author != userId && item.isNull("myReadAt"),
-                if (author == userId && readCount > 0) "Delivered" else "Sent")
+                when {
+                    author != userId -> "Received"
+                    readCount > 0 -> "Read"
+                    item.optInt("deliveredCount", 0) > 0 -> "Delivered"
+                    else -> "Sent"
+                })
         }
         vault.put(indexKey, JSONArray(knownIds.toList()).toString())
         val pending = loadHubPending(vault, userId, chat.id).map { row ->
             HubUiMessage(row.id, userId, row.text, row.createdAt, deliveryStatus = row.status, deliveryError = row.error)
         }
-        messages = (loaded + pending).distinctBy { it.id }.sortedBy {
+        if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
+        val mergedById = linkedMapOf<String, HubUiMessage>()
+        (pending + messages + loaded).forEach { mergedById[it.id] = it }
+        messages = mergedById.values.sortedBy {
             runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
         }
     }
@@ -606,7 +618,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (chat.id.isBlank() || chat.members.none { it != userId }) {
             error = "Selected conversation ya recipient VIP ID valid nahi hai."; return@send
         }
-        val temporaryId = "local-" + java.util.UUID.randomUUID().toString()
+        val temporaryId = java.util.UUID.randomUUID().toString()
         val createdAt = java.time.Instant.now().toString()
         val pendingRow = HubPendingMessage(temporaryId, outgoingText, createdAt, "Pending")
         saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id) + pendingRow)
@@ -616,13 +628,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             try {
                 val keys = getRecipientKeys(chat.members)
                 val envelope = MessageCrypto.encryptText(outgoingText, keys)
-                val response = HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text")
+                val response = HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text", temporaryId)
                 val serverMessage = response.optJSONObject("message") ?: response
-                val serverId = serverMessage.optString("messageId")
                 val sentAt = serverMessage.optString("createdAt").ifBlank { createdAt }
-                saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).filterNot { it.id == temporaryId })
+                saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
+                    if (it.id == temporaryId) it.copy(status = "Sent", error = "") else it
+                })
                 messages = messages.map { row ->
-                    if (row.id == temporaryId) row.copy(id = serverId.ifBlank { temporaryId }, createdAt = sentAt, deliveryStatus = "Sent", deliveryError = "") else row
+                    if (row.id == temporaryId) row.copy(createdAt = sentAt, deliveryStatus = "Sent", deliveryError = "") else row
                 }
                 if (serverId.isNotBlank()) {
                     val idx = "hub_chat_message_index_${userId}_${chat.id}"
@@ -1191,13 +1204,25 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                 Column(horizontalAlignment = Alignment.End) {
                                                     Text(message.createdAt.take(16), color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
                                                     if (message.authorId == userId) Text(
-                                                        when (message.deliveryStatus) { "Pending" -> "Pending"; "Failed" -> "Failed ⚠"; "Delivered" -> "Delivered ✓✓"; else -> "Sent ✓" },
-                                                        color = if (message.deliveryStatus == "Failed") Color(0xFFFFA2A2) else AdvanceChatTheme.GoldHighlight,
+                                                        when (message.deliveryStatus) {
+                                                            "Pending" -> "Pending"
+                                                            "Failed" -> "Failed ⚠"
+                                                            "Read" -> "✓✓ Read"
+                                                            "Delivered" -> "✓✓ Delivered"
+                                                            else -> "✓ Sent"
+                                                        },
+                                                        color = when (message.deliveryStatus) {
+                                                            "Failed" -> Color(0xFFFFA2A2)
+                                                            "Read" -> Color(0xFF34B7F1)
+                                                            else -> AdvanceChatTheme.GoldHighlight
+                                                        },
                                                         fontSize = 9.sp)
                                                     if (message.deliveryError.isNotBlank()) Text(message.deliveryError, color = Color(0xFFFFA2A2), fontSize = 9.sp, maxLines = 3)
                                                 }
-                                                if (message.authorId == userId) {
-                                                    Icon(Icons.Default.DoneAll, contentDescription = "Message delivery status", tint = if (message.readCount > 0) Color(0xFF62DDA7) else AdvanceChatTheme.Gold, modifier = Modifier.size(15.dp))
+                                                if (message.authorId == userId && message.deliveryStatus in listOf("Delivered", "Read")) {
+                                                    Icon(Icons.Default.DoneAll, contentDescription = "Message delivery status",
+                                                        tint = if (message.deliveryStatus == "Read") Color(0xFF34B7F1) else AdvanceChatTheme.Gold,
+                                                        modifier = Modifier.size(15.dp))
                                                 }
                                                 IconButton(onClick = {
                                                     if (activeSpeechMessageId == message.id) {
@@ -1396,7 +1421,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 val selected = when (statusVisibility) {
                                     "PRIVATE" -> emptyList()
                                     "SELECTED" -> selectedStatusContactIds.toList()
-                                    else -> directoryUsers.map { it.id }
+                                    else -> (contacts.map { it.id } + chats.flatMap { it.members }).filter { it != userId }.distinct()
                                 }
                                 if (statusVisibility == "SELECTED") require(selected.isNotEmpty()) {
                                     "Few ke liye kam az kam ek viewer select karein."
@@ -1418,7 +1443,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 loadStatuses()
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Publish Status") }
-                        Text("All Viewers sab registered users ko, Only Me sirf aapko, aur Few sirf selected contacts ko dikhata hai. Selected contacts ke encryption fingerprints verify karna zaroori hai.",
+                        Text("All Viewers sirf saved contacts aur existing chat members ko, Only Me sirf aapko, aur Few sirf selected saved/chat contacts ko dikhata hai.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (statuses.isNotEmpty()) {
                             Text("Visible statuses", fontWeight = FontWeight.SemiBold)
