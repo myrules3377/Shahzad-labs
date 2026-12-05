@@ -1558,7 +1558,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 loadStatuses()
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Publish Status") }
-                        Text("All Viewers sirf saved contacts aur existing chat members ko, Only Me sirf aapko, aur Few sirf selected saved/chat contacts ko dikhata hai.",
+                        Text("All Viewers sirf saved contacts ko, Only Me sirf aapko, aur Few sirf selected saved contacts ko dikhata hai.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (statuses.isNotEmpty()) {
                             Text("Visible statuses", fontWeight = FontWeight.SemiBold)
