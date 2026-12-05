@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -182,6 +185,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var featureFlags by remember { mutableStateOf(JSONObject()) }
     var featureFlagsLoaded by remember { mutableStateOf(false) }
     var showAdvancedFeatures by remember { mutableStateOf(false) }
+    var showIntro by remember(userId) { mutableStateOf(vault.get("hub_intro_seen_$userId") != "true") }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showHubMenu by remember { mutableStateOf(false) }
+    var showCreateMenu by remember { mutableStateOf(false) }
+    var showCreateContent by remember { mutableStateOf(false) }
     var onlineUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var typingUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var unlockedChatId by remember { mutableStateOf("") }
@@ -573,7 +582,59 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("ADVANCE CHAT", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("VIP ID: $userId", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            }
+            IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = "" }) {
+                Icon(Icons.Default.Search, contentDescription = "Search chats and channels")
+            }
+            Box {
+                IconButton(onClick = { showHubMenu = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Advance Chat menu")
+                }
+                DropdownMenu(expanded = showHubMenu, onDismissRequest = { showHubMenu = false }) {
+                    DropdownMenuItem(text = { Text("Advance Chat") }, onClick = {
+                        showHubMenu = false
+                        showIntro = false
+                        selectedChat = null
+                        selectedChannel = null
+                        showAdvancedFeatures = false
+                        showCreateContent = false
+                    })
+                    DropdownMenuItem(text = { Text("Refresh") }, onClick = {
+                        showHubMenu = false
+                        refresh++
+                        runAction { loadChats(); loadDirectoryUsers(); loadChannels(); loadStatuses(); selectedChat?.let { loadMessages(it) } }
+                    })
+                }
+            }
+        }
+        if (showSearch) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                singleLine = true,
+                placeholder = { Text("Search contacts, chats, groups, channels...") },
+                trailingIcon = { TextButton(onClick = { searchQuery = "" }) { Text("Clear") } }
+            )
+        }
+        if (showIntro) {
+            AdvanceChatWelcomeScreen(onContinue = {
+                vault.put("hub_intro_seen_$userId", "true")
+                showIntro = false
+            })
+        } else {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Welcome to Advance Chat", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 19.sp)
@@ -608,7 +669,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             Text("Abhi koi contact add nahi hua. New Contact dabayein aur registered 7-digit VIP ID search karein.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
-                        contacts.forEach { contact ->
+                        contacts.filter { it.name.contains(searchQuery, ignoreCase = true) || it.id.contains(searchQuery) }.forEach { contact ->
                             val chat = chats.firstOrNull { contact.id in it.members }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -628,7 +689,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 }
                             }
                         }
-                        val groupChats = chats.filter { it.type == "GROUP" || it.members.size > 2 }
+                        val groupChats = chats.filter { it.type == "GROUP" || it.members.size > 2 }.filter { it.name.contains(searchQuery, ignoreCase = true) || it.members.any { member -> member.contains(searchQuery) } }
                         if (groupChats.isNotEmpty()) {
                             Divider()
                             Text("Groups", fontWeight = FontWeight.Bold)
@@ -723,7 +784,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         if (channels.isNotEmpty()) {
                             Divider()
                             Text("Channels", fontWeight = FontWeight.Bold)
-                            channels.forEach { channel ->
+                            channels.filter { it.optString("name").contains(searchQuery, ignoreCase = true) }.forEach { channel ->
                                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier.fillMaxWidth().clickable { selectedChannel = channel; selectedChat = null; runAction { loadChannelPosts(channel) } }) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1150,6 +1211,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     }
                 }
 
+                if (showCreateContent) {
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Create Status", fontWeight = FontWeight.Bold)
@@ -1247,6 +1309,52 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 }
                             }
                         }
+                    }
+                }
+                }
+            }
+        }
+
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color(0xFF164B4A),
+                        border = BorderStroke(1.dp, Color(0x8874D9C9))
+                    ) {
+                        IconButton(onClick = { showCreateMenu = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = "Create new content, group or channel",
+                                tint = Color(0xFFFFD58A))
+                        }
+                    }
+                    DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
+                        DropdownMenuItem(text = { Text("New content") }, onClick = {
+                            showCreateMenu = false
+                            selectedChat = null
+                            selectedChannel = null
+                            showCreateContent = true
+                        })
+                        DropdownMenuItem(text = { Text("New group") }, onClick = {
+                            showCreateMenu = false
+                            selectedChat = null
+                            selectedChannel = null
+                            showNewGroup = true
+                            showNewChannel = false
+                            showNewContact = false
+                        })
+                        DropdownMenuItem(text = { Text("New channel") }, onClick = {
+                            showCreateMenu = false
+                            selectedChat = null
+                            selectedChannel = null
+                            showNewChannel = true
+                            showNewGroup = false
+                            showNewContact = false
+                        })
                     }
                 }
             }
