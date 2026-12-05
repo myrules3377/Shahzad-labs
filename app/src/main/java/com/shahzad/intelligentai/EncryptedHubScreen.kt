@@ -19,6 +19,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -193,6 +196,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var showHubMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf("All") }
+    var activeBottomTab by remember { mutableStateOf("Advance Chat") }
     var showCreateMenu by remember { mutableStateOf(false) }
     var onlineUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var typingUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -691,7 +695,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
                 }
 
-                Card(shape = RoundedCornerShape(18.dp)) {
+                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card), border = AdvanceChatTheme.GoldBorder) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Contacts", fontWeight = FontWeight.Bold)
                         if (contacts.isEmpty()) {
@@ -702,7 +706,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             val chat = chats.firstOrNull { contact.id in it.members }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0x337D6D45)),
+                                color = AdvanceChatTheme.Card, border = AdvanceChatTheme.GoldBorder,
                                 modifier = Modifier.fillMaxWidth().clickable(enabled = chat != null) {
                                     selectedChat = chat
                                     if (chat != null) runAction { loadMessages(chat) }
@@ -959,8 +963,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
                 if (selectedChat != null) {
                     val chatWallpaper = vault.get("hub_chat_wallpaper_" + selectedChat!!.id).orEmpty()
-                    val chatSurface = Color(0xFF0E1F18)
-                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = chatSurface)) {
+                    val chatSurface = AdvanceChatTheme.ChatBackground
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = chatSurface), border = AdvanceChatTheme.GoldBorder) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val customChatWallpaper = vault.get("hub_chat_wallpaper_uri_${selectedChat!!.id}")
                             if (!customChatWallpaper.isNullOrBlank()) {
@@ -1040,8 +1044,21 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     Text("Jump to latest")
                                 }
                             }
-                            Column(Modifier.fillMaxWidth().heightIn(max = 310.dp).verticalScroll(hubMessageScrollState),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.fillMaxWidth().heightIn(max = 310.dp).verticalScroll(hubMessageScrollState).drawBehind {
+                                val ink = AdvanceChatTheme.SecondaryText.copy(alpha = 0.075f)
+                                val step = 76.dp.toPx()
+                                var x = 18f
+                                while (x < size.width) {
+                                    var y = 18f
+                                    while (y < size.height) {
+                                        drawCircle(color = ink, radius = 11.dp.toPx(), center = Offset(x, y), style = Stroke(width = 1.dp.toPx()))
+                                        drawLine(ink, Offset(x - 8.dp.toPx(), y + 16.dp.toPx()), Offset(x + 8.dp.toPx(), y + 16.dp.toPx()), strokeWidth = 1.dp.toPx())
+                                        drawLine(ink, Offset(x - 5.dp.toPx(), y + 20.dp.toPx()), Offset(x + 5.dp.toPx(), y + 20.dp.toPx()), strokeWidth = 1.dp.toPx())
+                                        y += step
+                                    }
+                                    x += step
+                                }
+                            }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 messages.forEach { message ->
                                     Surface(
                                         color = if (message.authorId == userId) AdvanceChatTheme.OutgoingBubble else AdvanceChatTheme.IncomingBubble,
@@ -1344,12 +1361,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 Box {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0xFFD4B46A),
-                        border = BorderStroke(1.dp, Color(0xFF7D6D45))
+                        color = AdvanceChatTheme.Card,
+                        border = AdvanceChatTheme.GoldBorder
                     ) {
                         IconButton(onClick = { showCreateMenu = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Add, contentDescription = "Create new content, group or channel",
-                                tint = Color(0xFF11221C))
+                                tint = AdvanceChatTheme.GoldHighlight)
                         }
                     }
                     DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
@@ -1495,7 +1512,7 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
         Triple("⏰", "Reminder detection", "Chat mein likhe deadlines aur action items."),
         Triple("🎨", "Appearance & spaces", "Custom wallpapers/icons, groups aur channels.")
     )
-    val accents = listOf(Color(0xFF1B342A), Color(0xFF20382E), Color(0xFF172C23), Color(0xFF263A2B))
+    val accents = listOf(AdvanceChatTheme.Card)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1503,15 +1520,15 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
         Text("ADVANCE CHAT", color = Color(0xFFD4B46A), fontSize = 23.sp, fontWeight = FontWeight.Black)
         Text("20 VIP features • private conversations • connected workspace",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        features.chunked(2).forEachIndexed { rowIndex, row ->
+        features.take(9).chunked(3).forEachIndexed { rowIndex, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 row.forEachIndexed { columnIndex, item ->
-                    val accent = accents[(rowIndex * 2 + columnIndex) % accents.size]
+                    val accent = accents[0]
                     Surface(
-                        modifier = Modifier.weight(1f).heightIn(min = 100.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 104.dp),
                         shape = RoundedCornerShape(15.dp),
                         color = accent,
-                        border = BorderStroke(1.dp, Color(0xFF7D6D45))
+                        border = AdvanceChatTheme.GoldBorder
                     ) {
                         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(item.first, fontSize = 21.sp)
@@ -1522,12 +1539,12 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
                         }
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (row.size < 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Button(onClick = onContinue, enabled = true, modifier = Modifier.fillMaxWidth().height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4B46A), contentColor = Color(0xFF11221C))) {
+        OutlinedButton(onClick = onContinue, enabled = true, modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp), border = AdvanceChatTheme.GoldBorder,
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = AdvanceChatTheme.Card, contentColor = AdvanceChatTheme.GoldHighlight)) {
             Text("Continue", fontWeight = FontWeight.Black, fontSize = 16.sp)
         }
         Text("AI actions require a configured Gemini API key. Online chat requires an active account and server connection.",
