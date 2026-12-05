@@ -115,7 +115,7 @@ internal fun AdvanceChatFeaturesPanel(
             "ask" -> "Answer the user's question using only the chat context. If context does not contain the answer, say so."
             else -> "Help with this chat context in Roman Urdu."
         }
-        val draft = if (pendingAiAction == "polish" || pendingAiAction == "ask") aiPrompt.ifBlank { currentDraft } else currentDraft
+        val draft = if (pendingAiAction == "polish" || pendingAiAction == "ask" || pendingAiAction == "file") aiPrompt.ifBlank { currentDraft } else currentDraft
         val prompt = actionPrompt + "\n\nUSER DRAFT / QUESTION:\n" + draft + "\n\nCHAT CONTEXT:\n" + contextText
         showAiConsent = false
         aiBusy = true
