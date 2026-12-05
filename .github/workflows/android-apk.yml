@@ -1,4 +1,5 @@
 name: Android APK
+# Re-run build for the latest Advance Chat UI commits.
 
 on:
   push:
