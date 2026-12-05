@@ -504,7 +504,7 @@ async function handle(req,env) {
     if(Object.prototype.hasOwnProperty.call(b,"disappearingSeconds")) await requireFeature("chat_disappearing");
     const allowed=["pinned","mutedUntil","locked","disappearingSeconds"];
     if(!allowed.some(k=>Object.prototype.hasOwnProperty.call(b,k))) fail("No supported chat setting supplied.",400);
-    const current=await db.prepare("SELECT pinned,muted_until AS mutedUntil,locked,disappearing_seconds AS disappearingSeconds FROM chat_user_settings WHERE chat_id=? AND user_id=?").bind(chatId,user.sub).first();
+    const current=await db.prepare("SELECT settings.pinned,settings.muted_until AS mutedUntil,settings.locked,chats.disappearing_seconds AS disappearingSeconds FROM chats LEFT JOIN chat_user_settings settings ON settings.chat_id=chats.chat_id AND settings.user_id=? WHERE chats.chat_id=?").bind(user.sub,chatId).first();
     const next={pinned:current?.pinned || 0,mutedUntil:current?.mutedUntil || null,locked:current?.locked || 0,disappearingSeconds:current?.disappearingSeconds || 0};
     if(Object.prototype.hasOwnProperty.call(b,"pinned")) next.pinned=b.pinned?1:0;
     if(Object.prototype.hasOwnProperty.call(b,"mutedUntil")) next.mutedUntil=b.mutedUntil ? String(b.mutedUntil).slice(0,40) : null;
