@@ -281,6 +281,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var searchQuery by remember { mutableStateOf("") }
     var showHubMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
+    var showRenameContactDialog by remember { mutableStateOf(false) }
+    var renameContactName by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("All") }
     var activeBottomTab by remember { mutableStateOf("Chat") }
     var showHubHistory by remember { mutableStateOf(false) }
@@ -452,6 +454,20 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             val row = data.optJSONObject(index) ?: return@mapNotNull null
             HubContact(row.optString("userId"), row.optString("displayName").ifBlank { "User" })
         }.filter { it.id != userId }
+    }
+
+    LaunchedEffect(contactId, baseUrl, token) {
+        if (contactId.length != 7 || contactId == userId || token.isBlank()) return@LaunchedEffect
+        kotlinx.coroutines.delay(250)
+        runCatching { HubApi.searchUsers(baseUrl, token, contactId) }
+            .onSuccess { results ->
+                val match = (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+                    .firstOrNull { it.optString("userId") == contactId }
+                if (match != null) {
+                    contactName = match.optString("displayName").ifBlank { "User" }
+                    contactConfirmed = true
+                }
+            }
     }
 
     suspend fun loadChats() {
@@ -876,7 +892,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
 
     CompositionLocalProvider(LocalContentColor provides AdvanceChatTheme.White) {
-    Column(Modifier.fillMaxSize().background(
+    Column(Modifier.fillMaxSize().imePadding().background(
         Brush.verticalGradient(listOf(AdvanceChatTheme.BackgroundTop, AdvanceChatTheme.BackgroundBottom))
     )) {
         Row(
@@ -884,6 +900,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selectedChat != null) {
+                val headerVip = selectedChat!!.members.firstOrNull { it != userId }
+                val headerName = headerVip?.let { vip ->
+                    contacts.firstOrNull { it.id == vip }?.name
+                        ?: directoryUsers.firstOrNull { it.id == vip }?.name
+                }
                 TextButton(onClick = { selectedChat = null; showAdvancedFeatures = false; messageText = "" },
                     contentPadding = PaddingValues(horizontal = 5.dp)) {
                     Text("←", color = AdvanceChatTheme.Gold, fontSize = 25.sp)
@@ -891,38 +912,40 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 Surface(modifier = Modifier.size(40.dp), shape = RoundedCornerShape(50),
                     color = Color(0xFF132620), border = BorderStroke(1.5.dp, AdvanceChatTheme.Gold)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text("A", color = AdvanceChatTheme.GoldHighlight, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                        Text((headerName?.take(1) ?: "A").uppercase(), color = AdvanceChatTheme.GoldHighlight, fontSize = 17.sp, fontWeight = FontWeight.Black)
                     }
                 }
                 Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                    val headerVip = selectedChat!!.members.firstOrNull { it != userId }
-                    val headerName = headerVip?.let { vip -> contacts.firstOrNull { it.id == vip }?.name }
                     Text(selectedChat!!.name.ifBlank { headerName ?: if (headerVip != null) "Unknown / Unsaved" else "VIP Contact" },
-                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    val headerVipId = selectedChat!!.members.firstOrNull { it != userId }.orEmpty()
+                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                    val headerVipId = headerVip.orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("VIP ID: $headerVipId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
-                        if (headerVipId.isNotBlank()) TextButton(
-                            onClick = { clipboard.setText(AnnotatedString(headerVipId)); Toast.makeText(context, "VIP ID copied", Toast.LENGTH_SHORT).show() },
-                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                        ) { Text("Copy VIP ID", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp) }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            when {
+                                headerVipId in typingUserIds -> "Typing…"
+                                headerVipId in onlineUserIds -> "Online"
+                                serverConnected -> "Offline"
+                                else -> "Connecting..."
+                            },
+                            color = if (headerVipId in onlineUserIds || headerVipId in typingUserIds) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText,
+                            fontSize = 9.sp
+                        )
                     }
-                    Text(
-                        when {
-                            headerVipId in typingUserIds -> "Typing…"
-                            headerVipId in onlineUserIds -> "Online"
-                            serverConnected -> "Offline"
-                            else -> "Connecting..."
-                        },
-                        color = if (headerVipId in onlineUserIds || headerVipId in typingUserIds) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText,
-                        fontSize = 9.sp
-                    )
                 }
                 IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Call, contentDescription = "Call", tint = AdvanceChatTheme.Gold) }
                 IconButton(onClick = { Toast.makeText(context, "Video calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Videocam, contentDescription = "Video call", tint = AdvanceChatTheme.Gold) }
                 Box {
                     IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Chat options", tint = AdvanceChatTheme.Gold) }
                     DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
+                        DropdownMenuItem(text = { Text("Edit Contact Name", color = AdvanceChatTheme.White) }, onClick = {
+                            showChatMenu = false
+                            val vip = selectedChat?.members?.firstOrNull { it != userId }.orEmpty()
+                            renameContactName = contacts.firstOrNull { it.id == vip }?.name
+                                ?: directoryUsers.firstOrNull { it.id == vip }?.name.orEmpty()
+                            showRenameContactDialog = vip.isNotBlank()
+                        })
                         DropdownMenuItem(text = { Text("Summarize Chat", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Translate Messages", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Mute Notifications", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
@@ -995,7 +1018,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             })
         } else {
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (selectedChat == null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(if (selectedChat == null) 12.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
@@ -1037,7 +1062,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                         val unknownChats = chats.filter { chat ->
                             chat.type == "DIRECT" && chat.members.any { member -> member != userId && contacts.none { it.id == member } }
-                        }.filter { activeFilter == "All" || activeFilter == "Contacts" }
+                        }.distinctBy { chat -> chat.members.filter { it != userId }.sorted().joinToString(":") }
+                            .filter { activeFilter == "All" || activeFilter == "Contacts" }
                             .filter { chat -> chat.members.any { it.contains(searchQuery) } || "unknown unsaved".contains(searchQuery, ignoreCase = true) }
                         unknownChats.forEach { chat ->
                             val vip = chat.members.firstOrNull { it != userId }.orEmpty()
@@ -1743,6 +1769,42 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 }
             }
         }
+        }
+
+        if (showRenameContactDialog) {
+            val renameVipId = selectedChat?.members?.firstOrNull { it != userId }.orEmpty()
+            AlertDialog(
+                onDismissRequest = { showRenameContactDialog = false },
+                title = { Text("Edit Contact Name") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Yeh naam sirf aapke account ke contacts mein save hoga.")
+                        OutlinedTextField(
+                            value = renameContactName,
+                            onValueChange = { renameContactName = it.take(60) },
+                            singleLine = true,
+                            label = { Text("Contact name") }
+                        )
+                        Text("VIP ID: $renameVipId", fontSize = 11.sp, color = AdvanceChatTheme.SecondaryText)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = renameVipId.isNotBlank() && renameContactName.trim().length >= 2 && !busy,
+                        onClick = {
+                            val name = renameContactName.trim()
+                            val updated = (contacts.filterNot { it.id == renameVipId } + HubContact(renameVipId, name))
+                            contacts = updated
+                            saveHubContacts(vault, userId, updated)
+                            showRenameContactDialog = false
+                            runAction { HubApi.saveContact(baseUrl, token, renameVipId, name) }
+                        }
+                    ) { Text("Save") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRenameContactDialog = false }) { Text("Cancel") }
+                }
+            )
         }
 
         if (showStatusPicker) {
