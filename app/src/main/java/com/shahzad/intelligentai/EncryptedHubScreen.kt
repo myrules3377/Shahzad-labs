@@ -1218,7 +1218,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }
                             }
                             }
-                            }
                             OutlinedTextField(
                                 value = messageText, onValueChange = { messageText = it },
                                 modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
