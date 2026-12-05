@@ -819,6 +819,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                     }
                     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = chatSurface)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val customChatWallpaper = vault.get("hub_chat_wallpaper_uri_${selectedChat!!.id}")
+                            if (!customChatWallpaper.isNullOrBlank()) {
+                                AsyncImage(model = Uri.parse(customChatWallpaper), contentDescription = "Custom chat wallpaper",
+                                    modifier = Modifier.fillMaxWidth().height(88.dp), contentScale = ContentScale.Crop)
+                            }
                             val currentChatTitle = selectedChat!!.name.ifBlank { vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty() }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(selectedChat!!.icon, fontSize = 20.sp)
@@ -927,7 +932,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                                         modifier = Modifier.size(18.dp))
                                                 }
                                                 if (message.authorId == userId) {
-                                                    Text(if (message.readCount > 0) "✓✓" else "✓",
+                                                    Text(if (message.recipientCount > 0 && message.readCount >= message.recipientCount) "✓✓" else "✓",
                                                         color = if (message.readCount > 0) Color(0xFF62DDA7) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         fontSize = 12.sp)
                                                 }
