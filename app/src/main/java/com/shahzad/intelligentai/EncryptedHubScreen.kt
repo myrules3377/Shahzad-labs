@@ -76,6 +76,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
@@ -210,6 +211,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var statuses by remember { mutableStateOf<List<HubUiStatus>>(emptyList()) }
     var selectedStatusIds by remember { mutableStateOf("") }
     var selectedStatusContactIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showStatusPicker by remember { mutableStateOf(false) }
+    var statusViewerSearch by remember { mutableStateOf("") }
+    var selectedStatusViewer by remember { mutableStateOf<HubUiStatus?>(null) }
     var statusText by remember { mutableStateOf("") }
     var statusVisibility by remember { mutableStateOf("ALL") }
     var visibilityMenu by remember { mutableStateOf(false) }
@@ -241,6 +245,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var contactFingerprints by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var trustRefresh by remember { mutableIntStateOf(0) }
     val hubMessageListState = rememberLazyListState()
+    val statusViewerCandidates = remember(directoryUsers, contacts, chats) {
+        (directoryUsers + contacts + chats.flatMap { chat -> chat.members.filter { it != userId }.map { id ->
+            HubContact(id, contacts.firstOrNull { it.id == id }?.name ?: directoryUsers.firstOrNull { it.id == id }?.name ?: id)
+        } }).filter { it.id != userId }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }
 
     val speechRecognizer = remember(context) {
         if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
@@ -521,6 +530,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }.onFailure {
             serverConnected = false
             error = it.message ?: "Backend connect nahi hua."
+        }
+    }
+
+    LaunchedEffect(realtimeTick) {
+        if (realtimeTick > 0 && baseUrl.isNotBlank() && token.isNotBlank()) {
+            runCatching { loadChats(); loadStatuses() }
         }
     }
 
@@ -1173,7 +1188,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         tint = if (message.starred) Color(0xFFFFD58A) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(18.dp))
                                                 }
-                                                Text(message.createdAt.take(16), color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
+                                                Column(horizontalAlignment = Alignment.End) {
+                                                    Text(message.createdAt.take(16), color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
+                                                    if (message.authorId == userId) Text(
+                                                        when (message.deliveryStatus) { "Pending" -> "Pending"; "Failed" -> "Failed ⚠"; "Delivered" -> "Delivered ✓✓"; else -> "Sent ✓" },
+                                                        color = if (message.deliveryStatus == "Failed") Color(0xFFFFA2A2) else AdvanceChatTheme.GoldHighlight,
+                                                        fontSize = 9.sp)
+                                                }
                                                 if (message.authorId == userId) {
                                                     Icon(Icons.Default.DoneAll, contentDescription = "Message delivery status", tint = if (message.readCount > 0) Color(0xFF62DDA7) else AdvanceChatTheme.Gold, modifier = Modifier.size(15.dp))
                                                 }
@@ -1357,24 +1378,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = statusVisibility == code, onClick = {
                                     statusVisibility = code
-                                    selectedStatusContactIds = emptySet()
+                                    if (code != "SELECTED") selectedStatusContactIds = emptySet()
+                                    else showStatusPicker = true
                                 })
                                 Text(label)
                             }
                         }
                         if (statusVisibility == "SELECTED") {
-                            Text("Choose viewers by name and VIP ID", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                            if (directoryUsers.isEmpty()) Text("No other registered users were found.", fontSize = 11.sp)
-                            contacts.forEach { person ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = person.id in selectedStatusContactIds, onCheckedChange = { checked ->
-                                        selectedStatusContactIds = if (checked) selectedStatusContactIds + person.id else selectedStatusContactIds - person.id
-                                    })
-                                    Column(Modifier.weight(1f)) {
-                                        Text(person.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
+                            OutlinedButton(onClick = { showStatusPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Choose viewers • ${selectedStatusContactIds.size} selected")
                             }
                         }
                         Button(enabled = (statusText.isNotBlank() || statusMediaUri != null) && !busy &&
@@ -1413,20 +1425,25 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 val ownerName = contacts.firstOrNull { it.id == status.ownerId }?.name
                                     ?: directoryUsers.firstOrNull { it.id == status.ownerId }?.name
                                     ?: status.ownerId
-                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        Text(if (status.ownerId == userId) "YOUR STATUS" else "STATUS • $ownerName",
-                                            fontSize = 9.sp, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = AdvanceChatTheme.GoldBorder,
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedStatusViewer = status }) {
+                                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         if (status.mediaPath != null && status.mediaMime.startsWith("image/")) {
-                                            AsyncImage(model = File(status.mediaPath), contentDescription = status.mediaName,
-                                                modifier = Modifier.fillMaxWidth().heightIn(max = 250.dp), contentScale = ContentScale.Crop)
-                                        } else if (status.mediaPath != null && status.mediaMime.startsWith("video/")) {
-                                            HubStatusVideo(status.mediaPath)
+                                            AsyncImage(model = File(status.mediaPath), contentDescription = "Status preview",
+                                                modifier = Modifier.size(58.dp), contentScale = ContentScale.Crop)
+                                        } else Box(Modifier.size(58.dp).background(Color(0xFF172B21), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                            Text(if (status.mediaMime.startsWith("video/")) "▶" else "Aa", color = AdvanceChatTheme.GoldHighlight, fontSize = 22.sp)
                                         }
-                                        if (status.mediaName.isNotBlank()) Text(status.mediaName, fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        if (status.text.isNotBlank()) Text(status.text, fontSize = 12.sp)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(if (status.ownerId == userId) "YOUR STATUS" else "STATUS • $ownerName",
+                                                fontSize = 10.sp, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                                            Text(status.text.ifBlank { status.mediaName.ifBlank { "Media status" } }.take(90),
+                                                fontSize = 12.sp, maxLines = 2, color = MaterialTheme.colorScheme.onSurface)
+                                            Text(status.createdAt.take(16), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Text("›", color = AdvanceChatTheme.Gold, fontSize = 22.sp)
                                     }
                                 }
                             }
@@ -1505,6 +1522,57 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
         }
 
+        if (showStatusPicker) {
+            AlertDialog(
+                onDismissRequest = { showStatusPicker = false },
+                title = { Text("Choose status viewers") },
+                text = {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(statusViewerSearch, { statusViewerSearch = it }, modifier = Modifier.fillMaxWidth(),
+                            singleLine = true, label = { Text("Search name or VIP ID") })
+                        LazyColumn {
+                            items(statusViewerCandidates.filter { it.name.contains(statusViewerSearch, true) || it.id.contains(statusViewerSearch) }) { person ->
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    selectedStatusContactIds = if (person.id in selectedStatusContactIds) selectedStatusContactIds - person.id else selectedStatusContactIds + person.id
+                                }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = person.id in selectedStatusContactIds, onCheckedChange = { checked ->
+                                        selectedStatusContactIds = if (checked) selectedStatusContactIds + person.id else selectedStatusContactIds - person.id
+                                    })
+                                    Column(Modifier.weight(1f)) {
+                                        Text(person.name, fontWeight = FontWeight.SemiBold)
+                                        Text("VIP ID: ${person.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showStatusPicker = false; statusViewerSearch = "" }) { Text("Done (${selectedStatusContactIds.size})") } },
+                dismissButton = { TextButton(onClick = { showStatusPicker = false }) { Text("Close") } }
+            )
+        }
+        selectedStatusViewer?.let { status ->
+            Dialog(onDismissRequest = { selectedStatusViewer = null }) {
+                Surface(Modifier.fillMaxSize(), color = Color(0xFF07150F), shape = RoundedCornerShape(16.dp),
+                    border = AdvanceChatTheme.GoldBorder) {
+                    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (status.ownerId == userId) "Your Status" else "Status • ${status.ownerId}",
+                                modifier = Modifier.weight(1f), color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { selectedStatusViewer = null }) { Text("Close") }
+                        }
+                        if (status.mediaPath != null && status.mediaMime.startsWith("image/")) {
+                            AsyncImage(model = File(status.mediaPath), contentDescription = status.mediaName,
+                                modifier = Modifier.fillMaxWidth().weight(1f), contentScale = ContentScale.Fit)
+                        } else if (status.mediaPath != null && status.mediaMime.startsWith("video/")) {
+                            HubStatusVideo(status.mediaPath)
+                        } else Spacer(Modifier.weight(1f))
+                        if (status.text.isNotBlank()) Text(status.text, color = Color.White, fontSize = 16.sp)
+                        Text(status.createdAt, color = Color.LightGray, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
         if (issueTarget != null) {
             AlertDialog(
                 onDismissRequest = { issueTarget = null; issueText = "" },
