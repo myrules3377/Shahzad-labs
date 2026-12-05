@@ -287,7 +287,7 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
-  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_reports:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
+  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? true : stored==="true";
@@ -482,6 +482,12 @@ async function handle(req,env) {
       return json({post:{postId,channelId,authorId:user.sub,envelope,createdAt:new Date().toISOString()}},201);
     }
   }
+  if(path==="/v1/chat-settings" && method==="GET") {
+    const chatId=String(url.searchParams.get("chatId") || "");
+    if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const row=await db.prepare("SELECT pinned,muted_until AS mutedUntil,locked,disappearing_seconds AS disappearingSeconds FROM chat_user_settings WHERE chat_id=? AND user_id=?").bind(chatId,user.sub).first();
+    return json({chatId,pinned:!!row?.pinned,mutedUntil:row?.mutedUntil || null,locked:!!row?.locked,disappearingSeconds:Number(row?.disappearingSeconds || 0)});
+  }
   if(path==="/v1/chat-settings" && method==="POST") {
     const b=await bodyJson(req), chatId=String(b.chatId || "");
     if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
@@ -499,6 +505,63 @@ async function handle(req,env) {
     }
     await db.prepare("INSERT INTO chat_user_settings(chat_id,user_id,pinned,muted_until,locked,disappearing_seconds) VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET pinned=excluded.pinned,muted_until=excluded.muted_until,locked=excluded.locked,disappearing_seconds=excluded.disappearing_seconds,updated_at=CURRENT_TIMESTAMP").bind(chatId,user.sub,next.pinned,next.mutedUntil,next.locked,next.disappearingSeconds).run();
     return json({chatId,...next});
+  }
+  if(path==="/v1/chat-presence" && method==="POST") {
+    await requireFeature("chat_presence");
+    const b=await bodyJson(req), chatId=String(b.chatId || "");
+    if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const typing=b.typing===true;
+    await db.prepare("INSERT INTO chat_presence(chat_id,user_id,typing_until,online_until,updated_at) VALUES(?,?,CASE WHEN ?=1 THEN datetime('now','+8 seconds') ELSE NULL END,datetime('now','+90 seconds'),CURRENT_TIMESTAMP) ON CONFLICT(chat_id,user_id) DO UPDATE SET typing_until=CASE WHEN ?=1 THEN datetime('now','+8 seconds') ELSE NULL END,online_until=datetime('now','+90 seconds'),updated_at=CURRENT_TIMESTAMP").bind(chatId,user.sub,typing?1:0,typing?1:0).run();
+    if(typing) await emit(db,(await chatMembers(db,chatId)).filter(id=>id!==user.sub),{type:"typing",chatId,userId:user.sub,typing:true});
+    return json({updated:true,typing});
+  }
+  if(path==="/v1/chat-presence" && method==="GET") {
+    await requireFeature("chat_presence");
+    const chatId=String(url.searchParams.get("chatId") || "");
+    if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const rows=await db.prepare("SELECT user_id AS userId,typing_until AS typingUntil,online_until AS onlineUntil FROM chat_presence WHERE chat_id=? AND user_id<>? AND datetime(online_until)>CURRENT_TIMESTAMP").bind(chatId,user.sub).all();
+    const active=rows.results || [];
+    return json({onlineUserIds:active.map(x=>x.userId),typingUserIds:active.filter(x=>x.typingUntil && Date.parse(x.typingUntil.replace(" ","T")+"Z")>Date.now()).map(x=>x.userId)});
+  }
+  if(path==="/v1/chat-blocks" && method==="GET") {
+    const rows=await db.prepare("SELECT b.blocked_user_id AS userId,u.display_name AS displayName,b.created_at AS createdAt FROM blocked_users b LEFT JOIN users u ON u.user_id=b.blocked_user_id WHERE b.blocker_id=? ORDER BY b.created_at DESC").bind(user.sub).all();
+    return json({blockedUsers:rows.results || []});
+  }
+  if(path==="/v1/chat-blocks" && method==="POST") {
+    await requireFeature("chat_blocking");
+    const b=await bodyJson(req), target=String(b.targetUserId || ""), chatId=String(b.chatId || "");
+    if(!validId(target) || target===user.sub) fail("Valid contact ID required.",400);
+    if(chatId && (!(await isMember(db,chatId,user.sub)) || !(await isMember(db,chatId,target)))) fail("Both users must belong to this chat.",403);
+    if(!(await db.prepare("SELECT 1 AS yes FROM users WHERE user_id=?").bind(target).first())) fail("Contact not found.",404);
+    await db.prepare("INSERT INTO blocked_users(blocker_id,blocked_user_id) VALUES(?,?) ON CONFLICT(blocker_id,blocked_user_id) DO NOTHING").bind(user.sub,target).run();
+    return json({blocked:true,targetUserId:target});
+  }
+  let unblockMatch=path.match(/^\/v1\/chat-blocks\/(\d{7})$/);
+  if(unblockMatch && method==="DELETE") {
+    await db.prepare("DELETE FROM blocked_users WHERE blocker_id=? AND blocked_user_id=?").bind(user.sub,unblockMatch[1]).run();
+    return json({blocked:false,targetUserId:unblockMatch[1]});
+  }
+  if(path==="/v1/chat-reports" && method==="POST") {
+    await requireFeature("chat_reports");
+    const b=await bodyJson(req), target=String(b.targetUserId || ""), chatId=String(b.chatId || ""), reason=String(b.reason || "").trim().slice(0,500);
+    if(!validId(target) || target===user.sub || reason.length<3) fail("Valid target and report reason required.",400);
+    if(chatId && (!(await isMember(db,chatId,user.sub)) || !(await isMember(db,chatId,target)))) fail("Both users must belong to this chat.",403);
+    if(!(await db.prepare("SELECT 1 AS yes FROM users WHERE user_id=?").bind(target).first())) fail("Contact not found.",404);
+    const reportId=randomId();
+    await db.prepare("INSERT INTO chat_reports(report_id,reporter_id,target_user_id,chat_id,reason) VALUES(?,?,?,?,?)").bind(reportId,user.sub,target,chatId || null,reason).run();
+    await audit(db,user.sub,"chat_user_reported",target,"User submitted a report","chat-safety");
+    return json({reported:true,reportId},201);
+  }
+  let chatReadMatch=path.match(/^\/v1\/chats\/([^/]+)\/read$/);
+  if(chatReadMatch && method==="POST") {
+    await requireFeature("chat_read_receipts");
+    const chatId=decodeURIComponent(chatReadMatch[1]);
+    if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    await db.prepare("UPDATE message_user_states SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE user_id=? AND message_id IN (SELECT message_id FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL)").bind(user.sub,chatId,user.sub).run();
+    await db.prepare("INSERT OR IGNORE INTO message_user_states(message_id,user_id,read_at) SELECT message_id,?,CURRENT_TIMESTAMP FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(user.sub,chatId,user.sub).run();
+    const authors=await db.prepare("SELECT DISTINCT author_id AS authorId FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(chatId,user.sub).all();
+    await emit(db,(authors.results || []).map(x=>x.authorId),{type:"chat_read",chatId,readerId:user.sub});
+    return json({read:true,chatId});
   }
   if(path==="/v1/messages/state" && method==="POST") {
     const b=await bodyJson(req), messageId=String(b.messageId || "");
@@ -546,7 +609,7 @@ async function handle(req,env) {
   m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
   if(m && method==="GET") {
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
-    const rows=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt FROM messages WHERE chat_id=? ORDER BY created_at DESC LIMIT 200").bind(chatId).all();
+    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS authorId,m.envelope_json AS envelopeJson,m.drive_file_id AS driveFileId,m.message_type AS messageType,m.created_at AS createdAt,m.edited_at AS editedAt,m.deleted_at AS deletedAt,m.expires_at AS expiresAt,(SELECT COUNT(*) FROM message_user_states rs WHERE rs.message_id=m.message_id AND rs.read_at IS NOT NULL AND rs.user_id<>m.author_id) AS readCount,(SELECT COUNT(*) FROM chat_members rc WHERE rc.chat_id=m.chat_id AND rc.user_id<>m.author_id) AS recipientCount,(SELECT starred FROM message_user_states ss WHERE ss.message_id=m.message_id AND ss.user_id=?) AS starred FROM messages m WHERE m.chat_id=? AND (m.expires_at IS NULL OR datetime(m.expires_at)>CURRENT_TIMESTAMP) ORDER BY m.created_at DESC LIMIT 200").bind(user.sub,chatId).all();
     const messages=[];
     for(const row of (rows.results || []).reverse()) {
       let envelope=null;
@@ -554,7 +617,7 @@ async function handle(req,env) {
         if(row.envelopeJson) envelope=JSON.parse(row.envelopeJson);
         else if(row.driveFileId) envelope=JSON.parse(fromUtf8(await driveRead(db,env,row.driveFileId)));
       }
-      messages.push({messageId:row.messageId,chatId:row.chatId,authorId:row.authorId,driveFileId:row.driveFileId,envelope,envelopeVersion:Number(envelope?.version || 1),messageType:row.messageType,createdAt:row.createdAt,editedAt:row.editedAt,deletedAt:row.deletedAt});
+      messages.push({messageId:row.messageId,chatId:row.chatId,authorId:row.authorId,driveFileId:row.driveFileId,envelope,envelopeVersion:Number(envelope?.version || 1),messageType:row.messageType,createdAt:row.createdAt,editedAt:row.editedAt,deletedAt:row.deletedAt,expiresAt:row.expiresAt,readCount:Number(row.readCount || 0),recipientCount:Number(row.recipientCount || 0),starred:!!row.starred});
     }
     return json({messages});
   }
@@ -572,7 +635,10 @@ async function handle(req,env) {
     if(type==="video" || type.startsWith("video/")) await requireFeature("videos_send");
     if(type==="audio" || type==="voice" || type.startsWith("audio/")) await requireFeature("audio_voice_send");
     if(type==="file" || type==="attachment") await requireFeature("files_attachments");
-    await db.prepare("INSERT INTO messages(message_id,chat_id,author_id,envelope_json,message_type) VALUES(?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type).run();
+    const expiry=await db.prepare("SELECT disappearing_seconds FROM chat_user_settings WHERE chat_id=? AND user_id=?").bind(chatId,user.sub).first();
+    const seconds=Number(expiry?.disappearing_seconds || 0);
+    const expiresAt=seconds>0 ? new Date(Date.now()+seconds*1000).toISOString() : null;
+    await db.prepare("INSERT INTO messages(message_id,chat_id,author_id,envelope_json,message_type,expires_at) VALUES(?,?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type,expiresAt).run();
     const message={messageId:id,chatId,authorId:user.sub,driveFileId:null,envelope,messageType:type,createdAt:new Date().toISOString()};
     await emit(db,await chatMembers(db,chatId),{type:"message_created",chatId,message});
     return json({message},201);
