@@ -78,7 +78,8 @@ private data class HubUiMessage(
     val fileName: String? = null,
     val starred: Boolean = false,
     val readCount: Int = 0,
-    val recipientCount: Int = 0
+    val recipientCount: Int = 0,
+    val unread: Boolean = false
 )
 private data class HubUiStatus(
     val id: String,
@@ -424,7 +425,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             HubUiMessage(id, author, displayText, createdAt,
                 file?.optString("fileId")?.takeIf { it.isNotBlank() },
                 file?.optString("fileName")?.takeIf { it.isNotBlank() },
-                item.optBoolean("starred", false), item.optInt("readCount", 0), item.optInt("recipientCount", 0))
+                item.optBoolean("starred", false), item.optInt("readCount", 0), item.optInt("recipientCount", 0),
+                author != userId && item.isNull("myReadAt"))
         }
         // Keep older locally backed-up messages beyond the server's 200-message response window.
         vault.put(indexKey, JSONArray(knownIds.toList()).toString())
@@ -900,6 +902,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                     vault = vault, baseUrl = baseUrl, token = token, userId = userId,
                                     chatId = selectedChat!!.id, members = selectedChat!!.members,
                                     recentMessages = messages.map { it.authorId to it.text },
+                                    unreadMessages = messages.filter { it.unread }.map { it.authorId to it.text },
                                     currentDraft = messageText,
                                     onDraft = { messageText = it },
                                     onClose = { showAdvancedFeatures = false },
