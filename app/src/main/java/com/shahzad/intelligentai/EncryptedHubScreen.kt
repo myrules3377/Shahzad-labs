@@ -1214,13 +1214,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 TextButton(onClick = { selectedChannel = null }) { Text("Close") }
                             }
                             Text(selectedChannel!!.optString("description"), fontSize = 12.sp)
-                            Text("ENCRYPTED CHANNEL POSTS", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("ENCRYPTED CHANNEL POSTS", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = AdvanceChatTheme.Gold)
                             channelPosts.forEach { post ->
                                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(9.dp)) {
                                         Text("VIP ID " + post.first, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary)
+                                            color = AdvanceChatTheme.Gold)
                                         Text(post.second, fontSize = 12.sp)
                                     }
                                 }
@@ -1765,7 +1765,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                     }
                     DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
-                        DropdownMenuItem(text = { Text("New Contact", color = AdvanceChatTheme.White) }, onClick = {
+                        DropdownMenuItem(text = {
+                            Surface(color = AdvanceChatTheme.Card, shape = RoundedCornerShape(10.dp), border = AdvanceChatTheme.GoldBorder) {
+                                Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Add, contentDescription = null, tint = AdvanceChatTheme.Gold)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("New Contact", color = AdvanceChatTheme.White)
+                                }
+                            }
+                        }, onClick = {
                             showCreateMenu = false
                             selectedChat = null
                             selectedChannel = null
@@ -1776,7 +1784,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             contactName = ""
                             contactConfirmed = false
                         })
-                        DropdownMenuItem(text = { Text("New group", color = AdvanceChatTheme.White) }, onClick = {
+                        DropdownMenuItem(text = {
+                            Surface(color = AdvanceChatTheme.Card, shape = RoundedCornerShape(10.dp), border = AdvanceChatTheme.GoldBorder) {
+                                Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Group, contentDescription = null, tint = AdvanceChatTheme.Gold)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("New group", color = AdvanceChatTheme.White)
+                                }
+                            }
+                        }, onClick = {
                             showCreateMenu = false
                             selectedChat = null
                             selectedChannel = null
@@ -1784,7 +1800,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             showNewChannel = false
                             showNewContact = false
                         })
-                        DropdownMenuItem(text = { Text("New channel", color = AdvanceChatTheme.White) }, onClick = {
+                        DropdownMenuItem(text = {
+                            Surface(color = AdvanceChatTheme.Card, shape = RoundedCornerShape(10.dp), border = AdvanceChatTheme.GoldBorder) {
+                                Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Campaign, contentDescription = null, tint = AdvanceChatTheme.Gold)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("New channel", color = AdvanceChatTheme.White)
+                                }
+                            }
+                        }, onClick = {
                             showCreateMenu = false
                             selectedChat = null
                             selectedChannel = null
