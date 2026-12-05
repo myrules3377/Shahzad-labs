@@ -1080,7 +1080,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         color = if (message.authorId == userId) Color(0xFF2C4E24) else Color(0xFF163325),
                                         shape = if (message.authorId == userId) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
                                         border = BorderStroke(1.dp, if (message.authorId == userId) AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
-                                        modifier = Modifier.fillMaxWidth(0.86f).align(if (message.authorId == userId) Alignment.End else Alignment.Start)
+                                        modifier = Modifier.fillMaxWidth().wrapContentWidth(if (message.authorId == userId) Alignment.End else Alignment.Start).fillMaxWidth(0.86f)
                                     ) {
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
