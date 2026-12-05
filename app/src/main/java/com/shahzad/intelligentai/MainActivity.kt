@@ -3,6 +3,8 @@ package com.shahzad.intelligentai
 import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -82,6 +84,10 @@ class MainActivity : ComponentActivity() {
             ).apply {
                 description = "New messages from Advance Chat"
                 enableVibration(true)
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+                )
                 setShowBadge(true)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
