@@ -71,6 +71,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -557,6 +559,39 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             try { action() }
             catch (e: Exception) { error = e.message ?: "Hub request failed." }
             finally { busy = false }
+        }
+    }
+
+    // Shared send handler for the Send button and keyboard IME action.
+    val sendChatMessage: () -> Unit = send@{
+        val chat = selectedChat
+        val outgoingText = messageText.trim()
+        if (chat == null) {
+            error = "Pehle conversation open karein."
+            return@send
+        }
+        if (outgoingText.isBlank() || busy) return@send
+        if (chat.id.isBlank() || chat.members.none { it != userId }) {
+            error = "Selected conversation ya recipient VIP ID valid nahi hai."
+            return@send
+        }
+        val temporaryId = "local-" + java.util.UUID.randomUUID().toString()
+        messages = messages + HubUiMessage(temporaryId, userId, outgoingText, java.time.Instant.now().toString())
+        messageText = ""
+        runAction {
+            try {
+                val keys = getRecipientKeys(chat.members)
+                val envelope = MessageCrypto.encryptText(outgoingText, keys)
+                HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text")
+                ChatHistoryStore.append(vault, "hub_user", outgoingText, userId)
+                runCatching { loadMessages(chat) }.onFailure {
+                    error = "Message server par send ho gaya, lekin refresh fail hua: ${it.message}"
+                }
+            } catch (e: Exception) {
+                messages = messages.filterNot { it.id == temporaryId }
+                messageText = outgoingText
+                throw e
+            }
         }
     }
 
@@ -1220,9 +1255,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     Box(Modifier.weight(1f).padding(horizontal = 3.dp)) {
                                         if (messageText.isEmpty()) Text("Type a message", color = AdvanceChatTheme.SecondaryText, fontSize = 13.sp)
                                         BasicTextField(value = messageText, onValueChange = { messageText = it },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
-                                            cursorBrush = SolidColor(AdvanceChatTheme.Gold))
+                                             modifier = Modifier.fillMaxWidth(),
+                                             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                                             cursorBrush = SolidColor(AdvanceChatTheme.Gold),
+                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                             keyboardActions = KeyboardActions(onSend = { sendChatMessage() }))
                                     }
                                     IconButton(enabled = !busy, onClick = {
                                         if (listening) { speechRecognizer?.stopListening(); listening = false }
@@ -1248,17 +1285,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         Icon(Icons.Default.AttachFile, contentDescription = "Attach encrypted file", tint = AdvanceChatTheme.GoldHighlight)
                                     }
                                     Button(enabled = messageText.isNotBlank() && !busy && (!featureFlagsLoaded || featureFlags.optBoolean("chat_messages", true)),
-                                        onClick = {
-                                            runAction {
-                                                val chat = selectedChat!!
-                                                val keys = getRecipientKeys(chat.members)
-                                                val envelope = MessageCrypto.encryptText(messageText, keys)
-                                                HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text")
-                                                ChatHistoryStore.append(vault, "hub_user", messageText, userId)
-                                                messageText = ""
-                                                loadMessages(chat)
-                                            }
-                                        }, modifier = Modifier.size(43.dp).shadow(8.dp, RoundedCornerShape(50), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold),
+                                         onClick = { sendChatMessage() }, modifier = Modifier.size(43.dp).shadow(8.dp, RoundedCornerShape(50), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold),
                                         shape = RoundedCornerShape(50), contentPadding = PaddingValues(0.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = AdvanceChatTheme.Gold, contentColor = Color(0xFF081B12))) {
                                         Icon(Icons.Default.Send, contentDescription = "Send message")
