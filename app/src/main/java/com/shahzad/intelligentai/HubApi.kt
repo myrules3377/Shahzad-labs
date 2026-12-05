@@ -144,6 +144,10 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/chats/$chatId/read", JSONObject())
     }
 
+    suspend fun markMessageDelivered(baseUrl: String, token: String, messageId: String) {
+        request(baseUrl, token, "POST", "/v1/messages/$messageId/delivered", JSONObject())
+    }
+
     suspend fun updatePresence(baseUrl: String, token: String, chatId: String, typing: Boolean) {
         request(baseUrl, token, "POST", "/v1/chat-presence",
             JSONObject().put("chatId", chatId).put("typing", typing))
@@ -243,9 +247,9 @@ object HubApi {
     suspend fun messages(baseUrl: String, token: String, chatId: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/chats/$chatId/messages").optJSONArray("messages") ?: JSONArray()
 
-    suspend fun sendMessage(baseUrl: String, token: String, chatId: String, envelope: JSONObject, messageType: String = "text"): JSONObject =
+    suspend fun sendMessage(baseUrl: String, token: String, chatId: String, envelope: JSONObject, messageType: String = "text", clientMessageId: String? = null): JSONObject =
         request(baseUrl, token, "POST", "/v1/chats/$chatId/messages",
-            JSONObject().put("envelope", envelope).put("messageType", messageType)).optJSONObject("message") ?: JSONObject()
+            JSONObject().put("envelope", envelope).put("messageType", messageType).put("clientMessageId", clientMessageId ?: JSONObject.NULL)).optJSONObject("message") ?: JSONObject()
 
     suspend fun editMessage(baseUrl: String, token: String, messageId: String, envelope: JSONObject) {
         request(baseUrl, token, "PATCH", "/v1/messages/$messageId", JSONObject().put("envelope", envelope))
