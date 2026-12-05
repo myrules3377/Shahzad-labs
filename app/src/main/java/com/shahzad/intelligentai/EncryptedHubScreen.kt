@@ -885,12 +885,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 Box {
                     IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Chat options", tint = AdvanceChatTheme.Gold) }
                     DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
-                        DropdownMenuItem(text = { Text("Summarize Chat") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
-                        DropdownMenuItem(text = { Text("Translate Messages") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
-                        DropdownMenuItem(text = { Text("Mute Notifications") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
-                        DropdownMenuItem(text = { Text("Disappearing Messages") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
-                        DropdownMenuItem(text = { Text("Chat Lock") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
-                        DropdownMenuItem(text = { Text("Block VIP ID") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Summarize Chat", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Translate Messages", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Mute Notifications", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Disappearing Messages", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Chat Lock", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Block VIP ID", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                     }
                 }
             } else {
@@ -1652,13 +1652,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         if (statusMediaName.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(statusMediaName.take(40), Modifier.weight(1f), fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.secondary)
-                                TextButton(onClick = { statusMediaUri = null; statusMediaName = ""; statusMediaMime = "" }) { Text("Remove") }
+                                    color = AdvanceChatTheme.SecondaryText)
+                                TextButton(onClick = { statusMediaUri = null; statusMediaName = ""; statusMediaMime = "" }) { Text("Remove", color = AdvanceChatTheme.Gold) }
                             }
                         }
                         OutlinedTextField(statusText, { statusText = it }, modifier = Modifier.fillMaxWidth(), minLines = 2,
-                            label = { Text("Text status / caption") })
-                        Text("Who can view this status?", fontWeight = FontWeight.SemiBold)
+                            label = { Text("Text status / caption", color = AdvanceChatTheme.SecondaryText) })
+                        Text("Who can view this status?", color = AdvanceChatTheme.White, fontWeight = FontWeight.SemiBold)
                         listOf("ALL" to "All Viewers", "PRIVATE" to "Only Me", "SELECTED" to "Few").forEach { (code, label) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = statusVisibility == code, onClick = {
@@ -1666,12 +1666,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     if (code != "SELECTED") selectedStatusContactIds = emptySet()
                                     else showStatusPicker = true
                                 })
-                                Text(label)
+                                Text(label, color = AdvanceChatTheme.White)
                             }
                         }
                         if (statusVisibility == "SELECTED") {
                             OutlinedButton(onClick = { showStatusPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Choose viewers • ${selectedStatusContactIds.size} selected")
+                                Text("Choose viewers • ${selectedStatusContactIds.size} selected", color = AdvanceChatTheme.White)
                             }
                         }
                         Button(enabled = (statusText.isNotBlank() || statusMediaUri != null) && !busy &&
@@ -1701,16 +1701,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 selectedStatusContactIds = emptySet()
                                 loadStatuses()
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Publish Status") }
+                        }, modifier = Modifier.fillMaxWidth().height(46.dp)) { Text("Publish Status", color = AdvanceChatTheme.White) }
                         Text("All Viewers sirf saved contacts ko, Only Me sirf aapko, aur Few sirf selected saved contacts ko dikhata hai.",
                             fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                         if (statuses.isNotEmpty()) {
-                            Text("Visible statuses", fontWeight = FontWeight.SemiBold)
+                            Text("Visible statuses", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.SemiBold)
                             statuses.forEach { status ->
                                 val ownerName = contacts.firstOrNull { it.id == status.ownerId }?.name
                                     ?: directoryUsers.firstOrNull { it.id == status.ownerId }?.name
                                     ?: status.ownerId
-                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                                Surface(shape = RoundedCornerShape(14.dp), color = AdvanceChatTheme.Card,
                                     border = AdvanceChatTheme.GoldBorder,
                                     modifier = Modifier.fillMaxWidth().clickable { selectedStatusViewer = status }) {
                                     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
