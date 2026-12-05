@@ -443,6 +443,9 @@ async function handle(req,env) {
     return json({connected:false});
   }
   if(path==="/v1/chats" && method==="POST") {
+    // The administrator is a separate app_settings identity, not a row in users.
+    // Reject this unsupported operation explicitly instead of leaking a D1 FK error.
+    if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts cannot create user chats.",403);
     await requireFeature("chat_messages");
     const b=await bodyJson(req), ids=[...new Set((Array.isArray(b.memberIds)?b.memberIds:[]).map(String))];
     if(!ids.length || ids.length>20 || ids.some(x=>!validId(x) || x===user.sub)) fail("Select 1 to 20 valid contact IDs.",400);
