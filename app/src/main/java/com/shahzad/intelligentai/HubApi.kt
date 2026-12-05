@@ -316,6 +316,12 @@ object HubApi {
     suspend fun updateAdminConfig(baseUrl: String, token: String, changes: JSONObject): JSONObject =
         request(baseUrl, token, "PATCH", "/v1/admin/config", changes)
 
+    suspend fun adminExport(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/export").optJSONObject("export") ?: JSONObject()
+
+    suspend fun adminExportToDrive(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/export/drive", JSONObject())
+
     suspend fun adminUsers(baseUrl: String, token: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/admin/users").optJSONArray("users") ?: JSONArray()
 
