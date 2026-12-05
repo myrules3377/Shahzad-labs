@@ -586,7 +586,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
 
     Column(Modifier.fillMaxSize().background(
-        Brush.verticalGradient(listOf(Color(0xFF11221C), Color(0xFF0C1814)))
+        Brush.verticalGradient(listOf(AdvanceChatTheme.BackgroundTop, AdvanceChatTheme.BackgroundBottom))
     )) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
@@ -627,9 +627,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
                 Box {
-                    Surface(shape = RoundedCornerShape(50), color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0xFF7D6D45))) {
-                        IconButton(onClick = { showHubMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Advance Chat menu", tint = Color(0xFFD4B46A)) }
-                    }
+                    IconButton(onClick = { showHubMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Advance Chat menu", tint = AdvanceChatTheme.Gold) }
                     DropdownMenu(expanded = showHubMenu, onDismissRequest = { showHubMenu = false }, modifier = Modifier.background(Color(0xFF132620))) {
                         DropdownMenuItem(text = { Text("Advance Chat Features", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("AI Chat Settings", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
@@ -645,15 +643,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (selectedChat == null && !showIntro) {
             OutlinedTextField(
                 value = searchQuery, onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
-                singleLine = true, shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 14.dp, vertical = 1.dp),
+                singleLine = true, shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFFD4B46A), unfocusedBorderColor = Color(0xFF7D6D45),
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Color(0xFFD4B46A)
+                    focusedBorderColor = AdvanceChatTheme.Gold, unfocusedBorderColor = AdvanceChatTheme.Gold,
+                    focusedTextColor = AdvanceChatTheme.White, unfocusedTextColor = AdvanceChatTheme.White, cursorColor = AdvanceChatTheme.Gold
                 ),
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFD4B46A)) },
                 placeholder = { Text("Search contacts, groups, channels...", color = Color(0xFFA8B5AD)) },
-                trailingIcon = { TextButton(onClick = { searchQuery = "" }) { Text("Clear", color = Color(0xFFD4B46A)) } }
+                trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Text("×", color = AdvanceChatTheme.Gold, fontSize = 20.sp) } }
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf("All", "Contacts", "Groups", "Channels").forEach { label ->
@@ -1046,9 +1044,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 messages.forEach { message ->
                                     Surface(
-                                        color = if (message.authorId == userId) Color(0xFF30452D) else Color(0xFF132620),
-                                        shape = RoundedCornerShape(13.dp),
-                                        border = BorderStroke(1.dp, Color(0x887D6D45)),
+                                        color = if (message.authorId == userId) AdvanceChatTheme.OutgoingBubble else AdvanceChatTheme.IncomingBubble,
+                                        shape = RoundedCornerShape(15.dp),
+                                        border = BorderStroke(1.dp, if (message.authorId == userId) AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
                                         modifier = Modifier.fillMaxWidth(0.86f).align(if (message.authorId == userId) Alignment.End else Alignment.Start)
                                     ) {
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
