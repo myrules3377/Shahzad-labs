@@ -103,6 +103,11 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/subscribe")
     }
 
+    suspend fun channelMembers(baseUrl: String, token: String, channelId: String): JSONArray {
+        val encoded = java.net.URLEncoder.encode(channelId, "UTF-8")
+        return request(baseUrl, token, "GET", "/v1/channels/$encoded/members").optJSONArray("members") ?: JSONArray()
+    }
+
     suspend fun channelPosts(baseUrl: String, token: String, channelId: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/posts")
 
