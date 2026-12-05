@@ -1,5 +1,8 @@
 package com.shahzad.intelligentai
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,9 +30,11 @@ internal fun AdvanceChatFeaturesPanel(
     onDraft: (String) -> Unit,
     onClose: () -> Unit,
     onIconChanged: (String) -> Unit,
-    onLockChanged: () -> Unit
+    onLockChanged: () -> Unit,
+    features: JSONObject
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var settings by remember(chatId) { mutableStateOf(JSONObject()) }
     var loading by remember(chatId) { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -44,6 +50,22 @@ internal fun AdvanceChatFeaturesPanel(
     var showReport by remember { mutableStateOf(false) }
     var selectedWallpaper by remember(chatId) { mutableStateOf(vault.get("hub_chat_wallpaper_" + chatId) ?: "Deep Emerald Night") }
     var selectedIcon by remember(chatId) { mutableStateOf(vault.get("hub_chat_icon_" + chatId) ?: "💬") }
+    var customIcon by remember { mutableStateOf("") }
+    var pendingAttachmentUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingWallpaperUri by remember { mutableStateOf<Uri?>(null) }
+    val aiEnabled = features.optBoolean("chat_ai_tools", true)
+    val linkSafetyEnabled = features.optBoolean("chat_link_safety", true)
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { pendingAttachmentUri = uri; pendingAiAction = "file"; showAiConsent = true }
+    }
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            pendingWallpaperUri = uri
+            vault.put("hub_chat_wallpaper_uri_" + chatId, uri.toString())
+            status = "Custom wallpaper save ho gaya."
+        }
+    }
 
     LaunchedEffect(chatId, baseUrl, token) {
         loading = true
@@ -80,7 +102,7 @@ internal fun AdvanceChatFeaturesPanel(
             showAiConsent = false
             return
         }
-        val contextText = recentMessages.takeLast(35).joinToString("\n") { pair ->
+        val contextText = if (pendingAiAction == "file") "" else recentMessages.takeLast(35).joinToString("\n") { pair ->
             (if (pair.first == userId) "Me" else "Contact " + pair.first) + ": " + pair.second.take(1600)
         }
         val actionPrompt = when (pendingAiAction) {
@@ -99,14 +121,22 @@ internal fun AdvanceChatFeaturesPanel(
         aiBusy = true
         scope.launch {
             try {
+                val uri = pendingAttachmentUri
+                val bytes = uri?.let { context.contentResolver.openInputStream(it)?.use { input -> input.readBytes() } }
+                require(bytes == null || bytes.size <= 15 * 1024 * 1024) { "AI attachment 15 MB se chhoti honi chahiye." }
+                val mime = uri?.let { context.contentResolver.getType(it) }
                 aiResult = GeminiClient.ask(
                     apiKey = apiKey,
                     model = vault.get("agent_model").orEmpty(),
                     prompt = prompt,
                     responseLanguage = "Roman Urdu",
                     backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
-                        .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+                        .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                    attachmentMimeType = mime,
+                    attachmentBytes = bytes
                 )
+                if (pendingAiAction == "reminders") vault.put("hub_reminders_" + userId, aiResult)
+                pendingAttachmentUri = null
                 status = "Gemini response ready."
             } catch (e: Exception) {
                 status = e.message ?: "Gemini request failed."
@@ -175,11 +205,11 @@ internal fun AdvanceChatFeaturesPanel(
                     OutlinedButton(onClick = { showReport = true; reportReason = "" }) { Text("Report") }
                 }
             }
-            Text("Link safety: unknown shortened links, non-HTTPS pages aur unexpected login/payment requests ko open karne se pehle verify karein.",
+            if (linkSafetyEnabled) Text("Link safety: unknown shortened links, non-HTTPS pages aur unexpected login/payment requests ko open karne se pehle verify karein.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
             Text("Gemini AI tools", fontWeight = FontWeight.Bold)
-            Text("AI features ke liye Agent & Text API key chahiye. Recent decrypted chat text Google Gemini ko bhejne se pehle har request par permission li jayegi.",
+            Text(if (aiEnabled) "AI features ke liye Agent & Text API key chahiye. Recent decrypted chat text Google Gemini ko bhejne se pehle har request par permission li jayegi." else "Gemini chat tools Admin ne OFF kiye hue hain.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(aiPrompt, { aiPrompt = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("@AI question / draft") }, minLines = 2, maxLines = 4)
@@ -195,13 +225,14 @@ internal fun AdvanceChatFeaturesPanel(
             aiActions.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     row.forEach { pair ->
-                        OutlinedButton(onClick = { requestAi(pair.first) }, modifier = Modifier.weight(1f), enabled = !aiBusy) {
+                        OutlinedButton(onClick = { requestAi(pair.first) }, modifier = Modifier.weight(1f), enabled = !aiBusy && aiEnabled) {
                             Text(pair.second, fontSize = 10.sp)
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            OutlinedButton(enabled = aiEnabled && !aiBusy, onClick = { attachmentPicker.launch(arrayOf("image/*", "application/pdf", "text/plain")) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini about image / file") }
             if (aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (aiResult.isNotBlank()) {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -214,6 +245,8 @@ internal fun AdvanceChatFeaturesPanel(
             HorizontalDivider()
             Text("Chat appearance", fontWeight = FontWeight.Bold)
             Text("VIP wallpapers", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedButton(onClick = { wallpaperPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Add More • choose wallpaper") }
+            pendingWallpaperUri?.let { coil.compose.AsyncImage(model = it, contentDescription = "Chat wallpaper preview", modifier = Modifier.fillMaxWidth().height(100.dp)) }
             listOf("Deep Emerald Night", "Gold Geometric Dark", "Pitch AMOLED Stealth",
                 "Royal Olive Mist", "Midnight Grid", "Velvet Gold").chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -236,6 +269,10 @@ internal fun AdvanceChatFeaturesPanel(
                     }, label = { Text(icon) })
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(customIcon, { customIcon = it.take(8) }, modifier = Modifier.weight(1f), label = { Text("Custom icon") }, singleLine = true)
+                Button(enabled = customIcon.isNotBlank(), onClick = { selectedIcon = customIcon; vault.put("hub_chat_icon_" + chatId, customIcon); onIconChanged(customIcon); customIcon = "" }) { Text("Add More") }
+            }
             Text("Voice transcription: chat screen ka microphone Android on-device speech recognition use karta hai. AI summary ke liye text Gemini ko tabhi bheja jayega jab aap consent dein.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (status.isNotBlank()) Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
@@ -246,7 +283,7 @@ internal fun AdvanceChatFeaturesPanel(
         AlertDialog(
             onDismissRequest = { showAiConsent = false },
             title = { Text("Send chat context to Gemini?") },
-            text = { Text("Recent decrypted chat text Google Gemini API ko bheja jayega. Yeh content Gemini ko bhejne ke dauran end-to-end encrypted nahi rehta. Sirf tab Continue karein jab aap agree karte hain.") },
+            text = { Text(if (pendingAiAction == "file") "Selected image/document Google Gemini API ko bheja jayega. Is request mein attachment end-to-end encrypted nahi rehti. Sirf tab Continue karein jab aap agree karte hain." else "Recent decrypted chat text Google Gemini API ko bheja jayega. Yeh content Gemini ko bhejne ke dauran end-to-end encrypted nahi rehta. Sirf tab Continue karein jab aap agree karte hain.") },
             confirmButton = { Button(onClick = { executeAi() }) { Text("Continue") } },
             dismissButton = { TextButton(onClick = { showAiConsent = false }) { Text("Cancel") } }
         )
