@@ -263,7 +263,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var statusViewerSearch by remember { mutableStateOf("") }
     var selectedStatusViewer by remember { mutableStateOf<HubUiStatus?>(null) }
     var statusText by remember { mutableStateOf("") }
-    var statusVisibility by remember { mutableStateOf("ALL") }
+    var statusVisibility by remember { mutableStateOf("ALL") }\n    var showStatusComposer by remember { mutableStateOf(false) }
     var visibilityMenu by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -543,7 +543,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             vault.put("hub_status_envelope_$id", envelope.toString())
             ChatHistoryStore.upsert(vault, userId, "hub_status_$id", "hub_status",
                 "Status by $owner\n$text", timestamp)
-            HubUiStatus(id, owner, text, createdAt, mediaPath, mediaMime, envelope.optString("originalName"))
+            HubUiStatus(id, owner, text, createdAt, mediaPath, mediaMime, envelope.optString("originalName"), item.optBoolean("viewedByMe", false), item.optInt("viewCount", 0))
         }
     }
 
@@ -1006,7 +1006,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf("All", "Contacts", "Groups", "Channels").forEach { label ->
+                listOf("All", "Contacts", "Groups", "Channels", "Your Status").forEach { label ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clickable { activeFilter = label }.padding(horizontal = 7.dp, vertical = 3.dp)) {
                         Text(label, color = if (activeFilter == label) Color.White else AdvanceChatTheme.SecondaryText,
@@ -1653,7 +1653,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 } else MessageCrypto.encryptText(statusText, keys)
                                 HubApi.publishStatus(baseUrl, token, envelope, statusVisibility, selected)
                                 ChatHistoryStore.append(vault, "hub_status", statusText.ifBlank { statusMediaName }, userId)
-                                statusText = ""; statusMediaUri = null; statusMediaName = ""; statusMediaMime = ""
+                                statusText = ""; statusMediaUri = null; statusMediaName = ""; statusMediaMime = ""; showStatusComposer = false
                                 selectedStatusContactIds = emptySet()
                                 loadStatuses()
                             }
@@ -1692,7 +1692,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             Text("VIP ID: ${status.ownerId}", fontSize = 9.sp, color = AdvanceChatTheme.SecondaryText)
                                             Text(status.text.ifBlank { status.mediaName.ifBlank { "Media status" } }.take(90),
                                                 fontSize = 12.sp, maxLines = 2, color = AdvanceChatTheme.White)
-                                            Text(status.createdAt.take(16), fontSize = 9.sp, color = AdvanceChatTheme.SecondaryText)
+                                            Text(formatHubTimestamp(status.createdAt), fontSize = 9.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
                                         Text("›", color = AdvanceChatTheme.Gold, fontSize = 22.sp)
                                     }
