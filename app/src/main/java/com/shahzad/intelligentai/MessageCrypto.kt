@@ -29,16 +29,21 @@ object MessageCrypto {
     )
 
     fun ensureKeyPair(vault: SecureVault, userId: String): String {
-        vault.get(PUBLIC_KEY + userId)?.let { existing ->
-            if (vault.has(PRIVATE_KEY + userId)) return existing
+        val existingPublic = vault.get(PUBLIC_KEY + userId)
+        val existingPrivate = vault.get(PRIVATE_KEY + userId)
+        if (existingPublic != null && existingPrivate != null) return existingPublic
+        require(existingPublic == null && existingPrivate == null) {
+            "Local chat key pair is incomplete. It was preserved; restore the matching encrypted backup before creating a new key."
         }
         val generator = KeyPairGenerator.getInstance("RSA")
         generator.initialize(3072, SecureRandom())
         val pair = generator.generateKeyPair()
         val publicValue = Base64.encodeToString(pair.public.encoded, Base64.NO_WRAP)
         val privateValue = Base64.encodeToString(pair.private.encoded, Base64.NO_WRAP)
-        vault.put(PUBLIC_KEY + userId, publicValue)
-        vault.put(PRIVATE_KEY + userId, privateValue)
+        if (existingPrivate == null) {
+            if (existingPublic == null) vault.put(PUBLIC_KEY + userId, publicValue)
+            vault.put(PRIVATE_KEY + userId, privateValue)
+        }
         return publicValue
     }
 
@@ -128,6 +133,16 @@ object MessageCrypto {
         cipher.init(Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
         val privateValue = String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         val publicValue = backup.getString("publicKey")
+
+        // Never replace an existing local private key during login or re-sync.
+        val existingPublic = vault.get(PUBLIC_KEY + userId)
+        val existingPrivate = vault.get(PRIVATE_KEY + userId)
+        require(existingPrivate == null || (existingPublic == publicValue && existingPrivate == privateValue)) {
+            "A different local private chat key already exists. It was not overwritten."
+        }
+        require(existingPublic == null || existingPublic == publicValue) {
+            "Encrypted backup belongs to a different public key. Existing local keys were not changed."
+        }
 
         // Verify that the recovered private key matches its public key before storing it.
         val privateKey = KeyFactory.getInstance("RSA").generatePrivate(
