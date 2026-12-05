@@ -26,6 +26,7 @@ internal fun AdvanceChatFeaturesPanel(
     chatId: String,
     members: List<String>,
     recentMessages: List<Pair<String, String>>,
+    unreadMessages: List<Pair<String, String>>,
     currentDraft: String,
     onDraft: (String) -> Unit,
     onClose: () -> Unit,
@@ -102,7 +103,13 @@ internal fun AdvanceChatFeaturesPanel(
             showAiConsent = false
             return
         }
-        val contextText = if (pendingAiAction == "file") "" else recentMessages.takeLast(35).joinToString("\n") { pair ->
+        if (pendingAiAction == "unread" && unreadMessages.isEmpty()) {
+            aiResult = "Abhi koi unread message nahi mila."
+            showAiConsent = false
+            return
+        }
+        val sourceMessages = if (pendingAiAction == "unread") unreadMessages else recentMessages
+        val contextText = if (pendingAiAction == "file") "" else sourceMessages.takeLast(35).joinToString("\n") { pair ->
             (if (pair.first == userId) "Me" else "Contact " + pair.first) + ": " + pair.second.take(1600)
         }
         val actionPrompt = when (pendingAiAction) {
