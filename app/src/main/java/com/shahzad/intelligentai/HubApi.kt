@@ -130,6 +130,41 @@ object HubApi {
         return request(baseUrl, token, "POST", "/v1/messages/state", body)
     }
 
+    suspend fun chatSettings(baseUrl: String, token: String, chatId: String): JSONObject {
+        val encoded = java.net.URLEncoder.encode(chatId, "UTF-8")
+        return request(baseUrl, token, "GET", "/v1/chat-settings?chatId=$encoded")
+    }
+
+    suspend fun markChatRead(baseUrl: String, token: String, chatId: String) {
+        request(baseUrl, token, "POST", "/v1/chats/$chatId/read", JSONObject())
+    }
+
+    suspend fun updatePresence(baseUrl: String, token: String, chatId: String, typing: Boolean) {
+        request(baseUrl, token, "POST", "/v1/chat-presence",
+            JSONObject().put("chatId", chatId).put("typing", typing))
+    }
+
+    suspend fun chatPresence(baseUrl: String, token: String, chatId: String): JSONObject {
+        val encoded = java.net.URLEncoder.encode(chatId, "UTF-8")
+        return request(baseUrl, token, "GET", "/v1/chat-presence?chatId=$encoded")
+    }
+
+    suspend fun blockUser(baseUrl: String, token: String, chatId: String, targetUserId: String) {
+        request(baseUrl, token, "POST", "/v1/chat-blocks",
+            JSONObject().put("chatId", chatId).put("targetUserId", targetUserId))
+    }
+
+    suspend fun unblockUser(baseUrl: String, token: String, targetUserId: String) {
+        request(baseUrl, token, "DELETE", "/v1/chat-blocks/$targetUserId")
+    }
+
+    suspend fun blockedUsers(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/chat-blocks").optJSONArray("blockedUsers") ?: JSONArray()
+
+    suspend fun reportUser(baseUrl: String, token: String, chatId: String, targetUserId: String, reason: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/chat-reports",
+            JSONObject().put("chatId", chatId).put("targetUserId", targetUserId).put("reason", reason))
+
     suspend fun chats(baseUrl: String, token: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/chats").optJSONArray("chats") ?: JSONArray()
 
