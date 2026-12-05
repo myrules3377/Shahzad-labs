@@ -736,12 +736,14 @@ async function handle(req,env) {
       const marks=selected.map(()=>"?").join(","), found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...selected).all();
       if((found.results || []).length!==selected.length) fail("One or more selected contacts do not exist.",404);
     }
-    const envelope=b.envelope, driveFileId=await envelopeToDrive(db,env,envelope,"status"), id=randomId();
-    // Keep large encrypted media envelopes in Drive, not a multi-megabyte D1 TEXT value.
+    const envelope=b.envelope, id=randomId();
+    if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted status envelope is incomplete.",400);
+    // Keep normal text/small media statuses in D1. Google Drive is required only for large encrypted media.
     const serializedEnvelope=JSON.stringify(envelope);
-    const inlineEnvelope=serializedEnvelope.length<=900000
-      ? serializedEnvelope
-      : JSON.stringify({storedInDrive:true,contentType:String(envelope.contentType || "application/octet-stream"),originalName:String(envelope.originalName || "")});
+    const driveFileId=serializedEnvelope.length>900000 ? await envelopeToDrive(db,env,envelope,"status") : null;
+    const inlineEnvelope=driveFileId
+      ? JSON.stringify({storedInDrive:true,contentType:String(envelope.contentType || "application/octet-stream"),originalName:String(envelope.originalName || "")})
+      : serializedEnvelope;
     await db.prepare("INSERT INTO statuses(status_id,owner_id,envelope_json,drive_file_id,visibility,selected_user_ids_json,expires_at) VALUES(?,?,?,?,?,?,?)").bind(id,user.sub,inlineEnvelope,driveFileId,visibility,JSON.stringify(selected),expires.toISOString()).run();
     const recipients=visibility==="PRIVATE" ? [user.sub] : visibility==="SELECTED" ? [...selected,user.sub] : (await db.prepare("SELECT user_id FROM users").all()).results.map(x=>x.user_id);
     await emit(db,recipients,{type:"status_created",statusId:id});
