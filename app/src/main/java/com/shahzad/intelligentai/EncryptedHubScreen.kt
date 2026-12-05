@@ -18,6 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -189,6 +191,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showHubMenu by remember { mutableStateOf(false) }
+    var showChatMenu by remember { mutableStateOf(false) }
+    var activeFilter by remember { mutableStateOf("All") }
     var showCreateMenu by remember { mutableStateOf(false) }
     var onlineUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var typingUserIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -581,47 +585,83 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(
+        Brush.verticalGradient(listOf(Color(0xFF11221C), Color(0xFF0C1814)))
+    )) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("ADVANCE CHAT", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("VIP ID: $userId", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-            }
-            IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchQuery = "" }) {
-                Icon(Icons.Default.Search, contentDescription = "Search chats and channels")
-            }
-            Box {
-                IconButton(onClick = { showHubMenu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Advance Chat menu")
+            if (selectedChat != null) {
+                TextButton(onClick = { selectedChat = null; showAdvancedFeatures = false; messageText = "" },
+                    contentPadding = PaddingValues(horizontal = 5.dp)) {
+                    Text("←", color = Color(0xFFD4B46A), fontSize = 25.sp)
                 }
-                DropdownMenu(expanded = showHubMenu, onDismissRequest = { showHubMenu = false }) {
-                    DropdownMenuItem(text = { Text("Advance Chat") }, onClick = {
-                        showHubMenu = false
-                        showIntro = false
-                        selectedChat = null
-                        selectedChannel = null
-                        showAdvancedFeatures = false
-                    })
-                    DropdownMenuItem(text = { Text("Refresh") }, onClick = {
-                        showHubMenu = false
-                        refresh++
-                        runAction { loadChats(); loadDirectoryUsers(); loadChannels(); loadStatuses(); selectedChat?.let { loadMessages(it) } }
-                    })
+                Text(selectedChat!!.icon, fontSize = 23.sp)
+                Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                    Text(selectedChat!!.name.ifBlank { "VIP Contact" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("VIP ID " + selectedChat!!.members.firstOrNull { it != userId }.orEmpty() + " (UR-R)", color = Color(0xFFCBB98B), fontSize = 10.sp)
+                }
+                IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Text("☎", color = Color(0xFFD4B46A), fontSize = 19.sp) }
+                IconButton(onClick = { Toast.makeText(context, "Video calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Text("▣", color = Color(0xFFD4B46A), fontSize = 19.sp) }
+                Box {
+                    IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Chat options", tint = Color(0xFFD4B46A)) }
+                    DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
+                        DropdownMenuItem(text = { Text("Summarize Chat") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Translate Messages") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Mute Notifications") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Disappearing Messages") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Chat Lock") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Block VIP ID") }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                    }
+                }
+            } else {
+                Column(Modifier.weight(1f)) {
+                    Text("ADVANCE CHAT", color = Color(0xFFD4B46A), fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.1.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("▣", color = Color(0xFFD4B46A), fontSize = 10.sp)
+                        Text("UR-R • VIP ID: $userId", color = Color(0xFFCBB98B), fontSize = 10.sp)
+                    }
+                }
+                Box {
+                    Surface(shape = RoundedCornerShape(50), color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0xFF7D6D45))) {
+                        IconButton(onClick = { showHubMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Advance Chat menu", tint = Color(0xFFD4B46A)) }
+                    }
+                    DropdownMenu(expanded = showHubMenu, onDismissRequest = { showHubMenu = false }, modifier = Modifier.background(Color(0xFF132620))) {
+                        DropdownMenuItem(text = { Text("Advance Chat Features", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("AI Chat Settings", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Archived Chats", color = Color.White) }, onClick = {
+                            showHubMenu = false
+                            Toast.makeText(context, "Archived chats are available from the app History tab.", Toast.LENGTH_SHORT).show()
+                        })
+                        DropdownMenuItem(text = { Text("Block List", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
+                    }
                 }
             }
         }
-        if (showSearch) {
+        if (selectedChat == null && !showIntro) {
             OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                singleLine = true,
-                placeholder = { Text("Search contacts, chats, groups, channels...") },
-                trailingIcon = { TextButton(onClick = { searchQuery = "" }) { Text("Clear") } }
+                value = searchQuery, onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
+                singleLine = true, shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color(0xFFD4B46A), unfocusedBorderColor = Color(0xFF7D6D45),
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Color(0xFFD4B46A)
+                ),
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFD4B46A)) },
+                placeholder = { Text("Search contacts, groups, channels...", color = Color(0xFFA8B5AD)) },
+                trailingIcon = { TextButton(onClick = { searchQuery = "" }) { Text("Clear", color = Color(0xFFD4B46A)) } }
             )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("All", "Contacts", "Groups", "Channels").forEach { label ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { activeFilter = label }.padding(horizontal = 7.dp, vertical = 3.dp)) {
+                        Text(label, color = if (activeFilter == label) Color.White else Color(0xFFA8B5AD),
+                            fontSize = 12.sp, fontWeight = if (activeFilter == label) FontWeight.Bold else FontWeight.Normal)
+                        if (activeFilter == label) Spacer(Modifier.padding(top = 4.dp).width(25.dp).height(2.dp).background(Color(0xFFD4B46A)))
+                    }
+                }
+            }
         }
         if (showIntro) {
             AdvanceChatWelcomeScreen(onContinue = {
@@ -1462,15 +1502,12 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
         Triple("⏰", "Reminder detection", "Chat mein likhe deadlines aur action items."),
         Triple("🎨", "Appearance & spaces", "Custom wallpapers/icons, groups aur channels.")
     )
-    val accents = listOf(
-        Color(0xFF20B8A6), Color(0xFF4D9DE0), Color(0xFF9B7EDE),
-        Color(0xFFE5A84B), Color(0xFFDB789A)
-    )
+    val accents = listOf(Color(0xFF1B342A), Color(0xFF20382E), Color(0xFF172C23), Color(0xFF263A2B))
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("ADVANCE CHAT", color = Color(0xFFFFD58A), fontSize = 23.sp, fontWeight = FontWeight.Black)
+        Text("ADVANCE CHAT", color = Color(0xFFD4B46A), fontSize = 23.sp, fontWeight = FontWeight.Black)
         Text("20 VIP features • private conversations • connected workspace",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         features.chunked(2).forEachIndexed { rowIndex, row ->
@@ -1480,8 +1517,8 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
                     Surface(
                         modifier = Modifier.weight(1f).heightIn(min = 100.dp),
                         shape = RoundedCornerShape(15.dp),
-                        color = accent.copy(alpha = 0.13f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.58f))
+                        color = accent,
+                        border = BorderStroke(1.dp, Color(0xFF7D6D45))
                     ) {
                         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(item.first, fontSize = 21.sp)
@@ -1495,12 +1532,13 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF167E78))) {
-            Text("Continue to Advance Chat", fontWeight = FontWeight.Bold)
+        Button(onClick = onContinue, enabled = true, modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4B46A), contentColor = Color(0xFF11221C))) {
+            Text("Continue", fontWeight = FontWeight.Black, fontSize = 16.sp)
         }
-        Text("Note: AI actions require a configured Gemini API key. Online functions require an active account and server connection.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+        Text("AI actions require a configured Gemini API key. Online chat requires an active account and server connection.",
+            color = Color(0xFFA8B5AD), fontSize = 10.sp)
     }
 }
 
