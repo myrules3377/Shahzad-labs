@@ -824,7 +824,7 @@ async function handle(req,env) {
     return json({statusId:id,createdAt:new Date().toISOString(),visibility},201);
   }
   if(path==="/v1/statuses" && method==="GET") {
-    const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt FROM statuses WHERE expires_at>? AND (owner_id=? OR (visibility='ALL' AND EXISTS(SELECT 1 FROM user_contacts c WHERE c.owner_id=statuses.owner_id AND c.contact_id=?)) OR (visibility='SELECTED' AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(new Date().toISOString(),user.sub,user.sub,user.sub).all();
+    const rows=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,visibility,selected_user_ids_json AS selectedJson,created_at AS createdAt,expires_at AS expiresAt,EXISTS(SELECT 1 FROM status_views sv WHERE sv.status_id=statuses.status_id AND sv.viewer_id=?) AS viewedByMe,(SELECT COUNT(*) FROM status_views sv2 WHERE sv2.status_id=statuses.status_id) AS viewCount FROM statuses WHERE expires_at>? AND (owner_id=? OR (visibility='ALL' AND EXISTS(SELECT 1 FROM user_contacts c WHERE c.owner_id=statuses.owner_id AND c.contact_id=?)) OR (visibility='SELECTED' AND EXISTS(SELECT 1 FROM json_each(statuses.selected_user_ids_json) WHERE value=?))) ORDER BY created_at DESC LIMIT 100").bind(user.sub,new Date().toISOString(),user.sub,user.sub,user.sub).all();
     const statuses=[];
     for(const row of (rows.results || [])) {
       let envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null;
@@ -832,9 +832,23 @@ async function handle(req,env) {
         try { envelope=JSON.parse(fromUtf8(await driveRead(db,env,row.driveFileId))); }
         catch { envelope=null; }
       }
-      statuses.push({statusId:row.statusId,ownerId:row.ownerId,envelope,driveFileId:row.driveFileId,visibility:row.visibility,createdAt:row.createdAt,expiresAt:row.expiresAt});
+      statuses.push({statusId:row.statusId,ownerId:row.ownerId,envelope,driveFileId:row.driveFileId,visibility:row.visibility,createdAt:row.createdAt,expiresAt:row.expiresAt,viewedByMe:!!row.viewedByMe,viewCount:Number(row.viewCount||0)});
     }
     return json({statuses});
+  }
+  m=path.match(/^\/v1\/statuses\/([^/]+)\/view$/);
+  if(m && method==="POST") {
+    const id=decodeURIComponent(m[1]);
+    const row=await db.prepare("SELECT status_id AS statusId,owner_id AS ownerId,visibility,selected_user_ids_json AS selectedJson,expires_at AS expiresAt FROM statuses WHERE status_id=?").bind(id).first();
+    if(!row || new Date(row.expiresAt)<=new Date()) fail("Status not found or expired.",404);
+    if(row.ownerId!==user.sub) {
+      let allowed=false;
+      if(row.visibility==="ALL") allowed=!!(await db.prepare("SELECT 1 AS yes FROM user_contacts WHERE owner_id=? AND contact_id=?").bind(row.ownerId,user.sub).first());
+      if(row.visibility==="SELECTED") allowed=!!(await db.prepare("SELECT 1 AS yes FROM json_each(?) WHERE value=?").bind(row.selectedJson || "[]",user.sub).first());
+      if(!allowed) fail("You are not allowed to view this status.",403);
+      await db.prepare("INSERT OR IGNORE INTO status_views(status_id,viewer_id) VALUES(?,?)").bind(id,user.sub).run();
+    }
+    return json({viewed:true});
   }
   m=path.match(/^\/v1\/statuses\/([^/]+)$/);
   if(m && method==="DELETE") {
