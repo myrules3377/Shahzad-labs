@@ -13,6 +13,9 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,6 +75,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,7 +111,8 @@ private data class HubUiMessage(
     val recipientCount: Int = 0,
     val unread: Boolean = false,
     val deliveryStatus: String = "Sent",
-    val deliveryError: String = ""
+    val deliveryError: String = "",
+    val mimeType: String = ""
 )
 private data class HubUiStatus(
     val id: String,
@@ -163,6 +168,26 @@ private fun HubStatusVideo(path: String) {
         modifier = Modifier.fillMaxWidth().height(210.dp))
 }
 
+private fun compressHubImage(context: Context, uri: Uri): ByteArray {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val boundsRead = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+        true
+    } ?: false
+    require(boundsRead && bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected image valid nahi hai." }
+    var sample = 1
+    while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > 1920) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        ?: throw IllegalStateException("Image decode nahi ho saki.")
+    return try {
+        ByteArrayOutputStream().use { output ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) { "Image compression fail hui." }
+            output.toByteArray()
+        }
+    } finally { bitmap.recycle() }
+}
+
 private fun messageSpeechLocale(text: String): Locale = when {
     Regex("[\\u0600-\\u06FF]").containsMatchIn(text) -> Locale("ur", "PK")
     Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> Locale("hi", "IN")
@@ -181,6 +206,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var uploadProgress by remember { mutableFloatStateOf(0f) }
+    var uploadingFileName by remember { mutableStateOf("") }
     var contactId by remember { mutableStateOf("") }
     var contactName by remember { mutableStateOf("") }
     var contactConfirmed by remember { mutableStateOf(false) }
@@ -211,6 +238,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
+    var attachmentPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val messageLoadSequence = remember { mutableMapOf<String, Long>() }
     var saveUnknownVipId by remember { mutableStateOf<String?>(null) }
     var unknownContactName by remember { mutableStateOf("") }
@@ -229,6 +257,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var reactionTarget by remember { mutableStateOf<String?>(null) }
     var issueTarget by remember { mutableStateOf<String?>(null) }
     var issueText by remember { mutableStateOf("") }
+    var showKeyRestoreDialog by remember { mutableStateOf(false) }
+    var keyRestorePassword by remember { mutableStateOf("") }
     var featureFlags by remember { mutableStateOf(JSONObject()) }
     var featureFlagsLoaded by remember { mutableStateOf(false) }
     var showAdvancedFeatures by remember { mutableStateOf(false) }
@@ -536,7 +566,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     item.optInt("recipientCount", 0) > 0 && readCount >= item.optInt("recipientCount", 0) -> "Read"
                     item.optInt("recipientCount", 0) > 0 && item.optInt("deliveredCount", 0) >= item.optInt("recipientCount", 0) -> "Delivered"
                     else -> "Sent"
-                })
+                },
+                mimeType = file?.optString("mimeType").orEmpty())
         }
         vault.put(indexKey, JSONArray(knownIds.toList()).toString())
         val pending = loadHubPending(vault, userId, chat.id).map { row ->
@@ -603,9 +634,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
-    LaunchedEffect(initialChatId, chats) {
+    LaunchedEffect(initialChatId, chats, serverConnected) {
         val requestedChatId = initialChatId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        val targetChat = chats.firstOrNull { it.id == requestedChatId } ?: return@LaunchedEffect
+        if (!serverConnected) return@LaunchedEffect
+        val targetChat = chats.firstOrNull { it.id == requestedChatId }
+        if (targetChat == null) {
+            error = "Notification wali chat is account ki chat list mein nahi mili. Chat list refresh karein ya sender se naya message mangwayein."
+            onNotificationChatOpened()
+            return@LaunchedEffect
+        }
         selectedChat = targetChat
         onNotificationChatOpened()
     }
@@ -751,11 +788,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (uri != null && selectedChat != null) {
             runAction {
                 val chat = selectedChat!!
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val originalBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Selected file read nahi ho saki.")
-                require(bytes.size <= 25 * 1024 * 1024) { "Is version mein har audio/video/file ki maximum size 25 MB hai." }
-                val fileName = displayFileName(context, uri)
-                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                require(originalBytes.size <= 25 * 1024 * 1024) { "Is version mein har audio/video/file ki maximum size 25 MB hai." }
+                val originalName = displayFileName(context, uri)
+                val originalMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = if (originalMime.startsWith("image/", true)) compressHubImage(context, uri) else originalBytes
+                val mime = if (originalMime.startsWith("image/", true)) "image/jpeg" else originalMime
+                val fileName = if (mime == "image/jpeg" && !originalName.endsWith(".jpg", true) && !originalName.endsWith(".jpeg", true))
+                    originalName.substringBeforeLast('.', originalName) + ".jpg" else originalName
                 require(featureFlags.optBoolean("files_attachments", true)) { "Admin ne Files / Attachments feature OFF ki hui hai." }
                 if (mime.startsWith("video/", true)) require(featureFlags.optBoolean("videos_send", true)) { "Admin ne Videos Send OFF kiya hua hai." }
                 if (mime.startsWith("audio/", true)) require(featureFlags.optBoolean("audio_voice_send", true)) { "Admin ne Audio / Voice Send OFF kiya hua hai." }
@@ -767,8 +808,17 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 val localBackupName = "sent_${System.currentTimeMillis()}_${fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.spenc"
                 File(localBackupDirectory, localBackupName)
                     .writeBytes(encryptedEnvelope.toString().toByteArray(Charsets.UTF_8))
-                val stored = HubApi.uploadFile(baseUrl, token, chat.id, fileName,
-                    encryptedEnvelope.toString().toByteArray(Charsets.UTF_8), mime, bytes.size.toLong())
+                uploadingFileName = fileName
+                uploadProgress = 0f
+                val stored = try {
+                    HubApi.uploadFile(baseUrl, token, chat.id, fileName,
+                        encryptedEnvelope.toString().toByteArray(Charsets.UTF_8), mime, originalBytes.size.toLong()) { sent, total ->
+                        uploadProgress = if (total > 0L) sent.toFloat() / total.toFloat() else 0f
+                    }
+                } finally {
+                    uploadingFileName = ""
+                    uploadProgress = 0f
+                }
                 val payload = JSONObject()
                     .put("fileId", stored.getString("fileId"))
                     .put("fileName", fileName)
@@ -780,7 +830,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     mime.startsWith("audio/", true) -> "audio"
                     else -> "file"
                 }
-                HubApi.sendMessage(baseUrl, token, chat.id, messageEnvelope, attachmentMessageType)
+                val sentMessage = HubApi.sendMessage(baseUrl, token, chat.id, messageEnvelope, attachmentMessageType)
+                val sentRow = sentMessage.optJSONObject("message") ?: sentMessage
+                val sentMessageId = sentRow.optString("messageId")
+                if ((mime.startsWith("image/") || mime.startsWith("video/")) && sentMessageId.isNotBlank()) {
+                    val extension = mime.substringAfter("/", "bin").substringBefore(";").take(8)
+                    val localPreview = File(context.cacheDir, "hub_preview_$sentMessageId.$extension")
+                    localPreview.writeBytes(bytes)
+                    attachmentPreviews = attachmentPreviews + (sentMessageId to localPreview.absolutePath)
+                }
                 ChatHistoryStore.append(vault, "hub_file", fileName, userId)
                 loadMessages(chat)
                 refresh++
@@ -1327,10 +1385,47 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
                                                 color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                                            if (!message.fileId.isNullOrBlank() &&
+                                                (message.mimeType.startsWith("image/") || message.mimeType.startsWith("video/"))) {
+                                                val previewPath = attachmentPreviews[message.id]
+                                                if (previewPath != null && File(previewPath).exists()) {
+                                                    if (message.mimeType.startsWith("image/")) {
+                                                        AsyncImage(model = File(previewPath), contentDescription = message.fileName ?: "Image attachment",
+                                                            modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp), contentScale = ContentScale.Fit)
+                                                    } else {
+                                                        HubStatusVideo(previewPath)
+                                                    }
+                                                } else {
+                                                    TextButton(onClick = {
+                                                        runAction {
+                                                            val raw = HubApi.downloadFile(baseUrl, token, message.fileId!!)
+                                                            val envelope = JSONObject(String(raw, Charsets.UTF_8))
+                                                            val decrypted = MessageCrypto.decryptBytes(vault, userId, envelope)
+                                                            val extension = message.mimeType.substringAfter("/", "bin").substringBefore(";").take(8)
+                                                            val preview = File(context.cacheDir, "hub_preview_${message.id}.$extension")
+                                                            preview.writeBytes(decrypted)
+                                                            attachmentPreviews = attachmentPreviews + (message.id to preview.absolutePath)
+                                                        }
+                                                    }, enabled = !busy) {
+                                                        Text(if (message.mimeType.startsWith("image/")) "Load image preview" else "Load and play video")
+                                                    }
+                                                }
+                                            }
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(message.text, modifier = Modifier.weight(1f), fontSize = 13.sp, color = Color.White)
                                                 IconButton(onClick = { clipboard.setText(AnnotatedString(message.text)) }) {
                                                     Icon(Icons.Default.ContentCopy, contentDescription = "Copy message", modifier = Modifier.size(17.dp))
+                                                }
+                                            }
+                                            if (message.text.contains("Encrypted message could not be opened", true) ||
+                                                message.text.contains("encrypted envelope missing", true)) {
+                                                TextButton(onClick = { refresh++ }, enabled = !busy) {
+                                                    Text("Refresh messages")
+                                                }
+                                            }
+                                            if (message.text.contains("Encrypted message could not be opened", true)) {
+                                                TextButton(onClick = { showKeyRestoreDialog = true }, enabled = !busy) {
+                                                    Text("Restore encrypted chat key")
                                                 }
                                             }
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -1347,7 +1442,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         modifier = Modifier.size(18.dp))
                                                 }
                                                 Column(horizontalAlignment = Alignment.End) {
-                                                    Text(message.createdAt.take(16), color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
+                                                    val displayTime = runCatching {
+                                                        SimpleDateFormat("hh:mm a", Locale.getDefault()).format(
+                                                            Date(java.time.Instant.parse(message.createdAt).toEpochMilli())
+                                                        )
+                                                    }.getOrDefault(message.createdAt.take(16))
+                                                    Text(displayTime, color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
                                                     if (message.authorId == userId) Text(
                                                         when (message.deliveryStatus) {
                                                             "Pending" -> "Pending"
@@ -1522,6 +1622,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     }
                                 }
                             }
+                            if (uploadingFileName.isNotBlank()) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Uploading $uploadingFileName • ${(uploadProgress * 100).toInt()}%",
+                                        color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                                    LinearProgressIndicator(progress = uploadProgress.coerceIn(0f, 1f),
+                                        modifier = Modifier.fillMaxWidth())
+                                }
+                            }
                         }
                     }
                 }
@@ -1530,7 +1639,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 Card(Modifier.fillMaxWidth().wrapContentHeight(), shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card), border = AdvanceChatTheme.GoldBorder) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Create Status", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
+                        Text("+ My Status", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
                         OutlinedButton(onClick = { statusMediaPicker.launch(arrayOf("image/*", "video/*")) },
                             modifier = Modifier.fillMaxWidth().height(46.dp), enabled = !busy,
                             shape = RoundedCornerShape(22.dp), border = AdvanceChatTheme.GoldBorder,
@@ -1761,6 +1870,50 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
             }
+        }
+        if (showKeyRestoreDialog) {
+            AlertDialog(
+                onDismissRequest = { showKeyRestoreDialog = false; keyRestorePassword = "" },
+                title = { Text("Restore encrypted chat key") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Apne account ka password enter karein. Server se sirf encrypted key backup liya jayega; private key device par hi decrypt hogi.")
+                        OutlinedTextField(
+                            value = keyRestorePassword,
+                            onValueChange = { keyRestorePassword = it.take(128) },
+                            label = { Text("Account password") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = keyRestorePassword.isNotBlank() && !busy, onClick = {
+                        val passwordChars = keyRestorePassword.toCharArray()
+                        runAction {
+                            try {
+                                val backupResponse = HubApi.getKeyBackup(baseUrl, token)
+                                val backup = backupResponse.optJSONObject("backup")
+                                    ?: throw IllegalStateException("Is account ke liye encrypted key backup available nahi hai.")
+                                val registeredPublicKey = HubApi.publicKey(baseUrl, token, userId)
+                                require(backup.optString("publicKey") == registeredPublicKey) {
+                                    "Server key aur backup key match nahi karte. Restore rok diya gaya."
+                                }
+                                MessageCrypto.restorePasswordEncryptedBackup(vault, userId, passwordChars, backup)
+                                showKeyRestoreDialog = false
+                                refresh++
+                            } finally {
+                                passwordChars.fill('\u0000')
+                                keyRestorePassword = ""
+                            }
+                        }
+                    }) { Text("Restore key") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showKeyRestoreDialog = false; keyRestorePassword = "" }) { Text("Cancel") }
+                }
+            )
         }
         if (issueTarget != null) {
             AlertDialog(

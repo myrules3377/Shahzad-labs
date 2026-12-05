@@ -197,28 +197,50 @@ object HubApi {
 
     suspend fun allUsers(baseUrl: String, token: String): JSONArray = searchUsers(baseUrl, token, "")
 
-    suspend fun uploadFile(baseUrl: String, token: String, chatId: String, fileName: String, encryptedEnvelope: ByteArray, mimeType: String = "application/octet-stream", originalSize: Long = encryptedEnvelope.size.toLong()): JSONObject =
-        withContext(Dispatchers.IO) {
-            val connection = endpoint(baseUrl, "/v1/drive/upload").openConnection() as HttpURLConnection
-            try {
-                connection.requestMethod = "POST"
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 90_000
-                connection.doOutput = true
-                connection.setRequestProperty("Authorization", "Bearer $token")
-                connection.setRequestProperty("Content-Type", "application/octet-stream")
-                connection.setRequestProperty("X-Chat-Id", chatId)
-                connection.setRequestProperty("X-File-Name", fileName.take(120))
-                connection.setRequestProperty("X-File-Mime-Type", mimeType.take(120))
-                connection.setRequestProperty("X-File-Original-Size", originalSize.coerceAtLeast(0L).toString())
-                connection.outputStream.use { it.write(encryptedEnvelope) }
-                val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) throw IllegalStateException(runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty().ifBlank { "Attachment upload failed (HTTP $code)." })
-                JSONObject(raw)
-            } finally { connection.disconnect() }
-        }
+    suspend fun uploadFile(
+        baseUrl: String,
+        token: String,
+        chatId: String,
+        fileName: String,
+        encryptedEnvelope: ByteArray,
+        mimeType: String = "application/octet-stream",
+        originalSize: Long = encryptedEnvelope.size.toLong(),
+        onProgress: (Long, Long) -> Unit = { _, _ -> }
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val connection = endpoint(baseUrl, "/v1/drive/upload").openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 90_000
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(encryptedEnvelope.size)
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Content-Type", "application/octet-stream")
+            connection.setRequestProperty("X-Chat-Id", chatId)
+            connection.setRequestProperty("X-File-Name", fileName.take(120))
+            connection.setRequestProperty("X-File-Mime-Type", mimeType.take(120))
+            connection.setRequestProperty("X-File-Original-Size", originalSize.coerceAtLeast(0L).toString())
+            connection.outputStream.use { output ->
+                var offset = 0
+                val chunkSize = 64 * 1024
+                while (offset < encryptedEnvelope.size) {
+                    val count = minOf(chunkSize, encryptedEnvelope.size - offset)
+                    output.write(encryptedEnvelope, offset, count)
+                    offset += count
+                    withContext(Dispatchers.Main) { onProgress(offset.toLong(), encryptedEnvelope.size.toLong()) }
+                }
+                output.flush()
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException(
+                runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
+                    .ifBlank { "Attachment upload failed (HTTP $code)." }
+            )
+            JSONObject(raw)
+        } finally { connection.disconnect() }
+    }
 
     suspend fun downloadFile(baseUrl: String, token: String, fileId: String): ByteArray =
         withContext(Dispatchers.IO) {

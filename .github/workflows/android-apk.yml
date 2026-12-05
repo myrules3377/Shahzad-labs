@@ -1,9 +1,7 @@
 name: Android APK
-# Re-run build for the latest Advance Chat UI commits.
+# Manual-only: preserve Actions minutes until the final approved APK build.
 
 on:
-  push:
-    branches: [ "main", "feature/advance-chat-admin-ui" ]
   workflow_dispatch:
 
 permissions:
@@ -15,27 +13,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
-
       - name: Package APK.zip and Android.zip
         run: |
           mkdir -p dist
           zip -j dist/APK.zip app/build/outputs/apk/debug/app-debug.apk
           zip -r dist/Android.zip . -x ".git/*" ".gradle/*" "**/build/*" ".idea/*" "dist/*" "backend/node_modules/*" "backend/.env" "backend/.env.*"
-
       - name: Publish ZIP files as GitHub Release assets
         env:
           GH_TOKEN: ${{ github.token }}
