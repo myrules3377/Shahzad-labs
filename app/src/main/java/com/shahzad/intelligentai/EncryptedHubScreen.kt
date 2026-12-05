@@ -1274,7 +1274,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     }
                                 }, modifier = Modifier.weight(1f).shadow(8.dp, RoundedCornerShape(24.dp), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold),
                                     shape = RoundedCornerShape(24.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color(0xFF081B12))) {
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF081B12))) {
                                     Icon(Icons.Default.Send, null); Spacer(Modifier.width(6.dp)); Text("Send encrypted message")
                                 }
                             }
@@ -1389,7 +1389,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
 
             }
-            Row(
+            if (selectedChat == null) Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
@@ -1431,8 +1431,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
             }
-            Divider(color = AdvanceChatTheme.Gold, thickness = 1.dp)
-            Row(Modifier.fillMaxWidth().background(AdvanceChatTheme.ChatBackground).padding(horizontal = 8.dp, vertical = 5.dp),
+            if (selectedChat == null) Divider(color = AdvanceChatTheme.Gold, thickness = 1.dp)
+            if (selectedChat == null) Row(Modifier.fillMaxWidth().background(AdvanceChatTheme.ChatBackground).padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 listOf("Home", "History", "Advance Chat").forEach { item ->
                     val tabIcon = when (item) { "Home" -> Icons.Default.Home; "History" -> Icons.Default.History; else -> Icons.Default.Chat }
