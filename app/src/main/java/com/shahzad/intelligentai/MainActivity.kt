@@ -234,7 +234,11 @@ private fun ShahzadApp(
                                     manualSectionId = null
                                     manualToolId = null
                                 }
-                                "HubPolicy" -> AdvanceChatPolicyScreen(\n                                    onBack = { page = "Home" },\n                                    onAgree = { vault.put("advance_chat_policy_agreed_${current.userId}", "true"); page = "Hub" }\n                                )\n                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
+                                "HubPolicy" -> AdvanceChatPolicyScreen(
+                                    onBack = { page = "Home" },
+                                    onAgree = { vault.put("advance_chat_policy_agreed_${current.userId}", "true"); page = "Hub" }
+                                )
+                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
                                     initialSenderVipId = notificationSenderVipId,
                                     onNotificationChatOpened = onNotificationChatOpened)
