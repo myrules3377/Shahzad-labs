@@ -25,6 +25,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -100,6 +101,16 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private fun formatHubTimestamp(raw: String): String {
+    val instantDate = runCatching { Date.from(java.time.Instant.parse(raw)) }.getOrNull()
+    val sqlDate = instantDate ?: runCatching {
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.parse(raw)
+    }.getOrNull()
+    return sqlDate?.let { SimpleDateFormat("hh:mm a", Locale.getDefault()).format(it) } ?: raw
+}
 
 private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0)
 private data class HubUiMessage(
@@ -198,7 +209,7 @@ private fun messageSpeechLocale(text: String): Locale = when {
 }
 
 @Composable
-fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, onNotificationChatOpened: () -> Unit = {}) {
+fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, initialSenderVipId: String? = null, onNotificationChatOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -523,16 +534,26 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     suspend fun loadMessages(chat: HubConversation) {
         val requestSequence = (messageLoadSequence[chat.id] ?: 0L) + 1L
         messageLoadSequence[chat.id] = requestSequence
-        val data = HubApi.messages(baseUrl, token, chat.id)
-        if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
-        for (i in 0 until data.length()) {
-            val incoming = data.optJSONObject(i) ?: continue
-            val incomingId = incoming.optString("messageId")
-            if (incoming.optString("authorId") != userId && incomingId.isNotBlank()) {
-                runCatching { HubApi.markMessageDelivered(baseUrl, token, incomingId) }
+        // Older app versions created multiple DIRECT chats for the same two VIP IDs.
+        // Read every matching thread so messages sent in an older duplicate remain visible.
+        val relatedChats = if (chat.type == "DIRECT") {
+            chats.filter { it.type == "DIRECT" && it.members.toSet() == chat.members.toSet() }
+        } else listOf(chat)
+        val sourceChats = (relatedChats.ifEmpty { listOf(chat) }).distinctBy { it.id }
+        val data = JSONArray()
+        for (sourceChat in sourceChats) {
+            val page = HubApi.messages(baseUrl, token, sourceChat.id)
+            for (i in 0 until page.length()) page.optJSONObject(i)?.let { data.put(it) }
+            for (i in 0 until page.length()) {
+                val incoming = page.optJSONObject(i) ?: continue
+                val incomingId = incoming.optString("messageId")
+                if (incoming.optString("authorId") != userId && incomingId.isNotBlank()) {
+                    runCatching { HubApi.markMessageDelivered(baseUrl, token, incomingId) }
+                }
             }
+            runCatching { HubApi.markChatRead(baseUrl, token, sourceChat.id) }
         }
-        runCatching { HubApi.markChatRead(baseUrl, token, chat.id) }
+        if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
         val knownIds = mutableSetOf<String>().apply { for (i in 0 until savedIds.length()) add(savedIds.optString(i)) }
@@ -639,10 +660,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
-    LaunchedEffect(initialChatId, chats, serverConnected) {
-        val requestedChatId = initialChatId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    LaunchedEffect(initialChatId, initialSenderVipId, chats, serverConnected) {
         if (!serverConnected) return@LaunchedEffect
-        val targetChat = chats.firstOrNull { it.id == requestedChatId }
+        val requestedChatId = initialChatId?.takeIf { it.isNotBlank() }
+        val senderVipId = initialSenderVipId?.takeIf { it.isNotBlank() }
+        if (requestedChatId == null && senderVipId == null) return@LaunchedEffect
+        val targetChat = requestedChatId?.let { id -> chats.firstOrNull { it.id == id } }
+            ?: senderVipId?.let { sender -> chats.firstOrNull { it.type == "DIRECT" && sender in it.members } }
         if (targetChat == null) {
             error = "Notification wali chat is account ki chat list mein nahi mili. Chat list refresh karein ya sender se naya message mangwayein."
             onNotificationChatOpened()
@@ -883,6 +907,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
                         ) { Text("Copy VIP ID", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp) }
                     }
+                    Text(
+                        when {
+                            headerVipId in typingUserIds -> "Typing…"
+                            headerVipId in onlineUserIds -> "Online"
+                            serverConnected -> "Offline"
+                            else -> "Connecting..."
+                        },
+                        color = if (headerVipId in onlineUserIds || headerVipId in typingUserIds) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText,
+                        fontSize = 9.sp
+                    )
                 }
                 IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Call, contentDescription = "Call", tint = AdvanceChatTheme.Gold) }
                 IconButton(onClick = { Toast.makeText(context, "Video calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Videocam, contentDescription = "Video call", tint = AdvanceChatTheme.Gold) }
@@ -1255,52 +1289,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 if (selectedChat != null) {
                     val chatWallpaper = vault.get("hub_chat_wallpaper_" + selectedChat!!.id).orEmpty()
                     val chatSurface = AdvanceChatTheme.ChatBackground
-                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = chatSurface), border = AdvanceChatTheme.GoldBorder) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxSize().background(chatSurface), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             val customChatWallpaper = vault.get("hub_chat_wallpaper_uri_${selectedChat!!.id}")
                             if (!customChatWallpaper.isNullOrBlank()) {
                                 AsyncImage(model = Uri.parse(customChatWallpaper), contentDescription = "Custom chat wallpaper",
                                     modifier = Modifier.fillMaxWidth().height(88.dp), contentScale = ContentScale.Crop)
-                            }
-                            val currentChatTitle = selectedChat!!.name.ifBlank { vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty() }
-                            val unknownVipIds = selectedChat!!.members.filter { it != userId && contacts.none { contact -> contact.id == it } }
-                            unknownVipIds.forEach { unknownVip ->
-                                Surface(color = AdvanceChatTheme.Card, shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, AdvanceChatTheme.Gold)) {
-                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("Unknown / Unsaved • VIP ID: $unknownVip", color = AdvanceChatTheme.GoldHighlight,
-                                            fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedButton(onClick = { saveUnknownVipId = unknownVip; unknownContactName = "" }) {
-                                                Text("Save to Contacts", color = AdvanceChatTheme.White)
-                                            }
-                                            OutlinedButton(onClick = {
-                                                runAction {
-                                                    HubApi.blockChatUser(baseUrl, token, unknownVip, selectedChat!!.id)
-                                                    loadChats()
-                                                    error = "VIP ID $unknownVip blocked."
-                                                }
-                                            }) { Text("Block VIP ID", color = AdvanceChatTheme.White) }
-                                        }
-                                    }
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(" ", fontSize = 1.sp, color = AdvanceChatTheme.White)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                val otherIds = selectedChat!!.members.filter { it != userId }
-                                Text(
-                                    when {
-                                        otherIds.any { it in typingUserIds } -> "typing…"
-                                        otherIds.any { it in onlineUserIds } -> "online"
-                                        else -> "offline / not active"
-                                    },
-                                    fontSize = 10.sp, color = if (otherIds.any { it in onlineUserIds || it in typingUserIds }) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText
-                                )
-                                OutlinedButton(onClick = { showAdvancedFeatures = !showAdvancedFeatures }) {
-                                    Text(if (showAdvancedFeatures) "Hide VIP tools" else "Advance Chat Features", color = AdvanceChatTheme.White)
-                                }
                             }
                             if (showAdvancedFeatures) {
                                 AdvanceChatFeaturesPanel(
@@ -1319,67 +1312,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     features = featureFlags
                                 )
                             }
-                            selectedChat!!.members.filter { it != userId }.forEach { contact ->
-                                val fingerprint = contactFingerprints[contact].orEmpty()
-                                val verified = fingerprint.isNotBlank() && trustRefresh >= 0 &&
-                                    vault.get("hub_verified_fingerprint_${contact}") == fingerprint
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (verified) Color(0x2225B781) else Color(0x22E0A23B),
-                                    border = BorderStroke(1.dp, if (verified) Color(0x6655D7A4) else Color(0x66E0A23B))
-                                ) {
-                                    Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("CONTACT $contact • ${if (verified) "FINGERPRINT VERIFIED" else "VERIFY BEFORE SENDING"}",
-                                            color = if (verified) Color(0xFF62DDA7) else Color(0xFFFFC66D),
-                                            fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                        Text(if (fingerprint.isBlank()) "Fingerprint unavailable" else fingerprint,
-                                            fontSize = 9.sp, color = AdvanceChatTheme.White)
-                                        if (!verified) {
-                                            Text("Is SHA-256 fingerprint ko contact se kisi doosre trusted channel par compare karein.",
-                                                fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
-                                            Button(
-                                                enabled = fingerprint.isNotBlank(),
-                                                onClick = {
-                                                    vault.put("hub_verified_fingerprint_${contact}", fingerprint)
-                                                    trustRefresh++
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) { Text("I compared and verified this fingerprint", color = AdvanceChatTheme.White) }
-                                        }
-                                    }
-                                }
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = {
-                                    scope.launch { if (messages.isNotEmpty()) hubMessageListState.animateScrollToItem(messages.lastIndex) }
-                                }) {
-                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
-                                    Text("Jump to latest", color = AdvanceChatTheme.White)
-                                }
-                            }
-                            Box(Modifier.fillMaxWidth().heightIn(min = 80.dp, max = 310.dp)) {
-                                Canvas(Modifier.matchParentSize()) {
-                                    val ink = AdvanceChatTheme.SecondaryText.copy(alpha = 0.10f)
-                                    val step = 76.dp.toPx()
-                                    var x = 18f
-                                    while (x < size.width) {
-                                        var y = 18f
-                                        while (y < size.height) {
-                                            drawCircle(color = ink, radius = 11.dp.toPx(), center = Offset(x, y), style = Stroke(width = 1.dp.toPx()))
-                                            drawLine(ink, Offset(x - 8.dp.toPx(), y + 16.dp.toPx()), Offset(x + 8.dp.toPx(), y + 16.dp.toPx()), strokeWidth = 1.dp.toPx())
-                                            drawLine(ink, Offset(x - 5.dp.toPx(), y + 20.dp.toPx()), Offset(x + 5.dp.toPx(), y + 20.dp.toPx()), strokeWidth = 1.dp.toPx())
-                                            drawLine(ink, Offset(x - 7.dp.toPx(), y - 7.dp.toPx()), Offset(x + 7.dp.toPx(), y + 7.dp.toPx()), strokeWidth = 1.dp.toPx())
-                                            drawLine(ink, Offset(x + 7.dp.toPx(), y - 7.dp.toPx()), Offset(x - 7.dp.toPx(), y + 7.dp.toPx()), strokeWidth = 1.dp.toPx())
-                                            y += step
-                                        }
-                                        x += step
-                                    }
-                                }
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    state = hubMessageListState,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                                state = hubMessageListState,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 items(messages, key = { it.id }) { message ->
                                     Surface(
                                         color = if (message.authorId == userId) Color(0xFF2C4E24) else Color(0xFF163325),
@@ -1430,7 +1367,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             }
                                             if (message.text.contains("Encrypted message could not be opened", true)) {
                                                 TextButton(onClick = { showKeyRestoreDialog = true }, enabled = !busy) {
-                                                    Text("Restore encrypted chat key", color = AdvanceChatTheme.White)
+                                                    Text("Re-sync Keys", color = AdvanceChatTheme.White)
                                                 }
                                             }
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -1447,11 +1384,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         modifier = Modifier.size(18.dp))
                                                 }
                                                 Column(horizontalAlignment = Alignment.End) {
-                                                    val displayTime = runCatching {
-                                                        SimpleDateFormat("hh:mm a", Locale.getDefault()).format(
-                                                            Date(java.time.Instant.parse(message.createdAt).toEpochMilli())
-                                                        )
-                                                    }.getOrDefault(message.createdAt.take(16))
+                                                    val displayTime = formatHubTimestamp(message.createdAt)
                                                     Text(displayTime, color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
                                                     if (message.authorId == userId) Text(
                                                         when (message.deliveryStatus) {
@@ -1574,7 +1507,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     }
                                 }
                             }
-                            }
                             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(30.dp),
                                 color = Color(0xFF10241C), border = AdvanceChatTheme.GoldBorder) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
@@ -1604,16 +1536,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic,
                                             contentDescription = if (listening) "Stop voice input" else "Voice to text", tint = AdvanceChatTheme.GoldHighlight)
                                     }
-                                    Box {
-                                        TextButton(onClick = { speechLanguageMenu = true }, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                                            Text(speechLanguage.substringBefore("-").uppercase(), color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp)
-                                        }
-                                        DropdownMenu(expanded = speechLanguageMenu, onDismissRequest = { speechLanguageMenu = false }) {
-                                            listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (code, label) ->
-                                                DropdownMenuItem(text = { Text(label, color = AdvanceChatTheme.White) }, onClick = { speechLanguage = code; speechLanguageMenu = false })
-                                            }
-                                        }
-                                    }
                                     IconButton(onClick = { filePicker.launch(arrayOf("*/*")) },
                                         enabled = !busy && (!featureFlagsLoaded || (featureFlags.optBoolean("chat_messages", true) && featureFlags.optBoolean("files_attachments", true))),
                                         modifier = Modifier.size(36.dp)) {
@@ -1637,7 +1559,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }
                             }
                         }
-                    }
                 }
 
                 if (selectedChat == null) {
@@ -1903,7 +1824,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (showKeyRestoreDialog) {
             AlertDialog(
                 onDismissRequest = { showKeyRestoreDialog = false; keyRestorePassword = "" },
-                title = { Text("Restore encrypted chat key", color = AdvanceChatTheme.White) },
+                title = { Text("Re-sync Keys", color = AdvanceChatTheme.White) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Apne account ka password enter karein. Server se sirf encrypted key backup liya jayega; private key device par hi decrypt hogi.", color = AdvanceChatTheme.White)
@@ -2007,55 +1928,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 dismissButton = { TextButton(onClick = { reactionTarget = null }) { Text("Cancel", color = AdvanceChatTheme.White) } }
             )
         }
-        // Persistent in-screen navigation: Home, History and Chat.
-        Divider(color = AdvanceChatTheme.Gold.copy(alpha = 0.65f), thickness = 1.dp)
-        Row(
-            Modifier.fillMaxWidth().background(AdvanceChatTheme.BackgroundTop).padding(horizontal = 18.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val navItems = listOf(
-                Triple("Home", Icons.Default.Home, "Home"),
-                Triple("History", Icons.Default.History, "History"),
-                Triple("Chat", Icons.Default.Chat, "Chat")
-            )
-            navItems.forEach { (label, icon, tab) ->
-                val selected = activeBottomTab == tab
-                Column(
-                    modifier = Modifier.weight(1f).clickable {
-                        activeBottomTab = tab
-                        when (tab) {
-                            "Home" -> {
-                                showHubHistory = false
-                                selectedChat = null
-                                selectedChannel = null
-                                showAdvancedFeatures = false
-                                activeFilter = "All"
-                            }
-                            "History" -> {
-                                hubHistoryRows = ChatHistoryStore.load(vault, userId).asReversed()
-                                showHubHistory = true
-                            }
-                            "Chat" -> {
-                                showHubHistory = false
-                                selectedChannel = null
-                                if (selectedChat == null && chats.isNotEmpty()) {
-                                    selectedChat = chats.first()
-                                    runAction { loadMessages(chats.first()) }
-                                }
-                            }
-                        }
-                    }.padding(vertical = 3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(icon, contentDescription = label, tint = if (selected) AdvanceChatTheme.Gold else AdvanceChatTheme.SecondaryText,
-                        modifier = Modifier.size(21.dp))
-                    Text(label, color = if (selected) AdvanceChatTheme.Gold else AdvanceChatTheme.SecondaryText,
-                        fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                }
-            }
-        }
+
     }
 
     if (showHubHistory) {

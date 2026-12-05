@@ -74,11 +74,13 @@ private val RoyalInk = Color(0xFF07151B)
 
 class MainActivity : ComponentActivity() {
     private var notificationChatId by mutableStateOf<String?>(null)
+    private var notificationSenderVipId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val vault = SecureVault(this)
         notificationChatId = intent.getStringExtra(EXTRA_CHAT_ID)
+        notificationSenderVipId = intent.getStringExtra(EXTRA_SENDER_VIP_ID)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "hub_messages",
@@ -95,7 +97,12 @@ class MainActivity : ComponentActivity() {
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        setContent { ShahzadApp(vault, notificationChatId) { notificationChatId = null } }
+        setContent {
+            ShahzadApp(vault, notificationChatId, notificationSenderVipId) {
+                notificationChatId = null
+                notificationSenderVipId = null
+            }
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7001)
@@ -106,6 +113,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         notificationChatId = intent.getStringExtra(EXTRA_CHAT_ID)
+        notificationSenderVipId = intent.getStringExtra(EXTRA_SENDER_VIP_ID)
     }
 
     companion object {
@@ -115,7 +123,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShahzadApp(vault: SecureVault, notificationChatId: String? = null, onNotificationChatOpened: () -> Unit = {}) {
+private fun ShahzadApp(
+    vault: SecureVault,
+    notificationChatId: String? = null,
+    notificationSenderVipId: String? = null,
+    onNotificationChatOpened: () -> Unit = {}
+) {
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
@@ -223,6 +236,7 @@ private fun ShahzadApp(vault: SecureVault, notificationChatId: String? = null, o
                                 }
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
+                                    initialSenderVipId = notificationSenderVipId,
                                     onNotificationChatOpened = onNotificationChatOpened)
                                 "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled, isAdmin, vault) { selected ->
                                     wallpaperId = selected

@@ -652,6 +652,10 @@ async function handle(req,env) {
     const marks=ids.map(()=>"?").join(",");
     const found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...ids).all();
     if((found.results || []).length!==ids.length) fail("One or more contacts were not found.",404);
+    if(chatType==="DIRECT") {
+      const existing=await db.prepare("SELECT c.chat_id AS chatId FROM chats c WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) AND EXISTS(SELECT 1 FROM chat_members other WHERE other.chat_id=c.chat_id AND other.user_id=?) AND (SELECT COUNT(*) FROM chat_members members WHERE members.chat_id=c.chat_id)=2 ORDER BY (SELECT COUNT(*) FROM messages m WHERE m.chat_id=c.chat_id AND m.deleted_at IS NULL) DESC,c.created_at ASC LIMIT 1").bind(user.sub,ids[0]).first();
+      if(existing) return json({chatId:existing.chatId,memberIds:[user.sub,ids[0]],chatType:"DIRECT",name:"",icon,reused:true},200);
+    }
     const chatId=randomId();
     await db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub).run();
     for(const id of [user.sub,...ids]) await db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,id).run();
