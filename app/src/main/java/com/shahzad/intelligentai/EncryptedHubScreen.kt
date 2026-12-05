@@ -80,6 +80,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import android.app.PendingIntent
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.media3.common.MediaItem
@@ -169,7 +170,7 @@ private fun messageSpeechLocale(text: String): Locale = when {
 }
 
 @Composable
-fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}) {
+fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, onNotificationChatOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -362,13 +363,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     if (event.optString("type") == "message_created" && event.optString("chatId") != selectedChat?.id) {
                         val incoming = event.optJSONObject("message")
                         val senderId = incoming?.optString("authorId").orEmpty()
+                        val chatId = event.optString("chatId")
                         val canNotify = Build.VERSION.SDK_INT < 33 ||
                             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                         if (canNotify) {
+                            val openChatIntent = Intent(context, MainActivity::class.java).apply {
+                                putExtra(MainActivity.EXTRA_CHAT_ID, chatId)
+                                putExtra(MainActivity.EXTRA_SENDER_VIP_ID, senderId)
+                                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            }
+                            val pendingIntent = PendingIntent.getActivity(
+                                context, event.optLong("eventId", System.currentTimeMillis()).toInt(),
+                                openChatIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            )
                             runCatching {
                                 NotificationManagerCompat.from(context).notify(
                                     (event.optLong("eventId", System.currentTimeMillis()) % Int.MAX_VALUE).toInt(),
                                     NotificationCompat.Builder(context, "hub_messages")
+                                        .setContentIntent(pendingIntent)
                                         .setSmallIcon(android.R.drawable.sym_action_chat)
                                         .setContentTitle("New Advance Chat message")
                                         .setContentText(if (senderId.isBlank()) "A new message arrived" else "VIP ID: $senderId")
@@ -497,15 +509,19 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 // A server tombstone must not erase locally persisted outgoing messages.
                 return@mapNotNull null
             }
-            val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
+            val envelope = item.optJSONObject("envelope")
             val author = item.optString("authorId")
             val createdAt = item.optString("createdAt")
-            val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
-                .getOrDefault("[Encrypted message could not be opened on this device. This account may not have the matching private key.]")
+            val text = if (envelope == null) {
+                "[Message unavailable: encrypted envelope missing from server response. Ask the sender to resend this message.]"
+            } else {
+                runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
+                    .getOrDefault("[Encrypted message could not be opened: this account may not have the matching private key. Check key sync and sign in again.]")
+            }
             val file = parseAttachmentText(text)
             val displayText = file?.optString("displayText") ?: text
             val timestamp = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
-            vault.put("hub_message_envelope_$id", envelope.toString())
+            if (envelope != null) vault.put("hub_message_envelope_$id", envelope.toString())
             ChatHistoryStore.upsert(vault, userId, "hub_$id", "hub_message",
                 "Chat ${chat.id} • Sender $author\n$displayText", timestamp)
             knownIds.add(id)
@@ -585,6 +601,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (realtimeTick > 0 && baseUrl.isNotBlank() && token.isNotBlank()) {
             runCatching { loadChats(); loadStatuses() }
         }
+    }
+
+    LaunchedEffect(initialChatId, chats) {
+        val requestedChatId = initialChatId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val targetChat = chats.firstOrNull { it.id == requestedChatId } ?: return@LaunchedEffect
+        selectedChat = targetChat
+        onNotificationChatOpened()
     }
 
     LaunchedEffect(selectedChat?.id, refresh, realtimeTick) {
@@ -789,7 +812,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     val headerName = headerVip?.let { vip -> contacts.firstOrNull { it.id == vip }?.name }
                     Text(selectedChat!!.name.ifBlank { headerName ?: if (headerVip != null) "Unknown / Unsaved" else "VIP Contact" },
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("VIP ID " + selectedChat!!.members.firstOrNull { it != userId }.orEmpty() + " (UR-R)", color = Color(0xFFCBB98B), fontSize = 10.sp)
+                    val headerVipId = selectedChat!!.members.firstOrNull { it != userId }.orEmpty()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("VIP ID: $headerVipId", color = Color(0xFFCBB98B), fontSize = 10.sp)
+                        if (headerVipId.isNotBlank()) TextButton(
+                            onClick = { clipboard.setText(AnnotatedString(headerVipId)); Toast.makeText(context, "VIP ID copied", Toast.LENGTH_SHORT).show() },
+                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                        ) { Text("Copy VIP ID", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp) }
+                    }
                 }
                 IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Call, contentDescription = "Call", tint = AdvanceChatTheme.Gold) }
                 IconButton(onClick = { Toast.makeText(context, "Video calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Videocam, contentDescription = "Video call", tint = AdvanceChatTheme.Gold) }
@@ -812,7 +842,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     Text("ADVANCE CHAT", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.1.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Lock, contentDescription = "Secure chat", tint = AdvanceChatTheme.Gold, modifier = Modifier.size(14.dp))
-                        Text("UR-R • VIP ID: $userId", color = Color(0xFFCBB98B), fontSize = 10.sp)
+                        Text("VIP ID: $userId", color = Color(0xFFCBB98B), fontSize = 10.sp)
                     }
                 }
                 Box {
@@ -1448,15 +1478,19 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     TextButton(onClick = { messageText += "🙂" }, contentPadding = PaddingValues(horizontal = 5.dp)) {
                                         Text("☺", color = AdvanceChatTheme.GoldHighlight, fontSize = 20.sp)
                                     }
-                                    Box(Modifier.weight(1f).padding(horizontal = 3.dp)) {
-                                        if (messageText.isEmpty()) Text("Type a message", color = AdvanceChatTheme.SecondaryText, fontSize = 13.sp)
-                                        BasicTextField(value = messageText, onValueChange = { messageText = it },
-                                             modifier = Modifier.fillMaxWidth(),
-                                             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
-                                             cursorBrush = SolidColor(AdvanceChatTheme.Gold),
-                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                             keyboardActions = KeyboardActions(onSend = { sendChatMessage() }))
-                                    }
+                                    BasicTextField(value = messageText, onValueChange = { messageText = it },
+                                        modifier = Modifier.weight(1f).padding(horizontal = 3.dp),
+                                        singleLine = true,
+                                        decorationBox = { innerTextField ->
+                                            Box {
+                                                if (messageText.isEmpty()) Text("Type a message", color = AdvanceChatTheme.SecondaryText, fontSize = 13.sp)
+                                                innerTextField()
+                                            }
+                                        },
+                                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                                        cursorBrush = SolidColor(AdvanceChatTheme.Gold),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                        keyboardActions = KeyboardActions(onSend = { sendChatMessage() }))
                                     IconButton(enabled = !busy, onClick = {
                                         if (listening) { speechRecognizer?.stopListening(); listening = false }
                                         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceCapture()
@@ -1646,27 +1680,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             showNewGroup = false
                             showNewContact = false
                         })
-                    }
-                }
-            }
-            if (selectedChat == null) Divider(color = AdvanceChatTheme.Gold, thickness = 1.dp)
-            if (selectedChat == null) Row(Modifier.fillMaxWidth().background(AdvanceChatTheme.ChatBackground).padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                listOf("Home", "History", "Advance Chat").forEach { item ->
-                    val tabIcon = when (item) { "Home" -> Icons.Default.Home; "History" -> Icons.Default.History; else -> Icons.Default.Chat }
-                    Column(Modifier.weight(1f).clickable {
-                        activeBottomTab = item
-                        when (item) {
-                            "Home" -> { selectedChat = null; selectedChannel = null; showAdvancedFeatures = false; onBack() }
-                            "History" -> Toast.makeText(context, "History is available in the app History section.", Toast.LENGTH_SHORT).show()
-                            else -> { selectedChat = null; selectedChannel = null }
-                        }
-                    }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(tabIcon, contentDescription = item,
-                            tint = if (activeBottomTab == item) AdvanceChatTheme.GoldHighlight else AdvanceChatTheme.SecondaryText,
-                            modifier = Modifier.size(21.dp))
-                        Text(item, color = if (activeBottomTab == item) AdvanceChatTheme.GoldHighlight else AdvanceChatTheme.SecondaryText,
-                            fontSize = 11.sp, fontWeight = if (activeBottomTab == item) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }

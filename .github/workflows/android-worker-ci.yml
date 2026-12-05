@@ -1,10 +1,6 @@
 name: Android and Cloudflare Worker CI
 
 on:
-  push:
-    branches:
-      - feature/premium-dual-interface
-      - feature/advance-chat-admin-ui
   workflow_dispatch:
 
 permissions:
