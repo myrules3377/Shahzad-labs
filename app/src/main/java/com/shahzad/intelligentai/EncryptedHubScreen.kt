@@ -125,7 +125,7 @@ private fun hubPendingKey(userId: String, chatId: String) = "hub_pending_${userI
 private fun loadHubPending(vault: SecureVault, userId: String, chatId: String): List<HubPendingMessage> {
     val rows = runCatching { JSONArray(vault.get(hubPendingKey(userId, chatId)) ?: "[]") }.getOrElse { JSONArray() }
     return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row ->
-        HubPendingMessage(row.optString("id"), row.optString("text"), row.optString("createdAt"), row.optString("status", "Pending"), row.optString("error"))
+        HubPendingMessage(row.optString("id").removePrefix("local-"), row.optString("text"), row.optString("createdAt"), row.optString("status", "Pending"), row.optString("error"))
     } }.filter { it.id.isNotBlank() && it.text.isNotBlank() }
 }
 private fun saveHubPending(vault: SecureVault, userId: String, chatId: String, rows: List<HubPendingMessage>) {
