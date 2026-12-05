@@ -194,7 +194,7 @@ internal fun AdvanceChatFeaturesPanel(
             aiActions.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     row.forEach { pair ->
-                        OutlinedButton(Modifier.weight(1f), enabled = !aiBusy, onClick = { requestAi(pair.first) }) {
+                        OutlinedButton(onClick = { requestAi(pair.first) }, modifier = Modifier.weight(1f), enabled = !aiBusy) {
                             Text(pair.second, fontSize = 10.sp)
                         }
                     }
