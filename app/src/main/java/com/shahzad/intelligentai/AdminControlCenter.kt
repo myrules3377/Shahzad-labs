@@ -9,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,6 +22,19 @@ import org.json.JSONObject
 @Composable
 internal fun AdminControlCenterCard(baseUrl: String, token: String) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var pendingExport by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val payload = pendingExport
+        if (uri != null && payload != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    ?: error("File save nahi ho saki.")
+            }.onSuccess { notice = "User metadata export device par save ho gaya." }
+                .onFailure { error = it.message ?: "Export file save nahi hui." }
+        }
+        pendingExport = null
+    }
     var config by remember { mutableStateOf(JSONObject()) }
     var users by remember { mutableStateOf(JSONArray()) }
     var selectedUser by remember { mutableStateOf("") }
@@ -126,6 +142,43 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
                 Text("Registered users: ${users.length()}", Modifier.weight(1f), fontSize = 12.sp)
                 TextButton(onClick = { refresh() }) { Text("Refresh") }
             }
+
+            Text("BACKUP & DATA EXPORT", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("Har user ki chat history uske apne phone par encrypted local storage mein save hoti hai. Admin export sirf account aur activity metadata deta hai—private message text, keys ya file contents nahi.", 
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        try {
+                            val export = HubApi.adminExport(baseUrl, token)
+                            pendingExport = export.toString(2)
+                            exportLauncher.launch("Shahzad-premium-users-metadata-${System.currentTimeMillis()}.json")
+                            error = ""
+                        } catch (e: Exception) {
+                            error = e.message ?: "Export tayyar nahi hua."
+                        } finally { saving = false }
+                    }
+                },
+                enabled = !saving && !loading,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Export to this device") }
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        try {
+                            val result = HubApi.adminExportToDrive(baseUrl, token)
+                            notice = if (result.optBoolean("saved")) "Encrypted metadata backup Google Drive mein save ho gaya." else "Drive backup confirm nahi hua."
+                            error = ""
+                        } catch (e: Exception) {
+                            error = e.message ?: "Drive backup nahi ho saka. Admin Google Drive connection check karein."
+                        } finally { saving = false }
+                    }
+                },
+                enabled = !saving && !loading,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Optional: Encrypted backup to Google Drive") }
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
