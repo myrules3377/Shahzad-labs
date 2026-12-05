@@ -913,7 +913,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 }
 
                 if (selectedChannel != null) {
-                    Card(shape = RoundedCornerShape(18.dp)) {
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card), border = AdvanceChatTheme.GoldBorder) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(selectedChannel!!.optString("icon", "📢"), fontSize = 24.sp)
@@ -1400,6 +1400,30 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().background(AdvanceChatTheme.ChatBackground)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Home", "History", "Advance Chat").forEach { item ->
+                    Column(
+                        Modifier.weight(1f).clickable {
+                            activeBottomTab = item
+                            when (item) {
+                                "Home" -> { selectedChat = null; selectedChannel = null; showAdvancedFeatures = false; onBack() }
+                                "History" -> Toast.makeText(context, "History is available in the app History section.", Toast.LENGTH_SHORT).show()
+                                else -> { selectedChat = null; selectedChannel = null }
+                            }
+                        }.padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(item, color = if (activeBottomTab == item) AdvanceChatTheme.GoldHighlight else AdvanceChatTheme.SecondaryText,
+                            fontSize = 11.sp, fontWeight = if (activeBottomTab == item) FontWeight.Bold else FontWeight.Normal)
+                        if (activeBottomTab == item) Spacer(Modifier.padding(top = 4.dp).width(28.dp).height(2.dp).background(AdvanceChatTheme.Gold))
+                    }
+                }
+            }
         }
 
         if (issueTarget != null) {
@@ -1557,8 +1581,8 @@ private fun HubInfoCard(title: String, detail: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xCC0B3440)),
-        border = BorderStroke(1.dp, Color(0x556BD9D0))
+        colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card),
+        border = AdvanceChatTheme.GoldBorder
     ) {
         Column(
             Modifier.fillMaxWidth().padding(14.dp),
