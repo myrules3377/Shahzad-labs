@@ -598,6 +598,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     LaunchedEffect(selectedChat?.id) {
         val chat = selectedChat ?: return@LaunchedEffect
+        messageLoadSequence[chat.id] = (messageLoadSequence[chat.id] ?: 0L) + 1L
+        messages = emptyList()
         unlockedChatId = if (vault.has("hub_chat_lock_pin_" + chat.id)) "" else chat.id
         chatUnlockInput = ""
         showAdvancedFeatures = false
@@ -964,6 +966,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     Button(enabled = !busy, onClick = {
                                         runAction {
                                             val id = HubApi.createChat(baseUrl, token, listOf(contactId))
+                                            HubApi.saveContact(baseUrl, token, contactId, contactName)
                                             val updated = (contacts.filterNot { it.id == contactId } + HubContact(contactId, contactName))
                                             contacts = updated
                                             saveHubContacts(vault, userId, updated)
@@ -1554,8 +1557,18 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             Text(if (status.mediaMime.startsWith("video/")) "▶" else "Aa", color = AdvanceChatTheme.GoldHighlight, fontSize = 22.sp)
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(if (status.ownerId == userId) "YOUR STATUS" else "STATUS • $ownerName",
-                                                fontSize = 10.sp, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Surface(shape = RoundedCornerShape(50), color = Color(0xFF5A421B),
+                                                    border = BorderStroke(1.dp, AdvanceChatTheme.Gold)) {
+                                                    Box(Modifier.size(25.dp), contentAlignment = Alignment.Center) {
+                                                        Text(ownerName.take(1).uppercase(), color = AdvanceChatTheme.GoldHighlight,
+                                                            fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                    }
+                                                }
+                                                Text(if (status.ownerId == userId) "YOUR STATUS" else ownerName,
+                                                    fontSize = 10.sp, color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                                            }
+                                            Text("VIP ID: ${status.ownerId}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(status.text.ifBlank { status.mediaName.ifBlank { "Media status" } }.take(90),
                                                 fontSize = 12.sp, maxLines = 2, color = MaterialTheme.colorScheme.onSurface)
                                             Text(status.createdAt.take(16), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
