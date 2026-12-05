@@ -205,6 +205,7 @@ fun AuthGatewayScreen(
     var adminLegacyConfigured by remember { mutableStateOf(false) }
     var legacyAdminCode by remember { mutableStateOf("") }
     var adminSetupChecked by remember { mutableStateOf(false) }
+    var adminSetupStatusFailed by remember { mutableStateOf(false) }
     var cooldownRemaining by remember { mutableLongStateOf(AdminAttemptGuard.remainingMs(vault)) }
     LaunchedEffect(cooldownRemaining) {
         while (cooldownRemaining > 0L) {
@@ -249,18 +250,45 @@ fun AuthGatewayScreen(
                     LaunchedEffect(adminMode) {
                         if (adminMode) {
                             adminSetupChecked = false
+                            adminSetupStatusFailed = false
                             runCatching { HubApi.adminSetupStatus(serverUrl) }
                                 .onSuccess {
                                     adminSetupConfigured = it.optBoolean("configured", false)
                                     adminLegacyConfigured = it.optBoolean("legacyConfigured", false)
+                                    adminSetupStatusFailed = false
                                 }
-                                .onFailure { error = it.message ?: "Admin setup status check failed." }
+                                .onFailure {
+                                    adminSetupStatusFailed = true
+                                    error = it.message ?: "Admin setup status check failed. Check your connection and retry."
+                                }
                             adminSetupChecked = true
                         }
                     }
                     Text("Server-verified administrator access", color = Color(0xFFBCE8E4), fontSize = 11.sp)
                     if (!adminSetupChecked) {
                         CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    } else if (adminSetupStatusFailed) {
+                        Text("Admin setup status could not be verified. Do not create another Admin or change the setup token until the server status is checked.",
+                            color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                adminSetupChecked = false
+                                adminSetupStatusFailed = false
+                                scope.launch {
+                                    runCatching { HubApi.adminSetupStatus(serverUrl) }
+                                        .onSuccess {
+                                            adminSetupConfigured = it.optBoolean("configured", false)
+                                            adminLegacyConfigured = it.optBoolean("legacyConfigured", false)
+                                            error = ""
+                                        }
+                                        .onFailure { error = it.message ?: "Admin setup status check failed." }
+                                        .also { result -> adminSetupStatusFailed = result.isFailure; adminSetupChecked = true; busy = false }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Retry Admin Status Check") }
                     } else if (!adminSetupConfigured) {
                         Text("First-time single Admin setup", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
                         if (adminLegacyConfigured) {
@@ -298,6 +326,18 @@ fun AuthGatewayScreen(
                                         onAuthenticated(LocalAuthStore.startAdminSession(vault, token, serverUrl))
                                     } catch (e: Exception) {
                                         error = e.message ?: "Admin setup failed."
+                                        // A 409 means the server may already have locked registration.
+                                        // Refresh status so the UI switches to Admin Code unlock instead of repeating setup.
+                                        if (e is HubApiException && e.statusCode == 409) {
+                                            runCatching { HubApi.adminSetupStatus(serverUrl) }
+                                                .onSuccess {
+                                                    adminSetupConfigured = it.optBoolean("configured", false)
+                                                    adminLegacyConfigured = it.optBoolean("legacyConfigured", false)
+                                                    adminSetupStatusFailed = false
+                                                }
+                                                .onFailure { adminSetupStatusFailed = true }
+                                            adminSetupChecked = true
+                                        }
                                     } finally {
                                         adminPassword = ""; adminSetupToken = ""; busy = false
                                     }
