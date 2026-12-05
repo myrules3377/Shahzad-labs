@@ -129,7 +129,7 @@ private fun ShahzadApp(vault: SecureVault) {
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        PremiumBottomNavigation(selectedPage = page, onSelect = { selected ->
+                        if (page != "Hub") PremiumBottomNavigation(selectedPage = page, onSelect = { selected ->
                             if (!isAdmin && selected in setOf("Explore", "More", "Tools")) {
                                 scope.launch { snackbarHostState.showSnackbar("This feature is available to the administrator only.") }
                             } else {
@@ -142,7 +142,7 @@ private fun ShahzadApp(vault: SecureVault) {
                     Box(Modifier.fillMaxSize().padding(padding)) {
                         VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId, vault)
                         Column(Modifier.fillMaxSize()) {
-                            TopBar(
+                            if (page != "Hub") TopBar(
                                 vault = vault,
                                 dark = dark,
                                 toggleTheme = { dark = !dark },
