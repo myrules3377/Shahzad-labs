@@ -182,7 +182,7 @@ private fun ShahzadApp(vault: SecureVault) {
                                     manualSectionId = null
                                     manualToolId = null
                                 }
-                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"))
+                                "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token")) { page = "Home" }
                                 "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled, isAdmin, vault) { selected ->
                                     wallpaperId = selected
                                     vault.put("vip_wallpaper_selected", selected)
