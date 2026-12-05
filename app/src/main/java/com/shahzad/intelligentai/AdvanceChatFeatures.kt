@@ -41,6 +41,7 @@ internal fun AdvanceChatFeaturesPanel(
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var aiPrompt by remember { mutableStateOf("") }
+    var translationLanguage by remember { mutableStateOf("Roman Urdu") }
     var aiResult by remember { mutableStateOf("") }
     var aiBusy by remember { mutableStateOf(false) }
     var pendingAiAction by remember { mutableStateOf("") }
@@ -116,13 +117,13 @@ internal fun AdvanceChatFeaturesPanel(
         }
         val actionPrompt = when (pendingAiAction) {
             "summary" -> "Summarize this chat in clear Roman Urdu. Separate decisions, important facts and pending actions. Do not invent details."
-            "translate" -> "Translate the recent messages into natural Roman Urdu. Preserve sender labels and meaning."
+            "translate" -> "Translate the recent messages into " + translationLanguage + ". Preserve sender labels and meaning."
             "quick" -> "Suggest three short, respectful and context-aware replies in Roman Urdu. Return only three numbered options."
             "unread" -> "Create an unread catch-up summary in Roman Urdu. Highlight what changed and what needs a reply."
             "polish" -> "Improve the user's draft for grammar, clarity and respectful tone. Preserve the original meaning. Return only the revised draft."
             "reminders" -> "Find explicit dates, deadlines and action items in the chat. Return a short list. Do not invent dates."
             "ask" -> "Answer the user's question using only the chat context. If context does not contain the answer, say so."
-            "file" -> "Answer the user's question about the attached image or document. Describe the content accurately and do not guess."
+            "file" -> "Answer the user's question about the attached image, document or audio. For audio, transcribe and summarize speech accurately. Do not guess."
             "file" -> "Answer the user's question about the attached image or document. Describe the content accurately and do not guess."
             else -> "Help with this chat context in Roman Urdu."
         }
@@ -244,11 +245,18 @@ internal fun AdvanceChatFeaturesPanel(
             Text("Gemini AI tools", fontWeight = FontWeight.Bold)
             Text(if (aiEnabled) "AI features ke liye Agent & Text API key chahiye. Recent decrypted chat text Google Gemini ko bhejne se pehle har request par permission li jayegi." else "Gemini chat tools Admin ne OFF kiye hue hain.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Translation language", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Roman Urdu", "Urdu", "English", "Hindi").forEach { language ->
+                    FilterChip(selected = translationLanguage == language, onClick = { translationLanguage = language },
+                        label = { Text(language, fontSize = 9.sp) })
+                }
+            }
             OutlinedTextField(aiPrompt, { aiPrompt = it }, modifier = Modifier.fillMaxWidth(),
                 label = { Text("@AI question / draft") }, minLines = 2, maxLines = 4)
             val aiActions = listOf(
                 "summary" to "Summarize chat",
-                "translate" to "Translate to Roman Urdu",
+                "translate" to "Translate messages",
                 "quick" to "Gemini quick replies",
                 "unread" to "Unread catch-up",
                 "polish" to "Polish draft",
@@ -265,7 +273,7 @@ internal fun AdvanceChatFeaturesPanel(
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            OutlinedButton(enabled = aiEnabled && !aiBusy, onClick = { attachmentPicker.launch(arrayOf("image/*", "application/pdf", "text/plain")) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini about image / file") }
+            OutlinedButton(enabled = aiEnabled && !aiBusy, onClick = { attachmentPicker.launch(arrayOf("image/*", "application/pdf", "text/plain", "audio/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Ask Gemini about image / file") }
             if (aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (aiResult.isNotBlank()) {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -316,7 +324,7 @@ internal fun AdvanceChatFeaturesPanel(
         AlertDialog(
             onDismissRequest = { showAiConsent = false },
             title = { Text("Send chat context to Gemini?") },
-            text = { Text(if (pendingAiAction == "file") "Selected image/document Google Gemini API ko bheja jayega. Is request mein attachment end-to-end encrypted nahi rehti. Sirf tab Continue karein jab aap agree karte hain." else "Recent decrypted chat text Google Gemini API ko bheja jayega. Yeh content Gemini ko bhejne ke dauran end-to-end encrypted nahi rehta. Sirf tab Continue karein jab aap agree karte hain.") },
+            text = { Text(if (pendingAiAction == "file") "Selected image/document/audio Google Gemini API ko bheja jayega. Is request mein attachment end-to-end encrypted nahi rehti. Sirf tab Continue karein jab aap agree karte hain." else "Recent decrypted chat text Google Gemini API ko bheja jayega. Yeh content Gemini ko bhejne ke dauran end-to-end encrypted nahi rehta. Sirf tab Continue karein jab aap agree karte hain.") },
             confirmButton = { Button(onClick = { executeAi() }) { Text("Continue") } },
             dismissButton = { TextButton(onClick = { showAiConsent = false }) { Text("Cancel") } }
         )
