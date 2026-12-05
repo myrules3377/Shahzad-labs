@@ -265,7 +265,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var statusViewerSearch by remember { mutableStateOf("") }
     var selectedStatusViewer by remember { mutableStateOf<HubUiStatus?>(null) }
     var statusText by remember { mutableStateOf("") }
-    var statusVisibility by remember { mutableStateOf("ALL") }\n    var showStatusComposer by remember { mutableStateOf(false) }
+    var statusVisibility by remember { mutableStateOf("ALL") }
+    var showStatusComposer by remember { mutableStateOf(false) }
     var visibilityMenu by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
