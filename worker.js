@@ -670,7 +670,7 @@ async function handle(req,env) {
     const incoming=await db.prepare("SELECT message_id AS messageId,author_id AS authorId FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(chatId,user.sub).all();
     const newlyDelivered=[];
     for(const item of (incoming.results || [])) {
-      const result=await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP)").bind(item.messageId,user.sub).run();
+      const result=await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP) WHERE message_user_states.delivered_at IS NULL").bind(item.messageId,user.sub).run();
       if(Number(result.meta?.changes || 0)>0) newlyDelivered.push(item);
     }
     for(const authorId of [...new Set(newlyDelivered.map(x=>x.authorId))]) {
