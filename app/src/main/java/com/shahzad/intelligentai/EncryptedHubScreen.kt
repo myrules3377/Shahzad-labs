@@ -670,6 +670,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 val envelope = MessageCrypto.encryptText(outgoingText, keys)
                 val response = HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text", temporaryId)
                 val serverMessage = response.optJSONObject("message") ?: response
+                val serverId = serverMessage.optString("messageId").ifBlank { temporaryId }
                 val sentAt = serverMessage.optString("createdAt").ifBlank { createdAt }
                 saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
                     if (it.id == temporaryId) it.copy(status = "Sent", error = "") else it
