@@ -697,11 +697,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             Text("Abhi koi contact add nahi hua. New Contact dabayein aur registered 7-digit VIP ID search karein.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
-                        contacts.filter { it.name.contains(searchQuery, ignoreCase = true) || it.id.contains(searchQuery) }.forEach { contact ->
+                        contacts.filter { (activeFilter == "All" || activeFilter == "Contacts") && (it.name.contains(searchQuery, ignoreCase = true) || it.id.contains(searchQuery)) }.forEach { contact ->
                             val chat = chats.firstOrNull { contact.id in it.members }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (selectedChat?.id == chat?.id && chat != null) Color(0x3336BDA9) else MaterialTheme.colorScheme.surfaceVariant,
+                                color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0x337D6D45)),
                                 modifier = Modifier.fillMaxWidth().clickable(enabled = chat != null) {
                                     selectedChat = chat
                                     if (chat != null) runAction { loadMessages(chat) }
@@ -710,14 +710,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(contact.name.take(1).uppercase(), color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                        Text(contact.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                        Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(contact.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = Color(0xFFCBB98B))
                                     }
                                     Text(if (chat != null) "Open" else "Unavailable", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                                 }
                             }
                         }
-                        val groupChats = chats.filter { it.type == "GROUP" || it.members.size > 2 }.filter { it.name.contains(searchQuery, ignoreCase = true) || it.members.any { member -> member.contains(searchQuery) } }
+                        val groupChats = chats.filter { activeFilter == "All" || activeFilter == "Groups" }.filter { it.type == "GROUP" || it.members.size > 2 }.filter { it.name.contains(searchQuery, ignoreCase = true) || it.members.any { member -> member.contains(searchQuery) } }
                         if (groupChats.isNotEmpty()) {
                             Divider()
                             Text("Groups", fontWeight = FontWeight.Bold)
@@ -726,7 +726,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 val icon = group.icon.ifBlank { vault.get("hub_chat_icon_${group.id}").orEmpty().ifBlank { "👥" } }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (selectedChat?.id == group.id) Color(0x3336BDA9) else MaterialTheme.colorScheme.surfaceVariant,
+                                    color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0x337D6D45)),
                                     modifier = Modifier.fillMaxWidth().clickable {
                                         selectedChat = group
                                         runAction { loadMessages(group) }
@@ -736,12 +736,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                         Text(icon, fontSize = 20.sp)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                                 if (group.pinned) Text("📌", fontSize = 11.sp)
                                                 if (!group.mutedUntil.isNullOrBlank()) Text("🔕", fontSize = 11.sp)
                                                 if (group.locked) Text("🔒", fontSize = 11.sp)
                                             }
-                                            Text("${group.members.size} members", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${group.members.size} members", fontSize = 10.sp, color = Color(0xFFA8B5AD))
                                         }
                                         Text("Open", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
                                     }
@@ -812,14 +812,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                         if (channels.isNotEmpty()) {
                             Divider()
                             Text("Channels", fontWeight = FontWeight.Bold)
-                            channels.filter { it.optString("name").contains(searchQuery, ignoreCase = true) }.forEach { channel ->
-                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                            channels.filter { (activeFilter == "All" || activeFilter == "Channels") && it.optString("name").contains(searchQuery, ignoreCase = true) }.forEach { channel ->
+                                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF132620), border = BorderStroke(1.dp, Color(0x337D6D45)),
                                     modifier = Modifier.fillMaxWidth().clickable { selectedChannel = channel; selectedChat = null; runAction { loadChannelPosts(channel) } }) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(channel.optString("icon", "📢"), fontSize = 20.sp)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text(channel.optString("name"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                            Text(channel.optString("description"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(channel.optString("name"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                            Text(channel.optString("description"), fontSize = 10.sp, color = Color(0xFFA8B5AD))
                                         }
                                         Text(channel.optString("role"), fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
                                     }
@@ -958,13 +958,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
 
                 if (selectedChat != null) {
                     val chatWallpaper = vault.get("hub_chat_wallpaper_" + selectedChat!!.id).orEmpty()
-                    val chatSurface = when (chatWallpaper) {
-                        "Pitch AMOLED Stealth" -> Color(0xFF050608)
-                        "Gold Geometric Dark", "Velvet Gold" -> Color(0xFF211A12)
-                        "Royal Olive Mist" -> Color(0xFF18251A)
-                        "Midnight Grid" -> Color(0xFF10182A)
-                        else -> Color(0xFF0D2925)
-                    }
+                    val chatSurface = Color(0xFF0E1F18)
                     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = chatSurface)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val customChatWallpaper = vault.get("hub_chat_wallpaper_uri_${selectedChat!!.id}")
@@ -974,11 +968,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             }
                             val currentChatTitle = selectedChat!!.name.ifBlank { vault.get("hub_chat_name_${selectedChat!!.id}").orEmpty() }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(selectedChat!!.icon, fontSize = 20.sp)
-                                Text(
-                                    currentChatTitle.ifBlank { "Conversation • ${selectedChat!!.members.filter { it != userId }.joinToString()}" },
-                                    modifier = Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 13.sp
-                                )
+                                Text(" ", fontSize = 1.sp)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 val otherIds = selectedChat!!.members.filter { it != userId }
@@ -1053,14 +1043,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 messages.forEach { message ->
                                     Surface(
-                                        color = if (message.authorId == userId) Color(0xFF164B3F) else MaterialTheme.colorScheme.surfaceVariant,
+                                        color = if (message.authorId == userId) Color(0xFF30452D) else Color(0xFF132620),
                                         shape = RoundedCornerShape(13.dp),
-                                        border = BorderStroke(1.dp, Color(0x443BC9B7)),
+                                        border = BorderStroke(1.dp, Color(0x887D6D45)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
-                                                color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                                                color = Color(0xFFD4B46A), fontWeight = FontWeight.Bold, fontSize = 9.sp)
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(message.text, modifier = Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                                                 IconButton(onClick = { clipboard.setText(AnnotatedString(message.text)) }) {
@@ -1188,7 +1178,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                             OutlinedTextField(
                                 value = messageText, onValueChange = { messageText = it },
                                 modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
-                                placeholder = { Text("Write an encrypted message...") }
+                                placeholder = { Text("Type a message", color = Color(0xFFA8B5AD)) },
+                                shape = RoundedCornerShape(28.dp),
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFFD4B46A), unfocusedBorderColor = Color(0xFF7D6D45), focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                             )
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 IconButton(
@@ -1351,12 +1343,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                 Box {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0xFF164B4A),
-                        border = BorderStroke(1.dp, Color(0x8874D9C9))
+                        color = Color(0xFFD4B46A),
+                        border = BorderStroke(1.dp, Color(0xFF7D6D45))
                     ) {
                         IconButton(onClick = { showCreateMenu = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Default.Add, contentDescription = "Create new content, group or channel",
-                                tint = Color(0xFFFFD58A))
+                                tint = Color(0xFF11221C))
                         }
                     }
                     DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
