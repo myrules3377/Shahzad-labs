@@ -21,6 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
@@ -55,6 +56,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -614,8 +618,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     Text(selectedChat!!.name.ifBlank { contacts.firstOrNull { contact -> contact.id == selectedChat!!.members.firstOrNull { member -> member != userId } }?.name ?: "VIP Contact" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text("VIP ID " + selectedChat!!.members.firstOrNull { it != userId }.orEmpty() + " (UR-R)", color = Color(0xFFCBB98B), fontSize = 10.sp)
                 }
-                IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Text("☎", color = AdvanceChatTheme.Gold, fontSize = 19.sp) }
-                IconButton(onClick = { Toast.makeText(context, "Video calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Text("Video", color = AdvanceChatTheme.Gold, fontSize = 10.sp) }
+                IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Call, contentDescription = "Call", tint = AdvanceChatTheme.Gold) }
+                IconButton(onClick = { Toast.makeText(context, "Video calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Videocam, contentDescription = "Video call", tint = AdvanceChatTheme.Gold) }
                 Box {
                     IconButton(onClick = { showChatMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Chat options", tint = AdvanceChatTheme.Gold) }
                     DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
@@ -697,6 +701,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
 
         when {
+            selectedChat != null -> Unit
             baseUrl.isBlank() -> HubInfoCard("Server URL missing", "Login screen par apne shared HTTPS server ka URL save karein. Admin backend deploy aur configure kare.")
             token.isBlank() -> HubInfoCard("Online account sign-in required", "Apne 7-digit ID aur password se shared server par register/login karein. Device-local account se multi-user Hub activate nahi hota.")
             !serverConnected -> HubInfoCard("Backend not connected", error.ifBlank { "Server reach nahi ho raha. HTTPS URL aur server deployment check karein." })
@@ -1085,8 +1090,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 messages.forEach { message ->
                                     Surface(
-                                        color = if (message.authorId == userId) AdvanceChatTheme.OutgoingBubble else AdvanceChatTheme.IncomingBubble,
-                                        shape = RoundedCornerShape(15.dp),
+                                        color = if (message.authorId == userId) Color(0xFF2C4E24) else Color(0xFF163325),
+                                        shape = if (message.authorId == userId) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
                                         border = BorderStroke(1.dp, if (message.authorId == userId) AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
                                         modifier = Modifier.fillMaxWidth(0.86f).align(if (message.authorId == userId) Alignment.End else Alignment.Start)
                                     ) {
@@ -1112,10 +1117,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         tint = if (message.starred) Color(0xFFFFD58A) else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(18.dp))
                                                 }
+                                                Text(message.createdAt.take(16), color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
                                                 if (message.authorId == userId) {
-                                                    Text(if (message.recipientCount > 0 && message.readCount >= message.recipientCount) "✓✓" else "✓",
-                                                        color = if (message.readCount > 0) Color(0xFF62DDA7) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        fontSize = 12.sp)
+                                                    Icon(Icons.Default.DoneAll, contentDescription = "Message delivery status", tint = if (message.readCount > 0) Color(0xFF62DDA7) else AdvanceChatTheme.Gold, modifier = Modifier.size(15.dp))
                                                 }
                                                 IconButton(onClick = {
                                                     if (activeSpeechMessageId == message.id) {
@@ -1387,14 +1391,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = AdvanceChatTheme.Card,
-                        border = AdvanceChatTheme.GoldBorder
-                    ) {
-                        IconButton(onClick = { showCreateMenu = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = "Create new content, group or channel",
-                                tint = AdvanceChatTheme.GoldHighlight)
+                    Box(Modifier.size(52.dp).shadow(8.dp, RoundedCornerShape(18.dp), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold).background(Brush.linearGradient(listOf(Color(0xFFF3D574), Color(0xFFD4AF37), Color(0xFFA67C1E))), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                        IconButton(onClick = { showCreateMenu = true }, modifier = Modifier.size(52.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = "Create new content, group or channel", tint = Color(0xFF081B12))
                         }
                     }
                     DropdownMenu(expanded = showCreateMenu, onDismissRequest = { showCreateMenu = false }) {
@@ -1560,17 +1559,17 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
         Text("20 VIP features • private conversations • connected workspace",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         features.take(9).chunked(3).forEachIndexed { rowIndex, row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEachIndexed { columnIndex, item ->
                     val accent = accents[0]
                     Surface(
-                        modifier = Modifier.weight(1f).heightIn(min = 104.dp),
-                        shape = RoundedCornerShape(15.dp),
-                        color = accent,
+                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF0B2118),
                         border = AdvanceChatTheme.GoldBorder
                     ) {
                         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(item.first, fontSize = 21.sp)
+                            Box(Modifier.size(40.dp).shadow(8.dp, RoundedCornerShape(12.dp), ambientColor = AdvanceChatTheme.Gold, spotColor = AdvanceChatTheme.Gold).background(Brush.linearGradient(listOf(Color(0xFFF3D574), Color(0xFFD4AF37), Color(0xFFA67C1E))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Text(item.first, fontSize = 21.sp, color = Color(0xFF081B12)) }
                             Text(item.second, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text(item.third, fontSize = 10.sp,
