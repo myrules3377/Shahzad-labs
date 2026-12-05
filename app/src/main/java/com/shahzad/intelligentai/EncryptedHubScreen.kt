@@ -68,7 +68,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥")
+private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0)
 private data class HubUiMessage(
     val id: String,
     val authorId: String,
@@ -325,7 +325,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
             HubConversation(chatId,
                 (0 until membersJson.length()).map { membersJson.optString(it) },
                 item.optString("createdAt"), item.optString("chatType", "DIRECT"),
-                item.optString("name"), vault.get("hub_chat_icon_" + chatId).orEmpty().ifBlank { item.optString("icon", "👥") })
+                item.optString("name"), vault.get("hub_chat_icon_" + chatId).orEmpty().ifBlank { item.optString("icon", "👥") },
+                item.optBoolean("pinned", false), item.optString("mutedUntil").takeIf { it.isNotBlank() && it != "null" },
+                item.optBoolean("locked", false), item.optInt("disappearingSeconds", 0))
         }
     }
 
@@ -643,7 +645,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?)
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(icon, fontSize = 20.sp)
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                if (group.pinned) Text("📌", fontSize = 11.sp)
+                                                if (!group.mutedUntil.isNullOrBlank()) Text("🔕", fontSize = 11.sp)
+                                                if (group.locked) Text("🔒", fontSize = 11.sp)
+                                            }
                                             Text("${group.members.size} members", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text("Open", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
