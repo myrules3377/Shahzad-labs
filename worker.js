@@ -772,7 +772,7 @@ async function handle(req,env) {
     if(visibility==="PRIVATE" && selected.length) fail("Private status cannot include contacts.",400);
     if(visibility==="SELECTED" || (visibility==="ALL" && selected.length)) {
       const marks=selected.map(()=>"?").join(",");
-      const found=await db.prepare("SELECT u.user_id FROM users u WHERE u.user_id IN ("+marks+") AND (EXISTS(SELECT 1 FROM user_contacts c WHERE c.owner_id=? AND c.contact_id=u.user_id) OR EXISTS(SELECT 1 FROM chat_members mine JOIN chat_members peer ON peer.chat_id=mine.chat_id WHERE mine.user_id=? AND peer.user_id=u.user_id))").bind(...selected,user.sub,user.sub).all();
+      const found=await db.prepare("SELECT u.user_id FROM users u WHERE u.user_id IN ("+marks+") AND EXISTS(SELECT 1 FROM user_contacts c WHERE c.owner_id=? AND c.contact_id=u.user_id)").bind(...selected,user.sub).all();
       if((found.results || []).length!==selected.length) fail("Every status viewer must be a saved contact or an existing chat member.",403);
     }
     const envelope=b.envelope, id=randomId();
