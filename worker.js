@@ -421,9 +421,13 @@ async function handle(req,env) {
     const b=await bodyJson(req), backup=b.backup;
     if(!backup || typeof backup!=="object" || typeof backup.publicKey!=="string" || typeof backup.ciphertext!=="string" || typeof backup.iv!=="string" || typeof backup.salt!=="string") fail("A valid password-encrypted private-key backup is required.",400);
     const serialized=JSON.stringify(backup); if(serialized.length>20000) fail("Key backup payload is too large.",413);
-    const r=await db.prepare("UPDATE users SET private_key_backup=? WHERE user_id=? AND public_key=?").bind(serialized,user.sub,backup.publicKey).run();
-    if(!r.meta || !r.meta.changes) fail("Backup public key does not match this account's registered public key.",409);
-    return json({saved:true},202);
+    const r=await db.prepare("UPDATE users SET private_key_backup=COALESCE(private_key_backup,?) WHERE user_id=? AND public_key=?").bind(serialized,user.sub,backup.publicKey).run();
+    if(!r.meta || !r.meta.changes) {
+      const current=await db.prepare("SELECT private_key_backup FROM users WHERE user_id=? AND public_key=?").bind(user.sub,backup.publicKey).first();
+      if(!current) fail("Backup public key does not match this account's registered public key.",409);
+      return json({saved:true,alreadySaved:true},200);
+    }
+    return json({saved:true,alreadySaved:false},202);
   }
   if(path==="/v1/users" && method==="GET") {
     const q=(url.searchParams.get("q") || "").trim();
@@ -653,8 +657,35 @@ async function handle(req,env) {
     const found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...ids).all();
     if((found.results || []).length!==ids.length) fail("One or more contacts were not found.",404);
     if(chatType==="DIRECT") {
-      const existing=await db.prepare("SELECT c.chat_id AS chatId FROM chats c WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) AND EXISTS(SELECT 1 FROM chat_members other WHERE other.chat_id=c.chat_id AND other.user_id=?) AND (SELECT COUNT(*) FROM chat_members members WHERE members.chat_id=c.chat_id)=2 ORDER BY (SELECT COUNT(*) FROM messages m WHERE m.chat_id=c.chat_id AND m.deleted_at IS NULL) DESC,c.created_at ASC LIMIT 1").bind(user.sub,ids[0]).first();
-      if(existing) return json({chatId:existing.chatId,memberIds:[user.sub,ids[0]],chatType:"DIRECT",name:"",icon,reused:true},200);
+      const otherId=ids[0];
+      const pairKey=[user.sub,otherId].sort().join(":");
+      const mapped=await db.prepare("SELECT chat_id AS chatId FROM direct_chat_pairs WHERE pair_key=?").bind(pairKey).first();
+      if(mapped) return json({chatId:mapped.chatId,memberIds:[user.sub,otherId],chatType:"DIRECT",name:"",icon,reused:true},200);
+
+      // Adopt the best populated legacy thread before creating anything new.
+      const legacy=await db.prepare("SELECT c.chat_id AS chatId FROM chats c WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) AND EXISTS(SELECT 1 FROM chat_members other WHERE other.chat_id=c.chat_id AND other.user_id=?) AND (SELECT COUNT(*) FROM chat_members members WHERE members.chat_id=c.chat_id)=2 ORDER BY (SELECT COUNT(*) FROM messages m WHERE m.chat_id=c.chat_id AND m.deleted_at IS NULL) DESC,c.created_at ASC,c.chat_id ASC LIMIT 1").bind(user.sub,otherId).first();
+      if(legacy) {
+        await db.prepare("INSERT OR IGNORE INTO direct_chat_pairs(pair_key,chat_id) VALUES(?,?)").bind(pairKey,legacy.chatId).run();
+        const canonical=await db.prepare("SELECT chat_id AS chatId FROM direct_chat_pairs WHERE pair_key=?").bind(pairKey).first();
+        return json({chatId:canonical.chatId,memberIds:[user.sub,otherId],chatType:"DIRECT",name:"",icon,reused:true},200);
+      }
+
+      // The mapping's primary key serializes concurrent create requests. Only its winner
+      // gets members/metadata; losing candidates are removed in the same D1 transaction.
+      const candidateId=randomId();
+      await db.batch([
+        db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(candidateId,user.sub),
+        db.prepare("INSERT OR IGNORE INTO direct_chat_pairs(pair_key,chat_id) VALUES(?,?)").bind(pairKey,candidateId),
+        db.prepare("INSERT INTO chat_members(chat_id,user_id) SELECT ?,? WHERE EXISTS(SELECT 1 FROM direct_chat_pairs WHERE pair_key=? AND chat_id=?)").bind(candidateId,user.sub,pairKey,candidateId),
+        db.prepare("INSERT INTO chat_members(chat_id,user_id) SELECT ?,? WHERE EXISTS(SELECT 1 FROM direct_chat_pairs WHERE pair_key=? AND chat_id=?)").bind(candidateId,otherId,pairKey,candidateId),
+        db.prepare("INSERT INTO chat_metadata(chat_id,chat_type,display_name,icon) SELECT ?,'DIRECT','',? WHERE EXISTS(SELECT 1 FROM direct_chat_pairs WHERE pair_key=? AND chat_id=?)").bind(candidateId,icon,pairKey,candidateId),
+        db.prepare("DELETE FROM chats WHERE chat_id=? AND NOT EXISTS(SELECT 1 FROM direct_chat_pairs WHERE pair_key=? AND chat_id=?)").bind(candidateId,pairKey,candidateId)
+      ]);
+      const canonical=await db.prepare("SELECT chat_id AS chatId FROM direct_chat_pairs WHERE pair_key=?").bind(pairKey).first();
+      if(!canonical) fail("Direct chat could not be reserved. Please retry.",503);
+      const created=canonical.chatId===candidateId;
+      if(created) await emit(db,[user.sub,otherId],{type:"chat_created",chatId:candidateId,createdBy:user.sub,chatType:"DIRECT",name:"",icon});
+      return json({chatId:canonical.chatId,memberIds:[user.sub,otherId],chatType:"DIRECT",name:"",icon,reused:!created},created?201:200);
     }
     const chatId=randomId();
     await db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub).run();
