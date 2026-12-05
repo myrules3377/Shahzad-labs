@@ -341,6 +341,29 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_config_updated",null,"Feature and tool availability updated","admin");
     return json({saved:true});
   }
+  const buildAdminExport = async () => {
+    const rows=await db.prepare("SELECT u.user_id AS userId,u.display_name AS displayName,u.role,u.created_at AS createdAt,u.last_seen AS lastSeen,(SELECT COUNT(*) FROM chat_members cm WHERE cm.user_id=u.user_id) AS chatCount,(SELECT COUNT(*) FROM messages m WHERE m.chat_id IN (SELECT chat_id FROM chat_members cm2 WHERE cm2.user_id=u.user_id)) AS messageCount,(SELECT COUNT(*) FROM attachments a WHERE a.owner_id=u.user_id) AS attachmentCount,(SELECT COUNT(*) FROM statuses s WHERE s.owner_id=u.user_id) AS statusCount FROM users u ORDER BY u.created_at DESC LIMIT 2000").all();
+    await audit(db,user.sub,"admin_user_data_exported",null,"Exported account and activity metadata only; no message plaintext or private files","admin-export");
+    return {
+      schemaVersion:1,
+      generatedAt:new Date().toISOString(),
+      exportScope:"user-account-and-activity-metadata",
+      privacyNotice:"This export contains account identifiers, display names, role, timestamps and activity counts only. It excludes private message plaintext, private keys, attachment contents and authentication secrets.",
+      users:rows.results || []
+    };
+  };
+  if(path==="/v1/admin/export" && method==="GET") {
+    adminOnly();
+    return json({export:await buildAdminExport()});
+  }
+  if(path==="/v1/admin/export/drive" && method==="POST") {
+    adminOnly();
+    const payload=await buildAdminExport();
+    const packed=await encryptSecret(JSON.stringify(payload),env);
+    const fileName="Shahzad-premium-users-metadata-"+new Date().toISOString().replace(/[:.]/g,"-")+".enc";
+    const file=await driveWrite(db,env,fileName,utf8(packed),"application/octet-stream");
+    return json({saved:true,fileId:file.id,fileName:file.name,size:Number(file.size || packed.length),encrypted:true});
+  }
   if(path==="/v1/admin/users" && method==="GET") {
     adminOnly();
     const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,role,created_at AS createdAt,last_seen AS lastSeen FROM users ORDER BY created_at DESC LIMIT 2000").all();
