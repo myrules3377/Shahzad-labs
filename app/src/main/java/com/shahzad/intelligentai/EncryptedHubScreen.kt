@@ -564,6 +564,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             HubApi.health(baseUrl)
             serverConnected = true
             MessageCrypto.ensureKeyPair(vault, userId)
+            runCatching {
+                val remoteContacts = HubApi.contacts(baseUrl, token)
+                val serverRows = (0 until remoteContacts.length()).mapNotNull { i ->
+                    remoteContacts.optJSONObject(i)?.let { HubContact(it.optString("userId"), it.optString("displayName")) }
+                }
+                contacts = (contacts + serverRows).filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
+                saveHubContacts(vault, userId, contacts)
+                contacts.forEach { contact -> runCatching { HubApi.saveContact(baseUrl, token, contact.id, contact.name) } }
+            }
             loadChats()
             loadDirectoryUsers()
             loadChannels()
@@ -775,7 +784,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
                 Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                    Text(selectedChat!!.name.ifBlank { contacts.firstOrNull { contact -> contact.id == selectedChat!!.members.firstOrNull { member -> member != userId } }?.name ?: "VIP Contact" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    val headerVip = selectedChat!!.members.firstOrNull { it != userId }
+                    val headerName = headerVip?.let { vip -> contacts.firstOrNull { it.id == vip }?.name }
+                    Text(selectedChat!!.name.ifBlank { headerName ?: if (headerVip != null) "Unknown / Unsaved" else "VIP Contact" },
+                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text("VIP ID " + selectedChat!!.members.firstOrNull { it != userId }.orEmpty() + " (UR-R)", color = Color(0xFFCBB98B), fontSize = 10.sp)
                 }
                 IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Call, contentDescription = "Call", tint = AdvanceChatTheme.Gold) }
@@ -1668,11 +1680,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 },
                 confirmButton = {
-                    TextButton(enabled = unknownContactName.isNotBlank(), onClick = {
-                        contacts = (contacts + HubContact(vipId, unknownContactName.trim())).distinctBy { it.id }
-                        saveHubContacts(vault, userId, contacts)
-                        saveUnknownVipId = null
-                        unknownContactName = ""
+                    TextButton(enabled = unknownContactName.isNotBlank() && !busy, onClick = {
+                        runAction {
+                            HubApi.saveContact(baseUrl, token, vipId, unknownContactName.trim())
+                            contacts = (contacts + HubContact(vipId, unknownContactName.trim())).distinctBy { it.id }
+                            saveHubContacts(vault, userId, contacts)
+                            saveUnknownVipId = null
+                            unknownContactName = ""
+                        }
                     }) { Text("Save") }
                 },
                 dismissButton = { TextButton(onClick = { saveUnknownVipId = null; unknownContactName = "" }) { Text("Cancel") } }
