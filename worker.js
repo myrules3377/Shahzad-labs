@@ -457,7 +457,7 @@ async function handle(req,env) {
     const rows=await db.prepare("SELECT c.channel_id AS channelId,c.owner_id AS ownerId,c.name,c.description,c.icon,c.created_at AS createdAt,cm.role,(SELECT COUNT(*) FROM channel_members countm WHERE countm.channel_id=c.channel_id) AS memberCount FROM channels c JOIN channel_members cm ON cm.channel_id=c.channel_id WHERE cm.user_id=? ORDER BY c.created_at DESC").bind(user.sub).all();
     return json({channels:rows.results || []});
   }
-  let channelMatch=path.match(/^\\/v1\\/channels\\/([^/]+)\\/(subscribe|posts)$/);
+  let channelMatch=path.match(/^\/v1\/channels\/([^/]+)\/(subscribe|posts)$/);
   if(channelMatch) {
     const channelId=decodeURIComponent(channelMatch[1]), action=channelMatch[2];
     const channel=await db.prepare("SELECT channel_id AS channelId,owner_id AS ownerId,name,description,icon,created_at AS createdAt FROM channels WHERE channel_id=?").bind(channelId).first();
