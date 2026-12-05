@@ -457,6 +457,13 @@ async function handle(req,env) {
     const rows=await db.prepare("SELECT c.channel_id AS channelId,c.owner_id AS ownerId,c.name,c.description,c.icon,c.created_at AS createdAt,cm.role,(SELECT COUNT(*) FROM channel_members countm WHERE countm.channel_id=c.channel_id) AS memberCount FROM channels c JOIN channel_members cm ON cm.channel_id=c.channel_id WHERE cm.user_id=? ORDER BY c.created_at DESC").bind(user.sub).all();
     return json({channels:rows.results || []});
   }
+  let channelMembersMatch=path.match(/^\\/v1\\/channels\\/([^/]+)\\/members$/);
+  if(channelMembersMatch && method==="GET") {
+    const channelId=decodeURIComponent(channelMembersMatch[1]);
+    if(!(await db.prepare("SELECT 1 AS yes FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub).first())) fail("Channel membership required.",403);
+    const rows=await db.prepare("SELECT cm.user_id AS userId,u.public_key AS publicKey,cm.role FROM channel_members cm JOIN users u ON u.user_id=cm.user_id WHERE cm.channel_id=? ORDER BY cm.joined_at").bind(channelId).all();
+    return json({members:rows.results || []});
+  }
   let channelMatch=path.match(/^\/v1\/channels\/([^/]+)\/(subscribe|posts)$/);
   if(channelMatch) {
     const channelId=decodeURIComponent(channelMatch[1]), action=channelMatch[2];
