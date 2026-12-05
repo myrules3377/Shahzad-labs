@@ -558,6 +558,17 @@ async function handle(req,env) {
     const active=rows.results || [];
     return json({onlineUserIds:active.map(x=>x.userId),typingUserIds:active.filter(x=>x.typingUntil && Date.parse(x.typingUntil.replace(" ","T")+"Z")>Date.now()).map(x=>x.userId)});
   }
+  if(path==="/v1/contacts" && method==="GET") {
+    const rows=await db.prepare("SELECT contact_id AS userId,display_name AS displayName,created_at AS createdAt FROM user_contacts WHERE owner_id=? ORDER BY display_name COLLATE NOCASE").bind(user.sub).all();
+    return json({contacts:rows.results || []});
+  }
+  if(path==="/v1/contacts" && method==="POST") {
+    const b=await bodyJson(req), target=String(b.targetUserId || ""), name=String(b.displayName || "").trim().slice(0,60);
+    if(!validId(target) || target===user.sub || !name) fail("Valid VIP ID and contact name required.",400);
+    if(!(await db.prepare("SELECT 1 AS yes FROM users WHERE user_id=?").bind(target).first())) fail("Contact account not found.",404);
+    await db.prepare("INSERT INTO user_contacts(owner_id,contact_id,display_name) VALUES(?,?,?) ON CONFLICT(owner_id,contact_id) DO UPDATE SET display_name=excluded.display_name").bind(user.sub,target,name).run();
+    return json({saved:true,targetUserId:target,displayName:name},201);
+  }
   if(path==="/v1/chat-blocks" && method==="GET") {
     const rows=await db.prepare("SELECT b.blocked_user_id AS userId,u.display_name AS displayName,b.created_at AS createdAt FROM blocked_users b LEFT JOIN users u ON u.user_id=b.blocked_user_id WHERE b.blocker_id=? ORDER BY b.created_at DESC").bind(user.sub).all();
     return json({blockedUsers:rows.results || []});
@@ -760,8 +771,9 @@ async function handle(req,env) {
     if(visibility==="SELECTED" && !selected.length) fail("Choose at least one selected viewer.",400);
     if(visibility==="PRIVATE" && selected.length) fail("Private status cannot include contacts.",400);
     if(visibility==="SELECTED" || (visibility==="ALL" && selected.length)) {
-      const marks=selected.map(()=>"?").join(","), found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...selected).all();
-      if((found.results || []).length!==selected.length) fail("One or more selected contacts do not exist.",404);
+      const marks=selected.map(()=>"?").join(",");
+      const found=await db.prepare("SELECT u.user_id FROM users u WHERE u.user_id IN ("+marks+") AND (EXISTS(SELECT 1 FROM user_contacts c WHERE c.owner_id=? AND c.contact_id=u.user_id) OR EXISTS(SELECT 1 FROM chat_members mine JOIN chat_members peer ON peer.chat_id=mine.chat_id WHERE mine.user_id=? AND peer.user_id=u.user_id))").bind(...selected,user.sub,user.sub).all();
+      if((found.results || []).length!==selected.length) fail("Every status viewer must be a saved contact or an existing chat member.",403);
     }
     const envelope=b.envelope, id=randomId();
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted status envelope is incomplete.",400);
