@@ -373,6 +373,9 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/admin/moderation",
             JSONObject().put("action", action).put("targetUserId", targetUserId).put("reason", reason).put("durationHours", durationHours))
 
+    suspend fun adminRestrictions(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/admin/moderation").optJSONArray("restrictions") ?: JSONArray()
+
     suspend fun reportLinkRisk(baseUrl: String, token: String, riskLevel: String, signalCount: Int = 1): JSONObject =
         request(baseUrl, token, "POST", "/v1/safety/link-event",
             JSONObject().put("riskLevel", riskLevel).put("signalCount", signalCount))
