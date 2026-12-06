@@ -25,3 +25,15 @@
 - Admin inspection is read-only and audited, but E2EE means the Admin sees metadata and ciphertext references, not decrypted message or attachment contents.
 - Rooted or modified Android devices can weaken local storage and screen-capture protections.
 - A GitHub commit does not deploy the Worker or apply D1 migrations automatically.
+
+
+## Combined roadmap implementation notes
+
+- The authoritative production D1 binding is `dp`; the Worker source accepts `DB` only as a backward-compatible fallback.
+- Apply `migrations/0013_combined_roadmap_foundation.sql` to the same D1 database before enabling the new VIP-room, moderation, link-risk and push-token routes.
+- Admin message review is client-side: message envelopes are decrypted only on the registered Admin device using its locally held private key. The Worker stores ciphertext and audit records, not plaintext.
+- Consent version 3 explicitly discloses that the Admin public key is a wrapped-message recipient. Users must accept the updated notice before opening Advance Chat.
+- Admin live UI settings are stored in D1 and fetched by clients. VIP room codes are six digits, hashed server-side, rate-limited and expire within 1–24 hours.
+- Link safety checks inspect message drafts locally. Only a risk level and count are sent to the Worker; the URL and message text are not uploaded. Three separate suspicious-link events within 15 minutes trigger a 24-hour messaging restriction.
+- The app currently has Android device TextToSpeech and realtime polling notifications. FCM delivery is not verified: Firebase project configuration and sender credentials are not present in this repository.
+- WebRTC call interfaces are placeholders. Live calling requires a signaling service and verified STUN/TURN configuration. Automatic translation and decoy-PIN behavior remain optional/unverified modules.
