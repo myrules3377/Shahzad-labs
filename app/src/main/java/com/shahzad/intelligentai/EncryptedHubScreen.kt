@@ -747,19 +747,21 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             HubApi.health(baseUrl)
             serverConnected = true
             MessageCrypto.ensureKeyPair(vault, userId)
-            runCatching {
-                val remoteContacts = HubApi.contacts(baseUrl, token)
-                val serverRows = (0 until remoteContacts.length()).mapNotNull { i ->
-                    remoteContacts.optJSONObject(i)?.let { HubContact(it.optString("userId"), it.optString("displayName")) }
+            coroutineScope {
+                val contactsJob = async {
+                    val remoteContacts = HubApi.contacts(baseUrl, token)
+                    val serverRows = (0 until remoteContacts.length()).mapNotNull { i ->
+                        remoteContacts.optJSONObject(i)?.let { HubContact(it.optString("userId"), it.optString("displayName")) }
+                    }
+                    contacts = (contacts + serverRows).filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
+                    saveHubContacts(vault, userId, contacts)
                 }
-                contacts = (contacts + serverRows).filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
-                saveHubContacts(vault, userId, contacts)
-                contacts.forEach { contact -> runCatching { HubApi.saveContact(baseUrl, token, contact.id, contact.name) } }
+                val chatsJob = async { loadChats() }
+                val directoryJob = async { loadDirectoryUsers() }
+                val channelsJob = async { loadChannels() }
+                val statusesJob = async { loadStatuses() }
+                awaitAll(contactsJob, chatsJob, directoryJob, channelsJob, statusesJob)
             }
-            loadChats()
-            loadDirectoryUsers()
-            loadChannels()
-            loadStatuses()
         }.onFailure {
             if (it is CancellationException) throw it
             serverConnected = false
