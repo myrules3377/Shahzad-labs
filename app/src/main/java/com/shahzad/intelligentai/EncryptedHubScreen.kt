@@ -99,6 +99,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -662,8 +665,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             val item = data.optJSONObject(index) ?: return@mapNotNull null
             val id = item.optString("messageId")
             if (id.isBlank()) return@mapNotNull null
-            if (item.optString("deletedAt").isNotBlank()) {
-                // A server tombstone must not erase locally persisted outgoing messages.
+            // JSONObject.optString(null) may yield literal "null". JSON null is NOT a tombstone.
+            if (!item.isNull("deletedAt") && item.optString("deletedAt").isNotBlank()) {
                 return@mapNotNull null
             }
             val envelope = item.optJSONObject("envelope")
@@ -1510,11 +1513,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     features = featureFlags
                                 )
                             }
-                            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card),
-                                border = AdvanceChatTheme.GoldBorder) {
-                                Text(messageLoadStatus, modifier = Modifier.padding(9.dp),
-                                    color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(25.dp),
+                                shape = RoundedCornerShape(50),
+                                color = AdvanceChatTheme.Card,
+                                border = AdvanceChatTheme.GoldBorder
+                            ) {
+                                Text(messageLoadStatus, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                    color = AdvanceChatTheme.SecondaryText, fontSize = 9.sp, maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
@@ -1526,7 +1533,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         color = if (message.authorId == userId) Color(0xFF2C4E24) else Color(0xFF163325),
                                         shape = if (message.authorId == userId) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
                                         border = BorderStroke(1.dp, if (message.authorId == userId) AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
-                                        modifier = Modifier.fillMaxWidth().wrapContentWidth(if (message.authorId == userId) Alignment.End else Alignment.Start).fillMaxWidth(0.86f)
+                                        modifier = Modifier.fillMaxWidth().wrapContentWidth(if (message.authorId == userId) Alignment.End else Alignment.Start)
+                                            .fillMaxWidth(0.86f)
+                                            .padding(end = if (message.authorId == userId) 8.dp else 0.dp)
                                     ) {
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
