@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun AdvanceChatPolicyScreen(onBack: () -> Unit, onAgree: () -> Unit) {
     var readingFull by remember { mutableStateOf(false) }
+    var policyAcknowledged by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(1) }
     val pages = listOf(
         "Purpose and scope\nAdvance Chat provides private conversations, groups, channels, status updates and media sharing. Use it only for lawful communication.",
@@ -31,7 +32,7 @@ internal fun AdvanceChatPolicyScreen(onBack: () -> Unit, onAgree: () -> Unit) {
         "Legal compliance\nInformation may be retained or disclosed when required by applicable law, valid legal process or an urgent safety obligation.",
         "Backups and deletion\nBackups and safety archives may remain for a limited period after deletion where needed for reliability, dispute handling, security or legal compliance.",
         "Your choices and responsibility\nReview the recipient and audience before sharing. Stop using Advance Chat if you do not accept these terms. Contact the platform administrator for policy questions.",
-        "IMPORTANT DATA ACCESS DISCLOSURE\nRecipient-Key Encrypted Chat with Admin Review\nMessages device par AES-256-GCM se encrypt hote hain. Har message ki encryption key intended recipients aur registered Admin public key ke liye alag wrap hoti hai. Worker ko plaintext ya Admin private key nahi milti. Authorized Admin apne registered device par private key se eligible messages locally decrypt kar sakta hai; message listing aur access audit hota hai. Purane messages jo Admin key ke liye wrap nahi hue thay, decrypt nahi honge. I Agree dabane se aap is Admin-recipient access ko samajh kar accept karte hain."
+        "IMPORTANT DATA ACCESS DISCLOSURE\\nSecure Server-Managed Chat with Admin Review\\nMessages device par AES-256-GCM se encrypt hote hain. Har message ki encryption key intended recipients aur registered Admin public key ke liye alag wrap hoti hai. Worker ko plaintext ya Admin private key nahi milti. Authorized Admin apne registered device par private key se eligible messages locally decrypt kar sakta hai. Admin user safety, moderation aur security ke liye eligible messages, shared content, account records aur app activity/security logs review kar sakta hai. Admin message access aur actions audit hote hain. Purane messages jo Admin key ke liye wrap nahi hue thay, decrypt nahi honge. Yeh Admin-inaccessible end-to-end encrypted service nahi hai. I Agree dabane se aap is data access ko samajh kar accept karte hain."
     )
     Surface(Modifier.fillMaxSize(), color = Color(0xFF07151B)) {
         Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -50,8 +51,12 @@ internal fun AdvanceChatPolicyScreen(onBack: () -> Unit, onAgree: () -> Unit) {
                 OutlinedButton(onClick = { readingFull = true; page = 1 }, modifier = Modifier.fillMaxWidth()) {
                     Text("Read Full 15-Page Policy & Terms", color = Color(0xFFFFD58A))
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = policyAcknowledged, onCheckedChange = { policyAcknowledged = it })
+                    Text("I have read and understood this policy, including Admin access to eligible messages and activity records.", color = Color.White, fontSize = 11.sp)
+                }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = onAgree, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onAgree, enabled = policyAcknowledged, modifier = Modifier.fillMaxWidth()) {
                     Text("I Agree & Continue")
                 }
                 Text("Aap agree na karein to Advance Chat open nahi hoga.", color = Color(0xFFB9C9C4), fontSize = 11.sp)
