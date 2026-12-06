@@ -264,6 +264,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
+    var messageLoadStatus by remember { mutableStateOf("Messages abhi load nahi huay.") }
     var attachmentPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val messageLoadSequence = remember {
         java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
@@ -618,6 +619,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
 
     suspend fun loadMessages(chat: HubConversation) {
+        withContext(Dispatchers.Main.immediate) { messageLoadStatus = "Loading messages • chatId: ${chat.id}" }
+        var decryptFailures = 0
         val requestSequence = messageLoadSequence
             .computeIfAbsent(chat.id) { java.util.concurrent.atomic.AtomicLong(0L) }
             .incrementAndGet()
@@ -670,7 +673,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 "[Message unavailable: encrypted envelope missing from server response. Ask the sender to resend this message.]"
             } else {
                 runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
-                    .getOrDefault("[Encrypted message could not be opened: this account may not have the matching private key. Check key sync and sign in again.]")
+                    .getOrElse { decryptFailures++; "[Encrypted message could not be opened: ${it.javaClass.simpleName}: ${it.message ?: "key/decrypt error"}]" }
             }
             val file = parseAttachmentText(text)
             val displayText = file?.optString("displayText") ?: text
@@ -708,6 +711,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 messages = mergedById.values.sortedBy {
                     runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
                 }
+                messageLoadStatus = "API messages: ${data.length()} • visible: ${messages.size} • decrypt errors: $decryptFailures • chatId: ${chat.id}"
             }
         }
     }
@@ -800,6 +804,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     LaunchedEffect(selectedChat?.id, refresh, baseUrl, token) {
         val chat = selectedChat ?: return@LaunchedEffect
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
+            // Clear before starting the background fetch; never clear after it starts.
+            messages = emptyList()
+            messageLoadStatus = "Loading messages • chatId: ${chat.id}"
             // Detach message loading from the composition coroutine. A state change or
             // navigation cannot cancel the in-flight authenticated fetch.
             HubBackgroundScope.scope.launch {
@@ -818,9 +825,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     LaunchedEffect(selectedChat?.id) {
         val chat = selectedChat ?: return@LaunchedEffect
-        // Do not invalidate an in-flight loadMessages request here: the loading
-        // LaunchedEffect starts concurrently and this state-reset effect runs afterwards.
-        messages = emptyList()
+        // Message list is cleared by the fetch effect before its background request starts.
         unlockedChatId = if (vault.has("hub_chat_lock_pin_" + chat.id)) "" else chat.id
         chatUnlockInput = ""
         showAdvancedFeatures = false
@@ -1500,6 +1505,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     onLockChanged = { unlockedChatId = "" },
                                     features = featureFlags
                                 )
+                            }
+                            Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card),
+                                border = BorderStroke(1.dp, AdvanceChatTheme.GoldBorder)) {
+                                Text(messageLoadStatus, modifier = Modifier.padding(9.dp),
+                                    color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                             }
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
