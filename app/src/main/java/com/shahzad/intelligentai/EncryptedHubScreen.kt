@@ -623,10 +623,29 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     suspend fun loadMessages(chat: HubConversation) {
         withContext(Dispatchers.Main.immediate) { messageLoadStatus = "Loading messages • chatId: ${chat.id}" }
-        var decryptFailures = 0
+        val decryptFailures = java.util.concurrent.atomic.AtomicInteger(0)
         val requestSequence = messageLoadSequence
             .computeIfAbsent(chat.id) { java.util.concurrent.atomic.AtomicLong(0L) }
             .incrementAndGet()
+        val cacheKey = "hub_chat_decrypted_cache_${userId}_${chat.id}"
+        val cachedMessages = runCatching {
+            val cached = JSONArray(vault.get(cacheKey) ?: "[]")
+            (0 until cached.length()).mapNotNull { i ->
+                val row = cached.optJSONObject(i) ?: return@mapNotNull null
+                val id = row.optString("id")
+                if (id.isBlank()) return@mapNotNull null
+                HubUiMessage(id, row.optString("authorId"), row.optString("text"), row.optString("createdAt"),
+                    row.optString("fileId").takeIf { it.isNotBlank() }, row.optString("fileName").takeIf { it.isNotBlank() },
+                    row.optBoolean("starred"), row.optInt("readCount"), row.optInt("recipientCount"), row.optBoolean("unread"),
+                    row.optString("deliveryStatus", "Sent"), row.optString("deliveryError"), row.optString("mimeType"))
+            }
+        }.getOrDefault(emptyList())
+        if (cachedMessages.isNotEmpty()) withContext(Dispatchers.Main.immediate) {
+            if (messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id) {
+                messages = cachedMessages
+                messageLoadStatus = "Cached ${cachedMessages.size} messages • syncing…"
+            }
+        }
         // Legacy duplicates are merged server-side; read all remaining same-pair threads
         // concurrently as a compatibility fallback for older server data.
         val relatedChats = if (chat.type == "DIRECT") {
@@ -653,43 +672,54 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
         val knownIds = mutableSetOf<String>().apply { for (i in 0 until savedIds.length()) add(savedIds.optString(i)) }
-        val loaded = (0 until data.length()).mapNotNull { index ->
-            val item = data.optJSONObject(index) ?: return@mapNotNull null
-            val id = item.optString("messageId")
-            if (id.isBlank()) return@mapNotNull null
-            // JSONObject.optString(null) may yield literal "null". JSON null is NOT a tombstone.
-            if (!item.isNull("deletedAt") && item.optString("deletedAt").isNotBlank()) {
-                return@mapNotNull null
+        val rawRows = (0 until data.length()).mapNotNull { index ->
+            data.optJSONObject(index)?.takeIf { item ->
+                item.optString("messageId").isNotBlank() &&
+                    (item.isNull("deletedAt") || item.optString("deletedAt").isBlank())
             }
-            val envelope = item.optJSONObject("envelope")
-            val author = item.optString("authorId")
-            val createdAt = item.optString("createdAt")
-            val text = if (envelope == null) {
-                "[Message unavailable: encrypted envelope missing from server response. Ask the sender to resend this message.]"
-            } else {
-                runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
-                    .getOrElse { decryptFailures++; "[Encrypted message could not be opened: ${it.javaClass.simpleName}: ${it.message ?: "key/decrypt error"}]" }
-            }
-            val file = parseAttachmentText(text)
-            val displayText = file?.optString("displayText") ?: text
-            val timestamp = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
-            if (envelope != null) vault.put("hub_message_envelope_$id", envelope.toString())
+        }
+        val decryptedRows = coroutineScope {
+            rawRows.map { item ->
+                async(Dispatchers.Default) {
+                    val id = item.optString("messageId")
+                    val envelope = item.optJSONObject("envelope")
+                    val author = item.optString("authorId")
+                    val createdAt = item.optString("createdAt")
+                    val text = if (envelope == null) {
+                        "[Message unavailable: encrypted envelope missing from server response. Ask the sender to resend this message.]"
+                    } else {
+                        runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
+                            .getOrElse {
+                                decryptFailures.incrementAndGet()
+                                "[Encrypted message could not be opened: ${it.javaClass.simpleName}: ${it.message ?: "key/decrypt error"}]"
+                            }
+                    }
+                    val file = parseAttachmentText(text)
+                    val displayText = file?.optString("displayText") ?: text
+                    val readCount = item.optInt("readCount", 0)
+                    val message = HubUiMessage(id, author, displayText, createdAt,
+                        file?.optString("fileId")?.takeIf { it.isNotBlank() },
+                        file?.optString("fileName")?.takeIf { it.isNotBlank() },
+                        item.optBoolean("starred", false), readCount, item.optInt("recipientCount", 0),
+                        author != userId && item.isNull("myReadAt"),
+                        when {
+                            author != userId -> "Received"
+                            item.optInt("recipientCount", 0) > 0 && readCount >= item.optInt("recipientCount", 0) -> "Read"
+                            item.optInt("recipientCount", 0) > 0 && item.optInt("deliveredCount", 0) >= item.optInt("recipientCount", 0) -> "Delivered"
+                            else -> "Sent"
+                        }, mimeType = file?.optString("mimeType").orEmpty())
+                    item to message
+                }
+            }.awaitAll()
+        }
+        val loaded = decryptedRows.map { (item, message) ->
+            val id = message.id
+            val timestamp = runCatching { java.time.Instant.parse(message.createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
+            item.optJSONObject("envelope")?.let { vault.put("hub_message_envelope_$id", it.toString()) }
             ChatHistoryStore.upsert(vault, userId, "hub_$id", "hub_message",
-                "Chat ${chat.id} • Sender $author\n$displayText", timestamp)
+                "Chat ${chat.id} • Sender ${message.authorId}\n${message.text}", timestamp)
             knownIds.add(id)
-            val readCount = item.optInt("readCount", 0)
-            HubUiMessage(id, author, displayText, createdAt,
-                file?.optString("fileId")?.takeIf { it.isNotBlank() },
-                file?.optString("fileName")?.takeIf { it.isNotBlank() },
-                item.optBoolean("starred", false), readCount, item.optInt("recipientCount", 0),
-                author != userId && item.isNull("myReadAt"),
-                when {
-                    author != userId -> "Received"
-                    item.optInt("recipientCount", 0) > 0 && readCount >= item.optInt("recipientCount", 0) -> "Read"
-                    item.optInt("recipientCount", 0) > 0 && item.optInt("deliveredCount", 0) >= item.optInt("recipientCount", 0) -> "Delivered"
-                    else -> "Sent"
-                },
-                mimeType = file?.optString("mimeType").orEmpty())
+            message
         }
         vault.put(indexKey, JSONArray(knownIds.toList()).toString())
         val pending = loadHubPending(vault, userId, chat.id).map { row ->
@@ -706,7 +736,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 messages = mergedById.values.sortedBy {
                     runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
                 }
-                messageLoadStatus = "API messages: ${data.length()} • visible: ${messages.size} • decrypt errors: $decryptFailures • chatId: ${chat.id}"
+                messageLoadStatus = "API messages: ${data.length()} • visible: ${messages.size} • decrypt errors: ${decryptFailures.get()} • chatId: ${chat.id}"
+                val cacheRows = JSONArray()
+                messages.forEach { row ->
+                    cacheRows.put(JSONObject().put("id", row.id).put("authorId", row.authorId).put("text", row.text)
+                        .put("createdAt", row.createdAt).put("fileId", row.fileId ?: "").put("fileName", row.fileName ?: "")
+                        .put("starred", row.starred).put("readCount", row.readCount).put("recipientCount", row.recipientCount)
+                        .put("unread", row.unread).put("deliveryStatus", row.deliveryStatus).put("deliveryError", row.deliveryError)
+                        .put("mimeType", row.mimeType))
+                }
+                vault.put(cacheKey, cacheRows.toString())
             }
         }
     }
