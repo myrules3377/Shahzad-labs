@@ -195,7 +195,7 @@ internal fun VipRoomAccessCard(
                     scope.launch {
                         busy = true
                         try {
-                            val result = HubApi.createVipRoom(baseUrl, token, roomName, expiryHours.toInt(), 20)
+                            val result = HubApi.createVipRoom(baseUrl, token, roomName, expiryHours.toInt() * 60, null, 20)
                             createdCode = result.optString("roomCode")
                             createdChatId = result.optString("chatId")
                             createdName = result.optString("name", roomName)
