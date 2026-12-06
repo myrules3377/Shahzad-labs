@@ -708,8 +708,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     Text("Chat ${chat.optString("chatId")} • Members: ${chat.optJSONArray("memberIds")?.length() ?: 0} • ${chat.optString("createdAt")}",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Complete available chat history • ${selectedUserMessages.size} encrypted messages", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                Text("Messages are decrypted only on this authorized Admin device. Messages not wrapped for the Admin public key remain unavailable; no plaintext is fabricated.",
+                Text("User chat history • ${selectedUserMessages.size} loaded messages", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("History loads in 200-message pages, up to 10,000 newest messages per selected user. Decryption stays on this authorized Admin device; messages not wrapped for the Admin key remain unavailable.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
