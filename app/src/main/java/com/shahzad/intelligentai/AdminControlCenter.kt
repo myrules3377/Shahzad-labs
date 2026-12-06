@@ -34,6 +34,15 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var notice by remember { mutableStateOf("") }
     var adminChatMessages by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var adminChatLoading by remember { mutableStateOf(false) }
+    var adminChatSearch by remember { mutableStateOf("") }
+    var adminChatList by remember { mutableStateOf(JSONArray()) }
+    var selectedAdminChatId by remember { mutableStateOf("") }
+    var uiPreset by remember { mutableStateOf("royal_emerald") }
+    var bubbleRadius by remember { mutableFloatStateOf(16f) }
+    var messageSpacing by remember { mutableFloatStateOf(5f) }
+    var showSenderName by remember { mutableStateOf(true) }
+    var showTimestamps by remember { mutableStateOf(true) }
+    var showDeliveryStatus by remember { mutableStateOf(true) }
     val context = LocalContext.current
     var pendingExport by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -55,12 +64,28 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 config = HubApi.adminConfig(baseUrl, token)
                 users = HubApi.adminUsers(baseUrl, token)
                 analytics = HubApi.adminAnalytics(baseUrl, token)
+                val sharedUi = HubApi.adminUiConfig(baseUrl, token)
+                uiPreset = sharedUi.optString("preset", "royal_emerald")
+                bubbleRadius = sharedUi.optDouble("bubbleRadius", 16.0).toFloat().coerceIn(10f, 28f)
+                messageSpacing = sharedUi.optDouble("messageSpacing", 5.0).toFloat().coerceIn(2f, 16f)
+                showSenderName = sharedUi.optBoolean("showSenderName", true)
+                showTimestamps = sharedUi.optBoolean("showTimestamps", true)
+                showDeliveryStatus = sharedUi.optBoolean("showDeliveryStatus", true)
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Admin settings load nahi huin."
             } finally { loading = false }
         }
     }
+    LaunchedEffect(adminChatSearch, baseUrl, token) {
+        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+            kotlinx.coroutines.delay(250)
+            runCatching { HubApi.adminChats(baseUrl, token, adminChatSearch) }
+                .onSuccess { adminChatList = it }
+                .onFailure { error = it.message ?: "VIP chat search load nahi hui." }
+        }
+    }
+
     LaunchedEffect(baseUrl, token, vault) {
         refresh()
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
@@ -89,7 +114,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
                         }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
                     } else plain
-                    decoded += ("Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
+                    decoded += ("Chat ID: " + row.optString("chatId") + " • Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
                 }
                 adminChatMessages = decoded
                 error = ""
@@ -114,6 +139,21 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
 
     val features = config.optJSONObject("features") ?: JSONObject()
     val tools = config.optJSONObject("tools") ?: JSONObject()
+    fun saveUiConfig() {
+        scope.launch {
+            saving = true
+            try {
+                val result = HubApi.updateAdminUiConfig(baseUrl, token,
+                    JSONObject().put("preset", uiPreset).put("bubbleRadius", bubbleRadius.toInt())
+                        .put("messageSpacing", messageSpacing.toInt()).put("showSenderName", showSenderName)
+                        .put("showTimestamps", showTimestamps).put("showDeliveryStatus", showDeliveryStatus))
+                notice = if (result.optBoolean("saved")) "Live UI settings D1 mein sync ho gayin." else "UI settings save confirm nahi hui."
+                error = ""
+            } catch (e: Exception) { error = e.message ?: "UI settings save nahi huin." }
+            finally { saving = false }
+        }
+    }
+
     val featureRows = listOf(
         "chat_messages" to "Chat / Messages",
         "chat_groups" to "Groups",
@@ -175,8 +215,28 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
 
             HorizontalDivider()
             Text("ADMIN MESSAGE REVIEW", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Revised consent ke mutabiq Admin content review kar sakta hai. Private key sirf is device ke SecureVault mein hai; Worker ko public key milti hai. Message reads aur attachment downloads audit hote hain.",
+            Text("Messages ke encrypted envelopes Worker se aate hain aur isi authorized Admin device ki SecureVault private key se locally decrypt hote hain. Worker ko plaintext private key nahi milti; message access audit hota hai.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = adminChatSearch, onValueChange = { adminChatSearch = it.take(80); selectedAdminChatId = "" },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Search VIP ID, contact name or chat ID") }
+            )
+            Text("MATCHING VIP CHATS • ${adminChatList.length()}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (index in 0 until adminChatList.length()) {
+                    val chat = adminChatList.optJSONObject(index) ?: continue
+                    val members = chat.optJSONArray("members") ?: JSONArray()
+                    val memberLabels = (0 until members.length()).mapNotNull { members.optJSONObject(it)?.let { m -> m.optString("displayName") + " • " + m.optString("userId") } }.joinToString(" | ")
+                    TextButton(onClick = { selectedAdminChatId = chat.optString("chatId") },
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text((if (selectedAdminChatId == chat.optString("chatId")) "✓ " else "") +
+                            chat.optString("chatName", "VIP Chat") + " • " + chat.optInt("messageCount") + " messages\n" + memberLabels,
+                            fontSize = 10.sp)
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Decrypted messages: " + adminChatMessages.size, Modifier.weight(1f), fontSize = 12.sp)
                 TextButton(onClick = {
@@ -214,7 +274,10 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }
             if (adminChatLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                adminChatMessages.forEach { (metadata, content) ->
+                adminChatMessages.filter { (metadata, content) ->
+                    (selectedAdminChatId.isBlank() || metadata.contains("Chat ID: $selectedAdminChatId")) &&
+                        (adminChatSearch.isBlank() || metadata.contains(adminChatSearch, true) || content.contains(adminChatSearch, true))
+                }.forEach { (metadata, content) ->
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(metadata, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
@@ -224,6 +287,40 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
             }
             HorizontalDivider()
+            HorizontalDivider()
+            Text("ADMIN LIVE UI & THEME CONTROL", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("Shared controls Worker/D1 mein save hotay hain. Clients config refresh par apply karte hain.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            listOf("royal_emerald" to "Royal Emerald", "midnight_blue" to "Midnight Blue",
+                "champagne" to "Champagne Gold", "light_pearl" to "Light Pearl").forEach { (value, label) ->
+                Row(Modifier.fillMaxWidth().clickable { uiPreset = value }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = uiPreset == value, onClick = { uiPreset = value })
+                    Text(label, fontSize = 12.sp)
+                }
+            }
+            Text("Bubble corner radius: ${bubbleRadius.toInt()} dp", fontSize = 11.sp)
+            Slider(value = bubbleRadius, onValueChange = { bubbleRadius = it }, valueRange = 10f..28f)
+            Text("Message spacing: ${messageSpacing.toInt()} dp", fontSize = 11.sp)
+            Slider(value = messageSpacing, onValueChange = { messageSpacing = it }, valueRange = 2f..16f)
+            listOf(
+                "Sender names" to showSenderName,
+                "Timestamps" to showTimestamps,
+                "Delivery status" to showDeliveryStatus
+            ).forEach { (label, enabled) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), fontSize = 12.sp)
+                    Switch(checked = enabled, onCheckedChange = {
+                        when (label) {
+                            "Sender names" -> showSenderName = it
+                            "Timestamps" -> showTimestamps = it
+                            else -> showDeliveryStatus = it
+                        }
+                    })
+                }
+            }
+            Button(onClick = { saveUiConfig() }, enabled = !saving && !loading, modifier = Modifier.fillMaxWidth()) {
+                Text("Save & Sync Live UI")
+            }
             HorizontalDivider()
             Text("LIVE USAGE ANALYTICS", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Aggregate counts directly from D1 • Active VIP IDs = last 24 hours", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
