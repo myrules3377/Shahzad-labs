@@ -25,9 +25,13 @@ import org.json.JSONObject
 import kotlinx.coroutines.delay
 
 private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vault: SecureVault, query: String = ""): List<Pair<String, String>> {
-    val rows = HubApi.adminChatMessages(baseUrl, token, query)
     val decoded = mutableListOf<Pair<String, String>>()
-    for (i in 0 until rows.length()) {
+    var before = ""
+    var beforeId = ""
+    var page = 0
+    do {
+        val rows = HubApi.adminChatMessages(baseUrl, token, query, before, beforeId, 200)
+        for (i in 0 until rows.length()) {
         val row = rows.optJSONObject(i) ?: continue
         val envelope = row.optJSONObject("envelope") ?: continue
         val receiverIds = row.optJSONArray("receiverVipIds") ?: JSONArray()
@@ -49,7 +53,17 @@ private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vau
         val metadata = "Chat ID: " + row.optString("chatId") + " • Sender VIP ID: " + row.optString("senderVipId") +
             " • Receiver VIP ID: " + receiverText + " • " + time
         decoded += metadata to display
-    }
+        }
+        page++
+        if (query.isBlank() || rows.length() < 200 || page >= 50) break
+        val last = rows.optJSONObject(rows.length() - 1) ?: break
+        val nextBefore = last.optString("createdAt")
+        val nextBeforeId = last.optString("messageId")
+        if (nextBefore.isBlank() || nextBeforeId.isBlank() ||
+            (nextBefore == before && nextBeforeId == beforeId)) break
+        before = nextBefore
+        beforeId = nextBeforeId
+    } while (true)
     return decoded
 }
 
