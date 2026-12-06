@@ -863,12 +863,14 @@ async function handle(req,env) {
     return json({chatId,memberIds:[user.sub,...ids],chatType,name:displayName,icon},201);
   }
   if(path==="/v1/chats" && method==="GET") {
-    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END) AS chatType,COALESCE(meta.display_name,'') AS name,COALESCE(meta.icon,'👥') AS icon,COALESCE(settings.pinned,0) AS pinned,settings.muted_until AS mutedUntil,COALESCE(settings.locked,0) AS locked,COALESCE(c.disappearing_seconds,0) AS disappearingSeconds,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id LEFT JOIN chat_user_settings settings ON settings.chat_id=c.chat_id AND settings.user_id=? WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) AND (COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END)<>'DIRECT' OR NOT EXISTS(SELECT 1 FROM direct_chat_pairs dcp WHERE dcp.pair_key=(SELECT MIN(pair_member.user_id)||':'||MAX(pair_member.user_id) FROM chat_members pair_member WHERE pair_member.chat_id=c.chat_id) AND dcp.chat_id<>c.chat_id)) ORDER BY COALESCE(settings.pinned,0) DESC,c.created_at DESC").bind(user.sub,user.sub).all();
+    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END) AS chatType,COALESCE(meta.display_name,'') AS name,COALESCE(meta.icon,'👥') AS icon,COALESCE(settings.pinned,0) AS pinned,settings.muted_until AS mutedUntil,COALESCE(settings.locked,0) AS locked,COALESCE(c.disappearing_seconds,0) AS disappearingSeconds,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id LEFT JOIN chat_user_settings settings ON settings.chat_id=c.chat_id AND settings.user_id=? WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) AND NOT EXISTS(SELECT 1 FROM vip_rooms vr WHERE vr.chat_id=c.chat_id AND datetime(vr.expires_at)<=CURRENT_TIMESTAMP) AND (COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END)<>'DIRECT' OR NOT EXISTS(SELECT 1 FROM direct_chat_pairs dcp WHERE dcp.pair_key=(SELECT MIN(pair_member.user_id)||':'||MAX(pair_member.user_id) FROM chat_members pair_member WHERE pair_member.chat_id=c.chat_id) AND dcp.chat_id<>c.chat_id)) ORDER BY COALESCE(settings.pinned,0) DESC,c.created_at DESC").bind(user.sub,user.sub).all();
     return json({chats:(rows.results || []).map(x=>({chatId:x.chatId,createdAt:x.createdAt,chatType:x.chatType,name:x.name,icon:x.icon,pinned:!!x.pinned,mutedUntil:x.mutedUntil,locked:!!x.locked,disappearingSeconds:Number(x.disappearingSeconds || 0),memberIds:JSON.parse(x.membersJson || "[]")}))});
   }
   m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
   if(m && method==="GET") {
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const vipRoomExpiry=await db.prepare("SELECT expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Temporary VIP room has expired.",410);
     const incoming=await db.prepare("SELECT message_id AS messageId,author_id AS authorId FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(chatId,user.sub).all();
     const incomingRows=incoming.results || [];
     const deliveryResults=incomingRows.length ? await db.batch(incomingRows.map(item =>
@@ -894,12 +896,14 @@ async function handle(req,env) {
     if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts are read-only and cannot send messages as users.",403);
     await requireFeature("chat_messages");
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
+    const vipRoomExpiry=await db.prepare("SELECT expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Temporary VIP room has expired.",410);
     const chatSize=await db.prepare("SELECT COUNT(*) AS memberCount FROM chat_members WHERE chat_id=?").bind(chatId).first();
     if(Number(chatSize?.memberCount || 0)<=2) {
       const blocked=await db.prepare("SELECT 1 AS yes FROM blocked_users WHERE (blocker_id=? AND blocked_user_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) OR (blocked_user_id=? AND blocker_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) LIMIT 1").bind(user.sub,chatId,user.sub,user.sub,chatId,user.sub).first();
       if(blocked) fail("Message cannot be sent because a participant is blocked.",403);
     }
-    const restriction=await db.prepare("SELECT restriction_type AS type,reason,expires_at AS expiresAt FROM user_restrictions WHERE user_id=? AND active=1 AND (expires_at IS NULL OR datetime(expires_at)>CURRENT_TIMESTAMP) ORDER BY created_at DESC LIMIT 1").bind(user.sub).first();
+    const restriction=await db.prepare("SELECT restriction_type AS type,reason,expires_at AS expiresAt FROM user_restrictions WHERE user_id=? AND active=1 AND restriction_type IN ('AUTO_BLOCK','BAN') AND (expires_at IS NULL OR datetime(expires_at)>CURRENT_TIMESTAMP) ORDER BY created_at DESC LIMIT 1").bind(user.sub).first();
     if(restriction) fail("Account messaging is temporarily restricted: "+String(restriction.reason || restriction.type).slice(0,160),403);
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
