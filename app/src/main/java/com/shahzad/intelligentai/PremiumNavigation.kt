@@ -35,7 +35,8 @@ internal fun PremiumHomeDashboard(
     onNewChat: () -> Unit,
     userName: String,
     userId: String,
-    userPhotoUri: String?
+    userPhotoUri: String?,
+    userGender: String = ""
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -91,6 +92,7 @@ internal fun PremiumHomeDashboard(
                     Column(Modifier.weight(1f)) {
                         Text("Welcome to $userName", color = PremiumGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text("Your VIP ID: $userId", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        if (userGender.isNotBlank()) Text("Gender: $userGender", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                         Text("Your private workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
@@ -218,12 +220,13 @@ private fun DashboardMiniTile(symbol: String, title: String, modifier: Modifier,
 }
 
 @Composable
-internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) -> Unit) {
-    val items = listOf(
-        Triple("Home", "⌂", "Home"),
-        Triple("Archive", "◷", "History"),
-        Triple("Hub", "☏", "Advance Chat")
-    )
+internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) -> Unit, isAdmin: Boolean = false) {
+    val items = buildList {
+        add(Triple("Home", "⌂", "Home"))
+        add(Triple("Archive", "◷", "History"))
+        add(Triple("Hub", "☏", "Advance Chat"))
+        if (isAdmin) add(Triple("Admin", "⚙", "Admin"))
+    }
     Surface(color = Color(0xFF071511), shadowElevation = 10.dp) {
         Row(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 7.dp),
