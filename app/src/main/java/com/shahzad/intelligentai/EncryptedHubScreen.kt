@@ -305,6 +305,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var showHubMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
     var activeMessageMenuId by remember { mutableStateOf<String?>(null) }
+    var showMessageTranslationLanguages by remember { mutableStateOf(false) }
+    var translationTargetMessageId by remember { mutableStateOf<String?>(null) }
+    var translatedMessages by remember { mutableStateOf<Map<String, Triple<String, String, String>>>(emptyMap()) }
+    var translationErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var translatingMessageId by remember { mutableStateOf<String?>(null) }
     var showRenameContactDialog by remember { mutableStateOf(false) }
     var renameContactName by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("All") }
@@ -1641,6 +1646,30 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                 }
                                             }
                                             Text(message.text, fontSize = 13.sp, color = Color.White)
+                                            translatedMessages[message.id]
+                                                ?.takeIf { it.second == message.text }
+                                                ?.let { translation ->
+                                                    Divider(color = AdvanceChatTheme.Gold.copy(alpha = 0.45f))
+                                                    Text(
+                                                        "TRANSLATED • ${translation.first}",
+                                                        color = AdvanceChatTheme.GoldHighlight,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(translation.third, fontSize = 13.sp, color = Color(0xFFE5F5EA))
+                                                }
+                                            if (translatingMessageId == message.id) {
+                                                Text("Translating…", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                                            }
+                                            translationErrors[message.id]?.let { translationError ->
+                                                Text(
+                                                    "Translation unavailable: $translationError",
+                                                    color = Color(0xFFFFA2A2),
+                                                    fontSize = 10.sp,
+                                                    maxLines = 3,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                )
+                                            }
                                             if (message.text.contains("Encrypted message could not be opened", true) ||
                                                 message.text.contains("encrypted envelope missing", true)) {
                                                 TextButton(onClick = { refresh++ }, enabled = !busy) {
@@ -1743,8 +1772,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         }
                                                     } else Toast.makeText(context, "Android Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
                                                 })
-                                                DropdownMenuItem(text = { Text("Translate Messages", color = AdvanceChatTheme.White) }, onClick = {
-                                                    activeMessageMenuId = null; showAdvancedFeatures = true
+                                                DropdownMenuItem(text = { Text("Translate", color = AdvanceChatTheme.White) }, onClick = {
+                                                    translationTargetMessageId = message.id
+                                                    activeMessageMenuId = null
+                                                    showChatMenu = false
+                                                    showAdvancedFeatures = false
+                                                    showMessageTranslationLanguages = true
                                                 })
                                                 DropdownMenuItem(text = { Text("Reply", color = AdvanceChatTheme.White) }, onClick = {
                                                     messageText = "Reply: ${message.text.take(100)} — "
