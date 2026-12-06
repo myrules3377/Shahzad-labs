@@ -662,9 +662,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             for (i in 0 until page.length()) page.optJSONObject(i)?.let { data.put(it) }
         }
         // Worker GET batches delivery receipts in D1; avoid one HTTP request per incoming row.
-        sourceChats.map { sourceChat ->
-            async(Dispatchers.IO) { runCatching { HubApi.markChatRead(baseUrl, token, sourceChat.id) } }
-        }.awaitAll()
+        coroutineScope {
+            sourceChats.map { sourceChat ->
+                async(Dispatchers.IO) { runCatching { HubApi.markChatRead(baseUrl, token, sourceChat.id) } }
+            }.awaitAll()
+        }
         val stillCurrentAfterFetch = withContext(Dispatchers.Main.immediate) {
             messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id
         }
