@@ -1593,19 +1593,21 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                                 state = hubMessageListState,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 items(messages, key = { it.id }) { message ->
-                                    Surface(
+                                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                        val bubbleMaxWidth = maxWidth * 0.78f
+                                        Surface(
                                         color = if (message.authorId == userId) Color(0xFF2C4E24) else Color(0xFF163325),
                                         shape = if (message.authorId == userId) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
                                         border = BorderStroke(1.dp, if (message.authorId == userId) AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
-                                        modifier = Modifier.fillMaxWidth().wrapContentWidth(if (message.authorId == userId) Alignment.End else Alignment.Start)
-                                            .fillMaxWidth(0.86f)
+                                        modifier = Modifier.widthIn(max = bubbleMaxWidth)
+                                            .align(if (message.authorId == userId) Alignment.CenterEnd else Alignment.CenterStart)
                                             .padding(end = if (message.authorId == userId) 8.dp else 0.dp)
                                             .combinedClickable(onClick = {}, onLongClick = { activeMessageMenuId = message.id })
                                     ) {
-                                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             val senderName = if (message.authorId == userId) "YOU" else {
                                                 contacts.firstOrNull { it.id == message.authorId }?.name
                                                     ?: directoryUsers.firstOrNull { it.id == message.authorId }?.name
@@ -1780,6 +1782,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     })
                                                 }
                                             }
+                                        }
                                         }
                                     }
                                 }
