@@ -649,6 +649,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             val previous = vault.get(keyName)
             if (!previous.isNullOrBlank() && previous != fingerprint) {
                 vault.put("hub_key_change_notice_${id}", fingerprint)
+                Toast.makeText(context, "Contact $id ki encryption key change hui. Latest server key use ki ja rahi hai; agar change unexpected hai to identity verify karein.", Toast.LENGTH_LONG).show()
             }
             vault.put(keyName, fingerprint)
         }
@@ -967,6 +968,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         DropdownMenuItem(text = { Text("Disappearing Messages", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Chat Lock", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Block VIP ID", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Report Contact", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                     }
                 }
             } else {
