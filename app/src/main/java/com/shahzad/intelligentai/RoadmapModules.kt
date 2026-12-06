@@ -113,7 +113,7 @@ internal fun VipRoomAccessCard(
                 singleLine = true, label = { Text("Room name") })
             OutlinedTextField(expiryHours, { expiryHours = it.filter(Char::isDigit).take(2) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Expiry hours (1–24)") })
-            Button(enabled = !busy && token.isNotBlank() && expiryHours.toIntOrNull() in 1..24,
+            Button(enabled = !busy && token.isNotBlank() && expiryHours.toIntOrNull()?.let { it in 1..24 } == true,
                 onClick = {
                     scope.launch {
                         busy = true
