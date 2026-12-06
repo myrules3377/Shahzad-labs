@@ -371,6 +371,16 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
             }
             HorizontalDivider()
+            Text("OPTIONAL INTEGRATIONS • HONEST STATUS", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("FCM push delivery: NOT CONFIGURED — token registration API is ready; Firebase project/service credentials and Android messaging SDK are still required.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("WebRTC audio/video: UNVERIFIED — signaling, STUN/TURN and call-relay deployment are required.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Voice: Android device TextToSpeech is available. Edge Neural voice provider is not connected.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Translation: manual translation is available; real-time automatic translation remains a placeholder. Decoy PIN is disabled until a separate security design is approved.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider()
             Text("LIVE USAGE ANALYTICS", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Aggregate counts directly from D1 • Active VIP IDs = last 24 hours", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val chartRows = listOf(
