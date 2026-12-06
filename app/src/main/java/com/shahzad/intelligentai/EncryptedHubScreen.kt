@@ -1435,7 +1435,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }
                             ) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(contact.name.take(1).uppercase(), color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
+                                    Text(contact.name.take(1).uppercase(), color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, modifier = Modifier.offset(y = iconVerticalOffsetDp))
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                         Text(contact.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         Text("VIP ID: ${contact.id}", fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
@@ -1458,7 +1458,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     runAction { loadMessages(chat) }
                                 }) {
                                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("?", color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.Bold)
+                                    Text("?", color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.Bold, modifier = Modifier.offset(y = iconVerticalOffsetDp))
                                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                         Text("Unknown / Unsaved", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         Text("VIP ID: $vip", fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
