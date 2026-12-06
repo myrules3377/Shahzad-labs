@@ -290,25 +290,45 @@ async function handle(req,env) {
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
   if(path==="/v1/ui-config" && method==="GET") {
     const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
+    const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
+    const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     let stored={}; try { stored=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
-    return json({uiConfig:{...defaults,...stored}});
+    const profile=await db.prepare("SELECT gender FROM users WHERE user_id=?").bind(user.sub).first();
+    const gender=String(profile?.gender || "Prefer not to say");
+    const savedMap=stored.genderPresets && typeof stored.genderPresets==="object" ? stored.genderPresets : {};
+    const genderPresets={...defaultGenderPresets};
+    for(const key of Object.keys(defaultGenderPresets)) if(validPresets.includes(savedMap[key])) genderPresets[key]=savedMap[key];
+    const preset=genderPresets[gender] || (validPresets.includes(stored.preset) ? stored.preset : defaults.preset);
+    return json({uiConfig:{...defaults,...stored,preset,gender,genderPresets}});
   }
   if(path==="/v1/admin/ui-config" && method==="GET") {
     adminOnly();
     let uiConfig={}; try { uiConfig=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
-    return json({uiConfig:{preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...uiConfig}});
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
+    const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
+    return json({uiConfig:{...defaults,...uiConfig,genderPresets:{...defaultGenderPresets,...(uiConfig.genderPresets || {})}}});
   }
   if(path==="/v1/admin/ui-config" && method==="PATCH") {
     adminOnly();
     const b=await bodyJson(req);
     let current={}; try { current=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
-    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...current};
-    if(typeof b.preset==="string" && ["royal_emerald","midnight_blue","champagne","light_pearl"].includes(b.preset)) next.preset=b.preset;
+    const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
+    const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
+    const currentMap=current.genderPresets && typeof current.genderPresets==="object" ? current.genderPresets : {};
+    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...current,
+      genderPresets:{...defaultGenderPresets,...currentMap}};
+    if(typeof b.preset==="string" && validPresets.includes(b.preset)) next.preset=b.preset;
+    if(b.genderPresets && typeof b.genderPresets==="object" && !Array.isArray(b.genderPresets)) {
+      for(const key of Object.keys(defaultGenderPresets)) {
+        const value=b.genderPresets[key];
+        if(typeof value==="string" && validPresets.includes(value)) next.genderPresets[key]=value;
+      }
+    }
     if(Number.isFinite(Number(b.bubbleRadius))) next.bubbleRadius=Math.max(10,Math.min(28,Math.round(Number(b.bubbleRadius))));
     if(Number.isFinite(Number(b.messageSpacing))) next.messageSpacing=Math.max(2,Math.min(16,Math.round(Number(b.messageSpacing))));
     for(const key of ["showSenderName","showTimestamps","showDeliveryStatus"]) if(typeof b[key]==="boolean") next[key]=b[key];
     await putSetting(db,"admin_ui_config",JSON.stringify(next));
-    await audit(db,user.sub,"admin_ui_config_updated",null,"Shared chat appearance settings updated","admin-ui");
+    await audit(db,user.sub,"admin_ui_config_updated",null,"Shared chat appearance and gender defaults updated","admin-ui");
     return json({saved:true,uiConfig:next});
   }
   if(path==="/v1/admin/chats" && method==="GET") {
