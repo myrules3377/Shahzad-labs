@@ -193,6 +193,8 @@ fun AuthGatewayScreen(
     var adminEntryTaps by remember { mutableIntStateOf(0) }
     var userId by remember { mutableStateOf("") }
     var userName by remember { mutableStateOf("") }
+    var gender by remember { mutableStateOf("") }
+    var genderMenuExpanded by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<String?>(null) }
     // Endpoint is internal app configuration, never a user/admin form field.
@@ -402,6 +404,16 @@ fun AuthGatewayScreen(
                     if (registerMode) {
                         OutlinedTextField(userName, { userName = it.take(60); error = "" },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Full name") })
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = { genderMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (gender.isBlank()) "Select gender (required)" else "Gender: $gender")
+                            }
+                            DropdownMenu(expanded = genderMenuExpanded, onDismissRequest = { genderMenuExpanded = false }) {
+                                listOf("Male", "Female", "Other / Non-binary", "Prefer not to say").forEach { option ->
+                                    DropdownMenuItem(text = { Text(option) }, onClick = { gender = option; genderMenuExpanded = false; error = "" })
+                                }
+                            }
+                        }
                         OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(8.dp))
                             Text(if (photoUri == null) "Choose profile picture (optional)" else "Profile picture selected")
@@ -417,7 +429,9 @@ fun AuthGatewayScreen(
                         enabled = !busy,
                         onClick = {
                             error = ""
-                            if (userId.length != 7 || password.length < 8) {
+                            if (registerMode && gender !in setOf("Male", "Female", "Other / Non-binary", "Prefer not to say")) {
+                                error = "Signup ke liye gender option select karein."
+                            } else if (userId.length != 7 || password.length < 8) {
                                 error = "7-digit ID aur kam az kam 8-character password enter karein."
                             } else if (userId == "0000000") {
                                 error = "Yeh ID reserved hai. Koi doosri 7-digit ID use karein."
@@ -434,10 +448,10 @@ fun AuthGatewayScreen(
                                                 val displayName = userName.ifBlank {
                                                     vault.get("account_" + userId + "_name").orEmpty().ifBlank { "User" }
                                                 }
-                                                centralToken = HubApi.register(serverUrl, userId, displayName, password, publicKey)
+                                                centralToken = HubApi.register(serverUrl, userId, displayName, password, publicKey, gender)
                                                 val backup = MessageCrypto.createPasswordEncryptedBackup(vault, userId, password.toCharArray())
                                                 HubApi.saveKeyBackup(serverUrl, centralToken, backup)
-                                                if (!hasLocalAccount) LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri)
+                                                if (!hasLocalAccount) LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri, gender)
                                             } else {
                                                 val loginResponse = HubApi.loginAccount(serverUrl, userId, password)
                                                 centralToken = loginResponse.getString("accessToken")
@@ -463,7 +477,7 @@ fun AuthGatewayScreen(
                                                     }
                                                 }
                                                 if (hasLocalAccount) LocalAuthStore.login(vault, userId, password.toCharArray())
-                                                else LocalAuthStore.register(vault, userId, remoteUser.optString("displayName").ifBlank { "User" }, password.toCharArray(), photoUri)
+                                                else LocalAuthStore.register(vault, userId, remoteUser.optString("displayName").ifBlank { "User" }, password.toCharArray(), photoUri, remoteUser.optString("gender").ifBlank { "Prefer not to say" })
                                             }
                                         } else {
                                             require(hasLocalAccount || registerMode) {
