@@ -635,12 +635,23 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 val incoming = page.optJSONObject(i) ?: continue
                 val incomingId = incoming.optString("messageId")
                 if (incoming.optString("authorId") != userId && incomingId.isNotBlank()) {
-                    runCatching { HubApi.markMessageDelivered(baseUrl, token, incomingId) }
+                    try {
+                        HubApi.markMessageDelivered(baseUrl, token, incomingId)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) { }
                 }
             }
-            runCatching { HubApi.markChatRead(baseUrl, token, sourceChat.id) }
+            try {
+                HubApi.markChatRead(baseUrl, token, sourceChat.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { }
         }
-        if (messageLoadSequence[chat.id]?.get() != requestSequence || selectedChat?.id != chat.id) return
+        val stillCurrentAfterFetch = withContext(Dispatchers.Main.immediate) {
+            messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id
+        }
+        if (!stillCurrentAfterFetch) return
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
         val knownIds = mutableSetOf<String>().apply { for (i in 0 until savedIds.length()) add(savedIds.optString(i)) }
@@ -686,9 +697,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val pending = loadHubPending(vault, userId, chat.id).map { row ->
             HubUiMessage(row.id, userId, row.text, row.createdAt, deliveryStatus = row.status, deliveryError = row.error)
         }
-        if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
+        val currentMessages = withContext(Dispatchers.Main.immediate) {
+            if (messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id) messages
+            else null
+        } ?: return
         val mergedById = linkedMapOf<String, HubUiMessage>()
-        (pending + messages + loaded).forEach { mergedById[it.id] = it }
+        (pending + currentMessages + loaded).forEach { mergedById[it.id] = it }
         withContext(Dispatchers.Main.immediate) {
             if (messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id) {
                 messages = mergedById.values.sortedBy {
