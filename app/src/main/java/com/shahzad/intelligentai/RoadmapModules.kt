@@ -81,6 +81,13 @@ internal object UnconfiguredWebRtcCallEngine : WebRtcCallEngine {
     override suspend fun endCall(callId: String) = Unit
 }
 
+internal enum class AutoTranslationMode { OFF, MANUAL, AUTOMATIC }
+
+internal data class AutoTranslationConfiguration(
+    val mode: AutoTranslationMode = AutoTranslationMode.MANUAL,
+    val targetLanguage: String = "Roman Urdu"
+)
+
 internal data class DecoyPinConfiguration(
     val enabled: Boolean = false,
     val configured: Boolean = false
