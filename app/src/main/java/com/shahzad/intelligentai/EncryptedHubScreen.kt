@@ -816,7 +816,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     throw cancelled
                 } catch (failure: Exception) {
                     withContext(Dispatchers.Main.immediate) {
-                        if (selectedChat?.id == chat.id) error = failure.message ?: "Messages load nahi hue."
+                        if (selectedChat?.id == chat.id) {
+                            val detail = failure.message ?: failure.javaClass.simpleName
+                            error = detail
+                            messageLoadStatus = "MESSAGE LOAD ERROR • ${failure.javaClass.simpleName}: $detail • chatId: ${chat.id}"
+                        }
                     }
                 }
             }
