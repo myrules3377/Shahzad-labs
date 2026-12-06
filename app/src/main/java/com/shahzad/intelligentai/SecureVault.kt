@@ -12,6 +12,8 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import java.security.SecureRandom
 
+internal enum class PinUnlockResult { MAIN, DECOY, INVALID }
+
 /**
  * Local encrypted storage. AES key is generated and held by Android Keystore.
  * Never log plaintext API keys or PIN values.
@@ -78,27 +80,69 @@ class SecureVault(context: android.content.Context) {
     fun remove(name: String) { prefs.edit().remove(name).apply() }
 
     fun setPin(pin: CharArray) {
-        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val hash = derive(pin, salt)
-        prefs.edit()
-            .putString("pin_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
-            .putString("pin_hash", Base64.encodeToString(hash, Base64.NO_WRAP))
-            .putBoolean("pin_enabled", true).apply()
-        pin.fill('\u0000')
+        try {
+            require(pin.size in 4..8) { "PIN 4–8 digits ka hona chahiye." }
+            require(!matchesStoredPin(pin, "decoy_pin_salt", "decoy_pin_hash")) {
+                "Main PIN aur Decoy PIN alag hone chahiye."
+            }
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val hash = derive(pin, salt)
+            prefs.edit()
+                .putString("pin_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString("pin_hash", Base64.encodeToString(hash, Base64.NO_WRAP))
+                .putBoolean("pin_enabled", true).apply()
+        } finally { pin.fill('\u0000') }
+    }
+
+    fun setDecoyPin(pin: CharArray) {
+        try {
+            require(hasPin()) { "Pehle main PIN configure karein." }
+            require(pin.size in 4..8) { "Decoy PIN 4–8 digits ka hona chahiye." }
+            require(!matchesStoredPin(pin, "pin_salt", "pin_hash")) {
+                "Decoy PIN main PIN se different hona chahiye."
+            }
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val hash = derive(pin, salt)
+            prefs.edit()
+                .putString("decoy_pin_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString("decoy_pin_hash", Base64.encodeToString(hash, Base64.NO_WRAP))
+                .putBoolean("decoy_pin_configured", true).apply()
+        } finally { pin.fill('\u0000') }
+    }
+
+    fun clearDecoyPin() {
+        prefs.edit().remove("decoy_pin_salt").remove("decoy_pin_hash")
+            .putBoolean("decoy_pin_configured", false).apply()
     }
 
     fun hasPin(): Boolean = prefs.getBoolean("pin_enabled", false)
+    fun hasDecoyPin(): Boolean = prefs.getBoolean("decoy_pin_configured", false) &&
+        prefs.contains("decoy_pin_salt") && prefs.contains("decoy_pin_hash")
     fun pinEnabled(): Boolean = prefs.getBoolean("lock_enabled", false)
     fun setLockEnabled(enabled: Boolean) { prefs.edit().putBoolean("lock_enabled", enabled).apply() }
 
-    fun verifyPin(pin: CharArray): Boolean {
+    fun verifyPinMode(pin: CharArray): PinUnlockResult {
         return try {
-            val salt = Base64.decode(prefs.getString("pin_salt", "")!!, Base64.NO_WRAP)
-            val expected = Base64.decode(prefs.getString("pin_hash", "")!!, Base64.NO_WRAP)
-            val actual = derive(pin, salt)
-            actual.contentEquals(expected)
+            val mainMatch = matchesStoredPin(pin, "pin_salt", "pin_hash")
+            val decoyMatch = hasDecoyPin() && matchesStoredPin(pin, "decoy_pin_salt", "decoy_pin_hash")
+            when {
+                mainMatch -> PinUnlockResult.MAIN
+                decoyMatch -> PinUnlockResult.DECOY
+                else -> PinUnlockResult.INVALID
+            }
+        } finally { pin.fill('\u0000') }
+    }
+
+    fun verifyPin(pin: CharArray): Boolean = verifyPinMode(pin) == PinUnlockResult.MAIN
+
+    private fun matchesStoredPin(pin: CharArray, saltKey: String, hashKey: String): Boolean {
+        return try {
+            val saltText = prefs.getString(saltKey, null) ?: return false
+            val hashText = prefs.getString(hashKey, null) ?: return false
+            val salt = Base64.decode(saltText, Base64.NO_WRAP)
+            val expected = Base64.decode(hashText, Base64.NO_WRAP)
+            derive(pin, salt).contentEquals(expected)
         } catch (_: Exception) { false }
-        finally { pin.fill('\u0000') }
     }
 
     private fun derive(pin: CharArray, salt: ByteArray): ByteArray {
