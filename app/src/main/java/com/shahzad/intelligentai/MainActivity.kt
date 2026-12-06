@@ -730,7 +730,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         fontSize = 11.sp
                                     )
                                 }
-                                if (index < quizQuestions.lastIndex) Divider()
+                                if (index < quizQuestions.lastIndex) HorizontalDivider()
                             }
                             Button(
                                 onClick = { quizSubmitted = true },
@@ -1919,7 +1919,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                 }
             }
             item {
-                Divider()
+                HorizontalDivider()
                 Text("TOOL DETAILS", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Accent)
                 Text(selectedTool.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(selectedTool.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
