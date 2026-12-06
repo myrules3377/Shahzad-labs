@@ -350,8 +350,46 @@ object HubApi {
     suspend fun adminRegisterChatPublicKey(baseUrl: String, token: String, publicKey: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/admin/chat-key", JSONObject().put("publicKey", publicKey))
 
-    suspend fun adminChatMessages(baseUrl: String, token: String): JSONArray =
-        request(baseUrl, token, "GET", "/v1/admin/messages").optJSONArray("messages") ?: JSONArray()
+    suspend fun adminChatMessages(baseUrl: String, token: String, query: String = ""): JSONArray {
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        return request(baseUrl, token, "GET", "/v1/admin/messages?q=$encoded").optJSONArray("messages") ?: JSONArray()
+    }
+
+    suspend fun adminChats(baseUrl: String, token: String, query: String = ""): JSONArray {
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        return request(baseUrl, token, "GET", "/v1/admin/chats?q=$encoded").optJSONArray("chats") ?: JSONArray()
+    }
+
+    suspend fun adminUiConfig(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/ui-config").optJSONObject("uiConfig") ?: JSONObject()
+
+    suspend fun publicUiConfig(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/ui-config").optJSONObject("uiConfig") ?: JSONObject()
+
+    suspend fun updateAdminUiConfig(baseUrl: String, token: String, config: JSONObject): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/admin/ui-config", config)
+
+    suspend fun adminModeration(baseUrl: String, token: String, action: String, targetUserId: String, reason: String, durationHours: Int = 24): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/moderation",
+            JSONObject().put("action", action).put("targetUserId", targetUserId).put("reason", reason).put("durationHours", durationHours))
+
+    suspend fun reportLinkRisk(baseUrl: String, token: String, riskLevel: String, signalCount: Int = 1): JSONObject =
+        request(baseUrl, token, "POST", "/v1/safety/link-event",
+            JSONObject().put("riskLevel", riskLevel).put("signalCount", signalCount))
+
+    suspend fun createVipRoom(baseUrl: String, token: String, name: String, expiryHours: Int = 6, maxMembers: Int = 20): JSONObject =
+        request(baseUrl, token, "POST", "/v1/vip-rooms",
+            JSONObject().put("name", name).put("expiryHours", expiryHours).put("maxMembers", maxMembers))
+
+    suspend fun joinVipRoom(baseUrl: String, token: String, roomCode: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/vip-rooms/join", JSONObject().put("roomCode", roomCode))
+
+    suspend fun vipRooms(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/vip-rooms").optJSONArray("rooms") ?: JSONArray()
+
+    suspend fun registerPushToken(baseUrl: String, token: String, pushToken: String, platform: String = "ANDROID"): JSONObject =
+        request(baseUrl, token, "POST", "/v1/devices/push-token",
+            JSONObject().put("token", pushToken).put("platform", platform))
 
     suspend fun adminConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/config")
