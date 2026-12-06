@@ -1127,7 +1127,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         Brush.verticalGradient(listOf(AdvanceChatTheme.BackgroundTop, AdvanceChatTheme.BackgroundBottom))
     )) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selectedChat != null) {
@@ -1135,7 +1135,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 val headerName = headerVip?.let { vip ->
                     contacts.firstOrNull { it.id == vip }?.name
                         ?: directoryUsers.firstOrNull { it.id == vip }?.name
-                }
+                }?.takeIf { it.isNotBlank() }
+                val headerDisplayName = headerName
+                    ?: selectedChat!!.name.takeIf { selectedChat!!.type == "DIRECT" && it.isNotBlank() }
+                val headerAvatarLetter = headerDisplayName?.trim()?.firstOrNull()
+                    ?: headerVip?.trim()?.firstOrNull()
+                    ?: 'A'
                 TextButton(onClick = { selectedChat = null; showAdvancedFeatures = false; messageText = "" },
                     contentPadding = PaddingValues(horizontal = 5.dp)) {
                     Text("←", color = AdvanceChatTheme.Gold, fontSize = 25.sp)
@@ -1143,12 +1148,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 Surface(modifier = Modifier.size(40.dp), shape = RoundedCornerShape(50),
                     color = Color(0xFF132620), border = BorderStroke(1.5.dp, AdvanceChatTheme.Gold)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text((headerName?.take(1) ?: "A").uppercase(), color = AdvanceChatTheme.GoldHighlight, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                        Text(headerAvatarLetter.toString().uppercase(), color = AdvanceChatTheme.GoldHighlight, fontSize = 17.sp, fontWeight = FontWeight.Black)
                     }
                 }
                 Column(Modifier.weight(1f).padding(start = 9.dp)) {
                     val chatHeaderTitle = if (selectedChat!!.type == "DIRECT") {
-                        headerName?.takeIf { it.isNotBlank() } ?: if (headerVip != null) "Loading contact…" else "VIP Contact"
+                        headerDisplayName ?: headerVip?.takeIf { it.isNotBlank() } ?: "VIP Contact"
                     } else {
                         selectedChat!!.name.ifBlank { headerName ?: "Group Chat" }
                     }
