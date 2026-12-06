@@ -119,8 +119,49 @@ internal data class AutoTranslationConfiguration(
 
 internal data class DecoyPinConfiguration(
     val enabled: Boolean = false,
-    val configured: Boolean = false
+    val configured: Boolean = false,
+    val workspaceStyle: String = "sample"
 )
+
+/** Isolated local-only decoy workspace. It never receives SecureVault, account, or network data. */
+@Composable
+internal fun DecoyWorkspaceScreen(workspaceStyle: String, onExit: () -> Unit) {
+    val sampleMode = workspaceStyle != "blank"
+    Column(
+        Modifier.fillMaxSize().padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Shahzad Prime", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Text("Private workspace", color = AdvanceChatTheme.SecondaryText, fontSize = 12.sp)
+        if (sampleMode) {
+            Text("Chats", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            listOf(
+                "Ahsan" to "Kal class ka time confirm kar dena.",
+                "Family Group" to "Theek hai, phir weekend par milte hain.",
+                "Study Notes" to "Physics ke notes save kar liye."
+            ).forEach { (name, message) ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(name, fontWeight = FontWeight.SemiBold, color = AdvanceChatTheme.White)
+                        Text(message, color = AdvanceChatTheme.SecondaryText, fontSize = 12.sp)
+                        Text("Sample • local demo", color = AdvanceChatTheme.Gold, fontSize = 9.sp)
+                    }
+                }
+            }
+        } else {
+            Text("No conversations", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text("This workspace is empty.", color = AdvanceChatTheme.SecondaryText, fontSize = 12.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Text("Demo workspace • no real account data is shown", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+        OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
+            Text("Return to PIN screen")
+        }
+    }
+}
 
 @Composable
 internal fun VipRoomAccessCard(
