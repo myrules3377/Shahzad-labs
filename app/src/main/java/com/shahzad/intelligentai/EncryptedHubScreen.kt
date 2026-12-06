@@ -454,6 +454,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                     realtimeTick++
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // Polling retries automatically; chat requests still report their own errors.
             }
@@ -686,6 +688,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             loadChannels()
             loadStatuses()
         }.onFailure {
+            if (it is CancellationException) throw it
             serverConnected = false
             error = it.message ?: "Backend connect nahi hua."
         }
@@ -693,7 +696,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     LaunchedEffect(realtimeTick) {
         if (realtimeTick > 0 && baseUrl.isNotBlank() && token.isNotBlank()) {
-            runCatching { loadChats(); loadStatuses() }
+            try {
+                loadChats()
+                loadStatuses()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The next realtime tick retries this refresh.
+            }
         }
     }
 
