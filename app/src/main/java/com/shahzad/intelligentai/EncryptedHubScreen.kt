@@ -851,6 +851,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
+    LaunchedEffect(baseUrl, token) {
+        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            runCatching { uiConfig = HubApi.publicUiConfig(baseUrl, token) }
+        }
+    }
+
     LaunchedEffect(realtimeTick) {
         if (realtimeTick > 0 && baseUrl.isNotBlank() && token.isNotBlank()) {
             try {
@@ -1201,6 +1209,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         "light_pearl" -> Color(0xFFB7D8CE)
         else -> Color(0xFF2C4E24)
     }
+    val messageTextColor = if (preset == "light_pearl") Color(0xFF14221D) else Color.White
     val incomingBubble = when (preset) {
         "midnight_blue" -> Color(0xFF162B49)
         "champagne" -> Color(0xFF352B22)
@@ -1714,7 +1723,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     ?: directoryUsers.firstOrNull { it.id == message.authorId }?.name
                                                     ?: "CONTACT ${message.authorId}"
                                             }
-                                            Text(senderName, color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                                            Text(senderName, color = if (preset == "light_pearl") Color(0xFF176E58) else AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 9.sp)
                                             if (!message.fileId.isNullOrBlank() &&
                                                 (message.mimeType.startsWith("image/") || message.mimeType.startsWith("video/"))) {
                                                 val previewPath = attachmentPreviews[message.id]
@@ -1741,7 +1750,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     }
                                                 }
                                             }
-                                            Text(message.text, fontSize = 13.sp, color = Color.White)
+                                            Text(message.text, fontSize = 13.sp, color = messageTextColor)
                                             translatedMessages[message.id]
                                                 ?.takeIf { it.second == message.text }
                                                 ?.let { translation ->
