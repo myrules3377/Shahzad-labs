@@ -266,21 +266,22 @@ async function handle(req,env) {
     return json({accessToken:await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env),role:"ADMIN"});
   }
   if(path==="/v1/auth/register" && method==="POST") {
-    const b=await bodyJson(req), id=String(b.userId || ""), name=String(b.displayName || "").trim();
-    if(!validId(id) || id==="0000000" || name.length<2 || name.length>80 || typeof b.password!=="string" || b.password.length<8 || b.password.length>128 || typeof b.publicKey!=="string" || b.publicKey.length<100 || b.publicKey.length>4096) fail("Valid 7-digit ID, name, password and encryption public key are required.",400);
+    const b=await bodyJson(req), id=String(b.userId || ""), name=String(b.displayName || "").trim(), gender=String(b.gender || "");
+    const allowedGenders=new Set(["Male","Female","Other / Non-binary","Prefer not to say"]);
+    if(!validId(id) || id==="0000000" || name.length<2 || name.length>80 || !allowedGenders.has(gender) || typeof b.password!=="string" || b.password.length<8 || b.password.length>128 || typeof b.publicKey!=="string" || b.publicKey.length<100 || b.publicKey.length>4096) fail("Valid 7-digit ID, name, gender, password and encryption public key are required.",400);
     const hash=await hashPassword(b.password);
-    try { await db.prepare("INSERT INTO users(user_id,display_name,password_hash,public_key) VALUES(?,?,?,?)").bind(id,name,hash,b.publicKey).run(); }
+    try { await db.prepare("INSERT INTO users(user_id,display_name,password_hash,public_key,gender) VALUES(?,?,?,?,?)").bind(id,name,hash,b.publicKey,gender).run(); }
     catch(e) { if(String(e.message).includes("UNIQUE") || String(e.message).includes("constraint")) fail("This user ID is already registered on the server.",409); throw e; }
     const accessToken=await issueToken({user_id:id,role:"USER",display_name:name},env);
-    return json({accessToken,user:{userId:id,displayName:name,publicKey:b.publicKey}},201);
+    return json({accessToken,user:{userId:id,displayName:name,publicKey:b.publicKey,gender}},201);
   }
   if(path==="/v1/auth/login" && method==="POST") {
     const b=await bodyJson(req), id=String(b.userId || "");
     if(!validId(id) || typeof b.password!=="string") fail("User ID and password are required.",400);
-    const user=await db.prepare("SELECT user_id,display_name,password_hash,public_key,private_key_backup FROM users WHERE user_id=?").bind(id).first();
+    const user=await db.prepare("SELECT user_id,display_name,password_hash,public_key,private_key_backup,gender FROM users WHERE user_id=?").bind(id).first();
     if(!user || !(await checkPassword(b.password,user.password_hash))) fail("User ID or password is incorrect.",401);
     await db.prepare("UPDATE users SET last_seen=CURRENT_TIMESTAMP WHERE user_id=?").bind(id).run();
-    return json({accessToken:await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name},env),user:{userId:id,displayName:user.display_name,publicKey:user.public_key},privateKeyBackup:user.private_key_backup ? JSON.parse(user.private_key_backup) : null});
+    return json({accessToken:await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name},env),user:{userId:id,displayName:user.display_name,publicKey:user.public_key,gender:user.gender || "Prefer not to say"},privateKeyBackup:user.private_key_backup ? JSON.parse(user.private_key_backup) : null});
   }
 
   const noAuthRoutes=["/v1/admin/drive/connect"];
@@ -376,7 +377,7 @@ async function handle(req,env) {
     return json({saved:true});
   }
   const buildAdminExport = async () => {
-    const rows=await db.prepare("SELECT u.user_id AS userId,u.display_name AS displayName,u.role,u.created_at AS createdAt,u.last_seen AS lastSeen,(SELECT COUNT(*) FROM chat_members cm WHERE cm.user_id=u.user_id) AS chatCount,(SELECT COUNT(*) FROM messages m WHERE m.chat_id IN (SELECT chat_id FROM chat_members cm2 WHERE cm2.user_id=u.user_id)) AS messageCount,(SELECT COUNT(*) FROM attachments a WHERE a.owner_id=u.user_id) AS attachmentCount,(SELECT COUNT(*) FROM statuses s WHERE s.owner_id=u.user_id) AS statusCount FROM users u ORDER BY u.created_at DESC LIMIT 2000").all();
+    const rows=await db.prepare("SELECT u.user_id AS userId,u.display_name AS displayName,u.gender,u.role,u.created_at AS createdAt,u.last_seen AS lastSeen,(SELECT COUNT(*) FROM chat_members cm WHERE cm.user_id=u.user_id) AS chatCount,(SELECT COUNT(*) FROM messages m WHERE m.chat_id IN (SELECT chat_id FROM chat_members cm2 WHERE cm2.user_id=u.user_id)) AS messageCount,(SELECT COUNT(*) FROM attachments a WHERE a.owner_id=u.user_id) AS attachmentCount,(SELECT COUNT(*) FROM statuses s WHERE s.owner_id=u.user_id) AS statusCount FROM users u ORDER BY u.created_at DESC LIMIT 2000").all();
     await audit(db,user.sub,"admin_user_data_exported",null,"Exported account and activity metadata only; no message plaintext or private files","admin-export");
     return {
       schemaVersion:1,
@@ -400,7 +401,7 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/users" && method==="GET") {
     adminOnly();
-    const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,role,created_at AS createdAt,last_seen AS lastSeen FROM users ORDER BY created_at DESC LIMIT 2000").all();
+    const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,gender,role,created_at AS createdAt,last_seen AS lastSeen FROM users ORDER BY created_at DESC LIMIT 2000").all();
     return json({users:rows.results || []});
   }
   let adminUserMatch=path.match(/^\/v1\/admin\/users\/(\d{7})\/activity$/);
@@ -408,7 +409,7 @@ async function handle(req,env) {
     adminOnly();
     const target=adminUserMatch[1];
     await audit(db,user.sub,"admin_user_activity_inspected",target,"Read-only user activity metadata inspection","admin-inspection");
-    const account=await db.prepare("SELECT user_id AS userId,display_name AS displayName,created_at AS createdAt,last_seen AS lastSeen FROM users WHERE user_id=?").bind(target).first();
+    const account=await db.prepare("SELECT user_id AS userId,display_name AS displayName,gender,created_at AS createdAt,last_seen AS lastSeen FROM users WHERE user_id=?").bind(target).first();
     if(!account) fail("User not found.",404);
     const chats=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c JOIN chat_members mine ON mine.chat_id=c.chat_id WHERE mine.user_id=? ORDER BY c.created_at DESC LIMIT 200").bind(target).all();
     const messages=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,drive_file_id AS driveFileId,message_type AS messageType,created_at AS createdAt,edited_at AS editedAt,deleted_at AS deletedAt,CASE WHEN envelope_json IS NOT NULL THEN 'client-encrypted-in-D1' WHEN drive_file_id IS NOT NULL THEN 'client-encrypted-in-Drive' ELSE 'deleted-or-empty' END AS contentStorage FROM messages WHERE chat_id IN (SELECT chat_id FROM chat_members WHERE user_id=?) ORDER BY created_at DESC LIMIT 500").bind(target).all();
