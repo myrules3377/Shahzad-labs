@@ -196,6 +196,8 @@ fun AuthGatewayScreen(
     var userName by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("") }
     var genderMenuExpanded by remember { mutableStateOf(false) }
+    var registrationPolicyAccepted by remember { mutableStateOf(false) }
+    var showRegistrationPolicy by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<String?>(null) }
     // Endpoint is internal app configuration, never a user/admin form field.
@@ -419,6 +421,16 @@ fun AuthGatewayScreen(
                             Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(8.dp))
                             Text(if (photoUri == null) "Choose profile picture (optional)" else "Profile picture selected")
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Checkbox(checked = registrationPolicyAccepted, onCheckedChange = {
+                                registrationPolicyAccepted = it
+                                error = ""
+                            })
+                            Text("I have read and understood the Privacy Policy and Admin access notice.", color = Color(0xFFEAF7F6), fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { showRegistrationPolicy = true }, modifier = Modifier.align(Alignment.Start)) {
+                            Text("Read Privacy Policy & Admin Notice", color = Color(0xFFFFD58A), fontSize = 12.sp)
+                        }
                     }
                     OutlinedTextField(
                         value = password,
@@ -430,7 +442,9 @@ fun AuthGatewayScreen(
                         enabled = !busy,
                         onClick = {
                             error = ""
-                            if (registerMode && gender !in setOf("Male", "Female", "Other / Non-binary", "Prefer not to say")) {
+                            if (registerMode && !registrationPolicyAccepted) {
+                                error = "Account banane se pehle Privacy Policy parh kar checkbox tick karein."
+                            } else if (registerMode && gender !in setOf("Male", "Female", "Other / Non-binary", "Prefer not to say")) {
                                 error = "Signup ke liye gender option select karein."
                             } else if (userId.length != 7 || password.length < 8) {
                                 error = "7-digit ID aur kam az kam 8-character password enter karein."
@@ -506,10 +520,23 @@ fun AuthGatewayScreen(
                         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Text(if (registerMode) "Create account" else "Login")
                     }
-                    TextButton(onClick = { registerMode = !registerMode; error = ""; password = "" }) {
+                    TextButton(onClick = { registerMode = !registerMode; error = ""; password = ""; registrationPolicyAccepted = false }) {
                         Text(if (registerMode) "Already registered? Login" else "New user? Create account", color = Color(0xFF9DEBE3))
                     }
 
+                }
+                if (showRegistrationPolicy) {
+                    AlertDialog(
+                        onDismissRequest = { showRegistrationPolicy = false },
+                        title = { Text("Privacy Policy & Admin Access") },
+                        text = {
+                            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                Text("Advance Chat is a Secure Server-Managed Chat service. Account details, messages, media metadata and relevant activity/security logs may be stored on platform servers. Authorized Admin may review eligible messages, shared content, account records and app activity logs for user safety, moderation, security investigations and legal compliance.\n\nMessages are encrypted on devices for intended recipients and the registered Admin public key. The authorized Admin device may locally decrypt eligible messages; this is not an Admin-inaccessible end-to-end encrypted service. Admin access and actions are subject to audit logging.\n\nDo not share passwords, verification codes or highly sensitive information. No app can prevent every external capture or guarantee absolute security. Read the complete 15-page policy before using Advance Chat.")
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { registrationPolicyAccepted = true; showRegistrationPolicy = false }) { Text("I have read this notice") } },
+                        dismissButton = { TextButton(onClick = { showRegistrationPolicy = false }) { Text("Close") } }
+                    )
                 }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 Text("Your session is stored in encrypted Android local storage.",
