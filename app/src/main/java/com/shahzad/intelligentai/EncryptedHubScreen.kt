@@ -713,10 +713,22 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         onNotificationChatOpened()
     }
 
-    LaunchedEffect(selectedChat?.id, refresh, realtimeTick) {
+    LaunchedEffect(selectedChat?.id, refresh, realtimeTick, baseUrl, token) {
         val chat = selectedChat ?: return@LaunchedEffect
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
-            runCatching { loadMessages(chat) }.onFailure { error = it.message ?: "Messages load nahi hue." }
+            // Detach message loading from the composition coroutine. A state change or
+            // navigation cannot cancel the in-flight authenticated fetch.
+            HubBackgroundScope.scope.launch {
+                try {
+                    loadMessages(chat)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    withContext(Dispatchers.Main.immediate) {
+                        if (selectedChat?.id == chat.id) error = failure.message ?: "Messages load nahi hue."
+                    }
+                }
+            }
         }
     }
 
@@ -748,19 +760,27 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     LaunchedEffect(selectedChat?.id, baseUrl, token) {
         val vipId = selectedChat?.members?.firstOrNull { it != userId } ?: return@LaunchedEffect
         if (vipId.length != 7 || token.isBlank()) return@LaunchedEffect
-        // Resolve the signup name from the authenticated server directory, then cache it locally.
-        runCatching { HubApi.searchUsers(baseUrl, token, vipId) }
-            .onSuccess { rows ->
+        // Directory lookup runs in the process-lifetime scope, not the composition scope.
+        HubBackgroundScope.scope.launch {
+            try {
+                val rows = HubApi.searchUsers(baseUrl, token, vipId)
                 val match = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                     .firstOrNull { it.optString("userId") == vipId }
                 val name = match?.optString("displayName").orEmpty().trim()
                 if (name.isNotBlank()) {
-                    val resolved = HubContact(vipId, name)
-                    directoryUsers = (directoryUsers.filterNot { it.id == vipId } + resolved)
-                    contacts = (contacts.filterNot { it.id == vipId } + resolved)
-                    saveHubContacts(vault, userId, contacts)
+                    withContext(Dispatchers.Main.immediate) {
+                        val resolved = HubContact(vipId, name)
+                        directoryUsers = (directoryUsers.filterNot { it.id == vipId } + resolved)
+                        contacts = (contacts.filterNot { it.id == vipId } + resolved)
+                        saveHubContacts(vault, userId, contacts)
+                    }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // Keep the cached contact name; transient directory failures must not break chat.
             }
+        }
     }
 
     LaunchedEffect(messages.size, selectedChat?.id) {
