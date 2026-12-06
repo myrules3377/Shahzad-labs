@@ -18,6 +18,36 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.delay
+
+private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vault: SecureVault): List<Pair<String, String>> {
+    val rows = HubApi.adminChatMessages(baseUrl, token)
+    val decoded = mutableListOf<Pair<String, String>>()
+    for (i in 0 until rows.length()) {
+        val row = rows.optJSONObject(i) ?: continue
+        val envelope = row.optJSONObject("envelope") ?: continue
+        val receiverIds = row.optJSONArray("receiverVipIds") ?: JSONArray()
+        val receiverText = (0 until receiverIds.length()).map { receiverIds.optString(it) }.joinToString(", ")
+        val time = runCatching {
+            java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault()))
+        }.getOrDefault(row.optString("createdAt"))
+        val plain = runCatching { MessageCrypto.decryptText(vault, "admin", envelope) }
+            .getOrElse { "[Unavailable: message is not wrapped for the registered Admin key.]" }
+        val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
+            runCatching {
+                val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
+                val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
+                val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
+            }.getOrElse { "[Media unavailable: encrypted attachment could not be decrypted with the Admin key.]" }
+        } else plain
+        val metadata = "Chat ID: " + row.optString("chatId") + " • Sender VIP ID: " + row.optString("senderVipId") +
+            " • Receiver VIP ID: " + receiverText + " • " + time
+        decoded += metadata to display
+    }
+    return decoded
+}
 
 @Composable
 internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: String) {
@@ -135,6 +165,16 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 error = ""
             }.onFailure { error = it.message ?: "Admin chat messages decrypt nahi ho sake." }
                 .also { adminChatLoading = false }
+        }
+    }
+
+    LaunchedEffect(baseUrl, token, vault) {
+        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(20_000)
+            runCatching { fetchAdminReviewMessages(baseUrl, token, vault) }
+                .onSuccess { adminChatMessages = it }
+                .onFailure { error = it.message ?: "Admin message refresh failed." }
         }
     }
 
