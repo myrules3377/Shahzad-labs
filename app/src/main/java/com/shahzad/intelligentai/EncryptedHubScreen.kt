@@ -1147,7 +1147,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         Brush.verticalGradient(listOf(AdvanceChatTheme.BackgroundTop, AdvanceChatTheme.BackgroundBottom))
     )) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selectedChat != null) {
