@@ -21,8 +21,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.delay
 
-private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vault: SecureVault): List<Pair<String, String>> {
-    val rows = HubApi.adminChatMessages(baseUrl, token)
+private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vault: SecureVault, query: String = ""): List<Pair<String, String>> {
+    val rows = HubApi.adminChatMessages(baseUrl, token, query)
     val decoded = mutableListOf<Pair<String, String>>()
     for (i in 0 until rows.length()) {
         val row = rows.optJSONObject(i) ?: continue
@@ -58,6 +58,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var analytics by remember { mutableStateOf(JSONObject()) }
     var selectedUser by remember { mutableStateOf("") }
     var activity by remember { mutableStateOf<JSONObject?>(null) }
+    var selectedUserMessages by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var showTools by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -351,7 +352,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             OutlinedTextField(
                 value = adminChatSearch, onValueChange = { adminChatSearch = it.take(80); selectedAdminChatId = "" },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Search VIP ID, contact name or chat ID") }
+                label = { Text("Global search: VIP ID, name, chat ID or message text") }
             )
             Text("MATCHING VIP CHATS • ${adminChatList.length()}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState()),
@@ -595,13 +596,21 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 for (i in 0 until users.length()) {
                     val row = users.optJSONObject(i) ?: continue
                     val id = row.optString("userId")
+                    val displayName = row.optString("displayName", "User")
+                    if (adminChatSearch.isNotBlank() &&
+                        !id.contains(adminChatSearch, true) &&
+                        !displayName.contains(adminChatSearch, true)) continue
                     Surface(
                         modifier = Modifier.fillMaxWidth().clickable {
                             selectedUser = id
                             activity = null
+                            selectedUserMessages = emptyList()
                             scope.launch {
-                                try { activity = HubApi.adminUserActivity(baseUrl, token, id); error = "" }
-                                catch (e: Exception) { error = e.message ?: "User activity load nahi hui." }
+                                try {
+                                    activity = HubApi.adminUserActivity(baseUrl, token, id)
+                                    selectedUserMessages = fetchAdminReviewMessages(baseUrl, token, vault, id)
+                                    error = ""
+                                } catch (e: Exception) { error = e.message ?: "User activity/chat history load nahi hui." }
                             }
                         },
                         shape = RoundedCornerShape(10.dp),
@@ -630,6 +639,22 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     val chat = chats.optJSONObject(i) ?: continue
                     Text("Chat ${chat.optString("chatId")} • Members: ${chat.optJSONArray("memberIds")?.length() ?: 0} • ${chat.optString("createdAt")}",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("Complete available chat history • ${selectedUserMessages.size} encrypted messages", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("Messages are decrypted only on this authorized Admin device. Messages not wrapped for the Admin public key remain unavailable; no plaintext is fabricated.",
+                    fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+                Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    selectedUserMessages.filter { (meta, body) ->
+                        adminChatSearch.isBlank() || meta.contains(adminChatSearch, true) || body.contains(adminChatSearch, true)
+                    }.forEach { (meta, body) ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(9.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(meta, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                Text(body, fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
                 Text("Message records (metadata only)", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                 Column(Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
