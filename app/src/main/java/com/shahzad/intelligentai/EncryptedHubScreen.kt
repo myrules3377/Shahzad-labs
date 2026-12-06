@@ -265,7 +265,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
     var attachmentPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    val messageLoadSequence = remember { mutableMapOf<String, Long>() }
+    val messageLoadSequence = remember {
+        java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
+    }
     var saveUnknownVipId by remember { mutableStateOf<String?>(null) }
     var unknownContactName by remember { mutableStateOf("") }
     var statuses by remember { mutableStateOf<List<HubUiStatus>>(emptyList()) }
@@ -408,68 +410,109 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
-    LaunchedEffect(baseUrl, token) {
+    LaunchedEffect(userId, baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
         runCatching { HubApi.features(baseUrl, token) }
             .onSuccess { featureFlags = it.optJSONObject("features") ?: JSONObject(); featureFlagsLoaded = true }
-            .onFailure { featureFlagsLoaded = false }
-        var cursor = 0L
+            .onFailure { if (it is CancellationException) throw it else featureFlagsLoaded = false }
+
+        val cursorKey = "hub_realtime_cursor_$userId"
+        var cursor = vault.get(cursorKey)?.toLongOrNull() ?: 0L
+        var bootstrap = vault.get(cursorKey).isNullOrBlank()
+        val notifiedKey = "hub_notified_message_ids_$userId"
+        val notifiedArray = runCatching { JSONArray(vault.get(notifiedKey) ?: "[]") }.getOrElse { JSONArray() }
+        val notifiedIds = (0 until notifiedArray.length())
+            .map { notifiedArray.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
+
         while (true) {
             try {
                 val result = HubApi.pollRealtime(baseUrl, token, cursor)
                 val events = result.optJSONArray("events") ?: JSONArray()
+                // On a first login/install, only surface the newest incoming message.
+                // Older inbox history remains available in the chat but must not burst-notify.
+                val bootstrapMessageId = if (bootstrap) {
+                    (0 until events.length()).mapNotNull { events.optJSONObject(it) }
+                        .lastOrNull { event ->
+                            val message = event.optJSONObject("message")
+                            event.optString("type") == "message_created" &&
+                                event.optString("chatId") != selectedChat?.id &&
+                                message?.optString("authorId").orEmpty().let { it.isNotBlank() && it != userId } &&
+                                message?.optString("messageId").orEmpty().isNotBlank()
+                        }?.optJSONObject("message")?.optString("messageId").orEmpty()
+                } else ""
+
+                var refreshLists = false
+                var refreshSelectedChat = false
                 for (index in 0 until events.length()) {
                     val event = events.optJSONObject(index) ?: continue
                     cursor = maxOf(cursor, event.optLong("eventId", cursor))
-                    if (event.optString("type") == "message_created" && event.optString("chatId") != selectedChat?.id) {
-                        val incoming = event.optJSONObject("message")
-                        val senderId = incoming?.optString("authorId").orEmpty()
-                        val messageId = incoming?.optString("messageId").orEmpty()
-                        val chatId = event.optString("chatId")
-                        // Persist a per-account dedupe ledger: a replayed realtime event
-                        // can never notify twice, and messages authored by this account are ignored.
-                        val notifiedKey = "hub_notified_message_ids_$userId"
-                        val notifiedArray = runCatching { JSONArray(vault.get(notifiedKey) ?: "[]") }.getOrElse { JSONArray() }
-                        val notifiedIds = (0 until notifiedArray.length()).map { notifiedArray.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
-                        val alreadyNotified = messageId.isBlank() || messageId in notifiedIds
-                        val canNotify = !alreadyNotified && senderId.isNotBlank() && senderId != userId &&
-                            (Build.VERSION.SDK_INT < 33 ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-                        if (canNotify) {
-                            val openChatIntent = Intent(context, MainActivity::class.java).apply {
-                                putExtra(MainActivity.EXTRA_CHAT_ID, chatId)
-                                putExtra(MainActivity.EXTRA_SENDER_VIP_ID, senderId)
-                                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            }
-                            val pendingIntent = PendingIntent.getActivity(
-                                context, event.optLong("eventId", System.currentTimeMillis()).toInt(),
-                                openChatIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                            )
-                            runCatching {
-                                NotificationManagerCompat.from(context).notify(
-                                    (event.optLong("eventId", System.currentTimeMillis()) % Int.MAX_VALUE).toInt(),
-                                    NotificationCompat.Builder(context, "hub_messages")
-                                        .setContentIntent(pendingIntent)
-                                        .setSmallIcon(android.R.drawable.sym_action_chat)
-                                        .setContentTitle("New Advance Chat message")
-                                        .setContentText(if (senderId.isBlank()) "A new message arrived" else "VIP ID: $senderId")
-                                        .setPriority(NotificationCompat.PRIORITY_HIGH)
-                                        .setAutoCancel(true)
-                                        .build()
-                                )
-                                notifiedIds.add(messageId)
-                                val persisted = JSONArray()
-                                notifiedIds.toList().takeLast(500).forEach { persisted.put(it) }
-                                vault.put(notifiedKey, persisted.toString())
+                    val type = event.optString("type")
+                    val chatId = event.optString("chatId")
+                    when (type) {
+                        "message_created" -> {
+                            refreshLists = true
+                            if (chatId == selectedChat?.id) {
+                                refreshSelectedChat = true
+                            } else {
+                                val incoming = event.optJSONObject("message")
+                                val senderId = incoming?.optString("authorId").orEmpty()
+                                val messageId = incoming?.optString("messageId").orEmpty()
+                                val isBootstrapCandidate = !bootstrap || messageId == bootstrapMessageId
+                                val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                                if (isBootstrapCandidate && messageId.isNotBlank() && senderId.isNotBlank() &&
+                                    senderId != userId && messageId !in notifiedIds && permissionGranted) {
+                                    // Commit dedupe before calling NotificationManager: process restart
+                                    // between notify() and disk persistence cannot create duplicates.
+                                    notifiedIds.add(messageId)
+                                    val persisted = JSONArray()
+                                    notifiedIds.toList().takeLast(500).forEach { persisted.put(it) }
+                                    check(vault.putSync(notifiedKey, persisted.toString())) {
+                                        "Notification dedupe state could not be saved."
+                                    }
+                                    val openChatIntent = Intent(context, MainActivity::class.java).apply {
+                                        putExtra(MainActivity.EXTRA_CHAT_ID, chatId)
+                                        putExtra(MainActivity.EXTRA_SENDER_VIP_ID, senderId)
+                                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    }
+                                    val pendingIntent = PendingIntent.getActivity(
+                                        context, messageId.hashCode(),
+                                        openChatIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                    )
+                                    NotificationManagerCompat.from(context).notify(
+                                        messageId.hashCode(),
+                                        NotificationCompat.Builder(context, "hub_messages")
+                                            .setContentIntent(pendingIntent)
+                                            .setSmallIcon(android.R.drawable.sym_action_chat)
+                                            .setContentTitle("New Advance Chat message")
+                                            .setContentText("VIP ID: $senderId")
+                                            .setPriority(NotificationCompat.PRIORITY_HIGH)
+                                            .setAutoCancel(true)
+                                            .build()
+                                    )
+                                }
                             }
                         }
+                        "chat_created", "status_created", "message_delivered", "messages_delivered",
+                        "message_read", "chat_read", "message_edited", "message_deleted", "reaction_updated" -> {
+                            refreshLists = true
+                            if (chatId.isNotBlank() && chatId == selectedChat?.id) refreshSelectedChat = true
+                        }
                     }
-                    realtimeTick++
                 }
+                if (events.length() > 0) {
+                    cursor = maxOf(cursor, result.optLong("cursor", cursor))
+                    check(vault.putSync(cursorKey, cursor.toString())) {
+                        "Realtime cursor could not be saved."
+                    }
+                    bootstrap = false
+                }
+                if (refreshLists) realtimeTick++
+                if (refreshSelectedChat) refresh++
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // Polling retries automatically; chat requests still report their own errors.
+                // Keep the last committed cursor; retry without losing dedupe state.
             }
             kotlinx.coroutines.delay(2500)
         }
@@ -575,8 +618,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
 
     suspend fun loadMessages(chat: HubConversation) {
-        val requestSequence = (messageLoadSequence[chat.id] ?: 0L) + 1L
-        messageLoadSequence[chat.id] = requestSequence
+        val requestSequence = messageLoadSequence
+            .computeIfAbsent(chat.id) { java.util.concurrent.atomic.AtomicLong(0L) }
+            .incrementAndGet()
         // Older app versions created multiple DIRECT chats for the same two VIP IDs.
         // Read every matching thread so messages sent in an older duplicate remain visible.
         val relatedChats = if (chat.type == "DIRECT") {
@@ -596,7 +640,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             }
             runCatching { HubApi.markChatRead(baseUrl, token, sourceChat.id) }
         }
-        if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
+        if (messageLoadSequence[chat.id]?.get() != requestSequence || selectedChat?.id != chat.id) return
         val indexKey = "hub_chat_message_index_${userId}_${chat.id}"
         val savedIds = runCatching { JSONArray(vault.get(indexKey) ?: "[]") }.getOrElse { JSONArray() }
         val knownIds = mutableSetOf<String>().apply { for (i in 0 until savedIds.length()) add(savedIds.optString(i)) }
@@ -646,7 +690,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val mergedById = linkedMapOf<String, HubUiMessage>()
         (pending + messages + loaded).forEach { mergedById[it.id] = it }
         withContext(Dispatchers.Main.immediate) {
-            if (messageLoadSequence[chat.id] == requestSequence && selectedChat?.id == chat.id) {
+            if (messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id) {
                 messages = mergedById.values.sortedBy {
                     runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
                 }
@@ -739,7 +783,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         onNotificationChatOpened()
     }
 
-    LaunchedEffect(selectedChat?.id, refresh, realtimeTick, baseUrl, token) {
+    LaunchedEffect(selectedChat?.id, refresh, baseUrl, token) {
         val chat = selectedChat ?: return@LaunchedEffect
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
             // Detach message loading from the composition coroutine. A state change or
