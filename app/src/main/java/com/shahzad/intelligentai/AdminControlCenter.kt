@@ -43,6 +43,10 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var showSenderName by remember { mutableStateOf(true) }
     var showTimestamps by remember { mutableStateOf(true) }
     var showDeliveryStatus by remember { mutableStateOf(true) }
+    var moderationVipId by remember { mutableStateOf("") }
+    var moderationReason by remember { mutableStateOf("") }
+    var moderationNotice by remember { mutableStateOf("") }
+    var restrictions by remember { mutableStateOf(JSONArray()) }
     val context = LocalContext.current
     var pendingExport by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -64,6 +68,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 config = HubApi.adminConfig(baseUrl, token)
                 users = HubApi.adminUsers(baseUrl, token)
                 analytics = HubApi.adminAnalytics(baseUrl, token)
+                restrictions = HubApi.adminRestrictions(baseUrl, token)
                 val sharedUi = HubApi.adminUiConfig(baseUrl, token)
                 uiPreset = sharedUi.optString("preset", "royal_emerald")
                 bubbleRadius = sharedUi.optDouble("bubbleRadius", 16.0).toFloat().coerceIn(10f, 28f)
@@ -150,6 +155,24 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 notice = if (result.optBoolean("saved")) "Live UI settings D1 mein sync ho gayin." else "UI settings save confirm nahi hui."
                 error = ""
             } catch (e: Exception) { error = e.message ?: "UI settings save nahi huin." }
+            finally { saving = false }
+        }
+    }
+
+    fun moderate(action: String) {
+        scope.launch {
+            saving = true
+            try {
+                HubApi.adminModeration(baseUrl, token, action, moderationVipId, moderationReason, 24)
+                restrictions = HubApi.adminRestrictions(baseUrl, token)
+                moderationNotice = when (action) {
+                    "warn" -> "Warning record saved."
+                    "ban" -> "VIP messaging 24 hours ke liye blocked."
+                    else -> "Active ban removed."
+                }
+                moderationReason = ""
+                error = ""
+            } catch (e: Exception) { error = e.message ?: "Moderation action save nahi hui." }
             finally { saving = false }
         }
     }
@@ -320,6 +343,32 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }
             Button(onClick = { saveUiConfig() }, enabled = !saving && !loading, modifier = Modifier.fillMaxWidth()) {
                 Text("Save & Sync Live UI")
+            }
+            HorizontalDivider()
+            Text("VIP WARNING & BAN CONTROL", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            OutlinedTextField(moderationVipId, { moderationVipId = it.filter(Char::isDigit).take(7) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Target 7-digit VIP ID") })
+            OutlinedTextField(moderationReason, { moderationReason = it.take(500) },
+                modifier = Modifier.fillMaxWidth(), minLines = 2, label = { Text("Reason (minimum 3 characters)") })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { moderate("warn") },
+                    enabled = !saving && moderationVipId.length == 7 && moderationReason.trim().length >= 3,
+                    modifier = Modifier.weight(1f)) { Text("Warn") }
+                Button(onClick = { moderate("ban") },
+                    enabled = !saving && moderationVipId.length == 7 && moderationReason.trim().length >= 3,
+                    modifier = Modifier.weight(1f)) { Text("24h Ban") }
+                TextButton(onClick = { moderate("unban") },
+                    enabled = !saving && moderationVipId.length == 7 && moderationReason.trim().length >= 3,
+                    modifier = Modifier.weight(1f)) { Text("Unban") }
+            }
+            if (moderationNotice.isNotBlank()) Text(moderationNotice, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+            Text("Recent moderation records: ${restrictions.length()}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+                for (i in 0 until restrictions.length()) {
+                    val row = restrictions.optJSONObject(i) ?: continue
+                    Text("${row.optString("type")} • ${row.optString("userId")} • ${row.optString("reason")} • expires ${row.optString("expiresAt")}",
+                        fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             HorizontalDivider()
             Text("LIVE USAGE ANALYTICS", fontWeight = FontWeight.Bold, fontSize = 16.sp)
