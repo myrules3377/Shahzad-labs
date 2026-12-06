@@ -92,7 +92,7 @@ object LocalAuthStore {
         return AppSession(id, name, vault.get("session_photo_uri"), role, token)
     }
 
-    fun register(vault: SecureVault, id: String, name: String, password: CharArray, photoUri: String?): AppSession {
+    fun register(vault: SecureVault, id: String, name: String, password: CharArray, photoUri: String?, gender: String = "Prefer not to say"): AppSession {
         require(id.matches(Regex("^\\d{7}$"))) { "ID exactly 7 digits ka hona chahiye." }
         require(name.trim().length >= 2) { "Apna naam enter karein." }
         require(password.size >= 8) { "Password kam az kam 8 characters ka rakhein." }
@@ -103,6 +103,7 @@ object LocalAuthStore {
         vault.put("account_${id}_password_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
         vault.put("account_${id}_name", name.trim())
         vault.put("account_${id}_photo", photoUri.orEmpty())
+        vault.put("account_${id}_gender", gender)
         val ids = runCatching { JSONArray(vault.get("account_ids") ?: "[]") }.getOrElse { JSONArray() }
         if ((0 until ids.length()).none { ids.optString(it) == id }) {
             ids.put(id)
