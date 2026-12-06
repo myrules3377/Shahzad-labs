@@ -118,14 +118,27 @@ private object HubBackgroundScope {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
 
+private fun parseHubTimestampMillis(raw: String): Long {
+    val value = raw.trim()
+    require(value.isNotEmpty()) { "Message timestamp is empty." }
+    val instant = runCatching { java.time.Instant.parse(value) }.getOrNull()
+        ?: runCatching { java.time.OffsetDateTime.parse(value).toInstant() }.getOrNull()
+        ?: runCatching {
+            val formatter = java.time.format.DateTimeFormatterBuilder()
+                .appendPattern("yyyy-MM-dd HH:mm:ss")
+                .optionalStart()
+                .appendFraction(java.time.temporal.ChronoField.NANO_OF_SECOND, 0, 9, true)
+                .optionalEnd()
+                .toFormatter(Locale.US)
+            java.time.LocalDateTime.parse(value, formatter).toInstant(java.time.ZoneOffset.UTC)
+        }.getOrNull()
+        ?: throw IllegalArgumentException("Unsupported UTC message timestamp: $raw")
+    return instant.toEpochMilli()
+}
+
 private fun formatHubTimestamp(raw: String): String {
-    val instantDate = runCatching { Date.from(java.time.Instant.parse(raw)) }.getOrNull()
-    val sqlDate = instantDate ?: runCatching {
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
-        }.parse(raw)
-    }.getOrNull()
-    return sqlDate?.let { SimpleDateFormat("hh:mm a", Locale.getDefault()).format(it) } ?: raw
+    val date = Date(parseHubTimestampMillis(raw))
+    return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(date)
 }
 
 private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0)
@@ -272,6 +285,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
     var messageLoadStatus by remember { mutableStateOf("Messages abhi load nahi huay.") }
+    var decryptErrors by remember { mutableIntStateOf(0) }
     var attachmentPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val messageLoadSequence = remember {
         java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
@@ -625,7 +639,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     .getOrDefault("[Encrypted status could not be opened on this device.]")
             }
             val createdAt = item.optString("createdAt")
-            val timestamp = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
+            val timestamp = parseHubTimestampMillis(createdAt)
             vault.put("hub_status_envelope_$id", envelope.toString())
             ChatHistoryStore.upsert(vault, userId, "hub_status_$id", "hub_status",
                 "Status by $owner\n$text", timestamp)
@@ -728,7 +742,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
         val loaded = decryptedRows.map { (item, message) ->
             val id = message.id
-            val timestamp = runCatching { java.time.Instant.parse(message.createdAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis())
+            val timestamp = parseHubTimestampMillis(message.createdAt)
             item.optJSONObject("envelope")?.let { vault.put("hub_message_envelope_$id", it.toString()) }
             ChatHistoryStore.upsert(vault, userId, "hub_$id", "hub_message",
                 "Chat ${chat.id} • Sender ${message.authorId}\n${message.text}", timestamp)
@@ -747,10 +761,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         (pending + currentMessages + loaded).forEach { mergedById[it.id] = it }
         withContext(Dispatchers.Main.immediate) {
             if (messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id) {
-                messages = mergedById.values.sortedBy {
-                    runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
-                }
-                messageLoadStatus = "API messages: ${data.length()} • visible: ${messages.size} • decrypt errors: ${decryptFailures.get()} • chatId: ${chat.id}"
+                messages = mergedById.values.sortedBy { parseHubTimestampMillis(it.createdAt) }
+                decryptErrors = decryptFailures.get()
+                messageLoadStatus = "API messages: ${data.length()} • visible: ${messages.size} • decrypt errors: ${decryptErrors} • chatId: ${chat.id}"
                 val cacheRows = JSONArray()
                 messages.forEach { row ->
                     cacheRows.put(JSONObject().put("id", row.id).put("authorId", row.authorId).put("text", row.text)
@@ -864,6 +877,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
             // Clear before starting the background fetch; never clear after it starts.
             messages = emptyList()
+            decryptErrors = 0
             messageLoadStatus = "Loading messages • chatId: ${chat.id}"
             // Detach message loading from the composition coroutine. A state change or
             // navigation cannot cancel the in-flight authenticated fetch.
@@ -944,7 +958,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
 
     LaunchedEffect(messages.lastOrNull()?.id, messages.size, selectedChat?.id) {
-        if (messages.isNotEmpty() && (isNearLatestMessage || forceScrollToLatest)) {
+        if (messages.isNotEmpty()) {
+            // Opening a chat and every send/receive update must land on the newest row.
             hubMessageListState.animateScrollToItem(messages.lastIndex)
             forceScrollToLatest = false
         }
@@ -1018,7 +1033,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 }
                 ChatHistoryStore.upsert(vault, userId, "hub_${serverId.ifBlank { temporaryId }}", "hub_message",
                     "Chat ${chat.id} • Sender $userId\n$outgoingText",
-                    runCatching { java.time.Instant.parse(sentAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis()))
+                    parseHubTimestampMillis(sentAt))
                 runCatching { loadMessages(chat) }.onFailure { error = "Message server par save ho gaya; refresh issue: ${it.message}" }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1156,7 +1171,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         Text(headerAvatarLetter.toString().uppercase(), color = AdvanceChatTheme.GoldHighlight, fontSize = 17.sp, fontWeight = FontWeight.Black)
                     }
                 }
-                Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val chatHeaderTitle = if (selectedChat!!.type == "DIRECT") {
                         headerDisplayName ?: headerVip?.takeIf { it.isNotBlank() } ?: "VIP Contact"
                     } else {
@@ -1585,15 +1600,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     features = featureFlags
                                 )
                             }
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(25.dp),
-                                shape = RoundedCornerShape(50),
-                                color = AdvanceChatTheme.Card,
-                                border = AdvanceChatTheme.GoldBorder
-                            ) {
-                                Text(messageLoadStatus, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
-                                    color = AdvanceChatTheme.SecondaryText, fontSize = 9.sp, maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (decryptErrors > 0) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).wrapContentHeight(),
+                                    shape = RoundedCornerShape(14.dp), color = AdvanceChatTheme.Card, border = AdvanceChatTheme.GoldBorder
+                                ) {
+                                    Text(messageLoadStatus, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                        color = AdvanceChatTheme.SecondaryText, fontSize = 9.sp)
+                                }
                             }
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
@@ -1609,10 +1623,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         border = BorderStroke(1.dp, if (message.authorId == userId) AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
                                         modifier = Modifier.widthIn(max = bubbleMaxWidth)
                                             .align(if (message.authorId == userId) Alignment.CenterEnd else Alignment.CenterStart)
-                                            .padding(end = if (message.authorId == userId) 8.dp else 0.dp)
+                                            .padding(end = if (message.authorId == userId) 12.dp else 0.dp)
                                             .combinedClickable(onClick = {}, onLongClick = { activeMessageMenuId = message.id })
                                     ) {
-                                        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Column(Modifier.padding(if (message.authorId == userId) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 10.dp, vertical = 7.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             val senderName = if (message.authorId == userId) "YOU" else {
                                                 contacts.firstOrNull { it.id == message.authorId }?.name
                                                     ?: directoryUsers.firstOrNull { it.id == message.authorId }?.name
