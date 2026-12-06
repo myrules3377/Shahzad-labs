@@ -743,18 +743,21 @@ async function handle(req,env) {
     return json({chatId,memberIds:[user.sub,...ids],chatType,name:displayName,icon},201);
   }
   if(path==="/v1/chats" && method==="GET") {
-    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END) AS chatType,COALESCE(meta.display_name,'') AS name,COALESCE(meta.icon,'👥') AS icon,COALESCE(settings.pinned,0) AS pinned,settings.muted_until AS mutedUntil,COALESCE(settings.locked,0) AS locked,COALESCE(c.disappearing_seconds,0) AS disappearingSeconds,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id LEFT JOIN chat_user_settings settings ON settings.chat_id=c.chat_id AND settings.user_id=? WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?) ORDER BY COALESCE(settings.pinned,0) DESC,c.created_at DESC").bind(user.sub,user.sub).all();
+    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END) AS chatType,COALESCE(meta.display_name,'') AS name,COALESCE(meta.icon,'👥') AS icon,COALESCE(settings.pinned,0) AS pinned,settings.muted_until AS mutedUntil,COALESCE(settings.locked,0) AS locked,COALESCE(c.disappearing_seconds,0) AS disappearingSeconds,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=c.chat_id) AS membersJson FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id LEFT JOIN chat_user_settings settings ON settings.chat_id=c.chat_id AND settings.user_id=? WHERE EXISTS(SELECT 1 FROM chat_members mine WHERE mine.chat_id=c.chat_id AND mine.user_id=?)
+       AND (COALESCE(meta.chat_type,CASE WHEN (SELECT COUNT(*) FROM chat_members cm2 WHERE cm2.chat_id=c.chat_id)>2 THEN 'GROUP' ELSE 'DIRECT' END)<>'DIRECT'
+         OR NOT EXISTS(SELECT 1 FROM direct_chat_pairs dcp WHERE dcp.pair_key=(SELECT MIN(pair_member.user_id)||':'||MAX(pair_member.user_id) FROM chat_members pair_member WHERE pair_member.chat_id=c.chat_id) AND dcp.chat_id<>c.chat_id))
+       ORDER BY COALESCE(settings.pinned,0) DESC,c.created_at DESC").bind(user.sub,user.sub).all();
     return json({chats:(rows.results || []).map(x=>({chatId:x.chatId,createdAt:x.createdAt,chatType:x.chatType,name:x.name,icon:x.icon,pinned:!!x.pinned,mutedUntil:x.mutedUntil,locked:!!x.locked,disappearingSeconds:Number(x.disappearingSeconds || 0),memberIds:JSON.parse(x.membersJson || "[]")}))});
   }
   m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
   if(m && method==="GET") {
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
     const incoming=await db.prepare("SELECT message_id AS messageId,author_id AS authorId FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(chatId,user.sub).all();
-    const newlyDelivered=[];
-    for(const item of (incoming.results || [])) {
-      const result=await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP) WHERE message_user_states.delivered_at IS NULL").bind(item.messageId,user.sub).run();
-      if(Number(result.meta?.changes || 0)>0) newlyDelivered.push(item);
-    }
+    const incomingRows=incoming.results || [];
+    const deliveryResults=incomingRows.length ? await db.batch(incomingRows.map(item =>
+      db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP) WHERE message_user_states.delivered_at IS NULL").bind(item.messageId,user.sub)
+    )) : [];
+    const newlyDelivered=incomingRows.filter((item,index)=>Number(deliveryResults[index]?.meta?.changes || 0)>0);
     for(const authorId of [...new Set(newlyDelivered.map(x=>x.authorId))]) {
       await emit(db,[authorId],{type:"messages_delivered",chatId,recipientId:user.sub,messageIds:newlyDelivered.filter(x=>x.authorId===authorId).map(x=>x.messageId)});
     }
