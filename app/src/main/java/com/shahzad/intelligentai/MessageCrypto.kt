@@ -47,6 +47,9 @@ object MessageCrypto {
         return publicValue
     }
 
+    /** Admin keypair is generated locally; the private half remains in SecureVault. */
+    fun ensureAdminKeyPair(vault: SecureVault): String = ensureKeyPair(vault, "admin")
+
     fun publicKey(vault: SecureVault, userId: String): String =
         vault.get(PUBLIC_KEY + userId) ?: ensureKeyPair(vault, userId)
 

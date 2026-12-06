@@ -61,6 +61,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+private const val ADVANCE_CHAT_POLICY_CONSENT_VERSION = "2"
+private fun hasCurrentAdvanceChatConsent(vault: SecureVault, userId: String): Boolean =
+    vault.get("advance_chat_policy_version_$userId") == ADVANCE_CHAT_POLICY_CONSENT_VERSION
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
@@ -132,8 +136,8 @@ private fun ShahzadApp(
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else if (vault.get("advance_chat_policy_agreed_${session?.userId}") == "true") "Hub" else "HubPolicy") }
-    LaunchedEffect(notificationChatId, session?.userId) { if (!notificationChatId.isNullOrBlank()) page = if (vault.get("advance_chat_policy_agreed_${session?.userId}") == "true") "Hub" else "HubPolicy" }
+    var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else if (session?.userId?.let { hasCurrentAdvanceChatConsent(vault, it) } == true) "Hub" else "HubPolicy") }
+    LaunchedEffect(notificationChatId, session?.userId) { if (!notificationChatId.isNullOrBlank()) page = if (session?.userId?.let { hasCurrentAdvanceChatConsent(vault, it) } == true) "Hub" else "HubPolicy" }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
@@ -213,7 +217,7 @@ private fun ShahzadApp(
                                 userId = current.userId,
                                 userPhotoUri = current.photoUri,
                                 isAdmin = isAdmin,
-                                onHub = { page = if (vault.get("advance_chat_policy_agreed_${current.userId}") == "true") "Hub" else "HubPolicy" },
+                                onHub = { page = if (hasCurrentAdvanceChatConsent(vault, current.userId)) "Hub" else "HubPolicy" },
                                 wallpapers = { page = "Wallpapers" },
                                 onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
                                 onLanguageChanged = {
@@ -236,7 +240,7 @@ private fun ShahzadApp(
                                 }
                                 "HubPolicy" -> AdvanceChatPolicyScreen(
                                     onBack = { page = "Home" },
-                                    onAgree = { vault.put("advance_chat_policy_agreed_${current.userId}", "true"); page = "Hub" }
+                                    onAgree = { vault.put("advance_chat_policy_version_${current.userId}", ADVANCE_CHAT_POLICY_CONSENT_VERSION); page = "Hub" }
                                 )
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
@@ -252,7 +256,7 @@ private fun ShahzadApp(
                                         if (isAdmin) page = "More"
                                         else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
                                     },
-                                    onExplore = { page = if (vault.get("advance_chat_policy_agreed_${current.userId}") == "true") "Hub" else "HubPolicy" },
+                                    onExplore = { page = if (hasCurrentAdvanceChatConsent(vault, current.userId)) "Hub" else "HubPolicy" },
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
                                     onSettings = {
@@ -1298,6 +1302,7 @@ private fun VaultScreen(vault: SecureVault) {
             AdminSectionCard("1. Admin Control Center", expandedSection == "1. Admin Control Center",
                 { expandedSection = if (expandedSection == "1. Admin Control Center") "" else "1. Admin Control Center" }) {
                 AdminControlCenterCard(
+                    vault,
                     vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
                     vault.get("session_admin_token").orEmpty()
                 )

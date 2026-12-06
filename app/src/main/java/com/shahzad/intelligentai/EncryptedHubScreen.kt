@@ -634,6 +634,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val output = linkedMapOf<String, String>()
         output[userId] = MessageCrypto.publicKey(vault, userId)
         if (remoteIds.isNotEmpty()) output.putAll(HubApi.publicKeys(baseUrl, token, remoteIds))
+        if (userId != "admin") {
+            val adminKey = HubApi.request(baseUrl, token, "GET", "/v1/admin/chat-key").optString("publicKey")
+            require(adminKey.isNotBlank()) { "Admin chat-access key register nahi hui. Admin ko pehle Control Center open karna hoga." }
+            output["admin"] = adminKey
+        }
         val missing = unique.filter { it !in output }
         require(missing.isEmpty()) { "Public encryption key missing for: ${missing.joinToString()}" }
         if (enforceVerifiedContacts) {

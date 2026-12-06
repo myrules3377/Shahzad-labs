@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-internal fun AdminControlCenterCard(baseUrl: String, token: String) {
+internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: String) {
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(JSONObject()) }
     var users by remember { mutableStateOf(JSONArray()) }
@@ -31,6 +31,8 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
+    var adminChatMessages by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var adminChatLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var pendingExport by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -57,7 +59,39 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
             } finally { loading = false }
         }
     }
-    LaunchedEffect(baseUrl, token) { refresh() }
+    LaunchedEffect(baseUrl, token, vault) {
+        refresh()
+        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+            runCatching {
+                val publicKey = MessageCrypto.ensureAdminKeyPair(vault)
+                HubApi.adminRegisterChatPublicKey(baseUrl, token, publicKey)
+                adminChatLoading = true
+                val rows = HubApi.adminChatMessages(baseUrl, token)
+                val decoded = mutableListOf<Pair<String, String>>()
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val envelope = row.optJSONObject("envelope") ?: continue
+                    val receiverIds = row.optJSONArray("receiverVipIds") ?: JSONArray()
+                    val receiverText = (0 until receiverIds.length()).map { receiverIds.optString(it) }.joinToString(", ")
+                    val time = runCatching {
+                        java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault())
+                            .format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault()))
+                    }.getOrDefault(row.optString("createdAt"))
+                    val plain = MessageCrypto.decryptText(vault, "admin", envelope)
+                    val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
+                        val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
+                        val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
+                        val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                        "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
+                    } else plain
+                    decoded += ("Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
+                }
+                adminChatMessages = decoded
+                error = ""
+            }.onFailure { error = it.message ?: "Admin chat messages decrypt nahi ho sake." }
+                .also { adminChatLoading = false }
+        }
+    }
 
     fun save(changes: JSONObject) {
         scope.launch {
@@ -135,8 +169,55 @@ internal fun AdminControlCenterCard(baseUrl: String, token: String) {
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
 
             HorizontalDivider()
+            Text("ADMIN MESSAGE REVIEW", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("Revised consent ke mutabiq Admin content review kar sakta hai. Private key sirf is device ke SecureVault mein hai; Worker ko public key milti hai. Message reads aur attachment downloads audit hote hain.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Decrypted messages: " + adminChatMessages.size, Modifier.weight(1f), fontSize = 12.sp)
+                TextButton(onClick = {
+                    scope.launch {
+                        adminChatLoading = true
+                        try {
+                            val publicKey = MessageCrypto.ensureAdminKeyPair(vault)
+                            HubApi.adminRegisterChatPublicKey(baseUrl, token, publicKey)
+                            val rows = HubApi.adminChatMessages(baseUrl, token)
+                            val decoded = mutableListOf<Pair<String, String>>()
+                            for (i in 0 until rows.length()) {
+                                val row = rows.optJSONObject(i) ?: continue
+                                val envelope = row.optJSONObject("envelope") ?: continue
+                                val receiverIds = row.optJSONArray("receiverVipIds") ?: JSONArray()
+                                val receiverText = (0 until receiverIds.length()).map { receiverIds.optString(it) }.joinToString(", ")
+                                val time = runCatching { java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault())) }.getOrDefault(row.optString("createdAt"))
+                                val plain = MessageCrypto.decryptText(vault, "admin", envelope)
+                                val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
+                                    val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
+                                    val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
+                                    val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                                    "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
+                                } else plain
+                                decoded += ("Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
+                            }
+                            adminChatMessages = decoded
+                            error = ""
+                        } catch (e: Exception) { error = e.message ?: "Message review failed." }
+                        finally { adminChatLoading = false }
+                    }
+                }) { Text("Refresh messages") }
+            }
+            if (adminChatLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                adminChatMessages.forEach { (metadata, content) ->
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(metadata, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            Text(content, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            HorizontalDivider()
             Text("SAFETY MONITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Registered users aur activity metadata. Private chat/file contents client-side encrypted rehte hain; Admin unhein decrypt nahi kar sakta.",
+            Text("Registered users aur activity metadata. Admin content review disclosed consent aur audit ke mutabiq hota hai.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Registered users: ${users.length()}", Modifier.weight(1f), fontSize = 12.sp)

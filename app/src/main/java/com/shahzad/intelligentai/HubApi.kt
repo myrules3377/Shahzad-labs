@@ -347,6 +347,12 @@ object HubApi {
         request(baseUrl, "", "POST", "/v1/admin/unlock",
             JSONObject().put("adminCode", adminCode)).getString("accessToken")
 
+    suspend fun adminRegisterChatPublicKey(baseUrl: String, token: String, publicKey: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/chat-key", JSONObject().put("publicKey", publicKey))
+
+    suspend fun adminChatMessages(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/admin/messages").optJSONArray("messages") ?: JSONArray()
+
     suspend fun adminConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/config")
 

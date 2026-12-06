@@ -287,6 +287,40 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+  if(path==="/v1/admin/chat-key" && method==="GET") {
+    const row=await db.prepare("SELECT public_key AS publicKey FROM admin_chat_keys WHERE key_id='admin'").first();
+    return json({publicKey:row?.publicKey || ""});
+  }
+  if(path==="/v1/admin/chat-key" && method==="POST") {
+    adminOnly();
+    const b=await bodyJson(req), publicKey=String(b.publicKey || "");
+    if(publicKey.length<100 || publicKey.length>4096) fail("Valid Admin RSA public key required.",400);
+    const existing=await db.prepare("SELECT public_key AS publicKey FROM admin_chat_keys WHERE key_id='admin'").first();
+    if(existing && existing.publicKey!==publicKey) fail("Admin chat key already exists. Key rotation requires a separately approved migration.",409);
+    if(!existing) {
+      const raw=Uint8Array.from(atob(publicKey),c=>c.charCodeAt(0));
+      const digest=await crypto.subtle.digest("SHA-256",raw);
+      const fingerprint=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join(":").toUpperCase();
+      await db.prepare("INSERT INTO admin_chat_keys(key_id,public_key,fingerprint) VALUES('admin',?,?)").bind(publicKey,fingerprint).run();
+    }
+    await audit(db,user.sub,"admin_chat_public_key_registered","admin","Admin public key registered; private key remains on Admin device","admin-security");
+    return json({registered:true});
+  }
+  if(path==="/v1/admin/messages" && method==="GET") {
+    adminOnly();
+    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS senderVipId,m.envelope_json AS envelopeJson,m.message_type AS messageType,m.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=m.chat_id AND cm.user_id<>m.author_id) AS receiverIdsJson FROM messages m WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 200").all();
+    const messages=[], auditRows=[];
+    for(const row of (rows.results || [])) {
+      let envelope=null; try { envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null; } catch {}
+      if(!envelope || typeof envelope.ciphertext!=="string") continue;
+      const receiverVipIds=JSON.parse(row.receiverIdsJson || "[]");
+      messages.push({messageId:row.messageId,chatId:row.chatId,senderVipId:row.senderVipId,receiverVipIds,messageType:row.messageType,createdAt:row.createdAt,envelope});
+      auditRows.push(db.prepare("INSERT INTO admin_message_access_log(access_id,admin_id,message_id,resource_id,action) VALUES(?,?,?,?,'message_list_read')").bind(randomId(),user.sub,row.messageId,row.messageId));
+    }
+    if(auditRows.length) await db.batch(auditRows);
+    await audit(db,user.sub,"admin_messages_listed",null,"Admin fetched encrypted message envelopes for local decryption","admin-content-access");
+    return json({messages,access:"Encrypted envelopes only; plaintext decryption occurs locally on the Admin device."});
+  }
   const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
@@ -880,7 +914,11 @@ async function handle(req,env) {
   m=path.match(/^\/v1\/drive\/files\/([^/]+)$/);
   if(m && method==="GET") {
     const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT chat_id,file_name FROM attachments WHERE file_id=?").bind(id).first();
-    if(!row || !(await isMember(db,row.chat_id,user.sub))) fail("Attachment not found.",404);
+    if(!row || (user.sub!=="admin" && !(await isMember(db,row.chat_id,user.sub)))) fail("Attachment not found.",404);
+    if(user.sub==="admin") {
+      await db.prepare("INSERT INTO admin_message_access_log(access_id,admin_id,message_id,resource_id,action) VALUES(?,?,NULL,?,'attachment_download')").bind(randomId(),user.sub,id).run();
+      await audit(db,user.sub,"admin_attachment_downloaded",id,"Downloaded encrypted attachment for local decryption","admin-content-access");
+    }
     const bytes=await driveRead(db,env,id);
     return new Response(bytes,{status:200,headers:{...CORS,"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename=\""+cleanName(row.file_name)+".enc\"","Cache-Control":"no-store"}});
   }
