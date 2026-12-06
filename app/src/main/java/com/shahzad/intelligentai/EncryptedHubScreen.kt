@@ -94,13 +94,23 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private object HubBackgroundScope {
+    // Process-lifetime scope: screen recomposition/navigation does not cancel queued sends.
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+}
 
 private fun formatHubTimestamp(raw: String): String {
     val instantDate = runCatching { Date.from(java.time.Instant.parse(raw)) }.getOrNull()
@@ -214,7 +224,7 @@ private fun messageSpeechLocale(text: String): Locale = when {
 fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, initialSenderVipId: String? = null, onNotificationChatOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val scope = rememberCoroutineScope()
+    val scope = HubBackgroundScope.scope
     val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
     val token = accessToken?.takeIf { it.isNotBlank() }
         ?: vault.get("account_${userId}_access_token").orEmpty()
@@ -735,6 +745,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
+    LaunchedEffect(selectedChat?.id, baseUrl, token) {
+        val vipId = selectedChat?.members?.firstOrNull { it != userId } ?: return@LaunchedEffect
+        if (vipId.length != 7 || token.isBlank()) return@LaunchedEffect
+        // Resolve the signup name from the authenticated server directory, then cache it locally.
+        runCatching { HubApi.searchUsers(baseUrl, token, vipId) }
+            .onSuccess { rows ->
+                val match = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    .firstOrNull { it.optString("userId") == vipId }
+                val name = match?.optString("displayName").orEmpty().trim()
+                if (name.isNotBlank()) {
+                    val resolved = HubContact(vipId, name)
+                    directoryUsers = (directoryUsers.filterNot { it.id == vipId } + resolved)
+                    contacts = (contacts.filterNot { it.id == vipId } + resolved)
+                    saveHubContacts(vault, userId, contacts)
+                }
+            }
+    }
+
     LaunchedEffect(messages.size, selectedChat?.id) {
         if (messages.isNotEmpty()) hubMessageListState.animateScrollToItem(messages.lastIndex)
     }
@@ -756,10 +784,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (busy) return
         busy = true
         error = ""
-        scope.launch {
-            try { action() }
-            catch (e: Exception) { error = e.message ?: "Hub request failed." }
-            finally { busy = false }
+        HubBackgroundScope.scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main.immediate) { error = e.message ?: "Hub request failed." }
+            } finally {
+                withContext(Dispatchers.Main.immediate) { busy = false }
+            }
         }
     }
 
@@ -781,7 +815,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         runAction {
             try {
                 val keys = getRecipientKeys(chat.members)
-                val envelope = MessageCrypto.encryptText(outgoingText, keys)
+                val envelope = withContext(Dispatchers.Default) { MessageCrypto.encryptText(outgoingText, keys) }
                 val response = HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text", temporaryId)
                 val serverMessage = response.optJSONObject("message") ?: response
                 val serverId = serverMessage.optString("messageId").ifBlank { temporaryId }
@@ -802,6 +836,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     "Chat ${chat.id} • Sender $userId\n$outgoingText",
                     runCatching { java.time.Instant.parse(sentAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis()))
                 runCatching { loadMessages(chat) }.onFailure { error = "Message server par save ho gaya; refresh issue: ${it.message}" }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 val exact = e.message ?: e.javaClass.simpleName
                 val current = loadHubPending(vault, userId, chat.id)
@@ -819,21 +855,26 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             if (!busy && baseUrl.isNotBlank() && token.isNotBlank()) {
                 val retryable = loadHubPending(vault, userId, chat.id).filter { it.status == "Pending" || it.status == "Failed" }
                 for (row in retryable) {
-                    runCatching {
-                        val keys = getRecipientKeys(chat.members)
-                        val envelope = MessageCrypto.encryptText(row.text, keys)
-                        HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text", row.id)
-                        saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
-                            if (it.id == row.id) it.copy(status = "Sent", error = "") else it
-                        })
-                        messages = messages.map { if (it.id == row.id) it.copy(deliveryStatus = "Sent", deliveryError = "") else it }
-                    }.onFailure { failure ->
-                        val exact = failure.message ?: failure.javaClass.simpleName
-                        saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
-                            if (it.id == row.id) it.copy(status = "Failed", error = exact) else it
-                        })
-                        messages = messages.map { if (it.id == row.id) it.copy(deliveryStatus = "Failed", deliveryError = exact) else it }
-                        error = exact
+                    // Detach each retry from LaunchedEffect so navigating away cannot cancel the request.
+                    HubBackgroundScope.scope.launch {
+                        try {
+                            val keys = getRecipientKeys(chat.members)
+                            val envelope = withContext(Dispatchers.Default) { MessageCrypto.encryptText(row.text, keys) }
+                            HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text", row.id)
+                            saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
+                                if (it.id == row.id) it.copy(status = "Sent", error = "") else it
+                            })
+                            messages = messages.map { if (it.id == row.id) it.copy(deliveryStatus = "Sent", deliveryError = "") else it }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            val exact = failure.message ?: failure.javaClass.simpleName
+                            saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
+                                if (it.id == row.id) it.copy(status = "Failed", error = exact) else it
+                            })
+                            messages = messages.map { if (it.id == row.id) it.copy(deliveryStatus = "Failed", deliveryError = exact) else it }
+                            error = exact
+                        }
                     }
                 }
             }
@@ -928,7 +969,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 }
                 Column(Modifier.weight(1f).padding(start = 9.dp)) {
                     val chatHeaderTitle = if (selectedChat!!.type == "DIRECT") {
-                        headerName ?: if (headerVip != null) "Unknown / Unsaved" else "VIP Contact"
+                        headerName?.takeIf { it.isNotBlank() } ?: if (headerVip != null) "Loading contact…" else "VIP Contact"
                     } else {
                         selectedChat!!.name.ifBlank { headerName ?: "Group Chat" }
                     }
@@ -1849,7 +1890,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         OutlinedTextField(statusViewerSearch, { statusViewerSearch = it }, modifier = Modifier.fillMaxWidth(),
                             singleLine = true, label = { Text("Search name or VIP ID", color = AdvanceChatTheme.White) })
                         LazyColumn {
-                            items(statusViewerCandidates.filter { it.name.contains(statusViewerSearch, true) || it.id.contains(statusViewerSearch) }) { person ->
+                            items(statusViewerCandidates.filter { it.name.contains(statusViewerSearch, true) || it.id.contains(statusViewerSearch) }, key = { it.id }) { person ->
                                 Row(Modifier.fillMaxWidth().clickable {
                                     selectedStatusContactIds = if (person.id in selectedStatusContactIds) selectedStatusContactIds - person.id else selectedStatusContactIds + person.id
                                 }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
