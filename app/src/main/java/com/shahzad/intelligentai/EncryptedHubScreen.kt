@@ -796,6 +796,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                     contacts = (contacts + serverRows).filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
                     saveHubContacts(vault, userId, contacts)
+                    val contactsToSync = contacts
+                    HubBackgroundScope.scope.launch {
+                        contactsToSync.chunked(4).forEach { batch ->
+                            batch.map { contact ->
+                                async { runCatching { HubApi.saveContact(baseUrl, token, contact.id, contact.name) } }
+                            }.awaitAll()
+                        }
+                    }
                 }
                 val chatsJob = async { loadChats() }
                 val directoryJob = async { loadDirectoryUsers() }
