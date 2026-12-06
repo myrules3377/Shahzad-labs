@@ -1465,7 +1465,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         val unknownChats = chats.filter { chat ->
                             chat.type == "DIRECT" && chat.members.any { member -> member != userId && contacts.none { it.id == member } }
                         }.distinctBy { chat -> chat.members.filter { it != userId }.sorted().joinToString(":") }
-                            .filter { activeFilter == "All" || activeFilter == "Contacts" }
+                            .filter { activeFilter == "All" }
                             .filter { chat -> chat.members.any { it.contains(searchQuery) } || "unknown unsaved".contains(searchQuery, ignoreCase = true) }
                         unknownChats.forEach { chat ->
                             val vip = chat.members.firstOrNull { it != userId }.orEmpty()
