@@ -121,7 +121,7 @@ class SecureVault(context: android.content.Context) {
     fun pinEnabled(): Boolean = prefs.getBoolean("lock_enabled", false)
     fun setLockEnabled(enabled: Boolean) { prefs.edit().putBoolean("lock_enabled", enabled).apply() }
 
-    fun verifyPinMode(pin: CharArray): PinUnlockResult {
+    internal fun verifyPinMode(pin: CharArray): PinUnlockResult {
         return try {
             val mainMatch = matchesStoredPin(pin, "pin_salt", "pin_hash")
             val decoyMatch = hasDecoyPin() && matchesStoredPin(pin, "decoy_pin_salt", "decoy_pin_hash")
