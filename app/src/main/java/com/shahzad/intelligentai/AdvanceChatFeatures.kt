@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
@@ -134,7 +136,7 @@ internal fun AdvanceChatFeaturesPanel(
         scope.launch {
             try {
                 val uri = pendingAttachmentUri
-                val bytes = uri?.let { context.contentResolver.openInputStream(it)?.use { input -> input.readBytes() } }
+                val bytes = uri?.let { selected -> withContext(Dispatchers.IO) { context.contentResolver.openInputStream(selected)?.use { input -> input.readBytes() } } }
                 require(bytes == null || bytes.size <= 15 * 1024 * 1024) { "AI attachment 15 MB se chhoti honi chahiye." }
                 val mime = uri?.let { context.contentResolver.getType(it) }
                 aiResult = GeminiClient.ask(
@@ -243,7 +245,7 @@ internal fun AdvanceChatFeaturesPanel(
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
             Text("Gemini AI tools", fontWeight = FontWeight.Bold)
-            Text(if (aiEnabled) "AI features ke liye Agent & Text API key chahiye. Recent decrypted chat text Google Gemini ko bhejne se pehle har request par permission li jayegi." else "Gemini chat tools Admin ne OFF kiye hue hain.",
+            Text(if (aiEnabled) "AI features ke liye Agent & Text API key chahiye. Recent decrypted chat text Google Gemini ko bhejne se pehle har request par permission li jayegi. Agent sirf draft banata hai; aapke Send button ke baghair message nahi bhejta." else "Gemini chat tools Admin ne OFF kiye hue hain.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Translation language", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
