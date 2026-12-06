@@ -62,6 +62,35 @@ internal object UnconfiguredPushTokenProvider : PushTokenProvider {
     override suspend fun currentToken(): String? = null
 }
 
+/** Provider contract for real FCM delivery; Firebase project credentials and Android SDK setup are required. */
+internal interface PushDeliveryProvider : PushTokenProvider {
+    suspend fun registerCurrentDevice(baseUrl: String, accessToken: String): Boolean
+}
+
+/** Edge Neural speech provider contract. Device TTS remains the offline fallback until a licensed endpoint is configured. */
+internal interface EdgeNeuralVoiceProvider {
+    val availability: ModuleAvailability
+    suspend fun speak(text: String, languageTag: String)
+}
+
+internal object UnconfiguredEdgeNeuralVoiceProvider : EdgeNeuralVoiceProvider {
+    override val availability = ModuleAvailability.NOT_CONFIGURED
+    override suspend fun speak(text: String, languageTag: String) {
+        throw IllegalStateException("Edge Neural voice endpoint and access credentials are not configured.")
+    }
+}
+
+/** Automatic message translation provider contract; callers must obtain user consent before sending message content. */
+internal interface AutoTranslationProvider {
+    suspend fun translate(text: String, targetLanguage: String): String
+}
+
+internal object UnconfiguredAutoTranslationProvider : AutoTranslationProvider {
+    override suspend fun translate(text: String, targetLanguage: String): String {
+        throw IllegalStateException("Automatic translation provider is not configured.")
+    }
+}
+
 /** WebRTC signaling/media implementation remains a replaceable adapter; no fake call state is reported. */
 internal data class WebRtcCallRequest(
     val callId: String,
