@@ -106,6 +106,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var genderPresetMenu by remember { mutableStateOf("") }
     var bubbleRadius by remember { mutableFloatStateOf(16f) }
     var messageSpacing by remember { mutableFloatStateOf(5f) }
+    var iconVerticalOffset by remember { mutableFloatStateOf(0f) }
     var showSenderName by remember { mutableStateOf(true) }
     var showTimestamps by remember { mutableStateOf(true) }
     var showDeliveryStatus by remember { mutableStateOf(true) }
@@ -148,6 +149,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 undisclosedGenderPreset = genderDefaults.optString("Prefer not to say", "royal_emerald")
                 bubbleRadius = sharedUi.optDouble("bubbleRadius", 16.0).toFloat().coerceIn(10f, 28f)
                 messageSpacing = sharedUi.optDouble("messageSpacing", 5.0).toFloat().coerceIn(2f, 16f)
+                iconVerticalOffset = sharedUi.optDouble("iconVerticalOffset", 0.0).toFloat().coerceIn(-12f, 12f)
                 showSenderName = sharedUi.optBoolean("showSenderName", true)
                 showTimestamps = sharedUi.optBoolean("showTimestamps", true)
                 showDeliveryStatus = sharedUi.optBoolean("showDeliveryStatus", true)
@@ -241,7 +243,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             .put("Other / Non-binary", otherGenderPreset)
                             .put("Prefer not to say", undisclosedGenderPreset))
                         .put("bubbleRadius", bubbleRadius.toInt())
-                        .put("messageSpacing", messageSpacing.toInt()).put("showSenderName", showSenderName)
+                         .put("messageSpacing", messageSpacing.toInt()).put("iconVerticalOffset", iconVerticalOffset.toInt()).put("showSenderName", showSenderName)
                         .put("showTimestamps", showTimestamps).put("showDeliveryStatus", showDeliveryStatus))
                 notice = if (result.optBoolean("saved")) "Live UI settings D1 mein sync ho gayin." else "UI settings save confirm nahi hui."
                 error = ""
@@ -516,6 +518,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Slider(value = bubbleRadius, onValueChange = { bubbleRadius = it }, valueRange = 10f..28f)
             Text("Message spacing: ${messageSpacing.toInt()} dp", fontSize = 11.sp)
             Slider(value = messageSpacing, onValueChange = { messageSpacing = it }, valueRange = 2f..16f)
+            Text("Chat icon vertical alignment: ${iconVerticalOffset.toInt()} dp", fontSize = 11.sp)
+            Slider(value = iconVerticalOffset, onValueChange = { iconVerticalOffset = it }, valueRange = -12f..12f)
             listOf(
                 "Sender names" to showSenderName,
                 "Timestamps" to showTimestamps,
