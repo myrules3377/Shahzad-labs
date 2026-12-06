@@ -5,7 +5,7 @@
 ## Backend architecture
 
 - **Backend:** Cloudflare Worker in `worker.js`.
-- **Database:** Cloudflare D1, bound to the Worker as `DB`.
+- **Database:** Cloudflare D1, bound to the Worker as `dp`.
 - **Private file storage:** Google Drive through the Worker OAuth integration.
 - **Transport:** HTTPS only.
 - **No Render or separate Node.js/PostgreSQL backend is used.**
@@ -14,7 +14,7 @@
 
 1. Open the Cloudflare dashboard and select the Worker used by the app.
 2. Deploy the current repository's `worker.js` source.
-3. Confirm the D1 binding is named `DB`.
+3. Confirm the active D1 binding is named `dp`. A legacy `DB` alias is accepted by the source as a compatibility fallback, but `dp` is authoritative.
 4. Apply the SQL migration in `migrations/0002_safety_archive.sql` to the same D1 database before enabling message deletion under the archive flow.
 5. Configure a Cron Trigger for the Worker (for example, daily) so the scheduled archive-expiry handler can purge eligible records after their three-year retention period.
 6. Confirm `/health` reports the D1 service as healthy.
