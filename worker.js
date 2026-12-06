@@ -429,22 +429,26 @@ async function handle(req,env) {
     return json({recorded:true,riskScore:score,autoBlocked,blockedHours:autoBlocked?24:0});
   }
   if(path==="/v1/vip-rooms" && method==="POST") {
-    const b=await bodyJson(req), hours=Math.max(1,Math.min(24,Number(b.expiryHours || 6)));
+    const b=await bodyJson(req);
+    const durationMinutes=Math.max(1,Math.min(43200,Number(b.durationMinutes || Number(b.expiryHours || 6)*60)));
     const maxMembers=Math.max(2,Math.min(20,Number(b.maxMembers || 20)));
-    const name=String(b.name || "Secret VIP Room").trim().slice(0,48) || "Secret VIP Room";
+    const name=String(b.name || "Secret Room").trim().slice(0,48) || "Secret Room";
+    const startsAt=b.startsAt ? new Date(b.startsAt) : new Date();
+    if(!Number.isFinite(startsAt.getTime()) || startsAt.getTime()<Date.now()-60000 || startsAt.getTime()>Date.now()+90*86400000) fail("Room start time must be now or within the next 90 days.",400);
+    const expiresAt=new Date(startsAt.getTime()+durationMinutes*60000).toISOString();
     const roomId=randomId(), chatId=randomId();
     const code=String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6,"0");
     const digest=await crypto.subtle.digest("SHA-256",utf8(String(env.JWT_SECRET)+":"+code));
-    const codeHash=b64u(digest), expiresAt=new Date(Date.now()+hours*3600000).toISOString();
+    const codeHash=b64u(digest);
     await db.batch([
       db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub),
       db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,user.sub),
       db.prepare("INSERT INTO chat_metadata(chat_id,chat_type,display_name,icon) VALUES(?,'GROUP',?,'🔐')").bind(chatId,name),
-      db.prepare("INSERT INTO vip_rooms(room_id,chat_id,created_by,code_hash,expires_at,max_members) VALUES(?,?,?,?,?,?)").bind(roomId,chatId,user.sub,codeHash,expiresAt,maxMembers),
+      db.prepare("INSERT INTO vip_rooms(room_id,chat_id,created_by,code_hash,starts_at,expires_at,max_members) VALUES(?,?,?,?,?,?,?)").bind(roomId,chatId,user.sub,codeHash,startsAt.toISOString(),expiresAt,maxMembers),
       db.prepare("INSERT INTO vip_room_members(room_id,user_id) VALUES(?,?)").bind(roomId,user.sub)
     ]);
-    await audit(db,user.sub,"vip_room_created",roomId,"Temporary secret room created","vip-rooms");
-    return json({roomId,chatId,roomCode:code,expiresAt,maxMembers,name},201);
+    await audit(db,user.sub,"secret_room_created",roomId,"Temporary Secret Room created with scheduled start and expiry","secret-rooms");
+    return json({roomId,chatId,roomCode:code,startsAt:startsAt.toISOString(),expiresAt,durationMinutes,maxMembers,name},201);
   }
   if(path==="/v1/vip-rooms/join" && method==="POST") {
     const b=await bodyJson(req), code=String(b.roomCode || "").trim();
@@ -453,7 +457,7 @@ async function handle(req,env) {
     if(Number(attempts?.count || 0)>=10) fail("Too many room-code attempts. Try again later.",429);
     const digest=await crypto.subtle.digest("SHA-256",utf8(String(env.JWT_SECRET)+":"+code));
     const codeHash=b64u(digest);
-    const room=await db.prepare("SELECT room_id AS roomId,chat_id AS chatId,created_by AS createdBy,expires_at AS expiresAt,max_members AS maxMembers FROM vip_rooms WHERE code_hash=? AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(codeHash).first();
+    const room=await db.prepare("SELECT room_id AS roomId,chat_id AS chatId,created_by AS createdBy,starts_at AS startsAt,expires_at AS expiresAt,max_members AS maxMembers FROM vip_rooms WHERE code_hash=? AND datetime(starts_at)<=CURRENT_TIMESTAMP AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(codeHash).first();
     await db.prepare("INSERT INTO vip_room_attempts(attempt_id,user_id,succeeded) VALUES(?,?,?)").bind(randomId(),user.sub,room?1:0).run();
     if(!room) fail("Room code invalid or expired.",404);
     const count=await db.prepare("SELECT COUNT(*) AS count FROM vip_room_members WHERE room_id=?").bind(room.roomId).first();
@@ -466,7 +470,7 @@ async function handle(req,env) {
     return json({joined:true,...room});
   }
   if(path==="/v1/vip-rooms" && method==="GET") {
-    const rows=await db.prepare("SELECT r.room_id AS roomId,r.chat_id AS chatId,r.created_by AS createdBy,r.expires_at AS expiresAt,COALESCE(m.display_name,'Secret VIP Room') AS name,(SELECT COUNT(*) FROM vip_room_members x WHERE x.room_id=r.room_id) AS memberCount FROM vip_rooms r JOIN vip_room_members mine ON mine.room_id=r.room_id AND mine.user_id=? LEFT JOIN chat_metadata m ON m.chat_id=r.chat_id WHERE datetime(r.expires_at)>CURRENT_TIMESTAMP ORDER BY r.created_at DESC").bind(user.sub).all();
+    const rows=await db.prepare("SELECT r.room_id AS roomId,r.chat_id AS chatId,r.created_by AS createdBy,r.starts_at AS startsAt,r.expires_at AS expiresAt,COALESCE(m.display_name,'Secret Room') AS name,(SELECT COUNT(*) FROM vip_room_members x WHERE x.room_id=r.room_id) AS memberCount FROM vip_rooms r JOIN vip_room_members mine ON mine.room_id=r.room_id AND mine.user_id=? LEFT JOIN chat_metadata m ON m.chat_id=r.chat_id WHERE datetime(r.expires_at)>CURRENT_TIMESTAMP ORDER BY r.created_at DESC").bind(user.sub).all();
     return json({rooms:rows.results || []});
   }
   if(path==="/v1/devices/push-token" && method==="POST") {
@@ -1162,9 +1166,15 @@ async function driveCallback(req,env,db) {
 export default {
   async scheduled(event,env,ctx) {
     const db=env.dp || env.DB;
-    const expiredRooms=await db.prepare("SELECT chat_id AS chatId FROM vip_rooms WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
+    const expiredRooms=await db.prepare("SELECT room_id AS roomId,chat_id AS chatId FROM vip_rooms WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const room of (expiredRooms.results || [])) {
-      await db.prepare("DELETE FROM chats WHERE chat_id=?").bind(room.chatId).run();
+      const files=await db.prepare("SELECT file_id AS fileId FROM attachments WHERE chat_id=?").bind(room.chatId).all();
+      let storageReady=true;
+      for(const file of (files.results || [])) {
+        try { await driveDelete(db,env,file.fileId); }
+        catch(e) { storageReady=false; console.error("secret_room_file_purge_failed",room.roomId,e.message); }
+      }
+      if(storageReady) await db.prepare("DELETE FROM chats WHERE chat_id=?").bind(room.chatId).run();
     }
     const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const item of (expired.results || [])) {
