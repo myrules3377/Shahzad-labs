@@ -428,7 +428,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Voice: Android device TextToSpeech is available. Edge Neural voice provider is not connected.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Translation: manual translation is available; real-time automatic translation remains a placeholder. Decoy PIN is disabled until a separate security design is approved.",
+            Text("Translation: manual translation is available; real-time automatic translation remains a placeholder. Decoy PIN supports a separate local dummy workspace with sample or blank mode.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
             Text("LIVE USAGE ANALYTICS", fontWeight = FontWeight.Bold, fontSize = 16.sp)
