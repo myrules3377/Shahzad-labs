@@ -42,6 +42,19 @@ class SecureVault(context: android.content.Context) {
         prefs.edit().putString(name, Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
     }
 
+    /** Persist security-sensitive cursors/dedupe state before triggering external side effects. */
+    fun putSync(name: String, value: String): Boolean {
+        val editor = prefs.edit()
+        if (value.isBlank()) editor.remove(name)
+        else {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            val packed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            editor.putString(name, Base64.encodeToString(packed, Base64.NO_WRAP))
+        }
+        return editor.commit()
+    }
+
     fun get(name: String): String? {
         return try {
             val packed = prefs.getString(name, null) ?: return null
