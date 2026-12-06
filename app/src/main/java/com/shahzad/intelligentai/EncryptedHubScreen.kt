@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -225,6 +226,7 @@ private fun messageSpeechLocale(text: String): Locale = when {
     else -> Locale.US
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, initialSenderVipId: String? = null, onNotificationChatOpened: () -> Unit = {}) {
     val context = LocalContext.current
