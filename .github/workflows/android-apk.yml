@@ -22,6 +22,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Verify Worker syntax and six Admin/agent integrity checks
+        run: |
+          node --check worker.js
+          node scripts/verify-admin-agent-integrity.mjs
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
