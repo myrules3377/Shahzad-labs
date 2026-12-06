@@ -389,7 +389,7 @@ async function handle(req,env) {
     const signalCount=Math.max(1,Math.min(5,Number(b.signalCount || 1)));
     if(!["SUSPICIOUS","HIGH"].includes(risk)) fail("Unsupported link risk level.",400);
     await db.prepare("INSERT INTO link_guard_events(event_id,user_id,risk_level,signal_count) VALUES(?,?,?,?)").bind(randomId(),user.sub,risk,signalCount).run();
-    const recent=await db.prepare("SELECT COALESCE(SUM(signal_count),0) AS score FROM link_guard_events WHERE user_id=? AND created_at>=datetime('now','-15 minutes')").bind(user.sub).first();
+    const recent=await db.prepare("SELECT COUNT(*) AS score FROM link_guard_events WHERE user_id=? AND created_at>=datetime('now','-15 minutes')").bind(user.sub).first();
     const score=Number(recent?.score || 0);
     let autoBlocked=false;
     if(score>=3) {
@@ -1135,7 +1135,7 @@ async function driveCallback(req,env,db) {
 
 export default {
   async scheduled(event,env,ctx) {
-    const db=env.dp;
+    const db=env.dp || env.DB;
     const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const item of (expired.results || [])) {
       if(item.drive_file_id) { try { await driveDelete(db,env,item.drive_file_id); } catch(e) { console.error("archive_drive_purge_failed",item.entity_id,e.message); continue; } }
@@ -1146,7 +1146,7 @@ export default {
   async fetch(request,env,ctx) {
     try {
       const url=new URL(request.url);
-      if(url.pathname==="/v1/drive/oauth/callback" && request.method==="GET") return await driveCallback(request,env,env.dp);
+      if(url.pathname==="/v1/drive/oauth/callback" && request.method==="GET") return await driveCallback(request,env,env.dp || env.DB);
       if(url.pathname==="/v1/realtime" && request.headers.get("Upgrade")==="websocket") {
         const user=await auth(request,env,false), pair=new WebSocketPair(), client=pair[0], server=pair[1];
         server.accept();
