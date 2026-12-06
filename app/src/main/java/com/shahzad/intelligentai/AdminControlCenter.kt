@@ -24,6 +24,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(JSONObject()) }
     var users by remember { mutableStateOf(JSONArray()) }
+    var analytics by remember { mutableStateOf(JSONObject()) }
     var selectedUser by remember { mutableStateOf("") }
     var activity by remember { mutableStateOf<JSONObject?>(null) }
     var showTools by remember { mutableStateOf(false) }
@@ -53,6 +54,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             try {
                 config = HubApi.adminConfig(baseUrl, token)
                 users = HubApi.adminUsers(baseUrl, token)
+                analytics = HubApi.adminAnalytics(baseUrl, token)
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Admin settings load nahi huin."
@@ -221,6 +223,28 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     }
                 }
             }
+            HorizontalDivider()
+            HorizontalDivider()
+            Text("LIVE USAGE ANALYTICS", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("Aggregate counts directly from D1 • Active VIP IDs = last 24 hours", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val chartRows = listOf(
+                "Text messages" to analytics.optInt("textMessages"),
+                "Photo / Video uploads" to analytics.optInt("mediaUploads"),
+                "Statuses" to analytics.optInt("statuses"),
+                "AI tool uses" to analytics.optInt("aiToolUses"),
+                "Active VIP IDs (24h)" to analytics.optInt("activeVipIds24h")
+            )
+            val chartMax = (chartRows.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+            chartRows.forEach { (label, count) ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), fontSize = 11.sp)
+                        Text(count.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(progress = (count.toFloat() / chartMax).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+                }
+            }
+            Text("Updated: " + analytics.optString("generatedAt", "Not loaded"), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
             Text("SAFETY MONITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Registered users aur activity metadata. Admin content review disclosed consent aur audit ke mutabiq hota hai.",
