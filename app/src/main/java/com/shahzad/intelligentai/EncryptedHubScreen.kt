@@ -529,6 +529,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }
                             }
                         }
+                        "moderation_notice" -> {
+                            val action = event.optString("action")
+                            val reason = event.optString("reason")
+                            Toast.makeText(context,
+                                if (action == "warn") "Admin warning: $reason" else if (action == "unban") "Admin ne aapka messaging ban remove kiya." else "Admin ne aapki messaging temporarily restrict ki hai: $reason",
+                                Toast.LENGTH_LONG).show()
+                        }
                         "chat_created", "status_created", "message_delivered", "messages_delivered",
                         "message_read", "chat_read", "message_edited", "message_deleted", "reaction_updated" -> {
                             refreshLists = true
