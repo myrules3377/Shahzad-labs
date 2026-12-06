@@ -38,6 +38,11 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var adminChatList by remember { mutableStateOf(JSONArray()) }
     var selectedAdminChatId by remember { mutableStateOf("") }
     var uiPreset by remember { mutableStateOf("royal_emerald") }
+    var malePreset by remember { mutableStateOf("royal_emerald") }
+    var femalePreset by remember { mutableStateOf("royal_emerald") }
+    var otherGenderPreset by remember { mutableStateOf("royal_emerald") }
+    var undisclosedGenderPreset by remember { mutableStateOf("royal_emerald") }
+    var genderPresetMenu by remember { mutableStateOf("") }
     var bubbleRadius by remember { mutableFloatStateOf(16f) }
     var messageSpacing by remember { mutableFloatStateOf(5f) }
     var showSenderName by remember { mutableStateOf(true) }
@@ -71,6 +76,11 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 restrictions = HubApi.adminRestrictions(baseUrl, token)
                 val sharedUi = HubApi.adminUiConfig(baseUrl, token)
                 uiPreset = sharedUi.optString("preset", "royal_emerald")
+                val genderDefaults = sharedUi.optJSONObject("genderPresets") ?: JSONObject()
+                malePreset = genderDefaults.optString("Male", "royal_emerald")
+                femalePreset = genderDefaults.optString("Female", "royal_emerald")
+                otherGenderPreset = genderDefaults.optString("Other / Non-binary", "royal_emerald")
+                undisclosedGenderPreset = genderDefaults.optString("Prefer not to say", "royal_emerald")
                 bubbleRadius = sharedUi.optDouble("bubbleRadius", 16.0).toFloat().coerceIn(10f, 28f)
                 messageSpacing = sharedUi.optDouble("messageSpacing", 5.0).toFloat().coerceIn(2f, 16f)
                 showSenderName = sharedUi.optBoolean("showSenderName", true)
@@ -149,7 +159,13 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             saving = true
             try {
                 val result = HubApi.updateAdminUiConfig(baseUrl, token,
-                    JSONObject().put("preset", uiPreset).put("bubbleRadius", bubbleRadius.toInt())
+                    JSONObject().put("preset", uiPreset)
+                        .put("genderPresets", JSONObject()
+                            .put("Male", malePreset)
+                            .put("Female", femalePreset)
+                            .put("Other / Non-binary", otherGenderPreset)
+                            .put("Prefer not to say", undisclosedGenderPreset))
+                        .put("bubbleRadius", bubbleRadius.toInt())
                         .put("messageSpacing", messageSpacing.toInt()).put("showSenderName", showSenderName)
                         .put("showTimestamps", showTimestamps).put("showDeliveryStatus", showDeliveryStatus))
                 notice = if (result.optBoolean("saved")) "Live UI settings D1 mein sync ho gayin." else "UI settings save confirm nahi hui."
@@ -314,6 +330,40 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Text("ADMIN LIVE UI & THEME CONTROL", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Shared controls Worker/D1 mein save hotay hain. Clients config refresh par apply karte hain.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val availablePresets = listOf("royal_emerald" to "Royal Emerald", "midnight_blue" to "Midnight Blue",
+                "champagne" to "Champagne Gold", "light_pearl" to "Light Pearl")
+            Text("SIGNUP GENDER DEFAULTS • Admin har category ka preset choose kar sakta hai. Users apni theme override kar sakte hain.",
+                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+            listOf(
+                "Male" to malePreset,
+                "Female" to femalePreset,
+                "Other / Non-binary" to otherGenderPreset,
+                "Prefer not to say" to undisclosedGenderPreset
+            ).forEach { (genderLabel, selectedPreset) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(genderLabel, Modifier.weight(1f), fontSize = 11.sp)
+                    Box {
+                        TextButton(onClick = { genderPresetMenu = genderLabel }) {
+                            Text(availablePresets.firstOrNull { it.first == selectedPreset }?.second ?: "Royal Emerald")
+                        }
+                        DropdownMenu(expanded = genderPresetMenu == genderLabel,
+                            onDismissRequest = { genderPresetMenu = "" }) {
+                            availablePresets.forEach { (value, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    when (genderLabel) {
+                                        "Male" -> malePreset = value
+                                        "Female" -> femalePreset = value
+                                        "Other / Non-binary" -> otherGenderPreset = value
+                                        else -> undisclosedGenderPreset = value
+                                    }
+                                    genderPresetMenu = ""
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Global fallback preset", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             listOf("royal_emerald" to "Royal Emerald", "midnight_blue" to "Midnight Blue",
                 "champagne" to "Champagne Gold", "light_pearl" to "Light Pearl").forEach { (value, label) ->
                 Row(Modifier.fillMaxWidth().clickable { uiPreset = value }, verticalAlignment = Alignment.CenterVertically) {
