@@ -386,8 +386,9 @@ async function handle(req,env) {
     adminOnly();
     const q=String(url.searchParams.get("q") || "").trim().slice(0,80), like="%"+q+"%";
     const before=String(url.searchParams.get("before") || "").trim().slice(0,40);
+    const beforeId=String(url.searchParams.get("beforeId") || "").trim().slice(0,100);
     const limit=Math.max(1,Math.min(200,Number(url.searchParams.get("limit") || 200)));
-    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS senderVipId,m.envelope_json AS envelopeJson,m.message_type AS messageType,m.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=m.chat_id AND cm.user_id<>m.author_id) AS receiverIdsJson FROM messages m WHERE m.deleted_at IS NULL AND (?='' OR m.chat_id LIKE ? OR m.author_id LIKE ? OR EXISTS(SELECT 1 FROM chat_members x JOIN users u ON u.user_id=x.user_id WHERE x.chat_id=m.chat_id AND (u.user_id LIKE ? OR u.display_name LIKE ?))) AND (?='' OR m.created_at < ?) ORDER BY m.created_at DESC LIMIT ?").bind(q,like,like,like,like,before,before,limit).all();
+    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS senderVipId,m.envelope_json AS envelopeJson,m.message_type AS messageType,m.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=m.chat_id AND cm.user_id<>m.author_id) AS receiverIdsJson FROM messages m WHERE m.deleted_at IS NULL AND (?='' OR m.chat_id LIKE ? OR m.author_id LIKE ? OR EXISTS(SELECT 1 FROM chat_members x JOIN users u ON u.user_id=x.user_id WHERE x.chat_id=m.chat_id AND (u.user_id LIKE ? OR u.display_name LIKE ?))) AND (?='' OR m.created_at < ? OR (m.created_at = ? AND m.message_id < ?)) ORDER BY m.created_at DESC,m.message_id DESC LIMIT ?").bind(q,like,like,like,like,before,before,before,beforeId,limit).all();
     const messages=[], auditRows=[];
     for(const row of (rows.results || [])) {
       let envelope=null; try { envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null; } catch {}
