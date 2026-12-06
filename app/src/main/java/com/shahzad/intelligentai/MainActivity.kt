@@ -62,15 +62,16 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val ADVANCE_CHAT_POLICY_CONSENT_VERSION = "2"
-private fun hasCurrentAdvanceChatConsent(vault: SecureVault, userId: String): Boolean =
-    vault.get("advance_chat_policy_version_$userId") == ADVANCE_CHAT_POLICY_CONSENT_VERSION
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
+
+private const val ADVANCE_CHAT_POLICY_CONSENT_VERSION = "2"
+private fun hasCurrentAdvanceChatConsent(vault: SecureVault, userId: String): Boolean =
+    vault.get("advance_chat_policy_version_$userId") == ADVANCE_CHAT_POLICY_CONSENT_VERSION
 
 private val Accent = Color(0xFFD9BD82) // champagne gold
 private val Teal = Color(0xFF43B889) // emerald green
@@ -171,7 +172,8 @@ private fun ShahzadApp(
                 session = authenticated
                 showWalkthrough = !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
                 unlocked = true
-                page = if (notificationChatId.isNullOrBlank()) "Home" else "Hub"
+                page = if (notificationChatId.isNullOrBlank()) "Home"
+                    else if (hasCurrentAdvanceChatConsent(vault, authenticated.userId)) "Hub" else "HubPolicy"
             }
             showWalkthrough -> VipWalkthroughScreen {
                 session?.let { LocalAuthStore.completeWalkthrough(vault, it.userId) }

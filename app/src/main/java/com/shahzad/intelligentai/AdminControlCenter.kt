@@ -77,12 +77,15 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault())
                             .format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault()))
                     }.getOrDefault(row.optString("createdAt"))
-                    val plain = MessageCrypto.decryptText(vault, "admin", envelope)
+                    val plain = runCatching { MessageCrypto.decryptText(vault, "admin", envelope) }
+                        .getOrElse { "[Unavailable: message predates Admin key registration or is not wrapped for Admin.]" }
                     val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
-                        val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
-                        val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
-                        val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
-                        "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
+                        runCatching {
+                            val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
+                            val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
+                            val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                            "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
+                        }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
                     } else plain
                     decoded += ("Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
                 }
@@ -188,12 +191,15 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 val receiverIds = row.optJSONArray("receiverVipIds") ?: JSONArray()
                                 val receiverText = (0 until receiverIds.length()).map { receiverIds.optString(it) }.joinToString(", ")
                                 val time = runCatching { java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault())) }.getOrDefault(row.optString("createdAt"))
-                                val plain = MessageCrypto.decryptText(vault, "admin", envelope)
+                                val plain = runCatching { MessageCrypto.decryptText(vault, "admin", envelope) }
+                                    .getOrElse { "[Unavailable: message predates Admin key registration or is not wrapped for Admin.]" }
                                 val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
-                                    val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
-                                    val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
-                                    val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
-                                    "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
+                                    runCatching {
+                                        val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
+                                        val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
+                                        val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                                        "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
+                                    }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
                                 } else plain
                                 decoded += ("Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
                             }
