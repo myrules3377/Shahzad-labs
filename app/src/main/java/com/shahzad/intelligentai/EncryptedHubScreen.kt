@@ -35,6 +35,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -1375,8 +1377,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf("All", "Contacts", "Groups", "Channels", "Your Status").forEach { label ->
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                listOf("All", "Contacts", "Groups", "Channels", "Status", "Secret Room").forEach { label ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clickable { activeFilter = label }.padding(horizontal = 7.dp, vertical = 3.dp)) {
                         Text(label, color = if (activeFilter == label) Color.White else AdvanceChatTheme.SecondaryText,
@@ -1407,16 +1409,18 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             else -> {
                 if (selectedChat == null) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VipRoomAccessCard(baseUrl, token) { roomChatId, roomName ->
-                            runAction {
-                                loadChats()
-                                val roomChat = chats.firstOrNull { it.id == roomChatId }
-                                    ?: HubConversation(roomChatId, listOf(userId), "", "GROUP", roomName, "🔐")
-                                selectedChat = roomChat
-                                loadMessages(roomChat)
+                        if (activeFilter == "Secret Room") {
+                            VipRoomAccessCard(baseUrl, token) { roomChatId, roomName ->
+                                runAction {
+                                    loadChats()
+                                    val roomChat = chats.firstOrNull { it.id == roomChatId }
+                                        ?: HubConversation(roomChatId, listOf(userId), "", "GROUP", roomName, "🔐")
+                                    selectedChat = roomChat
+                                    loadMessages(roomChat)
+                                }
                             }
                         }
-                        if (contacts.isEmpty() && chats.none { it.type == "GROUP" || it.members.size > 2 } && channels.isEmpty()) {
+                        if (activeFilter == "All" && contacts.isEmpty() && chats.none { it.type == "GROUP" || it.members.size > 2 } && channels.isEmpty()) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 64.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1468,6 +1472,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             }
                         }
                         val groupChats = chats.filter { activeFilter == "All" || activeFilter == "Groups" }.filter { it.type == "GROUP" || it.members.size > 2 }.filter { it.name.contains(searchQuery, ignoreCase = true) || it.members.any { member -> member.contains(searchQuery) } }
+                        if (activeFilter == "Contacts" && contacts.isEmpty() && unknownChats.isEmpty()) {
+                            HubInfoCard("No VIP Contact", "Abhi is account mein koi VIP contact available nahi hai.")
+                        }
+                        if (groupChats.isEmpty() && activeFilter == "Groups") {
+                            HubInfoCard("No VIP Group", "Abhi koi VIP group available nahi hai.")
+                        }
                         if (groupChats.isNotEmpty()) {
                             HorizontalDivider()
                             Text("Groups", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
@@ -1548,6 +1558,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }, modifier = Modifier.fillMaxWidth()) { Text("View Contact", color = AdvanceChatTheme.White) }
                             }
                             TextButton(onClick = { showNewContact = false; contactId = ""; contactName = ""; contactConfirmed = false }) { Text("Cancel", color = AdvanceChatTheme.White) }
+                        }
+                        if (activeFilter == "Channels" && channels.isEmpty()) {
+                            HubInfoCard("No VIP Channel", "Abhi koi VIP channel available nahi hai.")
                         }
                         if (channels.isNotEmpty()) {
                             HorizontalDivider()
@@ -2061,7 +2074,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                 }
 
-                if (selectedChat == null && activeFilter == "Your Status") {
+                if (selectedChat == null && activeFilter == "Status") {
                 Card(Modifier.fillMaxWidth().wrapContentHeight(), shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card), border = AdvanceChatTheme.GoldBorder) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2160,9 +2173,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         if (status.mediaPath != null && status.mediaMime.startsWith("image/")) {
                                             AsyncImage(model = File(status.mediaPath), contentDescription = "Status preview",
-                                                modifier = Modifier.size(58.dp), contentScale = ContentScale.Crop)
-                                        } else Box(Modifier.size(58.dp).background(Color(0xFF172B21), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                                            Text(if (status.mediaMime.startsWith("video/")) "▶" else "Aa", color = AdvanceChatTheme.GoldHighlight, fontSize = 22.sp)
+                                                modifier = Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                                        } else Box(Modifier.size(76.dp).background(Color(0xFF172B21), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                            Text(if (status.mediaMime.startsWith("video/")) "▶" else if (status.mediaMime.startsWith("image/")) "▧" else "Aa", color = AdvanceChatTheme.GoldHighlight, fontSize = 22.sp)
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
