@@ -1,5 +1,7 @@
 package com.shahzad.intelligentai
 
+import android.app.Activity
+import android.view.WindowManager
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -287,6 +289,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var ttsReady by remember { mutableStateOf(false) }
     var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
+    var secretRoomChatId by remember { mutableStateOf<String?>(null) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
     var messageLoadStatus by remember { mutableStateOf("Messages abhi load nahi huay.") }
     var decryptErrors by remember { mutableIntStateOf(0) }
@@ -355,6 +358,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var forceScrollToLatest by remember { mutableStateOf(false) }
     val statusViewerCandidates = remember(contacts) {
         contacts.filter { it.id != userId }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }
+
+    DisposableEffect(context, selectedChat?.id, secretRoomChatId) {
+        val window = (context as? Activity)?.window
+        val wasSecure = window?.let { (it.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0 } ?: false
+        val protectSecretRoom = selectedChat?.id != null && selectedChat?.id == secretRoomChatId
+        if (protectSecretRoom) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            if (protectSecretRoom && !wasSecure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     val speechRecognizer = remember(context) {
@@ -1415,6 +1428,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     loadChats()
                                     val roomChat = chats.firstOrNull { it.id == roomChatId }
                                         ?: HubConversation(roomChatId, listOf(userId), "", "GROUP", roomName, "🔐")
+                                    secretRoomChatId = roomChat.id
                                     selectedChat = roomChat
                                     loadMessages(roomChat)
                                 }
@@ -1562,7 +1576,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         if (activeFilter == "Channels" && channels.isEmpty()) {
                             HubInfoCard("No VIP Channel", "Abhi koi VIP channel available nahi hai.")
                         }
-                        if (channels.isNotEmpty()) {
+                        if (channels.isNotEmpty() && (activeFilter == "All" || activeFilter == "Channels")) {
                             HorizontalDivider()
                             Text("Channels", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
                             channels.filter { (activeFilter == "All" || activeFilter == "Channels") && it.optString("name").contains(searchQuery, ignoreCase = true) }.forEach { channel ->
