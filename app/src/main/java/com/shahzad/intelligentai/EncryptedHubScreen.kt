@@ -923,8 +923,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
 
     LaunchedEffect(selectedChat?.id) {
-        val chat = selectedChat ?: return@LaunchedEffect
+        replyTarget = null
         // Message list is cleared by the fetch effect before its background request starts.
+        val chat = selectedChat ?: return@LaunchedEffect
         unlockedChatId = if (vault.has("hub_chat_lock_pin_" + chat.id)) "" else chat.id
         chatUnlockInput = ""
         showAdvancedFeatures = false
