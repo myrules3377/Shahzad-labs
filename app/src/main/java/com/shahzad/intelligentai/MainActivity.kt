@@ -878,12 +878,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         val manualTool = ToolRegistry.allTools.firstOrNull {
                             it.id == manualToolId && it.sectionId == manualSectionId
                         }
+                        val fallbackTool = ToolRegistry.allTools.firstOrNull()
                         val route = DeepAccuracyPipeline.directQuestionRoute(submittedPrompt)
                             ?: if (manualTool != null) {
                                 ToolRoute(manualTool, 100, "User manually selected this tool.")
                             } else {
                                 SmartQuestionAnalyzer.analyze(submittedPrompt)
-                                    ?: ToolRoute(ToolRegistry.allTools.first(), 1, "General question fallback.")
+                                    ?: fallbackTool?.let { ToolRoute(it, 1, "General question fallback.") }
                             }
 
                         if (route == null) {
