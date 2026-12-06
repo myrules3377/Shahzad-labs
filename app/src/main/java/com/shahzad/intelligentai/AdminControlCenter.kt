@@ -309,7 +309,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
 
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().onGloballyPositioned { scrollContainerTop = it.positionInRoot().y.toInt() }
-            .verticalScroll(adminScrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            .heightIn(max = 680.dp).verticalScroll(adminScrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 adminSections.forEachIndexed { index, section ->
