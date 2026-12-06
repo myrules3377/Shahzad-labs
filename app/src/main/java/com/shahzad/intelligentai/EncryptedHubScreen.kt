@@ -1468,7 +1468,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                         val groupChats = chats.filter { activeFilter == "All" || activeFilter == "Groups" }.filter { it.type == "GROUP" || it.members.size > 2 }.filter { it.name.contains(searchQuery, ignoreCase = true) || it.members.any { member -> member.contains(searchQuery) } }
                         if (groupChats.isNotEmpty()) {
-                            Divider()
+                            HorizontalDivider()
                             Text("Groups", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
                             groupChats.forEach { group ->
                                 val title = group.name.ifBlank { vault.get("hub_chat_name_${group.id}").orEmpty().ifBlank { "Group • ${group.members.size} members" } }
@@ -1498,7 +1498,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             }
                         }
                         if (showNewContact) {
-                            Divider()
+                            HorizontalDivider()
                             Text("New Contact", color = AdvanceChatTheme.White, fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(
                                 value = contactId, onValueChange = {
@@ -1549,7 +1549,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             TextButton(onClick = { showNewContact = false; contactId = ""; contactName = ""; contactConfirmed = false }) { Text("Cancel", color = AdvanceChatTheme.White) }
                         }
                         if (channels.isNotEmpty()) {
-                            Divider()
+                            HorizontalDivider()
                             Text("Channels", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
                             channels.filter { (activeFilter == "All" || activeFilter == "Channels") && it.optString("name").contains(searchQuery, ignoreCase = true) }.forEach { channel ->
                                 Surface(shape = RoundedCornerShape(12.dp), color = AdvanceChatTheme.Card, border = AdvanceChatTheme.GoldBorder,
@@ -1566,7 +1566,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             }
                         }
                         if (showNewChannel) {
-                            Divider()
+                            HorizontalDivider()
                             Text("Create a Channel", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(channelName, { channelName = it.take(48) }, modifier = Modifier.fillMaxWidth(),
                                 singleLine = true, label = { Text("Channel name", color = AdvanceChatTheme.SecondaryText) })
@@ -1590,7 +1590,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             TextButton(onClick = { showNewChannel = false; channelName = ""; channelDescription = "" }) { Text("Cancel", color = AdvanceChatTheme.White) }
                         }
                         if (showNewGroup) {
-                            Divider()
+                            HorizontalDivider()
                             Text("Create a private encrypted group", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.SemiBold)
                             OutlinedTextField(
                                 value = groupName,
@@ -1792,7 +1792,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             translatedMessages[message.id]
                                                 ?.takeIf { it.second == message.text }
                                                 ?.let { translation ->
-                                                    Divider(color = AdvanceChatTheme.Gold.copy(alpha = 0.45f))
+                                                    HorizontalDivider(color = AdvanceChatTheme.Gold.copy(alpha = 0.45f))
                                                     Text(
                                                         "TRANSLATED • ${translation.first}",
                                                         color = AdvanceChatTheme.GoldHighlight,
@@ -2053,7 +2053,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Uploading $uploadingFileName • ${(uploadProgress * 100).toInt()}%",
                                         color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
-                                    LinearProgressIndicator(progress = uploadProgress.coerceIn(0f, 1f),
+                                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0f, 1f) },
                                         modifier = Modifier.fillMaxWidth())
                                 }
                             }
