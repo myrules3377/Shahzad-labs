@@ -350,9 +350,12 @@ object HubApi {
     suspend fun adminRegisterChatPublicKey(baseUrl: String, token: String, publicKey: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/admin/chat-key", JSONObject().put("publicKey", publicKey))
 
-    suspend fun adminChatMessages(baseUrl: String, token: String, query: String = ""): JSONArray {
+    suspend fun adminChatMessages(baseUrl: String, token: String, query: String = "", before: String = "", limit: Int = 200): JSONArray {
         val encoded = java.net.URLEncoder.encode(query, "UTF-8")
-        return request(baseUrl, token, "GET", "/v1/admin/messages?q=$encoded").optJSONArray("messages") ?: JSONArray()
+        val cursor = java.net.URLEncoder.encode(before, "UTF-8")
+        val boundedLimit = limit.coerceIn(1, 200)
+        return request(baseUrl, token, "GET", "/v1/admin/messages?q=$encoded&before=$cursor&limit=$boundedLimit")
+            .optJSONArray("messages") ?: JSONArray()
     }
 
     suspend fun adminChats(baseUrl: String, token: String, query: String = ""): JSONArray {
