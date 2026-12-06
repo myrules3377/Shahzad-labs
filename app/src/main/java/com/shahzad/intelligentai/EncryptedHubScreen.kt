@@ -23,12 +23,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
@@ -312,6 +314,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var keyRestorePassword by remember { mutableStateOf("") }
     var featureFlags by remember { mutableStateOf(JSONObject()) }
     var featureFlagsLoaded by remember { mutableStateOf(false) }
+    var uiConfig by remember { mutableStateOf(JSONObject()) }
+    var replyTarget by remember { mutableStateOf<HubUiMessage?>(null) }
+    var linkGuardPendingText by remember { mutableStateOf("") }
+    var linkGuardConfirmedText by remember { mutableStateOf<String?>(null) }
     var showAdvancedFeatures by remember { mutableStateOf(false) }
     var showIntro by remember(userId) { mutableStateOf(vault.get("hub_intro_seen_$userId") != "true") }
     var showSearch by remember { mutableStateOf(false) }
@@ -809,6 +815,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     LaunchedEffect(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        runCatching { HubApi.publicUiConfig(baseUrl, token) }
+            .onSuccess { uiConfig = it }
         runCatching {
             HubApi.health(baseUrl)
             serverConnected = true
@@ -995,6 +1003,23 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
+    fun applyMessageTone(tone: String) {
+        val draft = messageText.trim()
+        if (draft.isBlank()) { error = "Pehle message likhein."; return }
+        val apiKey = vault.get("agent_key").orEmpty()
+        if (apiKey.isBlank()) { error = "AI Tone Fixer ke liye Agent & Text API key configure karein."; return }
+        runAction {
+            val polished = GeminiClient.ask(
+                apiKey,
+                vault.get("agent_model") ?: "gemini-3.5-flash-lite",
+                "Rewrite this message in a $tone tone. Preserve the original meaning, do not add facts, and return only the rewritten message:\\n$draft",
+                responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                backupModels = configuredTextBackups(vault)
+            )
+            withContext(Dispatchers.Main.immediate) { messageText = polished.trim() }
+        }
+    }
+
     // Persist before network I/O; failed optimistic messages remain visible and recoverable.
     val sendChatMessage: () -> Unit = send@{
         val chat = selectedChat
@@ -1004,17 +1029,30 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (chat.id.isBlank() || chat.members.none { it != userId }) {
             error = "Selected conversation ya recipient VIP ID valid nahi hai."; return@send
         }
+        val riskSignals = LinkRiskDetector.signalCount(outgoingText)
+        if (riskSignals > 0 && linkGuardConfirmedText != outgoingText) {
+            linkGuardPendingText = outgoingText
+            return@send
+        }
+        val reply = replyTarget
+        val messagePayload = if (reply != null) "[Reply to ${reply.authorId}: ${reply.text.take(120)}]\\n$outgoingText" else outgoingText
+        linkGuardConfirmedText = null
         val temporaryId = java.util.UUID.randomUUID().toString()
         val createdAt = java.time.Instant.now().toString()
-        val pendingRow = HubPendingMessage(temporaryId, outgoingText, createdAt, "Pending")
+        val pendingRow = HubPendingMessage(temporaryId, messagePayload, createdAt, "Pending")
         saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id) + pendingRow)
         forceScrollToLatest = true
-        messages = (messages + HubUiMessage(temporaryId, userId, outgoingText, createdAt, deliveryStatus = "Pending")).distinctBy { it.id }
+        messages = (messages + HubUiMessage(temporaryId, userId, messagePayload, createdAt, deliveryStatus = "Pending")).distinctBy { it.id }
         messageText = ""
+        replyTarget = null
         runAction {
             try {
+                if (riskSignals > 0) {
+                    val risk = HubApi.reportLinkRisk(baseUrl, token, if (riskSignals >= 3) "HIGH" else "SUSPICIOUS", riskSignals)
+                    if (risk.optBoolean("autoBlocked")) throw IllegalStateException("Repeated suspicious-link signals ke baad account messaging 24 hours ke liye auto-block ho gayi.")
+                }
                 val keys = getRecipientKeys(chat.members)
-                val envelope = withContext(Dispatchers.Default) { MessageCrypto.encryptText(outgoingText, keys) }
+                val envelope = withContext(Dispatchers.Default) { MessageCrypto.encryptText(messagePayload, keys) }
                 val response = HubApi.sendMessage(baseUrl, token, chat.id, envelope, "text", temporaryId)
                 val serverMessage = response.optJSONObject("message") ?: response
                 val serverId = serverMessage.optString("messageId").ifBlank { temporaryId }
@@ -1032,7 +1070,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     vault.put(idx, ids.toString())
                 }
                 ChatHistoryStore.upsert(vault, userId, "hub_${serverId.ifBlank { temporaryId }}", "hub_message",
-                    "Chat ${chat.id} • Sender $userId\n$outgoingText",
+                    "Chat ${chat.id} • Sender $userId\n$messagePayload",
                     parseHubTimestampMillis(sentAt))
                 runCatching { loadMessages(chat) }.onFailure { error = "Message server par save ho gaya; refresh issue: ${it.message}" }
             } catch (cancelled: CancellationException) {
@@ -1142,9 +1180,36 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
+    val preset = uiConfig.optString("preset", "royal_emerald")
+    val bubbleRadiusDp = uiConfig.optDouble("bubbleRadius", 16.0).toFloat().coerceIn(10f, 28f).dp
+    val messageSpacingDp = uiConfig.optDouble("messageSpacing", 5.0).toFloat().coerceIn(2f, 16f).dp
+    val backgroundTop = when (preset) {
+        "midnight_blue" -> Color(0xFF071426)
+        "champagne" -> Color(0xFF211A13)
+        "light_pearl" -> Color(0xFFEAF1F0)
+        else -> AdvanceChatTheme.BackgroundTop
+    }
+    val backgroundBottom = when (preset) {
+        "midnight_blue" -> Color(0xFF101F38)
+        "champagne" -> Color(0xFF38291B)
+        "light_pearl" -> Color(0xFFF8FBFA)
+        else -> AdvanceChatTheme.BackgroundBottom
+    }
+    val outgoingBubble = when (preset) {
+        "midnight_blue" -> Color(0xFF183B66)
+        "champagne" -> Color(0xFF594126)
+        "light_pearl" -> Color(0xFFB7D8CE)
+        else -> Color(0xFF2C4E24)
+    }
+    val incomingBubble = when (preset) {
+        "midnight_blue" -> Color(0xFF162B49)
+        "champagne" -> Color(0xFF352B22)
+        "light_pearl" -> Color(0xFFFFFFFF)
+        else -> Color(0xFF163325)
+    }
     CompositionLocalProvider(LocalContentColor provides AdvanceChatTheme.White) {
     Column(Modifier.fillMaxSize().imePadding().background(
-        Brush.verticalGradient(listOf(AdvanceChatTheme.BackgroundTop, AdvanceChatTheme.BackgroundBottom))
+        Brush.verticalGradient(listOf(backgroundTop, backgroundBottom))
     )) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
@@ -1171,7 +1236,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         Text(headerAvatarLetter.toString().uppercase(), color = AdvanceChatTheme.GoldHighlight, fontSize = 17.sp, fontWeight = FontWeight.Black)
                     }
                 }
-                Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     val chatHeaderTitle = if (selectedChat!!.type == "DIRECT") {
                         headerDisplayName ?: headerVip?.takeIf { it.isNotBlank() } ?: "VIP Contact"
                     } else {
@@ -1294,6 +1359,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             else -> {
                 if (selectedChat == null) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VipRoomAccessCard(baseUrl, token) { roomChatId, roomName ->
+                            runAction {
+                                loadChats()
+                                val roomChat = chats.firstOrNull { it.id == roomChatId }
+                                    ?: HubConversation(roomChatId, listOf(userId), "", "GROUP", roomName, "🔐")
+                                selectedChat = roomChat
+                                loadMessages(roomChat)
+                            }
+                        }
                         if (contacts.isEmpty() && chats.none { it.type == "GROUP" || it.members.size > 2 } && channels.isEmpty()) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 64.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1612,18 +1686,26 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                                 state = hubMessageListState,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                verticalArrangement = Arrangement.spacedBy(messageSpacingDp)
                             ) {
                                 items(messages, key = { it.id }) { message ->
                                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                                         val bubbleMaxWidth = maxWidth * 0.78f
                                         Surface(
-                                        color = if (message.authorId == userId) Color(0xFF2C4E24) else Color(0xFF163325),
-                                        shape = if (message.authorId == userId) RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
+                                        color = if (message.authorId == userId) outgoingBubble else incomingBubble,
+                                        shape = if (message.authorId == userId) RoundedCornerShape(bubbleRadiusDp, bubbleRadiusDp, 4.dp, bubbleRadiusDp) else RoundedCornerShape(bubbleRadiusDp, bubbleRadiusDp, bubbleRadiusDp, 4.dp),
                                         border = BorderStroke(1.dp, if (message.authorId == userId) AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
                                         modifier = Modifier.widthIn(max = bubbleMaxWidth)
                                             .align(if (message.authorId == userId) Alignment.CenterEnd else Alignment.CenterStart)
                                             .padding(end = if (message.authorId == userId) 12.dp else 0.dp)
+                                            .pointerInput(message.id) {
+                                                var swipeDistance = 0f
+                                                detectHorizontalDragGestures(
+                                                    onHorizontalDrag = { _, amount -> swipeDistance += amount },
+                                                    onDragEnd = { if (swipeDistance > 72f) replyTarget = message; swipeDistance = 0f },
+                                                    onDragCancel = { swipeDistance = 0f }
+                                                )
+                                            }
                                             .combinedClickable(onClick = {}, onLongClick = { activeMessageMenuId = message.id })
                                     ) {
                                         Column(Modifier.padding(if (message.authorId == userId) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 10.dp, vertical = 7.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1843,6 +1925,37 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
                                         Text("Jump to Latest")
+                                    }
+                                }
+                            }
+                            replyTarget?.let { quoted ->
+                                Surface(modifier = Modifier.fillMaxWidth(), color = AdvanceChatTheme.Card,
+                                    shape = RoundedCornerShape(12.dp), border = AdvanceChatTheme.GoldBorder) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Replying to ${quoted.authorId}", color = AdvanceChatTheme.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(quoted.text.take(120), color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp, maxLines = 2)
+                                        }
+                                        TextButton(onClick = { replyTarget = null }) { Text("Cancel") }
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                listOf("Thanks!", "Okay, noted.", "I will reply soon.").forEach { quick ->
+                                    TextButton(onClick = { messageText = quick }, enabled = !busy,
+                                        contentPadding = PaddingValues(horizontal = 5.dp)) {
+                                        Text(quick, color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("AI Tone Fixer", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                                listOf("Polite", "Formal", "Short / casual").forEach { tone ->
+                                    TextButton(onClick = { applyMessageTone(tone) }, enabled = !busy,
+                                        contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                        Text(tone, color = AdvanceChatTheme.Gold, fontSize = 10.sp)
                                     }
                                 }
                             }
@@ -2456,6 +2569,23 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             containerColor = AdvanceChatTheme.BackgroundBottom,
             titleContentColor = AdvanceChatTheme.Gold,
             textContentColor = AdvanceChatTheme.White
+        )
+    }
+
+    if (linkGuardPendingText.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { linkGuardPendingText = "" },
+            title = { Text("Suspicious link warning") },
+            text = { Text("Is message mein suspicious link indicators mile hain. Link ka destination verify karein. Agar aap phir bhi bhejna chahte hain to risk signal metadata (URL/message nahi) safety system ko report hoga. Repeated signals par 24-hour messaging restriction lag sakti hai.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    linkGuardConfirmedText = linkGuardPendingText
+                    messageText = linkGuardPendingText
+                    linkGuardPendingText = ""
+                    sendChatMessage()
+                }) { Text("I checked — send") }
+            },
+            dismissButton = { TextButton(onClick = { linkGuardPendingText = "" }) { Text("Cancel") } }
         )
     }
 
