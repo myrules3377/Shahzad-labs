@@ -457,6 +457,7 @@ fun AuthGatewayScreen(
                                                 val loginResponse = HubApi.loginAccount(serverUrl, userId, password)
                                                 centralToken = loginResponse.getString("accessToken")
                                                 val remoteUser = loginResponse.optJSONObject("user") ?: JSONObject()
+                                                vault.put("account_${userId}_gender", remoteUser.optString("gender").ifBlank { "Prefer not to say" })
                                                 val remotePublicKey = remoteUser.optString("publicKey")
                                                 val backupResponse = HubApi.getKeyBackup(serverUrl, centralToken)
                                                 val backup = backupResponse.optJSONObject("backup") ?: loginResponse.optJSONObject("privateKeyBackup")
