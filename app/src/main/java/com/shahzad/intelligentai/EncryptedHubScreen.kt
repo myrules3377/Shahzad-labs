@@ -1209,6 +1209,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     }
     val bubbleRadiusDp = uiConfig.optDouble("bubbleRadius", 16.0).toFloat().coerceIn(10f, 28f).dp
     val messageSpacingDp = uiConfig.optDouble("messageSpacing", 5.0).toFloat().coerceIn(2f, 16f).dp
+    val iconVerticalOffsetDp = uiConfig.optDouble("iconVerticalOffset", 0.0).toFloat().coerceIn(-12f, 12f).dp
     val backgroundTop = when (preset) {
         "midnight_blue" -> Color(0xFF071426)
         "champagne" -> Color(0xFF211A13)
@@ -1482,7 +1483,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     }
                                 ) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(icon, fontSize = 20.sp, color = AdvanceChatTheme.White)
+                                        Text(icon, fontSize = 20.sp, color = AdvanceChatTheme.White, modifier = Modifier.offset(y = iconVerticalOffsetDp))
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
