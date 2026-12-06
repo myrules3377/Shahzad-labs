@@ -627,33 +627,25 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val requestSequence = messageLoadSequence
             .computeIfAbsent(chat.id) { java.util.concurrent.atomic.AtomicLong(0L) }
             .incrementAndGet()
-        // Older app versions created multiple DIRECT chats for the same two VIP IDs.
-        // Read every matching thread so messages sent in an older duplicate remain visible.
+        // Legacy duplicates are merged server-side; read all remaining same-pair threads
+        // concurrently as a compatibility fallback for older server data.
         val relatedChats = if (chat.type == "DIRECT") {
             chats.filter { it.type == "DIRECT" && it.members.toSet() == chat.members.toSet() }
         } else listOf(chat)
         val sourceChats = (relatedChats.ifEmpty { listOf(chat) }).distinctBy { it.id }
-        val data = JSONArray()
-        for (sourceChat in sourceChats) {
-            val page = HubApi.messages(baseUrl, token, sourceChat.id)
-            for (i in 0 until page.length()) page.optJSONObject(i)?.let { data.put(it) }
-            for (i in 0 until page.length()) {
-                val incoming = page.optJSONObject(i) ?: continue
-                val incomingId = incoming.optString("messageId")
-                if (incoming.optString("authorId") != userId && incomingId.isNotBlank()) {
-                    try {
-                        HubApi.markMessageDelivered(baseUrl, token, incomingId)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) { }
-                }
-            }
-            try {
-                HubApi.markChatRead(baseUrl, token, sourceChat.id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) { }
+        val pages = coroutineScope {
+            sourceChats.map { sourceChat ->
+                async(Dispatchers.IO) { sourceChat to HubApi.messages(baseUrl, token, sourceChat.id) }
+            }.awaitAll()
         }
+        val data = JSONArray()
+        pages.forEach { (_, page) ->
+            for (i in 0 until page.length()) page.optJSONObject(i)?.let { data.put(it) }
+        }
+        // Worker GET batches delivery receipts in D1; avoid one HTTP request per incoming row.
+        sourceChats.map { sourceChat ->
+            async(Dispatchers.IO) { runCatching { HubApi.markChatRead(baseUrl, token, sourceChat.id) } }
+        }.awaitAll()
         val stillCurrentAfterFetch = withContext(Dispatchers.Main.immediate) {
             messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id
         }
