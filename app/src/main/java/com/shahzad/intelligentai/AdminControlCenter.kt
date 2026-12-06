@@ -4,6 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,6 +56,32 @@ private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vau
 @Composable
 internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: String) {
     val scope = rememberCoroutineScope()
+    val adminScrollState = rememberScrollState()
+    val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
+    var scrollContainerTop by remember { mutableIntStateOf(0) }
+    var activeAdminSection by remember { mutableStateOf("overview") }
+    val adminSections = listOf(
+        "overview" to "Overview",
+        "media" to "Media & Drive",
+        "agent" to "Agent & Tools",
+        "features" to "User Features",
+        "chat" to "Chat & Search",
+        "ui" to "UI / Icon Sync",
+        "moderation" to "Moderation",
+        "integrations" to "Integrations",
+        "analytics" to "Analytics",
+        "safety" to "Safety",
+        "export" to "Backup / Export",
+        "users" to "User Directory",
+        "history" to "User Chat History"
+    )
+    fun jumpToAdminSection(id: String) {
+        activeAdminSection = id
+        scope.launch {
+            val target = sectionOffsets[id] ?: return@launch
+            adminScrollState.animateScrollTo(target.coerceAtLeast(0))
+        }
+    }
     var config by remember { mutableStateOf(JSONObject()) }
     var users by remember { mutableStateOf(JSONArray()) }
     var analytics by remember { mutableStateOf(JSONObject()) }
@@ -263,8 +292,27 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     )
 
     Card(shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("ADMIN CONTROL CENTER", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Column(Modifier.fillMaxWidth().onGloballyPositioned { scrollContainerTop = it.positionInRoot().y.toInt() }
+            .verticalScroll(adminScrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                adminSections.forEachIndexed { index, section ->
+                    val sectionColors = listOf(0xFF176B87,0xFF8A4F00,0xFF176B45,0xFF5B4B9A,0xFF9A3F66,
+                        0xFF176A78,0xFF9B3D32,0xFF476A36,0xFF7652A3,0xFF8A5A24,0xFF3C647D,0xFF72503A,0xFF375F67)
+                    Surface(
+                        modifier = Modifier.clickable { jumpToAdminSection(section.first) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = androidx.compose.ui.graphics.Color(sectionColors[index])
+                    ) {
+                        Text(section.second, Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                            color = androidx.compose.ui.graphics.Color.White, fontSize = 10.sp,
+                            fontWeight = if (activeAdminSection == section.first) FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+            }
+            Text("ADMIN CONTROL CENTER", Modifier.onGloballyPositioned {
+                sectionOffsets["overview"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value
+            }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text("104 tools aur user features ki settings D1 app_settings mein sync hoti hain.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -274,7 +322,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("ENCRYPTED MEDIA STORAGE", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("ENCRYPTED MEDIA STORAGE", Modifier.onGloballyPositioned { sectionOffsets["media"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     val driveConnected = driveStatus.optBoolean("connected", false)
                     Text(
                         when {
@@ -317,7 +365,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("All Agent AI Tools", fontWeight = FontWeight.SemiBold)
+                    Text("All Agent AI Tools", Modifier.onGloballyPositioned { sectionOffsets["agent"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.SemiBold)
                     Text(if (config.optBoolean("toolsMasterEnabled", false)) "Master switch: ON" else "Master switch: OFF",
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -328,7 +376,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 )
             }
             HorizontalDivider()
-            Text("User Features", fontWeight = FontWeight.Bold)
+            Text("User Features", Modifier.onGloballyPositioned { sectionOffsets["features"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold)
             featureRows.forEach { (key, label) ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), fontSize = 13.sp)
@@ -346,7 +394,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
 
             HorizontalDivider()
-            Text("ADMIN MESSAGE REVIEW", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("ADMIN MESSAGE REVIEW", Modifier.onGloballyPositioned { sectionOffsets["chat"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Messages ke encrypted envelopes Worker se aate hain aur isi authorized Admin device ki SecureVault private key se locally decrypt hote hain. Worker ko plaintext private key nahi milti; message access audit hota hai.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
@@ -420,7 +468,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }
             HorizontalDivider()
             HorizontalDivider()
-            Text("ADMIN LIVE UI & THEME CONTROL", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("ADMIN LIVE UI & THEME CONTROL", Modifier.onGloballyPositioned { sectionOffsets["ui"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Shared controls Worker/D1 mein save hotay hain. Clients config refresh par apply karte hain.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val availablePresets = listOf("royal_emerald" to "Royal Emerald", "midnight_blue" to "Midnight Blue",
@@ -488,7 +536,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 Text("Save & Sync Live UI")
             }
             HorizontalDivider()
-            Text("VIP WARNING & BAN CONTROL", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("VIP WARNING & BAN CONTROL", Modifier.onGloballyPositioned { sectionOffsets["moderation"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             OutlinedTextField(moderationVipId, { moderationVipId = it.filter(Char::isDigit).take(7) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Target 7-digit VIP ID") })
             OutlinedTextField(moderationReason, { moderationReason = it.take(500) },
@@ -514,7 +562,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
             }
             HorizontalDivider()
-            Text("OPTIONAL INTEGRATIONS • HONEST STATUS", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("OPTIONAL INTEGRATIONS • HONEST STATUS", Modifier.onGloballyPositioned { sectionOffsets["integrations"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text("FCM push delivery: NOT CONFIGURED — token registration API is ready; Firebase project/service credentials and Android messaging SDK are still required.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("WebRTC audio/video: UNVERIFIED — signaling, STUN/TURN and call-relay deployment are required.",
@@ -524,7 +572,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Text("Translation: manual translation is available; real-time automatic translation remains a placeholder. Decoy PIN supports a separate local dummy workspace with sample or blank mode.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
-            Text("LIVE USAGE ANALYTICS", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("LIVE USAGE ANALYTICS", Modifier.onGloballyPositioned { sectionOffsets["analytics"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Aggregate counts directly from D1 • Active VIP IDs = last 24 hours", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val chartRows = listOf(
                 "Text messages" to analytics.optInt("textMessages"),
@@ -545,7 +593,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }
             Text("Updated: " + analytics.optString("generatedAt", "Not loaded"), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider()
-            Text("SAFETY MONITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("SAFETY MONITOR", Modifier.onGloballyPositioned { sectionOffsets["safety"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Registered users aur activity metadata. Admin content review disclosed consent aur audit ke mutabiq hota hai.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -553,7 +601,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 TextButton(onClick = { refresh() }) { Text("Refresh") }
             }
 
-            Text("BACKUP & DATA EXPORT", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("BACKUP & DATA EXPORT", Modifier.onGloballyPositioned { sectionOffsets["export"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text("Har user ki chat history uske apne phone par encrypted local storage mein save hoti hai. Admin export sirf account aur activity metadata deta hai—private message text, keys ya file contents nahi.", 
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
@@ -589,6 +637,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 enabled = !saving && !loading,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Optional: Encrypted backup to Google Drive") }
+            Text("USER DIRECTORY & ACCOUNT DETAILS", Modifier.onGloballyPositioned { sectionOffsets["users"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -626,6 +675,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
             }
             activity?.let { data ->
+                Text("SELECTED USER CHAT HISTORY", Modifier.onGloballyPositioned { sectionOffsets["history"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 HorizontalDivider()
                 Text("Selected user: $selectedUser", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 val chats = data.optJSONArray("chats") ?: JSONArray()
