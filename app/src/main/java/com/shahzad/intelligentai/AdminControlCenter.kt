@@ -447,7 +447,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         Text(label, Modifier.weight(1f), fontSize = 11.sp)
                         Text(count.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
-                    LinearProgressIndicator(progress = (count.toFloat() / chartMax).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { (count.toFloat() / chartMax).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 }
             }
             Text("Updated: " + analytics.optString("generatedAt", "Not loaded"), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
