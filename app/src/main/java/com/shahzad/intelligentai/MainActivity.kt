@@ -151,6 +151,7 @@ private fun ShahzadApp(
     var manualSectionId by remember { mutableStateOf<String?>(null) }
     var manualToolId by remember { mutableStateOf<String?>(null) }
     var unlocked by remember { mutableStateOf(!vault.pinEnabled() || !vault.hasPin()) }
+    var decoyUnlocked by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(session?.userId, session?.accessToken) {
@@ -184,7 +185,17 @@ private fun ShahzadApp(
                 session?.let { LocalAuthStore.completeWalkthrough(vault, it.userId) }
                 showWalkthrough = false
             }
-            !unlocked && vault.pinEnabled() && session?.role == AppRole.USER -> PinGate(vault) { unlocked = true }
+            decoyUnlocked -> DecoyWorkspaceScreen(vault.get("decoy_workspace_style") ?: "sample") {
+                decoyUnlocked = false
+                unlocked = false
+            }
+            !unlocked && vault.pinEnabled() && session?.role == AppRole.USER -> PinGate(vault) { result ->
+                when (result) {
+                    PinUnlockResult.MAIN -> unlocked = true
+                    PinUnlockResult.DECOY -> decoyUnlocked = true
+                    PinUnlockResult.INVALID -> Unit
+                }
+            }
             else -> {
                 val current = session!!
                 val isAdmin = current.role == AppRole.ADMIN
@@ -1299,7 +1310,11 @@ private fun VaultScreen(vault: SecureVault) {
     var refresh by remember { mutableIntStateOf(0) }
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
+    var decoyPin by remember { mutableStateOf("") }
+    var confirmDecoyPin by remember { mutableStateOf("") }
     var pinMessage by remember { mutableStateOf("") }
+    var decoyMessage by remember { mutableStateOf("") }
+    var decoyWorkspaceStyle by remember { mutableStateOf(vault.get("decoy_workspace_style") ?: "sample") }
     var showSecrets by remember { mutableStateOf(false) }
     var privacyEnabled by remember { mutableStateOf(PrivacyFilter.enabled(vault)) }
     var screenCaptureLocked by remember { mutableStateOf(vault.get("screen_capture_lock") == "true") }
@@ -1398,9 +1413,56 @@ private fun VaultScreen(vault: SecureVault) {
                             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true, modifier = Modifier.fillMaxWidth())
                         Button(onClick = {
-                            if (pin.length < 4 || pin != confirmPin) pinMessage = "PIN 4–8 digits ka ho aur dono fields match karein."
-                            else { vault.setPin(pin.toCharArray()); pin = ""; confirmPin = ""; pinMessage = "PIN saved."; securityRefresh++ }
+                            if (pin.length !in 4..8 || pin != confirmPin) pinMessage = "PIN 4–8 digits ka ho aur dono fields match karein."
+                            else runCatching { vault.setPin(pin.toCharArray()) }
+                                .onSuccess { pinMessage = "Main PIN saved." }
+                                .onFailure { pinMessage = it.message ?: "Main PIN save nahi hua." }
+                            pin = ""; confirmPin = ""; securityRefresh++
                         }, modifier = Modifier.fillMaxWidth()) { Text("Save / change PIN") }
+                        HorizontalDivider()
+                        Text("Decoy PIN • Dummy workspace", fontWeight = FontWeight.Bold, color = Accent)
+                        Text(if (vault.hasDecoyPin()) "Decoy PIN: Active" else "Decoy PIN: Not Set",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        OutlinedTextField(decoyPin, { decoyPin = it.filter(Char::isDigit).take(8) },
+                            label = { Text("Decoy PIN (4–8 digits)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(confirmDecoyPin, { confirmDecoyPin = it.filter(Char::isDigit).take(8) },
+                            label = { Text("Confirm Decoy PIN") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            if (decoyPin.length !in 4..8 || decoyPin != confirmDecoyPin) {
+                                decoyMessage = "Decoy PIN 4–8 digits ka ho aur dono fields match karein."
+                            } else runCatching { vault.setDecoyPin(decoyPin.toCharArray()) }
+                                .onSuccess { decoyMessage = "Decoy PIN saved. Yeh main PIN se different hai." }
+                                .onFailure { decoyMessage = it.message ?: "Decoy PIN save nahi hua." }
+                            decoyPin = ""; confirmDecoyPin = ""; securityRefresh++
+                        }, enabled = vault.hasPin(), modifier = Modifier.fillMaxWidth()) { Text("Save Decoy PIN") }
+                        Text("Dummy workspace style", fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = decoyWorkspaceStyle == "sample", onClick = {
+                                decoyWorkspaceStyle = "sample"; vault.put("decoy_workspace_style", "sample")
+                            })
+                            Text("Sample fake chats (default)", fontSize = 12.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = decoyWorkspaceStyle == "blank", onClick = {
+                                decoyWorkspaceStyle = "blank"; vault.put("decoy_workspace_style", "blank")
+                            })
+                            Text("Blank / clean workspace", fontSize = 12.sp)
+                        }
+                        OutlinedButton(onClick = {
+                            vault.clearDecoyPin()
+                            decoyPin = ""; confirmDecoyPin = ""
+                            decoyMessage = "Decoy PIN cleared."
+                            securityRefresh++
+                        }, enabled = vault.hasDecoyPin(), modifier = Modifier.fillMaxWidth()) {
+                            Text("Remove Decoy PIN")
+                        }
+                        if (decoyMessage.isNotBlank()) Text(decoyMessage, color = MaterialTheme.colorScheme.secondary)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("App lock", Modifier.weight(1f))
                             Switch(checked = vault.pinEnabled(), onCheckedChange = {
@@ -1812,7 +1874,7 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
 }
 
 @Composable
-private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
+private fun PinGate(vault: SecureVault, onUnlock: (PinUnlockResult) -> Unit) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -1823,8 +1885,11 @@ private fun PinGate(vault: SecureVault, onUnlock: () -> Unit) {
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
         Button(onClick = {
-            if (vault.verifyPin(pin.toCharArray())) { pin = ""; error = ""; onUnlock() }
-            else { pin = ""; error = "Incorrect PIN. Try again." }
+            when (vault.verifyPinMode(pin.toCharArray())) {
+                PinUnlockResult.MAIN -> { pin = ""; error = ""; onUnlock(PinUnlockResult.MAIN) }
+                PinUnlockResult.DECOY -> { pin = ""; error = ""; onUnlock(PinUnlockResult.DECOY) }
+                PinUnlockResult.INVALID -> { pin = ""; error = "Incorrect PIN. Try again." }
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text("Unlock") }
         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
     }
