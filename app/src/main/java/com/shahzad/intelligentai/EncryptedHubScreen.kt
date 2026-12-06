@@ -641,14 +641,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
         val missing = unique.filter { it !in output }
         require(missing.isEmpty()) { "Public encryption key missing for: ${missing.joinToString()}" }
-        if (enforceVerifiedContacts) {
-            remoteIds.forEach { id ->
-                val fingerprint = MessageCrypto.fingerprint(output.getValue(id))
-                val approved = vault.get("hub_verified_fingerprint_${id}")
-                require(approved == fingerprint) {
-                    "Contact $id ka encryption fingerprint verify nahi hua ya key change hui hai. Pehle contact se fingerprint compare karke verify karein."
-                }
+        // Trust-on-first-use: use the latest public key fetched from the authenticated HTTPS API.
+        // Record key changes for optional security information, but do not block message sending.
+        remoteIds.forEach { id ->
+            val fingerprint = MessageCrypto.fingerprint(output.getValue(id))
+            val keyName = "hub_verified_fingerprint_${id}"
+            val previous = vault.get(keyName)
+            if (!previous.isNullOrBlank() && previous != fingerprint) {
+                vault.put("hub_key_change_notice_${id}", fingerprint)
             }
+            vault.put(keyName, fingerprint)
         }
         return output
     }
@@ -1524,9 +1526,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     TextButton(onClick = { reactionTarget = message.id }) { Text("Comment", color = AdvanceChatTheme.White) }
                                                 }
                                             }
-                                            if (!featureFlagsLoaded || featureFlags.optBoolean("app_issue", true)) {
-                                                TextButton(onClick = { issueTarget = message.id; issueText = "" }) { Text("⚑ App Issue", color = AdvanceChatTheme.White) }
-                                            }
+
                                             if (editingMessage == message.id) {
                                                 OutlinedTextField(editText, { editText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Edit message", color = AdvanceChatTheme.White) })
                                                 Row {
