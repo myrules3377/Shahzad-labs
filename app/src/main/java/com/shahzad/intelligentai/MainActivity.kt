@@ -154,7 +154,8 @@ private fun ShahzadApp(
     var decoyUnlocked by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session?.userId, session?.accessToken) {
+    LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked) {
+        if (decoyUnlocked) return@LaunchedEffect
         val active = session
         val token = active?.accessToken ?: vault.get("session_access_token")
         if (active != null && !token.isNullOrBlank()) {
