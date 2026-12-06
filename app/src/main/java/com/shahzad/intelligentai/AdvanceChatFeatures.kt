@@ -1,6 +1,7 @@
 package com.shahzad.intelligentai
 
 import android.net.Uri
+import java.io.ByteArrayOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -126,7 +127,6 @@ internal fun AdvanceChatFeaturesPanel(
             "reminders" -> "Find explicit dates, deadlines and action items in the chat. Return a short list. Do not invent dates."
             "ask" -> "Answer the user's question using only the chat context. If context does not contain the answer, say so."
             "file" -> "Answer the user's question about the attached image, document or audio. For audio, transcribe and summarize speech accurately. Do not guess."
-            "file" -> "Answer the user's question about the attached image or document. Describe the content accurately and do not guess."
             else -> "Help with this chat context in Roman Urdu."
         }
         val draft = if (pendingAiAction == "polish" || pendingAiAction == "ask" || pendingAiAction == "file") aiPrompt.ifBlank { currentDraft } else currentDraft
@@ -136,8 +136,23 @@ internal fun AdvanceChatFeaturesPanel(
         scope.launch {
             try {
                 val uri = pendingAttachmentUri
-                val bytes = uri?.let { selected -> withContext(Dispatchers.IO) { context.contentResolver.openInputStream(selected)?.use { input -> input.readBytes() } } }
-                require(bytes == null || bytes.size <= 15 * 1024 * 1024) { "AI attachment 15 MB se chhoti honi chahiye." }
+                val bytes = uri?.let { selected ->
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(selected)?.use { input ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 15 * 1024 * 1024) { "AI attachment 15 MB se chhoti honi chahiye." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                    }
+                }
                 val mime = uri?.let { context.contentResolver.getType(it) }
                 aiResult = GeminiClient.ask(
                     apiKey = apiKey,
