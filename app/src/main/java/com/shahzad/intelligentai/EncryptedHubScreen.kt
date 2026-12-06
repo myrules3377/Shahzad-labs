@@ -315,6 +315,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var featureFlags by remember { mutableStateOf(JSONObject()) }
     var featureFlagsLoaded by remember { mutableStateOf(false) }
     var uiConfig by remember { mutableStateOf(JSONObject()) }
+    var userThemeOverride by remember(userId) { mutableStateOf(vault.get("hub_theme_override_$userId").orEmpty()) }
     var replyTarget by remember { mutableStateOf<HubUiMessage?>(null) }
     var linkGuardPendingText by remember { mutableStateOf("") }
     var linkGuardConfirmedText by remember { mutableStateOf<String?>(null) }
@@ -1197,7 +1198,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
-    val preset = uiConfig.optString("preset", "royal_emerald")
+    val validThemePresets = setOf("royal_emerald", "midnight_blue", "champagne", "light_pearl")
+    val preset = userThemeOverride.takeIf { it in validThemePresets }
+        ?: uiConfig.optString("preset", "royal_emerald").takeIf { it in validThemePresets }
+        ?: "royal_emerald"
+    fun applyUserThemeOverride(value: String) {
+        userThemeOverride = value
+        if (value.isBlank()) vault.remove("hub_theme_override_$userId")
+        else vault.put("hub_theme_override_$userId", value)
+    }
     val bubbleRadiusDp = uiConfig.optDouble("bubbleRadius", 16.0).toFloat().coerceIn(10f, 28f).dp
     val messageSpacingDp = uiConfig.optDouble("messageSpacing", 5.0).toFloat().coerceIn(2f, 16f).dp
     val backgroundTop = when (preset) {
@@ -1297,6 +1306,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         DropdownMenuItem(text = { Text("Chat Lock", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Block VIP ID", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Report Contact", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Theme: Royal Emerald", color = AdvanceChatTheme.White) },
+                            onClick = { applyUserThemeOverride("royal_emerald"); showChatMenu = false })
+                        DropdownMenuItem(text = { Text("Theme: Midnight Blue", color = AdvanceChatTheme.White) },
+                            onClick = { applyUserThemeOverride("midnight_blue"); showChatMenu = false })
+                        DropdownMenuItem(text = { Text("Theme: Champagne Gold", color = AdvanceChatTheme.White) },
+                            onClick = { applyUserThemeOverride("champagne"); showChatMenu = false })
+                        DropdownMenuItem(text = { Text("Theme: Light Pearl", color = AdvanceChatTheme.White) },
+                            onClick = { applyUserThemeOverride("light_pearl"); showChatMenu = false })
+                        DropdownMenuItem(text = { Text("Use Admin Gender Default", color = AdvanceChatTheme.White) },
+                            onClick = { applyUserThemeOverride(""); showChatMenu = false })
                     }
                 }
             } else {
@@ -1320,6 +1339,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             Toast.makeText(context, "Archived chats are available from the app History tab.", Toast.LENGTH_SHORT).show()
                         })
                         DropdownMenuItem(text = { Text("Block List", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Theme: Royal Emerald", color = Color.White) },
+                            onClick = { applyUserThemeOverride("royal_emerald"); showHubMenu = false })
+                        DropdownMenuItem(text = { Text("Theme: Midnight Blue", color = Color.White) },
+                            onClick = { applyUserThemeOverride("midnight_blue"); showHubMenu = false })
+                        DropdownMenuItem(text = { Text("Theme: Champagne Gold", color = Color.White) },
+                            onClick = { applyUserThemeOverride("champagne"); showHubMenu = false })
+                        DropdownMenuItem(text = { Text("Theme: Light Pearl", color = Color.White) },
+                            onClick = { applyUserThemeOverride("light_pearl"); showHubMenu = false })
+                        DropdownMenuItem(text = { Text("Use Admin Gender Default", color = Color.White) },
+                            onClick = { applyUserThemeOverride(""); showHubMenu = false })
                     }
                 }
             }
