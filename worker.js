@@ -289,7 +289,7 @@ async function handle(req,env) {
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
   if(path==="/v1/ui-config" && method==="GET") {
-    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
     const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     let stored={}; try { stored=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
@@ -304,7 +304,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/ui-config" && method==="GET") {
     adminOnly();
     let uiConfig={}; try { uiConfig=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
-    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     return json({uiConfig:{...defaults,...uiConfig,genderPresets:{...defaultGenderPresets,...(uiConfig.genderPresets || {})}}});
   }
@@ -315,7 +315,7 @@ async function handle(req,env) {
     const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     const currentMap=current.genderPresets && typeof current.genderPresets==="object" ? current.genderPresets : {};
-    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...current,
+    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...current,
       genderPresets:{...defaultGenderPresets,...currentMap}};
     if(typeof b.preset==="string" && validPresets.includes(b.preset)) next.preset=b.preset;
     if(b.genderPresets && typeof b.genderPresets==="object" && !Array.isArray(b.genderPresets)) {
@@ -326,6 +326,7 @@ async function handle(req,env) {
     }
     if(Number.isFinite(Number(b.bubbleRadius))) next.bubbleRadius=Math.max(10,Math.min(28,Math.round(Number(b.bubbleRadius))));
     if(Number.isFinite(Number(b.messageSpacing))) next.messageSpacing=Math.max(2,Math.min(16,Math.round(Number(b.messageSpacing))));
+    if(Number.isFinite(Number(b.iconVerticalOffset))) next.iconVerticalOffset=Math.max(-12,Math.min(12,Math.round(Number(b.iconVerticalOffset))));
     for(const key of ["showSenderName","showTimestamps","showDeliveryStatus"]) if(typeof b[key]==="boolean") next[key]=b[key];
     await putSetting(db,"admin_ui_config",JSON.stringify(next));
     await audit(db,user.sub,"admin_ui_config_updated",null,"Shared chat appearance and gender defaults updated","admin-ui");
