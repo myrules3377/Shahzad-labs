@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +79,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var showSenderName by remember { mutableStateOf(true) }
     var showTimestamps by remember { mutableStateOf(true) }
     var showDeliveryStatus by remember { mutableStateOf(true) }
+    var driveStatus by remember { mutableStateOf(JSONObject()) }
+    val uriHandler = LocalUriHandler.current
     var moderationVipId by remember { mutableStateOf("") }
     var moderationReason by remember { mutableStateOf("") }
     var moderationNotice by remember { mutableStateOf("") }
@@ -104,6 +107,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 users = HubApi.adminUsers(baseUrl, token)
                 analytics = HubApi.adminAnalytics(baseUrl, token)
                 restrictions = HubApi.adminRestrictions(baseUrl, token)
+                driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, token) }
+                    .getOrElse { JSONObject().put("error", it.message ?: "Drive status unavailable") }
                 val sharedUi = HubApi.adminUiConfig(baseUrl, token)
                 uiPreset = sharedUi.optString("preset", "royal_emerald")
                 val genderDefaults = sharedUi.optJSONObject("genderPresets") ?: JSONObject()
@@ -262,6 +267,53 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Text("104 tools aur user features ki settings D1 app_settings mein sync hoti hain.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("ENCRYPTED MEDIA STORAGE", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    val driveConnected = driveStatus.optBoolean("connected", false)
+                    Text(
+                        when {
+                            driveConnected -> "Google Drive: Connected • encrypted attachments can use cloud storage."
+                            driveStatus.optString("error").isNotBlank() -> "Google Drive status error: " + driveStatus.optString("error")
+                            driveStatus.optBoolean("oauthConfigured", false) -> "Google Drive credentials configured, but Admin authorization is not connected."
+                            else -> "Google Drive OAuth configuration is incomplete."
+                        },
+                        fontSize = 11.sp,
+                        color = if (driveConnected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !saving && !loading && !driveConnected,
+                            onClick = {
+                                scope.launch {
+                                    saving = true
+                                    try {
+                                        val authorizationUrl = HubApi.adminDriveConnect(baseUrl, token)
+                                        uriHandler.openUri(authorizationUrl)
+                                        notice = "Google authorization browser mein open ho gaya. Consent complete kar ke yahan Refresh status dabayein."
+                                        error = ""
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Google Drive connection start nahi ho saka."
+                                    } finally { saving = false }
+                                }
+                            }
+                        ) { Text(if (driveConnected) "Drive Connected" else "Connect Google Drive") }
+                        TextButton(
+                            enabled = !saving,
+                            onClick = {
+                                scope.launch {
+                                    driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, token) }
+                                        .getOrElse { JSONObject().put("error", it.message ?: "Drive status unavailable") }
+                                }
+                            }
+                        ) { Text("Refresh status") }
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("All Agent AI Tools", fontWeight = FontWeight.SemiBold)
