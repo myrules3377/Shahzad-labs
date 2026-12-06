@@ -404,6 +404,18 @@ async function handle(req,env) {
     const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,gender,role,created_at AS createdAt,last_seen AS lastSeen FROM users ORDER BY created_at DESC LIMIT 2000").all();
     return json({users:rows.results || []});
   }
+  if(path==="/v1/admin/analytics" && method==="GET") {
+    adminOnly();
+    const [textRows,mediaRows,statusRows,toolRows,activeRows]=await Promise.all([
+      db.prepare("SELECT COUNT(*) AS count FROM messages WHERE deleted_at IS NULL AND lower(message_type)='text'").first(),
+      db.prepare("SELECT COUNT(*) AS count FROM attachments").first(),
+      db.prepare("SELECT COUNT(*) AS count FROM statuses").first(),
+      db.prepare("SELECT COUNT(*) AS count FROM audit_events WHERE event_type='tool_use'").first(),
+      db.prepare("SELECT COUNT(*) AS count FROM users WHERE last_seen>=datetime('now','-24 hours')").first()
+    ]);
+    await audit(db,user.sub,"admin_analytics_viewed",null,"Read aggregate usage counts only","admin-analytics");
+    return json({generatedAt:new Date().toISOString(),textMessages:Number(textRows?.count||0),mediaUploads:Number(mediaRows?.count||0),statuses:Number(statusRows?.count||0),aiToolUses:Number(toolRows?.count||0),activeVipIds24h:Number(activeRows?.count||0)});
+  }
   let adminUserMatch=path.match(/^\/v1\/admin\/users\/(\d{7})\/activity$/);
   if(adminUserMatch && method==="GET") {
     adminOnly();
