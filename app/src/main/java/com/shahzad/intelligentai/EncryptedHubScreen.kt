@@ -2399,6 +2399,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         )
                                                     )
                                                 }
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
                                             } catch (translationFailure: Exception) {
                                                 withContext(Dispatchers.Main.immediate) {
                                                     val reason = translationFailure.message
