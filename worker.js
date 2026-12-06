@@ -326,7 +326,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/moderation" && method==="POST") {
     adminOnly();
     const b=await bodyJson(req), target=String(b.targetUserId || ""), action=String(b.action || "").toLowerCase(), reason=String(b.reason || "").trim().slice(0,500);
-    if(!/^\\d{7}$/.test(target) || reason.length<3 || !["warn","ban","unban"].includes(action)) fail("Valid VIP ID, action and reason are required.",400);
+    if(!validId(target) || reason.length<3 || !["warn","ban","unban"].includes(action)) fail("Valid VIP ID, action and reason are required.",400);
     if(!(await db.prepare("SELECT 1 AS yes FROM users WHERE user_id=?").bind(target).first())) fail("VIP ID not found.",404);
     if(action==="unban") {
       await db.prepare("UPDATE user_restrictions SET active=0 WHERE user_id=? AND active=1 AND restriction_type IN ('BAN','AUTO_BLOCK')").bind(target).run();
@@ -422,7 +422,7 @@ async function handle(req,env) {
   }
   if(path==="/v1/vip-rooms/join" && method==="POST") {
     const b=await bodyJson(req), code=String(b.roomCode || "").trim();
-    if(!/^\\d{6}$/.test(code)) fail("6-digit room code required.",400);
+    if(code.length!==6 || [...code].some(c=>c<"0" || c>"9")) fail("6-digit room code required.",400);
     const attempts=await db.prepare("SELECT COUNT(*) AS count FROM vip_room_attempts WHERE user_id=? AND attempted_at>=datetime('now','-10 minutes') AND succeeded=0").bind(user.sub).first();
     if(Number(attempts?.count || 0)>=10) fail("Too many room-code attempts. Try again later.",429);
     const digest=await crypto.subtle.digest("SHA-256",utf8(String(env.JWT_SECRET)+":"+code));
@@ -1136,6 +1136,10 @@ async function driveCallback(req,env,db) {
 export default {
   async scheduled(event,env,ctx) {
     const db=env.dp || env.DB;
+    const expiredRooms=await db.prepare("SELECT chat_id AS chatId FROM vip_rooms WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
+    for(const room of (expiredRooms.results || [])) {
+      await db.prepare("DELETE FROM chats WHERE chat_id=?").bind(room.chatId).run();
+    }
     const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const item of (expired.results || [])) {
       if(item.drive_file_id) { try { await driveDelete(db,env,item.drive_file_id); } catch(e) { console.error("archive_drive_purge_failed",item.entity_id,e.message); continue; } }
