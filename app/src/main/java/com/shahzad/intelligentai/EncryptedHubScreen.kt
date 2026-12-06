@@ -1029,7 +1029,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                 "Rewrite this message in a $tone tone. Preserve the original meaning, do not add facts, and return only the rewritten message:\\n$draft",
                 responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
-                backupModels = configuredTextBackups(vault)
+                backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
+                    .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
             )
             withContext(Dispatchers.Main.immediate) { messageText = polished.trim() }
         }
