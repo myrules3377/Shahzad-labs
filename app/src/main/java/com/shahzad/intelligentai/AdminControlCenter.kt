@@ -287,6 +287,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     ) {
                         Column(Modifier.padding(9.dp)) {
                             Text(row.optString("displayName", "User") + " • " + id, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Gender: " + row.optString("gender", "Prefer not to say"), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("Created: ${row.optString("createdAt")} • Last seen: ${row.optString("lastSeen", "Unknown")}",
                                 fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
