@@ -2347,6 +2347,102 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         )
     }
 
+    if (showMessageTranslationLanguages) {
+        AlertDialog(
+            onDismissRequest = {
+                showMessageTranslationLanguages = false
+                translationTargetMessageId = null
+            },
+            title = {
+                Text("Translate message", color = AdvanceChatTheme.Gold)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 340.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Select target language:", color = AdvanceChatTheme.White)
+                    listOf("English", "Roman Urdu", "Urdu", "Hindi", "Spanish", "French", "Arabic")
+                        .forEach { language ->
+                            TextButton(
+                                enabled = !busy,
+                                onClick = {
+                                    val selectedMessage = messages.firstOrNull {
+                                        it.id == translationTargetMessageId
+                                    }
+                                    showMessageTranslationLanguages = false
+                                    translationTargetMessageId = null
+                                    if (selectedMessage == null) {
+                                        error = "Selected message ab chat mein available nahi."
+                                    } else if (busy) {
+                                        error = "Pehle current operation complete hone dein."
+                                    } else {
+                                        runAction {
+                                            withContext(Dispatchers.Main.immediate) {
+                                                translatingMessageId = selectedMessage.id
+                                                translatedMessages = translatedMessages - selectedMessage.id
+                                                translationErrors = translationErrors - selectedMessage.id
+                                            }
+                                            try {
+                                                val translatedText = InternetAssistant.translate(
+                                                    selectedMessage.text,
+                                                    language
+                                                )
+                                                withContext(Dispatchers.Main.immediate) {
+                                                    translatedMessages = translatedMessages + (
+                                                        selectedMessage.id to Triple(
+                                                            language,
+                                                            selectedMessage.text,
+                                                            translatedText
+                                                        )
+                                                    )
+                                                }
+                                            } catch (translationFailure: Exception) {
+                                                withContext(Dispatchers.Main.immediate) {
+                                                    val reason = translationFailure.message
+                                                        ?.take(180)
+                                                        ?.ifBlank { "Network ya translation provider error." }
+                                                        ?: "Network ya translation provider error."
+                                                    translationErrors = translationErrors + (
+                                                        selectedMessage.id to reason
+                                                    )
+                                                    error = "Message translate nahi hua: $reason"
+                                                }
+                                            } finally {
+                                                withContext(Dispatchers.Main.immediate) {
+                                                    if (translatingMessageId == selectedMessage.id) {
+                                                        translatingMessageId = null
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(language, color = AdvanceChatTheme.White)
+                            }
+                        }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMessageTranslationLanguages = false
+                        translationTargetMessageId = null
+                    }
+                ) {
+                    Text("Cancel", color = AdvanceChatTheme.Gold)
+                }
+            },
+            containerColor = AdvanceChatTheme.BackgroundBottom,
+            titleContentColor = AdvanceChatTheme.Gold,
+            textContentColor = AdvanceChatTheme.White
+        )
+    }
+
     if (error.isNotBlank()) {
         LaunchedEffect(error) {
             Toast.makeText(context, error, Toast.LENGTH_LONG).show()
