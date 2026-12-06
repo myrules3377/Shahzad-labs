@@ -424,9 +424,17 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     if (event.optString("type") == "message_created" && event.optString("chatId") != selectedChat?.id) {
                         val incoming = event.optJSONObject("message")
                         val senderId = incoming?.optString("authorId").orEmpty()
+                        val messageId = incoming?.optString("messageId").orEmpty()
                         val chatId = event.optString("chatId")
-                        val canNotify = Build.VERSION.SDK_INT < 33 ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                        // Persist a per-account dedupe ledger: a replayed realtime event
+                        // can never notify twice, and messages authored by this account are ignored.
+                        val notifiedKey = "hub_notified_message_ids_$userId"
+                        val notifiedArray = runCatching { JSONArray(vault.get(notifiedKey) ?: "[]") }.getOrElse { JSONArray() }
+                        val notifiedIds = (0 until notifiedArray.length()).map { notifiedArray.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
+                        val alreadyNotified = messageId.isBlank() || messageId in notifiedIds
+                        val canNotify = !alreadyNotified && senderId.isNotBlank() && senderId != userId &&
+                            (Build.VERSION.SDK_INT < 33 ||
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
                         if (canNotify) {
                             val openChatIntent = Intent(context, MainActivity::class.java).apply {
                                 putExtra(MainActivity.EXTRA_CHAT_ID, chatId)
@@ -449,6 +457,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         .setAutoCancel(true)
                                         .build()
                                 )
+                                notifiedIds.add(messageId)
+                                val persisted = JSONArray()
+                                notifiedIds.toList().takeLast(500).forEach { persisted.put(it) }
+                                vault.put(notifiedKey, persisted.toString())
                             }
                         }
                     }
@@ -633,8 +645,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (messageLoadSequence[chat.id] != requestSequence || selectedChat?.id != chat.id) return
         val mergedById = linkedMapOf<String, HubUiMessage>()
         (pending + messages + loaded).forEach { mergedById[it.id] = it }
-        messages = mergedById.values.sortedBy {
-            runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
+        withContext(Dispatchers.Main.immediate) {
+            if (messageLoadSequence[chat.id] == requestSequence && selectedChat?.id == chat.id) {
+                messages = mergedById.values.sortedBy {
+                    runCatching { java.time.Instant.parse(it.createdAt).toEpochMilli() }.getOrDefault(0L)
+                }
+            }
         }
     }
     suspend fun getRecipientKeys(
@@ -744,7 +760,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     LaunchedEffect(selectedChat?.id) {
         val chat = selectedChat ?: return@LaunchedEffect
-        messageLoadSequence[chat.id] = (messageLoadSequence[chat.id] ?: 0L) + 1L
+        // Do not invalidate an in-flight loadMessages request here: the loading
+        // LaunchedEffect starts concurrently and this state-reset effect runs afterwards.
         messages = emptyList()
         unlockedChatId = if (vault.has("hub_chat_lock_pin_" + chat.id)) "" else chat.id
         chatUnlockInput = ""
