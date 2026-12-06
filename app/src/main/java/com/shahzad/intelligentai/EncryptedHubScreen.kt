@@ -23,6 +23,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
@@ -300,6 +301,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var searchQuery by remember { mutableStateOf("") }
     var showHubMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
+    var activeMessageMenuId by remember { mutableStateOf<String?>(null) }
     var showRenameContactDialog by remember { mutableStateOf(false) }
     var renameContactName by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("All") }
@@ -318,6 +320,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var contactFingerprints by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var trustRefresh by remember { mutableIntStateOf(0) }
     val hubMessageListState = rememberLazyListState()
+    var isNearLatestMessage by remember { mutableStateOf(true) }
+    var forceScrollToLatest by remember { mutableStateOf(false) }
     val statusViewerCandidates = remember(contacts) {
         contacts.filter { it.id != userId }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
     }
@@ -923,8 +927,19 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
-    LaunchedEffect(messages.size, selectedChat?.id) {
-        if (messages.isNotEmpty()) hubMessageListState.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(hubMessageListState, selectedChat?.id) {
+        snapshotFlow {
+            val layout = hubMessageListState.layoutInfo
+            layout.totalItemsCount == 0 ||
+                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 1
+        }.collect { isNearLatestMessage = it }
+    }
+
+    LaunchedEffect(messages.lastOrNull()?.id, messages.size, selectedChat?.id) {
+        if (messages.isNotEmpty() && (isNearLatestMessage || forceScrollToLatest)) {
+            hubMessageListState.animateScrollToItem(messages.lastIndex)
+            forceScrollToLatest = false
+        }
     }
 
     LaunchedEffect(selectedChat?.id, baseUrl, token) {
@@ -970,6 +985,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val createdAt = java.time.Instant.now().toString()
         val pendingRow = HubPendingMessage(temporaryId, outgoingText, createdAt, "Pending")
         saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id) + pendingRow)
+        forceScrollToLatest = true
         messages = (messages + HubUiMessage(temporaryId, userId, outgoingText, createdAt, deliveryStatus = "Pending")).distinctBy { it.id }
         messageText = ""
         runAction {
@@ -1579,10 +1595,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         modifier = Modifier.fillMaxWidth().wrapContentWidth(if (message.authorId == userId) Alignment.End else Alignment.Start)
                                             .fillMaxWidth(0.86f)
                                             .padding(end = if (message.authorId == userId) 8.dp else 0.dp)
+                                            .combinedClickable(onClick = {}, onLongClick = { activeMessageMenuId = message.id })
                                     ) {
                                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(if (message.authorId == userId) "YOU" else "CONTACT ${message.authorId}",
-                                                color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 9.sp)
+                                            val senderName = if (message.authorId == userId) "YOU" else {
+                                                contacts.firstOrNull { it.id == message.authorId }?.name
+                                                    ?: directoryUsers.firstOrNull { it.id == message.authorId }?.name
+                                                    ?: "CONTACT ${message.authorId}"
+                                            }
+                                            Text(senderName, color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 9.sp)
                                             if (!message.fileId.isNullOrBlank() &&
                                                 (message.mimeType.startsWith("image/") || message.mimeType.startsWith("video/"))) {
                                                 val previewPath = attachmentPreviews[message.id]
@@ -1609,12 +1630,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     }
                                                 }
                                             }
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(message.text, modifier = Modifier.weight(1f), fontSize = 13.sp, color = Color.White)
-                                                IconButton(onClick = { clipboard.setText(AnnotatedString(message.text)) }) {
-                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy message", modifier = Modifier.size(17.dp))
-                                                }
-                                            }
+                                            Text(message.text, fontSize = 13.sp, color = Color.White)
                                             if (message.text.contains("Encrypted message could not be opened", true) ||
                                                 message.text.contains("encrypted envelope missing", true)) {
                                                 TextButton(onClick = { refresh++ }, enabled = !busy) {
@@ -1627,18 +1643,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                 }
                                             }
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                IconButton(onClick = {
-                                                    runAction {
-                                                        val next = !message.starred
-                                                        HubApi.updateMessageState(baseUrl, token, message.id, starred = next)
-                                                        loadMessages(selectedChat!!)
-                                                    }
-                                                }) {
-                                                    Icon(if (message.starred) Icons.Default.Star else Icons.Default.StarBorder,
-                                                        contentDescription = if (message.starred) "Unsave message" else "Save message",
-                                                        tint = if (message.starred) Color(0xFFFFD58A) else AdvanceChatTheme.SecondaryText,
-                                                        modifier = Modifier.size(18.dp))
-                                                }
                                                 Column(horizontalAlignment = Alignment.End) {
                                                     val displayTime = formatHubTimestamp(message.createdAt)
                                                     Text(displayTime, color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
@@ -1662,31 +1666,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     Icon(Icons.Default.DoneAll, contentDescription = "Message delivery status",
                                                         tint = if (message.deliveryStatus == "Read") Color(0xFF34B7F1) else AdvanceChatTheme.Gold,
                                                         modifier = Modifier.size(15.dp))
-                                                }
-                                                IconButton(onClick = {
-                                                    if (activeSpeechMessageId == message.id) {
-                                                        speechEngine.stop()
-                                                        activeSpeechMessageId = null
-                                                    } else if (ttsReady) {
-                                                        speechEngine.stop()
-                                                        val locale = messageSpeechLocale(message.text)
-                                                        val languageStatus = speechEngine.setLanguage(locale)
-                                                        if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
-                                                            languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                                                            Toast.makeText(context, "Is device par ${locale.displayLanguage} voice installed/supported nahi hai.", Toast.LENGTH_LONG).show()
-                                                        } else {
-                                                            activeSpeechMessageId = message.id
-                                                            speechEngine.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, message.id)
-                                                        }
-                                                    } else {
-                                                        Toast.makeText(context, "Android Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }) {
-                                                    Icon(
-                                                        if (activeSpeechMessageId == message.id) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                                        contentDescription = if (activeSpeechMessageId == message.id) "Stop reading" else "Read message aloud",
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
                                                 }
                                             }
                                             if (Regex("(?i)(https?://|www\\.)").containsMatchIn(message.text)) {
@@ -1714,34 +1693,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     }
                                                 }) { Text("Download & decrypt attachment", color = AdvanceChatTheme.White) }
                                             }
-                                            if (message.authorId == userId) {
-                                                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                                                    TextButton(onClick = { editingMessage = message.id; editText = message.text }) {
-                                                        Icon(Icons.Default.Edit, null, modifier = Modifier.size(14.dp)); Text("Edit", fontSize = 10.sp, color = AdvanceChatTheme.White)
-                                                    }
-                                                    TextButton(onClick = {
-                                                        runAction {
-                                                            HubApi.deleteMessage(baseUrl, token, message.id)
-                                                            vault.remove("hub_message_envelope_${message.id}")
-                                                            ChatHistoryStore.remove(vault, userId, "hub_${message.id}")
-                                                            loadMessages(selectedChat!!)
-                                                        }
-                                                    }) {
-                                                        Icon(Icons.Default.Delete, null, modifier = Modifier.size(14.dp)); Text("Delete for everyone", fontSize = 10.sp, color = AdvanceChatTheme.White)
-                                                    }
-                                                }
-                                            } else {
-                                                Row {
-                                                    IconButton(onClick = { runAction { HubApi.react(baseUrl, token, message.id, "thumbs_up") } }) {
-                                                        Icon(Icons.Default.ThumbUp, "Like", tint = Color(0xFF70E4B1))
-                                                    }
-                                                    IconButton(onClick = { runAction { HubApi.react(baseUrl, token, message.id, "thumbs_down") } }) {
-                                                        Icon(Icons.Default.ThumbDown, "Dislike", tint = AdvanceChatTheme.GoldHighlight)
-                                                    }
-                                                    TextButton(onClick = { reactionTarget = message.id }) { Text("Comment", color = AdvanceChatTheme.White) }
-                                                }
-                                            }
-
                                             if (editingMessage == message.id) {
                                                 OutlinedTextField(editText, { editText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Edit message", color = AdvanceChatTheme.White) })
                                                 Row {
@@ -1757,7 +1708,83 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     }, enabled = editText.isNotBlank()) { Text("Save", color = AdvanceChatTheme.White) }
                                                 }
                                             }
+
+                                            DropdownMenu(
+                                                expanded = activeMessageMenuId == message.id,
+                                                onDismissRequest = { activeMessageMenuId = null },
+                                                modifier = Modifier.background(Color(0xFF132620))
+                                            ) {
+                                                DropdownMenuItem(text = { Text("Copy", color = AdvanceChatTheme.White) }, onClick = {
+                                                    clipboard.setText(AnnotatedString(message.text)); activeMessageMenuId = null
+                                                })
+                                                DropdownMenuItem(text = { Text(if (activeSpeechMessageId == message.id) "Stop Voice" else "Voice / Read Aloud", color = AdvanceChatTheme.White) }, onClick = {
+                                                    activeMessageMenuId = null
+                                                    if (activeSpeechMessageId == message.id) {
+                                                        speechEngine.stop(); activeSpeechMessageId = null
+                                                    } else if (ttsReady) {
+                                                        speechEngine.stop()
+                                                        val locale = messageSpeechLocale(message.text)
+                                                        val languageStatus = speechEngine.setLanguage(locale)
+                                                        if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                                            Toast.makeText(context, "Is device par ${locale.displayLanguage} voice installed/supported nahi hai.", Toast.LENGTH_LONG).show()
+                                                        } else {
+                                                            activeSpeechMessageId = message.id
+                                                            speechEngine.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, message.id)
+                                                        }
+                                                    } else Toast.makeText(context, "Android Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
+                                                })
+                                                DropdownMenuItem(text = { Text("Translate Messages", color = AdvanceChatTheme.White) }, onClick = {
+                                                    activeMessageMenuId = null; showAdvancedFeatures = true
+                                                })
+                                                DropdownMenuItem(text = { Text("Reply", color = AdvanceChatTheme.White) }, onClick = {
+                                                    messageText = "Reply: ${message.text.take(100)} — "
+                                                    activeMessageMenuId = null
+                                                })
+                                                DropdownMenuItem(text = { Text(if (message.starred) "Remove Saved Message" else "Save Message", color = AdvanceChatTheme.White) }, onClick = {
+                                                    activeMessageMenuId = null
+                                                    runAction {
+                                                        HubApi.updateMessageState(baseUrl, token, message.id, starred = !message.starred)
+                                                        loadMessages(selectedChat!!)
+                                                    }
+                                                })
+                                                if (message.authorId == userId) {
+                                                    DropdownMenuItem(text = { Text("Edit", color = AdvanceChatTheme.White) }, onClick = {
+                                                        activeMessageMenuId = null; editingMessage = message.id; editText = message.text
+                                                    })
+                                                    DropdownMenuItem(text = { Text("Delete for everyone", color = AdvanceChatTheme.White) }, onClick = {
+                                                        activeMessageMenuId = null
+                                                        runAction {
+                                                            HubApi.deleteMessage(baseUrl, token, message.id)
+                                                            vault.remove("hub_message_envelope_${message.id}")
+                                                            ChatHistoryStore.remove(vault, userId, "hub_${message.id}")
+                                                            loadMessages(selectedChat!!)
+                                                        }
+                                                    })
+                                                } else {
+                                                    DropdownMenuItem(text = { Text("Like", color = AdvanceChatTheme.White) }, onClick = {
+                                                        activeMessageMenuId = null; runAction { HubApi.react(baseUrl, token, message.id, "thumbs_up") }
+                                                    })
+                                                    DropdownMenuItem(text = { Text("Dislike", color = AdvanceChatTheme.White) }, onClick = {
+                                                        activeMessageMenuId = null; runAction { HubApi.react(baseUrl, token, message.id, "thumbs_down") }
+                                                    })
+                                                    DropdownMenuItem(text = { Text("Comment", color = AdvanceChatTheme.White) }, onClick = {
+                                                        activeMessageMenuId = null; reactionTarget = message.id
+                                                    })
+                                                }
+                                            }
                                         }
+                                    }
+                                }
+                            }
+                            if (!isNearLatestMessage && messages.isNotEmpty()) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+                                    FilledTonalButton(
+                                        onClick = { scope.launch { hubMessageListState.animateScrollToItem(messages.lastIndex) } },
+                                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = AdvanceChatTheme.Card, contentColor = AdvanceChatTheme.GoldHighlight)
+                                    ) {
+                                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Jump to Latest")
                                     }
                                 }
                             }
