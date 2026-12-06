@@ -71,7 +71,7 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 
-private const val ADVANCE_CHAT_POLICY_CONSENT_VERSION = "2"
+private const val ADVANCE_CHAT_POLICY_CONSENT_VERSION = "3"
 private fun hasCurrentAdvanceChatConsent(vault: SecureVault, userId: String): Boolean =
     vault.get("advance_chat_policy_version_$userId") == ADVANCE_CHAT_POLICY_CONSENT_VERSION
 
