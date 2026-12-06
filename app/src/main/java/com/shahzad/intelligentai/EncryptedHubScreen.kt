@@ -2187,8 +2187,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         if (status.mediaPath != null && status.mediaMime.startsWith("image/")) {
                                             AsyncImage(model = File(status.mediaPath), contentDescription = "Status preview",
-                                                modifier = Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-                                        } else Box(Modifier.size(76.dp).background(Color(0xFF172B21), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                                modifier = Modifier.size(104.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                                        } else Box(Modifier.size(104.dp).background(Color(0xFF172B21), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                                             Text(if (status.mediaMime.startsWith("video/")) "▶" else if (status.mediaMime.startsWith("image/")) "▧" else "Aa", color = AdvanceChatTheme.GoldHighlight, fontSize = 22.sp)
                                         }
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
