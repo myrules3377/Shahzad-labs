@@ -187,7 +187,7 @@ private fun ShahzadApp(
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        if (page != "Hub") PremiumBottomNavigation(selectedPage = page, onSelect = { selected ->
+                        if (page != "Hub") PremiumBottomNavigation(selectedPage = page, isAdmin = isAdmin, onSelect = { selected ->
                             if (!isAdmin && selected in setOf("Explore", "More", "Tools")) {
                                 scope.launch { snackbarHostState.showSnackbar("This feature is available to the administrator only.") }
                             } else {
@@ -228,6 +228,7 @@ private fun ShahzadApp(
                                 }
                             )
                             when (page) {
+                                "Admin" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("Admin")
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
                                 "Language Style" -> LanguageStyleScreen(vault) { languageStyle = it }
                                 "Explore" -> RestrictedFeatureNotice("Research is handled by the AI Agent in the background.")
@@ -268,7 +269,8 @@ private fun ShahzadApp(
                                     onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                     userName = current.displayName,
                                     userId = current.userId,
-                                    userPhotoUri = current.photoUri
+                                    userPhotoUri = current.photoUri,
+                                    userGender = vault.get("account_${current.userId}_gender").orEmpty()
                                 )
                             }
                         }
