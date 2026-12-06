@@ -384,9 +384,11 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/safety/link-event",
             JSONObject().put("riskLevel", riskLevel).put("signalCount", signalCount))
 
-    suspend fun createVipRoom(baseUrl: String, token: String, name: String, expiryHours: Int = 6, maxMembers: Int = 20): JSONObject =
-        request(baseUrl, token, "POST", "/v1/vip-rooms",
-            JSONObject().put("name", name).put("expiryHours", expiryHours).put("maxMembers", maxMembers))
+    suspend fun createVipRoom(baseUrl: String, token: String, name: String, durationMinutes: Int = 360, startsAt: String? = null, maxMembers: Int = 20): JSONObject {
+        val body = JSONObject().put("name", name).put("durationMinutes", durationMinutes).put("maxMembers", maxMembers)
+        startsAt?.takeIf { it.isNotBlank() }?.let { body.put("startsAt", it) }
+        return request(baseUrl, token, "POST", "/v1/vip-rooms", body)
+    }
 
     suspend fun joinVipRoom(baseUrl: String, token: String, roomCode: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/vip-rooms/join", JSONObject().put("roomCode", roomCode))
