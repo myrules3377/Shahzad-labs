@@ -201,8 +201,8 @@ async function envelopeToDrive(db,env,envelope,prefix) {
 
 async function handle(req,env) {
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers:CORS});
-  const url=new URL(req.url), path=url.pathname, method=req.method, db=env.dp;
-  if(!db) fail("Cloudflare D1 binding DB is missing.",503);
+  const url=new URL(req.url), path=url.pathname, method=req.method, db=env.dp || env.DB;
+  if(!db) fail("Cloudflare D1 binding dp is missing (legacy DB fallback is supported).",503);
   if(path==="/health" && method==="GET") {
     const row=await db.prepare("SELECT 1 AS ok").first();
     return json({ok:!!row,service:"Shahzad Prime hub",database:"D1",time:new Date().toISOString()});
@@ -288,6 +288,59 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+  if(path==="/v1/ui-config" && method==="GET") {
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
+    let stored={}; try { stored=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
+    return json({uiConfig:{...defaults,...stored}});
+  }
+  if(path==="/v1/admin/ui-config" && method==="GET") {
+    adminOnly();
+    let uiConfig={}; try { uiConfig=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
+    return json({uiConfig:{preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...uiConfig}});
+  }
+  if(path==="/v1/admin/ui-config" && method==="PATCH") {
+    adminOnly();
+    const b=await bodyJson(req);
+    let current={}; try { current=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
+    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...current};
+    if(typeof b.preset==="string" && ["royal_emerald","midnight_blue","champagne","light_pearl"].includes(b.preset)) next.preset=b.preset;
+    if(Number.isFinite(Number(b.bubbleRadius))) next.bubbleRadius=Math.max(10,Math.min(28,Math.round(Number(b.bubbleRadius))));
+    if(Number.isFinite(Number(b.messageSpacing))) next.messageSpacing=Math.max(2,Math.min(16,Math.round(Number(b.messageSpacing))));
+    for(const key of ["showSenderName","showTimestamps","showDeliveryStatus"]) if(typeof b[key]==="boolean") next[key]=b[key];
+    await putSetting(db,"admin_ui_config",JSON.stringify(next));
+    await audit(db,user.sub,"admin_ui_config_updated",null,"Shared chat appearance settings updated","admin-ui");
+    return json({saved:true,uiConfig:next});
+  }
+  if(path==="/v1/admin/chats" && method==="GET") {
+    adminOnly();
+    const q=String(url.searchParams.get("q") || "").trim().slice(0,80);
+    const like="%"+q+"%";
+    const rows=await db.prepare("SELECT c.chat_id AS chatId,c.created_at AS createdAt,COALESCE(cm.display_name,'') AS chatName,COALESCE(cm.chat_type,'DIRECT') AS chatType,(SELECT json_group_array(json_object('userId',u.user_id,'displayName',u.display_name)) FROM chat_members x JOIN users u ON u.user_id=x.user_id WHERE x.chat_id=c.chat_id) AS membersJson,(SELECT COUNT(*) FROM messages m WHERE m.chat_id=c.chat_id AND m.deleted_at IS NULL) AS messageCount FROM chats c LEFT JOIN chat_metadata cm ON cm.chat_id=c.chat_id WHERE (?='' OR c.chat_id LIKE ? OR EXISTS(SELECT 1 FROM chat_members x JOIN users u ON u.user_id=x.user_id WHERE x.chat_id=c.chat_id AND (u.user_id LIKE ? OR u.display_name LIKE ?))) ORDER BY c.created_at DESC LIMIT 200").bind(q,like,like,like).all();
+    return json({chats:(rows.results || []).map(x=>({chatId:x.chatId,createdAt:x.createdAt,chatName:x.chatName,chatType:x.chatType,members:JSON.parse(x.membersJson || "[]"),messageCount:Number(x.messageCount || 0)}))});
+  }
+  if(path==="/v1/admin/moderation" && method==="GET") {
+    adminOnly();
+    const rows=await db.prepare("SELECT r.restriction_id AS restrictionId,r.user_id AS userId,u.display_name AS displayName,r.restriction_type AS type,r.reason,r.expires_at AS expiresAt,r.active,r.created_at AS createdAt FROM user_restrictions r LEFT JOIN users u ON u.user_id=r.user_id ORDER BY r.created_at DESC LIMIT 200").all();
+    return json({restrictions:rows.results || []});
+  }
+  if(path==="/v1/admin/moderation" && method==="POST") {
+    adminOnly();
+    const b=await bodyJson(req), target=String(b.targetUserId || ""), action=String(b.action || "").toLowerCase(), reason=String(b.reason || "").trim().slice(0,500);
+    if(!/^\\d{7}$/.test(target) || reason.length<3 || !["warn","ban","unban"].includes(action)) fail("Valid VIP ID, action and reason are required.",400);
+    if(!(await db.prepare("SELECT 1 AS yes FROM users WHERE user_id=?").bind(target).first())) fail("VIP ID not found.",404);
+    if(action==="unban") {
+      await db.prepare("UPDATE user_restrictions SET active=0 WHERE user_id=? AND active=1 AND restriction_type IN ('BAN','AUTO_BLOCK')").bind(target).run();
+    } else {
+      const type=action==="warn" ? "WARNING" : "BAN";
+      const hours=action==="warn" ? 0 : Math.max(1,Math.min(8760,Number(b.durationHours || 24)));
+      const expiry=hours ? new Date(Date.now()+hours*3600000).toISOString() : null;
+      await db.prepare("INSERT INTO user_restrictions(restriction_id,user_id,restriction_type,reason,expires_at,active,created_by) VALUES(?,?,?,?,?,1,?)").bind(randomId(),target,type,reason,expiry,user.sub).run();
+    }
+    await db.prepare("INSERT INTO admin_moderation_log(log_id,admin_id,target_user_id,action,reason) VALUES(?,?,?,?,?)").bind(randomId(),user.sub,target,action,reason).run();
+    await audit(db,user.sub,"admin_moderation_"+action,target,"Admin moderation action recorded","admin-safety");
+    return json({saved:true,targetUserId:target,action});
+  }
+
   if(path==="/v1/admin/chat-key" && method==="GET") {
     const row=await db.prepare("SELECT public_key AS publicKey FROM admin_chat_keys WHERE key_id='admin'").first();
     return json({publicKey:row?.publicKey || ""});
@@ -309,7 +362,8 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/messages" && method==="GET") {
     adminOnly();
-    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS senderVipId,m.envelope_json AS envelopeJson,m.message_type AS messageType,m.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=m.chat_id AND cm.user_id<>m.author_id) AS receiverIdsJson FROM messages m WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 200").all();
+    const q=String(url.searchParams.get("q") || "").trim().slice(0,80), like="%"+q+"%";
+    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS senderVipId,m.envelope_json AS envelopeJson,m.message_type AS messageType,m.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=m.chat_id AND cm.user_id<>m.author_id) AS receiverIdsJson FROM messages m WHERE m.deleted_at IS NULL AND (?='' OR m.chat_id LIKE ? OR m.author_id LIKE ? OR EXISTS(SELECT 1 FROM chat_members x JOIN users u ON u.user_id=x.user_id WHERE x.chat_id=m.chat_id AND (u.user_id LIKE ? OR u.display_name LIKE ?))) ORDER BY m.created_at DESC LIMIT 200").bind(q,like,like,like,like).all();
     const messages=[], auditRows=[];
     for(const row of (rows.results || [])) {
       let envelope=null; try { envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null; } catch {}
@@ -330,6 +384,72 @@ async function handle(req,env) {
   async function requireFeature(name) {
     if(!(await featureEnabled(name))) fail("This feature is currently disabled by the administrator.",403);
   }
+  if(path==="/v1/safety/link-event" && method==="POST") {
+    const b=await bodyJson(req), risk=String(b.riskLevel || "SUSPICIOUS").toUpperCase();
+    const signalCount=Math.max(1,Math.min(5,Number(b.signalCount || 1)));
+    if(!["SUSPICIOUS","HIGH"].includes(risk)) fail("Unsupported link risk level.",400);
+    await db.prepare("INSERT INTO link_guard_events(event_id,user_id,risk_level,signal_count) VALUES(?,?,?,?)").bind(randomId(),user.sub,risk,signalCount).run();
+    const recent=await db.prepare("SELECT COALESCE(SUM(signal_count),0) AS score FROM link_guard_events WHERE user_id=? AND created_at>=datetime('now','-15 minutes')").bind(user.sub).first();
+    const score=Number(recent?.score || 0);
+    let autoBlocked=false;
+    if(score>=3) {
+      const active=await db.prepare("SELECT 1 AS yes FROM user_restrictions WHERE user_id=? AND active=1 AND restriction_type='AUTO_BLOCK' AND (expires_at IS NULL OR datetime(expires_at)>CURRENT_TIMESTAMP) LIMIT 1").bind(user.sub).first();
+      if(!active) {
+        await db.prepare("INSERT INTO user_restrictions(restriction_id,user_id,restriction_type,reason,expires_at,active,created_by) VALUES(?,?,'AUTO_BLOCK','Repeated suspicious-link signals',?,1,'system')").bind(randomId(),user.sub,new Date(Date.now()+24*3600000).toISOString()).run();
+        autoBlocked=true;
+      }
+    }
+    await audit(db,user.sub,"link_guard_signal",null,"Client reported suspicious link indicators; raw message and URL were not sent","chat-safety");
+    return json({recorded:true,riskScore:score,autoBlocked,blockedHours:autoBlocked?24:0});
+  }
+  if(path==="/v1/vip-rooms" && method==="POST") {
+    const b=await bodyJson(req), hours=Math.max(1,Math.min(24,Number(b.expiryHours || 6)));
+    const maxMembers=Math.max(2,Math.min(20,Number(b.maxMembers || 20)));
+    const name=String(b.name || "Secret VIP Room").trim().slice(0,48) || "Secret VIP Room";
+    const roomId=randomId(), chatId=randomId();
+    const code=String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6,"0");
+    const digest=await crypto.subtle.digest("SHA-256",utf8(String(env.JWT_SECRET)+":"+code));
+    const codeHash=b64u(digest), expiresAt=new Date(Date.now()+hours*3600000).toISOString();
+    await db.batch([
+      db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub),
+      db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,user.sub),
+      db.prepare("INSERT INTO chat_metadata(chat_id,chat_type,display_name,icon) VALUES(?,'GROUP',?,'🔐')").bind(chatId,name),
+      db.prepare("INSERT INTO vip_rooms(room_id,chat_id,created_by,code_hash,expires_at,max_members) VALUES(?,?,?,?,?,?)").bind(roomId,chatId,user.sub,codeHash,expiresAt,maxMembers),
+      db.prepare("INSERT INTO vip_room_members(room_id,user_id) VALUES(?,?)").bind(roomId,user.sub)
+    ]);
+    await audit(db,user.sub,"vip_room_created",roomId,"Temporary secret room created","vip-rooms");
+    return json({roomId,chatId,roomCode:code,expiresAt,maxMembers,name},201);
+  }
+  if(path==="/v1/vip-rooms/join" && method==="POST") {
+    const b=await bodyJson(req), code=String(b.roomCode || "").trim();
+    if(!/^\\d{6}$/.test(code)) fail("6-digit room code required.",400);
+    const attempts=await db.prepare("SELECT COUNT(*) AS count FROM vip_room_attempts WHERE user_id=? AND attempted_at>=datetime('now','-10 minutes') AND succeeded=0").bind(user.sub).first();
+    if(Number(attempts?.count || 0)>=10) fail("Too many room-code attempts. Try again later.",429);
+    const digest=await crypto.subtle.digest("SHA-256",utf8(String(env.JWT_SECRET)+":"+code));
+    const codeHash=b64u(digest);
+    const room=await db.prepare("SELECT room_id AS roomId,chat_id AS chatId,created_by AS createdBy,expires_at AS expiresAt,max_members AS maxMembers FROM vip_rooms WHERE code_hash=? AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(codeHash).first();
+    await db.prepare("INSERT INTO vip_room_attempts(attempt_id,user_id,succeeded) VALUES(?,?,?)").bind(randomId(),user.sub,room?1:0).run();
+    if(!room) fail("Room code invalid or expired.",404);
+    const count=await db.prepare("SELECT COUNT(*) AS count FROM vip_room_members WHERE room_id=?").bind(room.roomId).first();
+    if(Number(count?.count || 0)>=Number(room.maxMembers)) fail("This VIP room is full.",409);
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO vip_room_members(room_id,user_id) VALUES(?,?)").bind(room.roomId,user.sub),
+      db.prepare("INSERT OR IGNORE INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(room.chatId,user.sub)
+    ]);
+    await emit(db,await chatMembers(db,room.chatId),{type:"vip_room_member_joined",roomId:room.roomId,chatId:room.chatId,userId:user.sub});
+    return json({joined:true,...room});
+  }
+  if(path==="/v1/vip-rooms" && method==="GET") {
+    const rows=await db.prepare("SELECT r.room_id AS roomId,r.chat_id AS chatId,r.created_by AS createdBy,r.expires_at AS expiresAt,COALESCE(m.display_name,'Secret VIP Room') AS name,(SELECT COUNT(*) FROM vip_room_members x WHERE x.room_id=r.room_id) AS memberCount FROM vip_rooms r JOIN vip_room_members mine ON mine.room_id=r.room_id AND mine.user_id=? LEFT JOIN chat_metadata m ON m.chat_id=r.chat_id WHERE datetime(r.expires_at)>CURRENT_TIMESTAMP ORDER BY r.created_at DESC").bind(user.sub).all();
+    return json({rooms:rows.results || []});
+  }
+  if(path==="/v1/devices/push-token" && method==="POST") {
+    const b=await bodyJson(req), tokenValue=String(b.token || "").trim(), platform=String(b.platform || "ANDROID").toUpperCase();
+    if(tokenValue.length<40 || tokenValue.length>4096 || !["ANDROID","IOS","WEB"].includes(platform)) fail("Valid push token and platform required.",400);
+    await db.prepare("INSERT INTO push_devices(device_id,user_id,provider,token,platform) VALUES(?,?, 'FCM',?,?) ON CONFLICT(user_id,token) DO UPDATE SET updated_at=CURRENT_TIMESTAMP,platform=excluded.platform").bind(randomId(),user.sub,tokenValue,platform).run();
+    return json({registered:true,provider:"FCM"});
+  }
+
   async function toolEnabled(number) {
     const master=await setting(db,"tools_master_enabled");
     const individual=await setting(db,"tool_enabled_"+number);
@@ -779,6 +899,8 @@ async function handle(req,env) {
       const blocked=await db.prepare("SELECT 1 AS yes FROM blocked_users WHERE (blocker_id=? AND blocked_user_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) OR (blocked_user_id=? AND blocker_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) LIMIT 1").bind(user.sub,chatId,user.sub,user.sub,chatId,user.sub).first();
       if(blocked) fail("Message cannot be sent because a participant is blocked.",403);
     }
+    const restriction=await db.prepare("SELECT restriction_type AS type,reason,expires_at AS expiresAt FROM user_restrictions WHERE user_id=? AND active=1 AND (expires_at IS NULL OR datetime(expires_at)>CURRENT_TIMESTAMP) ORDER BY created_at DESC LIMIT 1").bind(user.sub).first();
+    if(restriction) fail("Account messaging is temporarily restricted: "+String(restriction.reason || restriction.type).slice(0,160),403);
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
     const envelopeVersion=Number(envelope.version || b.envelopeVersion || 1);
