@@ -1512,7 +1512,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             }
                             Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
                                 colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card),
-                                border = BorderStroke(1.dp, AdvanceChatTheme.GoldBorder)) {
+                                border = AdvanceChatTheme.GoldBorder) {
                                 Text(messageLoadStatus, modifier = Modifier.padding(9.dp),
                                     color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                             }
