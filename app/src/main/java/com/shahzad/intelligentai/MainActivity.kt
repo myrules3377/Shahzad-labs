@@ -21,6 +21,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.app.Activity
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -84,6 +86,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val vault = SecureVault(this)
+        if (vault.get("screen_capture_lock") == "true") {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
         notificationChatId = intent.getStringExtra(EXTRA_CHAT_ID)
         notificationSenderVipId = intent.getStringExtra(EXTRA_SENDER_VIP_ID)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1276,6 +1281,7 @@ private data class VaultSection(val title: String, val keyName: String, val fiel
 
 @Composable
 private fun VaultScreen(vault: SecureVault) {
+    val context = LocalContext.current
     val sections = listOf(
         VaultSection("1. Agent & Text API", "agent_key", listOf("API key" to "agent_key", "Primary model" to "agent_model"), "Gemini primary model. Backup models can be configured below."),
         VaultSection("1A. Text AI Backup Model 1", "agent_backup_model_1", listOf("Gemini model ID" to "agent_backup_model_1"), "First fallback model; blank entries are skipped."),
@@ -1295,6 +1301,7 @@ private fun VaultScreen(vault: SecureVault) {
     var pinMessage by remember { mutableStateOf("") }
     var showSecrets by remember { mutableStateOf(false) }
     var privacyEnabled by remember { mutableStateOf(PrivacyFilter.enabled(vault)) }
+    var screenCaptureLocked by remember { mutableStateOf(vault.get("screen_capture_lock") == "true") }
     var expandedSection by remember { mutableStateOf("1. Admin Control Center") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -1400,6 +1407,18 @@ private fun VaultScreen(vault: SecureVault) {
                                 else { vault.setLockEnabled(it); securityRefresh++ }
                             })
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Anti-screenshot lock (FLAG_SECURE)", Modifier.weight(1f))
+                            Switch(checked = screenCaptureLocked, onCheckedChange = { enabled ->
+                                screenCaptureLocked = enabled
+                                vault.put("screen_capture_lock", enabled.toString())
+                                val window = (context as? Activity)?.window
+                                if (enabled) window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                                else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            })
+                        }
+                        Text("ON hone par Android screenshots aur non-secure screen recording ko block karne ki koshish karta hai. External camera capture ko prevent nahi karta.",
+                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Reveal saved keys", Modifier.weight(1f))
                             Switch(showSecrets, { showSecrets = it })
