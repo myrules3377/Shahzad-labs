@@ -309,7 +309,7 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/messages" && method==="GET") {
     adminOnly();
-    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS senderVipId,m.envelope_json AS envelopeJson,m.message_type AS messageType,m.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=m.chat_id AND cm.user_id<>m.author_id) AS receiverIdsJson FROM messages m WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 200").all();
+    const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS senderVipId,m.envelope_json AS envelopeJson,m.message_type AS messageType,m.created_at AS createdAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=m.chat_id AND cm.user_id<>m.author_id) AS receiverIdsJson FROM messages m WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC,m.rowid DESC LIMIT 200").all();
     const messages=[], auditRows=[];
     for(const row of (rows.results || [])) {
       let envelope=null; try { envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null; } catch {}
