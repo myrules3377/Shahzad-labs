@@ -338,6 +338,7 @@ async function handle(req,env) {
     }
     await db.prepare("INSERT INTO admin_moderation_log(log_id,admin_id,target_user_id,action,reason) VALUES(?,?,?,?,?)").bind(randomId(),user.sub,target,action,reason).run();
     await audit(db,user.sub,"admin_moderation_"+action,target,"Admin moderation action recorded","admin-safety");
+    await emit(db,[target],{type:"moderation_notice",action,reason,createdAt:new Date().toISOString(),durationHours:action==="ban"?Math.max(1,Math.min(8760,Number(b.durationHours || 24))):0});
     return json({saved:true,targetUserId:target,action});
   }
 
@@ -385,6 +386,7 @@ async function handle(req,env) {
     if(!(await featureEnabled(name))) fail("This feature is currently disabled by the administrator.",403);
   }
   if(path==="/v1/safety/link-event" && method==="POST") {
+    await requireFeature("chat_link_safety");
     const b=await bodyJson(req), risk=String(b.riskLevel || "SUSPICIOUS").toUpperCase();
     const signalCount=Math.max(1,Math.min(5,Number(b.signalCount || 1)));
     if(!["SUSPICIOUS","HIGH"].includes(risk)) fail("Unsupported link risk level.",400);
