@@ -1652,7 +1652,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     Text("Re-sync Keys", color = AdvanceChatTheme.White)
                                                 }
                                             }
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            Row(Modifier.wrapContentWidth(Alignment.End), horizontalArrangement = Arrangement.End) {
                                                 Column(horizontalAlignment = Alignment.End) {
                                                     val displayTime = formatHubTimestamp(message.createdAt)
                                                     Text(displayTime, color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp)
