@@ -457,7 +457,7 @@ async function handle(req,env) {
     if(Number(attempts?.count || 0)>=10) fail("Too many room-code attempts. Try again later.",429);
     const digest=await crypto.subtle.digest("SHA-256",utf8(String(env.JWT_SECRET)+":"+code));
     const codeHash=b64u(digest);
-    const room=await db.prepare("SELECT room_id AS roomId,chat_id AS chatId,created_by AS createdBy,starts_at AS startsAt,expires_at AS expiresAt,max_members AS maxMembers FROM vip_rooms WHERE code_hash=? AND datetime(starts_at)<=CURRENT_TIMESTAMP AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(codeHash).first();
+    const room=await db.prepare("SELECT room_id AS roomId,chat_id AS chatId,created_by AS createdBy,starts_at AS startsAt,expires_at AS expiresAt,max_members AS maxMembers FROM vip_rooms WHERE code_hash=? AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(codeHash).first();
     await db.prepare("INSERT INTO vip_room_attempts(attempt_id,user_id,succeeded) VALUES(?,?,?)").bind(randomId(),user.sub,room?1:0).run();
     if(!room) fail("Room code invalid or expired.",404);
     const count=await db.prepare("SELECT COUNT(*) AS count FROM vip_room_members WHERE room_id=?").bind(room.roomId).first();
@@ -899,8 +899,9 @@ async function handle(req,env) {
   m=path.match(/^\/v1\/chats\/([^/]+)\/messages$/);
   if(m && method==="GET") {
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
-    const vipRoomExpiry=await db.prepare("SELECT expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
-    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Temporary VIP room has expired.",410);
+    const vipRoomExpiry=await db.prepare("SELECT starts_at AS startsAt,expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.startsAt)>Date.now()) fail("Secret Room has not started yet.",425);
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Secret Room has expired.",410);
     const incoming=await db.prepare("SELECT message_id AS messageId,author_id AS authorId FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(chatId,user.sub).all();
     const incomingRows=incoming.results || [];
     const deliveryResults=incomingRows.length ? await db.batch(incomingRows.map(item =>
