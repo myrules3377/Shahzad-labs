@@ -937,8 +937,14 @@ async function handle(req,env) {
   }
   if(path==="/v1/realtime/poll" && method==="GET") {
     const after=Math.max(0,Number(url.searchParams.get("after") || 0));
-    const rows=await db.prepare("SELECT event_id AS eventId,event_json AS eventJson,created_at AS createdAt FROM realtime_events WHERE user_id=? AND event_id>? ORDER BY event_id ASC LIMIT 100").bind(user.sub,after).all();
-    const events=(rows.results || []).map(x=>({eventId:x.eventId,createdAt:x.createdAt,...JSON.parse(x.eventJson)}));
+    // A first-time client has no saved cursor. Return only the newest page so it can
+    // bootstrap without replaying the account's entire historical notification inbox.
+    const rows=after===0
+      ? await db.prepare("SELECT event_id AS eventId,event_json AS eventJson,created_at AS createdAt FROM realtime_events WHERE user_id=? ORDER BY event_id DESC LIMIT 100").bind(user.sub).all()
+      : await db.prepare("SELECT event_id AS eventId,event_json AS eventJson,created_at AS createdAt FROM realtime_events WHERE user_id=? AND event_id>? ORDER BY event_id ASC LIMIT 100").bind(user.sub,after).all();
+    const ordered=(rows.results || []);
+    if(after===0) ordered.reverse();
+    const events=ordered.map(x=>({eventId:x.eventId,createdAt:x.createdAt,...JSON.parse(x.eventJson)}));
     return json({events,cursor:events.length ? events[events.length-1].eventId : after});
   }
   if(path==="/v1/admin/monitoring" && method==="GET") {
