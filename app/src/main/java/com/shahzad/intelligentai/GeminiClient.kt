@@ -33,7 +33,8 @@ object GeminiClient {
         attachmentMimeType: String? = null,
         attachmentBytes: ByteArray? = null,
         gatewayBaseUrl: String? = null,
-        gatewayToken: String? = null
+        gatewayToken: String? = null,
+        toolNumber: Int? = null
     ): String = withContext(Dispatchers.IO) {
         MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
@@ -46,11 +47,10 @@ object GeminiClient {
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
         if (attachmentBytes == null && !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
-            runCatching { HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt) }
-                .onSuccess { response ->
-                    val answer = response.optString("text").trim()
-                    if (answer.isNotBlank()) return@withContext answer
-                }
+            val response = HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
+            val answer = response.optString("text").trim()
+            if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
+            return@withContext answer
         }
         if (apiKey.isNotBlank()) {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
@@ -103,7 +103,7 @@ Verified answer: $answer
         for (candidate in candidates) {
             try {
                 val raw = if (candidate == "server-gateway") {
-                    HubApi.aiChat(gatewayBaseUrl!!, gatewayToken!!, quizPrompt).optString("text")
+                    HubApi.aiChat(gatewayBaseUrl!!, gatewayToken!!, quizPrompt, toolNumber = 5).optString("text")
                 } else request(apiKey, candidate, quizPrompt)
                 val jsonText = Regex("(?s)\\[.*\\]").find(raw)?.value
                     ?: throw IllegalStateException("Quiz provider ne valid JSON return nahi kiya.")
@@ -121,7 +121,7 @@ Verified answer: $answer
                     throw IllegalStateException("Quiz mein $count mukammal sawalat nahi mile.")
                 }
                 return@withContext parsed
-            } catch (e: Exception) { last = e }
+            } catch (e: Exception) { last = e; if (candidate == "server-gateway") break }
         }
         throw IllegalStateException(last?.message ?: "Quiz provider filhal dastiyab nahi.")
     }
