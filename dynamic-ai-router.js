@@ -32,6 +32,30 @@ export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
   return url;
 }
 
+export function validateAiAttachment(mimeType, data, maxBytes = 15 * 1024 * 1024) {
+  const type = String(mimeType || "").toLowerCase();
+  const encoded = String(data || "");
+  const allowed = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"]);
+  if (!allowed.has(type)) throw new Error("AI_ATTACHMENT_MIME_UNSUPPORTED");
+  if (!encoded || encoded.length > Math.ceil(maxBytes * 4 / 3) + 8 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    throw new Error("AI_ATTACHMENT_DATA_INVALID");
+  }
+  let binary;
+  try { binary = atob(encoded); } catch { throw new Error("AI_ATTACHMENT_DATA_INVALID"); }
+  if (binary.length === 0 || binary.length > maxBytes) throw new Error("AI_ATTACHMENT_TOO_LARGE");
+  const bytes = Array.from(binary.slice(0, 12), char => char.charCodeAt(0));
+  const starts = values => values.every((value, index) => bytes[index] === value);
+  const validMagic =
+    (type === "image/jpeg" && starts([0xff, 0xd8, 0xff]) ) ||
+    (type === "image/png" && starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ||
+    (type === "image/webp" && starts([0x52, 0x49, 0x46, 0x46]) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) ||
+    (type === "image/gif" && (binary.startsWith("GIF87a") || binary.startsWith("GIF89a"))) ||
+    (type === "application/pdf" && binary.startsWith("%PDF-"));
+  if (!validMagic) throw new Error("AI_ATTACHMENT_MIME_MISMATCH");
+  return { mimeType: type, data: encoded, byteLength: binary.length };
+}
+
 export function selectRotatingProviders(providers, offset, maxAttempts = 3) {
   if (!Array.isArray(providers) || providers.length === 0 ||
       !Number.isSafeInteger(offset) || offset < 0 ||
