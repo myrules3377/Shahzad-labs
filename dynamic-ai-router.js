@@ -9,7 +9,7 @@ export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
   try { url = new URL(String(raw || "")); } catch { throw new Error("PROVIDER_ENDPOINT_INVALID"); }
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   const mode = String(protocol || "").toUpperCase();
-  const blockedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example"];
+  const blockedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example", ".onion", ".arpa", ".lan", ".home"];
   const isIpLiteral = host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
   const blocked = BLOCKED_HOSTS.has(host) || blockedSuffixes.some(s => host.endsWith(s)) ||
     PRIVATE_V4.some(re => re.test(host)) || host === "::1" || host.startsWith("fc") ||
@@ -57,7 +57,10 @@ export async function callDynamicProvider(provider, apiKey, prompt, allowedHosts
     if (!response.ok) throw Object.assign(new Error("PROVIDER_HTTP_ERROR"), { status: response.status });
     const text = extractText(data, protocol);
     if (!text) throw new Error("PROVIDER_EMPTY_RESPONSE");
-    return text;
+    const reportedTokens = protocol === "GEMINI"
+      ? Number(data.usageMetadata?.totalTokenCount)
+      : Number(data.usage?.total_tokens);
+    return { text, tokens: Number.isSafeInteger(reportedTokens) && reportedTokens >= 0 ? reportedTokens : null };
   } finally {
     clearTimeout(timer);
   }
