@@ -16,7 +16,7 @@ INSERT OR IGNORE INTO adaptive_feature_policies(feature_class,hard_cap,enabled) 
 
 CREATE TABLE IF NOT EXISTS adaptive_user_overrides (
   user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-  override_enabled INTEGER NOT NULL DEFAULT 0 CHECK(override_enabled IN (0,1)),
+  quota_cap_enabled INTEGER NOT NULL DEFAULT 0 CHECK(quota_cap_enabled IN (0,1)),
   main_ai_limit INTEGER NOT NULL DEFAULT 30 CHECK(main_ai_limit BETWEEN 0 AND 30),
   summarize_limit INTEGER NOT NULL DEFAULT 16 CHECK(summarize_limit BETWEEN 0 AND 16),
   other_tools_limit INTEGER NOT NULL DEFAULT 20 CHECK(other_tools_limit BETWEEN 0 AND 20),
