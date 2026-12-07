@@ -297,7 +297,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
     ).bind(dayKey, user.sub).run();
   }
 
-  const estimatedTokens = Math.min(10000000, Math.ceil(prompt.length / 4) + 4096);
+  const estimatedTokens = Math.min(10000000, Math.ceil(prompt.length / 2) + 4096);
   for (const provider of providers.slice(0, 3)) {
     let reserved = false;
     const started = Date.now();
@@ -317,7 +317,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
       const answer = String(providerResponse?.text || "").trim();
       if (!answer) throw new Error("PROVIDER_EMPTY_RESPONSE");
       const actualTokens = Number.isSafeInteger(providerResponse?.tokens) && providerResponse.tokens >= 0
-        ? providerResponse.tokens : Math.min(10000000, Math.ceil((prompt.length + answer.length) / 4));
+        ? providerResponse.tokens : Math.min(10000000, Math.ceil((prompt.length + answer.length) / 2));
       const committed = await quotaCoordinatorCall(env, dayKey, {
         op: "commit-provider", dayKey, providerId: provider.providerId, requestId, tokens: actualTokens
       });
