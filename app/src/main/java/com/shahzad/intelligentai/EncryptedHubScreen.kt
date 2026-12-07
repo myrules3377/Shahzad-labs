@@ -290,6 +290,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var secretRoomChatId by remember { mutableStateOf<String?>(null) }
+    var secretRoomExpiresAt by remember { mutableStateOf("") }
+    var redRoomRemainingMs by remember { mutableLongStateOf(0L) }
     var screenshotProtectionEnabled by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
     var messageLoadStatus by remember { mutableStateOf("Messages abhi load nahi huay.") }
@@ -367,6 +369,25 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 runCatching { HubApi.publicUiConfig(baseUrl, token) }
                     .onSuccess { screenshotProtectionEnabled = it.optBoolean("screenshotProtectionEnabled", true) }
                 kotlinx.coroutines.delay(30_000)
+            }
+        }
+    }
+
+    LaunchedEffect(secretRoomExpiresAt, selectedChat?.id) {
+        if (secretRoomExpiresAt.isNotBlank() && selectedChat?.id == secretRoomChatId) {
+            while (true) {
+                val remaining = runCatching { parseHubTimestampMillis(secretRoomExpiresAt) - System.currentTimeMillis() }.getOrDefault(0L)
+                redRoomRemainingMs = remaining.coerceAtLeast(0L)
+                if (remaining <= 0L) {
+                    selectedChat = null
+                    secretRoomChatId = null
+                    secretRoomExpiresAt = ""
+                    messages = emptyList()
+                    runCatching { loadChats() }
+                    refresh++
+                    break
+                }
+                kotlinx.coroutines.delay(1_000L)
             }
         }
     }
@@ -1313,6 +1334,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             fontSize = 9.sp
                         )
                     }
+                    if (selectedChat?.id == secretRoomChatId && secretRoomExpiresAt.isNotBlank()) {
+                        val seconds = redRoomRemainingMs / 1000L
+                        val timeLabel = if (seconds >= 3600) "%02d:%02d:%02d".format(seconds / 3600, (seconds % 3600) / 60, seconds % 60)
+                            else "%02d:%02d".format(seconds / 60, seconds % 60)
+                        Text("Red Room expires in $timeLabel", color = if (redRoomRemainingMs < 60_000L) Color(0xFFFF7A70) else AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                    }
                 }
                 IconButton(onClick = { Toast.makeText(context, "Voice calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Call, contentDescription = "Call", tint = AdvanceChatTheme.Gold) }
                 IconButton(onClick = { Toast.makeText(context, "Video calling integration is not configured.", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.Videocam, contentDescription = "Video call", tint = AdvanceChatTheme.Gold) }
@@ -1434,12 +1461,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 if (selectedChat == null) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (activeFilter == "Red Room") {
-                            VipRoomAccessCard(baseUrl, token) { roomChatId, roomName ->
+                            VipRoomAccessCard(baseUrl, token) { roomChatId, roomName, expiresAt ->
                                 runAction {
                                     loadChats()
                                     val roomChat = chats.firstOrNull { it.id == roomChatId }
                                         ?: HubConversation(roomChatId, listOf(userId), "", "GROUP", roomName, "🔐")
                                     secretRoomChatId = roomChat.id
+                                    secretRoomExpiresAt = expiresAt
                                     selectedChat = roomChat
                                     loadMessages(roomChat)
                                 }
