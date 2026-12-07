@@ -50,7 +50,7 @@ object GeminiClient {
             try {
                 val response = when {
                     toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
-                    toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                    toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
                     else -> HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt)
                 }
                 val answer = response.optString("text").trim()
@@ -112,7 +112,7 @@ Verified answer: $answer
         for (candidate in candidates) {
             try {
                 val raw = if (candidate == "server-gateway") {
-                    HubApi.aiTool(gatewayBaseUrl!!, gatewayToken!!, quizPrompt).optString("text")
+                    HubApi.aiTool(gatewayBaseUrl!!, gatewayToken!!, quizPrompt, toolNumber = 5).optString("text")
                 } else request(apiKey, candidate, quizPrompt)
                 val jsonText = Regex("(?s)\\[.*\\]").find(raw)?.value
                     ?: throw IllegalStateException("Quiz provider ne valid JSON return nahi kiya.")
