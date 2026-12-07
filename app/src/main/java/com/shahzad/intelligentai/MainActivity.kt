@@ -1952,6 +1952,8 @@ private fun AgentToolsInfoScreen() {
 
 @Composable
 private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, onManualSelection: (String, String) -> Unit) {
+    val serverUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+    val chatAccessToken = vault.get("session_access_token")
     val sections = ToolRegistry.sections
     var selectedSection by remember(manualSectionId) { mutableIntStateOf(sections.indexOfFirst { it.id == manualSectionId }.takeIf { it >= 0 } ?: 0) }
     var selectedToolId by remember(manualToolId) { mutableStateOf(manualToolId) }
