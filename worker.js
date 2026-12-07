@@ -16,6 +16,7 @@ function json(data, status) {
   return new Response(JSON.stringify(data), { status: status || 200, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 }
 function fail(message, status) { const e = new Error(message); e.status = status || 400; throw e; }
+function failNoLocalFallback(message, status) { const e = new Error(message); e.status = status || 400; e.localFallbackAllowed = false; throw e; }
 function b64u(bytes) {
   let s = ""; for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -587,7 +588,7 @@ async function handle(req,env) {
 
   if((path==="/v1/ai/chat" || path==="/v1/ai/tool" || path==="/v1/ai/summarize") && method==="POST") {
     const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
-    if(aiFeature==="false") fail("AI tools are currently disabled by the administrator.",403);
+    if(aiFeature==="false") failNoLocalFallback("AI tools are currently disabled by the administrator.",403);
     const b=await bodyJson(req);
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
@@ -1648,7 +1649,13 @@ export default {
     } catch(e) {
       const status=Number(e.status) || 500;
       if(status>=500) console.error("worker_request_failed",e && e.message);
-      return json({error:status>=500 ? "The service could not complete this request. Check Worker secrets, D1 binding and Google Drive configuration." : e.message},status);
+      const aiPath=/^\\/v1\\/ai\\/(chat|tool|summarize)$/.test(url.pathname);
+      const quotaEnforced=aiPath && env.ADAPTIVE_QUOTA_ENABLED==="true";
+      const localFallbackAllowed=aiPath && !quotaEnforced && e?.localFallbackAllowed!==false;
+      return json({
+        error:status>=500 ? "The service could not complete this request. Check Worker secrets, D1 binding and Google Drive configuration." : e.message,
+        quotaEnforced,localFallbackAllowed
+      },status);
     }
   }
 };
