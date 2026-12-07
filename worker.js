@@ -504,7 +504,7 @@ async function handle(req,env) {
       db.prepare("INSERT INTO vip_room_members(room_id,user_id) VALUES(?,?)").bind(roomId,user.sub)
     ]);
     await audit(db,user.sub,"secret_room_created",roomId,"Temporary Red Room created with scheduled start and expiry","red-rooms");
-    return json({roomId,chatId,roomCode:code,startsAt:startsAt.toISOString(),expiresAt,durationMinutes,maxMembers,name},201);
+    return json({roomId,chatId,roomCode:code,startsAt:startsAt.toISOString(),expiresAt,durationMinutes,maxMembers,name,serverNow:new Date().toISOString()},201);
   }
   if(path==="/v1/vip-rooms/join" && method==="POST") {
     const b=await bodyJson(req), code=String(b.roomCode || "").trim();
@@ -523,7 +523,7 @@ async function handle(req,env) {
       db.prepare("INSERT OR IGNORE INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(room.chatId,user.sub)
     ]);
     await emit(db,await chatMembers(db,room.chatId),{type:"vip_room_member_joined",roomId:room.roomId,chatId:room.chatId,userId:user.sub});
-    return json({joined:true,...room});
+    return json({joined:true,...room,serverNow:new Date().toISOString()});
   }
   if(path==="/v1/vip-rooms" && method==="GET") {
     const rows=await db.prepare("SELECT r.room_id AS roomId,r.chat_id AS chatId,r.created_by AS createdBy,r.starts_at AS startsAt,r.expires_at AS expiresAt,COALESCE(m.display_name,'Red Room') AS name,(SELECT COUNT(*) FROM vip_room_members x WHERE x.room_id=r.room_id) AS memberCount FROM vip_rooms r JOIN vip_room_members mine ON mine.room_id=r.room_id AND mine.user_id=? LEFT JOIN chat_metadata m ON m.chat_id=r.chat_id WHERE datetime(r.expires_at)>CURRENT_TIMESTAMP ORDER BY r.created_at DESC").bind(user.sub).all();
