@@ -1989,7 +1989,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     val section = sections[selectedSection]
     val tools = ToolRegistry.toolsFor(section.id)
     val selectedTool = tools.firstOrNull { it.id == selectedToolId } ?: tools.first()
-    val canRunWithTextApi = section.id in setOf("study", "code") && vault.has("agent_key")
+    val canRunWithTextApi = section.id in setOf("study", "code") && (vault.has("agent_key") || !chatAccessToken.isNullOrBlank())
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text("ADMIN TOOL CATALOGUE", fontSize = 22.sp, fontWeight = FontWeight.Bold)
