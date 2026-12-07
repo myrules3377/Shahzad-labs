@@ -269,7 +269,7 @@ private fun ShahzadApp(
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
                                     initialSenderVipId = notificationSenderVipId,
                                     onNotificationChatOpened = onNotificationChatOpened)
-                                "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled, isAdmin, vault, current.accessToken ?: vault.get("session_access_token").orEmpty()) { selected ->
+                                "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled, isAdmin, vault, if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty())) { selected ->
                                     wallpaperId = selected
                                     vault.put("vip_wallpaper_selected", selected)
                                 }
