@@ -25,6 +25,7 @@ export class QuotaCoordinator {
     if (request.method !== "POST") return response({ error: "Method not allowed" }, 405);
     let body;
     try { body = await request.json(); } catch { return response({ error: "Invalid JSON" }, 400); }
+    if (DAY_KEY.test(String(body.dayKey || ""))) await this.state.storage.setAlarm(Date.now() + 48 * 60 * 60 * 1000);
     const op = body.op;
     if (op === "reserve-user") return this.reserveUser(body);
     if (op === "release-user") return this.releaseUser(body);
@@ -90,6 +91,27 @@ export class QuotaCoordinator {
     } catch { return response({ error: "Quota release failed safely" }, 503); }
   }
 
+  async alarm() {
+    await this.state.storage.deleteAll();
+  }
+
+  async expireProviderReservations(txn, now) {
+    const lastCleanup = Number(await txn.get("meta:providerCleanupAt") || 0);
+    if (now - lastCleanup < 30000) return;
+    await txn.put("meta:providerCleanupAt", now);
+    const pending = await txn.list({ prefix: "pr:", limit: 100 });
+    for (const [key, record] of pending) {
+      if (!record || record.status !== "RESERVED" || now - Number(record.createdAt || now) < 60000) continue;
+      const usage = await txn.get(record.usageKey) || { requests: 0, tokens: 0, reservedTokens: 0 };
+      await txn.put(record.usageKey, {
+        ...usage,
+        requests: Math.max(0, Number(usage.requests || 0) - 1),
+        reservedTokens: Math.max(0, Number(usage.reservedTokens || 0) - Number(record.estimatedTokens || 0))
+      });
+      await txn.delete(key);
+    }
+  }
+
   async reserveProvider(body) {
     const dayKey = String(body.dayKey || ""), providerId = String(body.providerId || "");
     const requestId = String(body.requestId || "");
@@ -102,6 +124,7 @@ export class QuotaCoordinator {
     const reservationKey = "pr:" + requestId + ":" + providerId;
     try {
       const result = await this.state.storage.transaction(async txn => {
+        await this.expireProviderReservations(txn, Date.now());
         const prior = await txn.get(reservationKey);
         if (prior) return { ok: prior.status === "RESERVED", duplicate: true, requests: prior.requests || 0 };
         const usage = await txn.get(usageKey) || { requests: 0, tokens: 0 };
