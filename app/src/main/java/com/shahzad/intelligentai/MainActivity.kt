@@ -961,10 +961,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     ),
                                                     responseLanguage = language,
                                                     backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                                                    attachmentMimeType = contentMime.takeIf { contentBytes != null },
+                                                    attachmentBytes = contentBytes,
                                                     gatewayBaseUrl = serverUrl,
                                                     gatewayToken = chatAccessToken
-                                                    attachmentMimeType = contentMime.takeIf { contentBytes != null },
-                                                    attachmentBytes = contentBytes
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -1031,10 +1031,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             ),
                                             responseLanguage = requestedLanguage,
                                             backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
-                                                    gatewayBaseUrl = serverUrl,
-                                                    gatewayToken = chatAccessToken
                                             attachmentMimeType = contentMime.takeIf { contentBytes != null },
-                                            attachmentBytes = contentBytes
+                                            attachmentBytes = contentBytes,
+                                            gatewayBaseUrl = serverUrl,
+                                            gatewayToken = chatAccessToken
                                         )
                                         reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
                                             LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
@@ -2042,7 +2042,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                     selectedTool.buildPrompt(input),
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
-                                                    backupModels = if ((selectedTool.requiredVaultKey ?: "agent_key") == "agent_key") configuredTextBackups(vault) else emptyList()
+                                                    backupModels = if ((selectedTool.requiredVaultKey ?: "agent_key") == "agent_key") configuredTextBackups(vault) else emptyList(),
                                                     gatewayBaseUrl = serverUrl,
                                                     gatewayToken = chatAccessToken
                                                 )
@@ -2073,7 +2073,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     "gemini-3.5-flash-lite",
                                                     selectedTool.buildPrompt(input),
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
-                                                    backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
+                                                    backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList(),
                                                     gatewayBaseUrl = serverUrl,
                                                     gatewayToken = chatAccessToken
                                                 )
@@ -2117,7 +2117,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                         "gemini-3.5-flash-lite",
                                                         selectedTool.buildPrompt(input),
                                                         responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
-                                                        backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
+                                                        backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList(),
                                                     gatewayBaseUrl = serverUrl,
                                                     gatewayToken = chatAccessToken
                                                     )
@@ -2138,7 +2138,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                 selectedTool.buildPrompt(input),
                                                 responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
-                                                backupModels = configuredTextBackups(vault)
+                                                backupModels = configuredTextBackups(vault),
                                                     gatewayBaseUrl = serverUrl,
                                                     gatewayToken = chatAccessToken
                                             )
