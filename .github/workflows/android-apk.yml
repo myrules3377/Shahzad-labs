@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/advance-chat-admin-ui
+      - fix/admin-policy-redroom-screenshot
   workflow_dispatch:
 
 permissions:
