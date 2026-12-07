@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { QuotaCoordinator } from "../quota-coordinator.js";
+import { validateProviderEndpoint } from "../dynamic-ai-router.js";
+
+class MockStorage {
+  constructor() { this.values = new Map(); this.queue = Promise.resolve(); }
+  async transaction(callback) {
+    const run = this.queue.then(() => callback({
+      get: async key => this.values.get(key),
+      put: async (key, value) => { this.values.set(key, structuredClone(value)); },
+      delete: async key => this.values.delete(key),
+      list: async ({ prefix = "", limit = 1000 } = {}) =>
+        [...this.values.entries()].filter(([key]) => key.startsWith(prefix)).slice(0, limit)
+    }));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+  async list({ prefix = "", limit = 1000 } = {}) {
+    return new Map([...this.values.entries()].filter(([key]) => key.startsWith(prefix)).slice(0, limit));
+  }
+  async setAlarm() {}
+  async deleteAll() { this.values.clear(); }
+}
+
+function makeCoordinator() {
+  const storage = new MockStorage();
+  return { coordinator: new QuotaCoordinator({ storage }, {}), storage };
+}
+async function post(coordinator, body) {
+  const response = await coordinator.fetch(new Request("https://quota.test/", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  }));
+  return { status: response.status, body: await response.json() };
+}
+function userRequest(category, requestId, totalCapacity = 1000, activeUsers = 1, quotaCapEnabled = true, overrideLimit = 30) {
+  return { op: "reserve-user", dayKey: "2026-12-08", userId: "1234567", category, requestId, totalCapacity, activeUsers, quotaCapEnabled, overrideLimit };
+}
+
+for (const [category, cap] of [["MAIN_AI", 30], ["CHAT_SUMMARIZE", 16], ["OTHER_TOOLS", 20]]) {
+  const { coordinator } = makeCoordinator();
+  for (let i = 0; i < cap; i++) {
+    const result = await post(coordinator, userRequest(category, category + "-" + i));
+    assert.equal(result.status, 200, category + " request " + i + " should pass");
+  }
+  const blocked = await post(coordinator, userRequest(category, category + "-over"));
+  assert.equal(blocked.status, 429, category + " hard ceiling should block the next request");
+}
+
+{
+  const { coordinator } = makeCoordinator();
+  for (let i = 0; i < 2; i++) assert.equal((await post(coordinator, userRequest("MAIN_AI", "equal-" + i, 8, 4))).status, 200);
+  assert.equal((await post(coordinator, userRequest("MAIN_AI", "equal-over", 8, 4))).status, 429);
+}
+{
+  const { coordinator } = makeCoordinator();
+  for (let i = 0; i < 5; i++) assert.equal((await post(coordinator, userRequest("MAIN_AI", "override-" + i, 8, 4, false, 5))).status, 200);
+  assert.equal((await post(coordinator, userRequest("MAIN_AI", "override-over", 8, 4, false, 5))).status, 429);
+}
+{
+  const { coordinator } = makeCoordinator();
+  const request = userRequest("MAIN_AI", "idempotent-1");
+  const first = await post(coordinator, request);
+  const second = await post(coordinator, request);
+  assert.equal(first.body.usage, 1);
+  assert.equal(second.body.usage, 1);
+  assert.equal(second.body.duplicate, true);
+}
+{
+  const { coordinator } = makeCoordinator();
+  const results = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+    post(coordinator, userRequest("MAIN_AI", "parallel-" + i, 3, 1))));
+  assert.equal(results.filter(x => x.status === 200).length, 3, "atomic concurrent reservations must not exceed equal share");
+}
+{
+  const { coordinator } = makeCoordinator();
+  const base = { op: "reserve-provider", dayKey: "2026-12-08", providerId: "gemini-main", capacity: 10, tokenCapacity: 100 };
+  assert.equal((await post(coordinator, { ...base, requestId: "provider-1", estimatedTokens: 60 })).status, 200);
+  assert.equal((await post(coordinator, { ...base, requestId: "provider-2", estimatedTokens: 50 })).status, 429);
+  await post(coordinator, { op: "release-provider", dayKey: "2026-12-08", providerId: "gemini-main", requestId: "provider-1" });
+  assert.equal((await post(coordinator, { ...base, requestId: "provider-3", estimatedTokens: 50 })).status, 200);
+  const committed = await post(coordinator, { op: "commit-provider", dayKey: "2026-12-08", providerId: "gemini-main", requestId: "provider-3", tokens: 40 });
+  assert.equal(committed.body.committed, true);
+  assert.equal((await post(coordinator, { ...base, requestId: "provider-4", estimatedTokens: 61 })).status, 429);
+}
+
+assert.equal(validateProviderEndpoint("https://generativelanguage.googleapis.com/v1beta", "GEMINI").hostname, "generativelanguage.googleapis.com");
+assert.equal(validateProviderEndpoint("https://api.groq.com/openai/v1", "GROQ").hostname, "api.groq.com");
+assert.equal(validateProviderEndpoint("https://api.example-ai.net/v1", "OPENAI_COMPATIBLE", ["api.example-ai.net"]).hostname, "api.example-ai.net");
+for (const [url, protocol, allowlist] of [
+  ["http://api.groq.com", "GROQ", []],
+  ["https://127.0.0.1", "CUSTOM", ["127.0.0.1"]],
+  ["https://localhost", "CUSTOM", ["localhost"]],
+  ["https://metadata.google.internal", "CUSTOM", ["metadata.google.internal"]],
+  ["https://custom-provider.net", "CUSTOM", []],
+  ["https://user:pass@api.groq.com", "GROQ", []],
+  ["https://api.groq.com/v1?token=leak", "GROQ", []]
+]) assert.throws(() => validateProviderEndpoint(url, protocol, allowlist));
+
+console.log("Phase 2 quota/router checks passed.");
