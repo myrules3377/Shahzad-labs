@@ -293,6 +293,7 @@ private fun ShahzadApp(
                                 "Wallpapers" -> VipWallpaperPickerScreen(
                                     wallpaperId, wallpapersEnabled, isAdmin, vault,
                                     if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty()),
+                                    personalOverride = vault.get("vip_wallpaper_user_override_${current.userId}") == "true",
                                     onUseAdminDefault = { vault.put("vip_wallpaper_user_override_${current.userId}", "false") }
                                 ) { selected ->
                                     wallpaperId = selected
