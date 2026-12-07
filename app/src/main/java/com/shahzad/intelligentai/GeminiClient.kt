@@ -31,7 +31,9 @@ object GeminiClient {
         responseLanguage: String = "",
         backupModels: List<String> = emptyList(),
         attachmentMimeType: String? = null,
-        attachmentBytes: ByteArray? = null
+        attachmentBytes: ByteArray? = null,
+        gatewayBaseUrl: String? = null,
+        gatewayToken: String? = null
     ): String = withContext(Dispatchers.IO) {
         MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
         appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
@@ -43,6 +45,13 @@ object GeminiClient {
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
+        if (attachmentBytes == null && !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
+            runCatching { HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt) }
+                .onSuccess { response ->
+                    val answer = response.optString("text").trim()
+                    if (answer.isNotBlank()) return@withContext answer
+                }
+        }
         if (apiKey.isNotBlank()) {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
                 backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct()
