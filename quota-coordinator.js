@@ -29,6 +29,7 @@ export class QuotaCoordinator {
     if (op === "reserve-user") return this.reserveUser(body);
     if (op === "release-user") return this.releaseUser(body);
     if (op === "reserve-provider") return this.reserveProvider(body);
+    if (op === "commit-provider") return this.commitProvider(body);
     if (op === "release-provider") return this.releaseProvider(body);
     if (op === "snapshot") return this.snapshot(body);
     return response({ error: "Unsupported quota operation" }, 400);
@@ -95,6 +96,8 @@ export class QuotaCoordinator {
     const capacity = body.capacity, tokenCapacity = body.tokenCapacity;
     if (!DAY_KEY.test(dayKey) || !SAFE_ID.test(providerId) || !SAFE_ID.test(requestId) ||
         !validPositiveInt(capacity) || !validPositiveInt(tokenCapacity)) return response({ error: "Invalid provider reservation" }, 400);
+    const estimatedTokens = body.estimatedTokens === undefined ? 0 : body.estimatedTokens;
+    if (!validPositiveInt(estimatedTokens, 10000000)) return response({ error: "Invalid estimated token count" }, 400);
     const usageKey = "p:" + dayKey + ":" + providerId;
     const reservationKey = "pr:" + requestId + ":" + providerId;
     try {
@@ -102,16 +105,37 @@ export class QuotaCoordinator {
         const prior = await txn.get(reservationKey);
         if (prior) return { ok: prior.status === "RESERVED", duplicate: true, requests: prior.requests || 0 };
         const usage = await txn.get(usageKey) || { requests: 0, tokens: 0 };
-        if (usage.requests >= capacity || (tokenCapacity > 0 && usage.tokens >= tokenCapacity)) {
-          return { ok: false, requests: usage.requests, tokens: usage.tokens, reason: "PROVIDER_CAPACITY_EXHAUSTED" };
+        const reservedTokens = Number(usage.reservedTokens || 0);
+        if (usage.requests >= capacity || (tokenCapacity > 0 && Number(usage.tokens || 0) + reservedTokens + estimatedTokens > tokenCapacity)) {
+          return { ok: false, requests: usage.requests, tokens: usage.tokens || 0, reason: "PROVIDER_CAPACITY_EXHAUSTED" };
         }
-        const next = { requests: usage.requests + 1, tokens: usage.tokens };
+        const next = { requests: usage.requests + 1, tokens: Number(usage.tokens || 0), reservedTokens: reservedTokens + estimatedTokens };
         await txn.put(usageKey, next);
-        await txn.put(reservationKey, { status: "RESERVED", usageKey, requests: next.requests, providerId, dayKey, createdAt: Date.now() });
-        return { ok: true, requests: next.requests, tokens: next.tokens };
+        await txn.put(reservationKey, { status: "RESERVED", usageKey, requests: next.requests, providerId, dayKey, estimatedTokens, createdAt: Date.now() });
+        return { ok: true, requests: next.requests, tokens: next.tokens, reservedTokens: next.reservedTokens };
       });
       return response(result, result.ok ? 200 : 429);
     } catch { return response({ error: "Provider reservation failed safely" }, 503); }
+  }
+
+  async commitProvider(body) {
+    const requestId = String(body.requestId || ""), providerId = String(body.providerId || "");
+    const tokens = body.tokens === undefined ? 0 : body.tokens;
+    if (!SAFE_ID.test(requestId) || !SAFE_ID.test(providerId) || !validPositiveInt(tokens, 10000000)) return response({ error: "Invalid provider commit" }, 400);
+    try {
+      const result = await this.state.storage.transaction(async txn => {
+        const key = "pr:" + requestId + ":" + providerId;
+        const record = await txn.get(key);
+        if (!record || record.status !== "RESERVED") return { committed: false };
+        const usage = await txn.get(record.usageKey) || { requests: 0, tokens: 0, reservedTokens: 0 };
+        const reserved = Number(record.estimatedTokens || 0);
+        const nextTokens = Number(usage.tokens || 0) + tokens;
+        await txn.put(record.usageKey, { ...usage, tokens: nextTokens, reservedTokens: Math.max(0, Number(usage.reservedTokens || 0) - reserved) });
+        await txn.put(key, { ...record, status: "COMMITTED", actualTokens: tokens, committedAt: Date.now() });
+        return { committed: true, tokens: nextTokens };
+      });
+      return response(result);
+    } catch { return response({ error: "Provider commit failed safely" }, 503); }
   }
 
   async releaseProvider(body) {
@@ -123,7 +147,7 @@ export class QuotaCoordinator {
         const record = await txn.get(key);
         if (!record || record.status !== "RESERVED") return { released: false };
         const usage = await txn.get(record.usageKey) || { requests: 0, tokens: 0 };
-        await txn.put(record.usageKey, { ...usage, requests: Math.max(0, usage.requests - 1) });
+        await txn.put(record.usageKey, { ...usage, requests: Math.max(0, usage.requests - 1), reservedTokens: Math.max(0, Number(usage.reservedTokens || 0) - Number(record.estimatedTokens || 0)) });
         await txn.put(key, { ...record, status: "RELEASED", releasedAt: Date.now() });
         return { released: true };
       });
