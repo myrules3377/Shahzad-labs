@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -292,6 +293,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var secretRoomChatId by remember { mutableStateOf<String?>(null) }
     var secretRoomExpiresAt by remember { mutableStateOf("") }
     var redRoomRemainingMs by remember { mutableLongStateOf(0L) }
+    var redRoomDeadlineElapsedMs by remember { mutableLongStateOf(0L) }
     var screenshotProtectionEnabled by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
     var messageLoadStatus by remember { mutableStateOf("Messages abhi load nahi huay.") }
@@ -376,12 +378,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     LaunchedEffect(secretRoomExpiresAt, selectedChat?.id) {
         if (secretRoomExpiresAt.isNotBlank() && selectedChat?.id == secretRoomChatId) {
             while (true) {
-                val remaining = runCatching { parseHubTimestampMillis(secretRoomExpiresAt) - System.currentTimeMillis() }.getOrDefault(0L)
+                val remaining = redRoomDeadlineElapsedMs - SystemClock.elapsedRealtime()
                 redRoomRemainingMs = remaining.coerceAtLeast(0L)
                 if (remaining <= 0L) {
                     selectedChat = null
                     secretRoomChatId = null
                     secretRoomExpiresAt = ""
+                    redRoomDeadlineElapsedMs = 0L
                     messages = emptyList()
                     refresh++
                     realtimeTick++
@@ -1461,13 +1464,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 if (selectedChat == null) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (activeFilter == "Red Room") {
-                            VipRoomAccessCard(baseUrl, token) { roomChatId, roomName, expiresAt ->
+                            VipRoomAccessCard(baseUrl, token) { roomChatId, roomName, expiresAt, serverNow ->
                                 runAction {
                                     loadChats()
                                     val roomChat = chats.firstOrNull { it.id == roomChatId }
                                         ?: HubConversation(roomChatId, listOf(userId), "", "GROUP", roomName, "🔐")
                                     secretRoomChatId = roomChat.id
                                     secretRoomExpiresAt = expiresAt
+                                    val serverRemaining = (parseHubTimestampMillis(expiresAt) - parseHubTimestampMillis(serverNow)).coerceAtLeast(0L)
+                                    redRoomDeadlineElapsedMs = SystemClock.elapsedRealtime() + serverRemaining
                                     selectedChat = roomChat
                                     loadMessages(roomChat)
                                 }
