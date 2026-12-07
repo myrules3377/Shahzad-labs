@@ -83,7 +83,7 @@ val vipWallpapers = listOf(
 @Composable
 fun VipWallpaperBackground(modifier: Modifier = Modifier, wallpaperId: String = "ocean", vault: SecureVault? = null) {
     if (wallpaperId.startsWith("shared_") && vault != null) {
-        val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }.trimEnd("/")
+        val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }.trimEnd('/')
         AsyncImage(model = "$baseUrl/v1/wallpapers/$wallpaperId", contentDescription = "Shared VIP wallpaper",
             modifier = modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         return
