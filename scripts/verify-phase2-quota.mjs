@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { QuotaCoordinator } from "../quota-coordinator.js";
-import { validateProviderEndpoint } from "../dynamic-ai-router.js";
+import { validateProviderEndpoint, selectRotatingProviders } from "../dynamic-ai-router.js";
 
 class MockStorage {
   constructor() { this.values = new Map(); this.queue = Promise.resolve(); }
@@ -107,5 +107,26 @@ for (const [url, protocol, allowlist] of [
   const fresh = await post(coordinator, { ...base, requestId: "fresh-provider", estimatedTokens: 70 });
   assert.equal(fresh.status, 200, "abandoned reservations must release request and token capacity");
 }
+
+{
+  const { coordinator } = makeCoordinator();
+  const first = await post(coordinator, { op: "next-provider-offset", dayKey: "2026-12-08" });
+  const second = await post(coordinator, { op: "next-provider-offset", dayKey: "2026-12-08" });
+  const third = await post(coordinator, { op: "next-provider-offset", dayKey: "2026-12-08" });
+  assert.deepEqual([first.body.offset, second.body.offset, third.body.offset], [1, 2, 3]);
+}
+{
+  const pool = Array.from({ length: 9 }, (_, index) => ({ providerId: "provider-" + index }));
+  const primaryOrder = Array.from({ length: pool.length }, (_, offset) => selectRotatingProviders(pool, offset, 3)[0].providerId);
+  assert.equal(new Set(primaryOrder).size, 9, "all nine healthy providers must receive a primary turn");
+  assert.deepEqual(selectRotatingProviders(pool, 8, 3).map(x => x.providerId), ["provider-8", "provider-0", "provider-1"]);
+  assert.equal(selectRotatingProviders(pool, 0, 3).length, 3, "fallback attempts remain bounded to three");
+}
+for (const [url, protocol, allowlist] of [
+  ["https://api.groq.com:8443/openai/v1", "GROQ", []],
+  ["https://0177.0.0.1", "CUSTOM", ["0177.0.0.1"]],
+  ["https://2130706433", "CUSTOM", ["2130706433"]],
+  ["https://api.example-ai.net./v1", "CUSTOM", ["api.example-ai.net"]]
+]) assert.throws(() => validateProviderEndpoint(url, protocol, allowlist));
 
 console.log("Phase 2 quota/router checks passed.");
