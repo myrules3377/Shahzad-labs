@@ -534,8 +534,8 @@ async function handle(req,env) {
     const protocol=String(b.protocol || "").toUpperCase();
     const requestCapacity=Number(b.dailyRequestCapacity);
     const tokenCapacity=Number(b.dailyTokenCapacity || 0);
-    const priority=Number(b.priority || 100);
-    if(!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(providerId) || !displayName || !modelName || modelName.length>160) fail("Provider ID, display name or model is invalid.",400);
+    const priority=Number(b.priority === undefined ? 100 : b.priority);
+    if(!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(providerId) || !displayName || !modelName || modelName.length>160 || !/^[A-Za-z0-9@._:/-]+$/.test(modelName)) fail("Provider ID, display name or model is invalid.",400);
     if(!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) fail("Unsupported provider protocol.",400);
     if(!Number.isSafeInteger(requestCapacity) || requestCapacity<1 || requestCapacity>1000000 ||
        !Number.isSafeInteger(tokenCapacity) || tokenCapacity<0 || tokenCapacity>1000000000 ||
