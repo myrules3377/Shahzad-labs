@@ -290,6 +290,22 @@ async function handle(req,env) {
     return json({version:Number(published.version || 1),publishedAt:published.publishedAt || null,pages:Array.isArray(published.pages)?published.pages:[]});
   }
 
+  const ensureWallpaperTable = async () => {
+    await db.prepare("CREATE TABLE IF NOT EXISTS vip_wallpapers (wallpaper_id TEXT PRIMARY KEY,title TEXT NOT NULL,mime_type TEXT NOT NULL,image BLOB NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  };
+  if(path==="/v1/wallpapers" && method==="GET") {
+    await ensureWallpaperTable();
+    const rows=await db.prepare("SELECT wallpaper_id AS id,title,mime_type AS mimeType,created_at AS createdAt FROM vip_wallpapers ORDER BY created_at DESC").all();
+    return json({wallpapers:rows.results || []});
+  }
+  const publicWallpaperMatch=path.match(/^\\/v1\\/wallpapers\\/(shared_[A-Za-z0-9_-]+)$/);
+  if(publicWallpaperMatch && method==="GET") {
+    await ensureWallpaperTable();
+    const row=await db.prepare("SELECT mime_type AS mimeType,image FROM vip_wallpapers WHERE wallpaper_id=?").bind(publicWallpaperMatch[1]).first();
+    if(!row) fail("Wallpaper not found.",404);
+    return new Response(row.image,{status:200,headers:{...CORS,"Content-Type":row.mimeType,"Cache-Control":"public, max-age=3600","X-Content-Type-Options":"nosniff"}});
+  }
+
   const noAuthRoutes=["/v1/admin/drive/connect"];
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
@@ -300,6 +316,37 @@ async function handle(req,env) {
     if(Date.parse(room.startsAt)>Date.now()) fail("Red Room has not started yet.",425);
     if(Date.parse(room.expiresAt)<=Date.now()) fail("Red Room has expired.",410);
   };
+
+  if(path==="/v1/admin/wallpapers" && method==="POST") {
+    adminOnly();
+    await ensureWallpaperTable();
+    const b=await bodyJson(req);
+    const title=String(b.title || "").trim().slice(0,80);
+    const mimeType=String(b.mimeType || "").toLowerCase();
+    const encoded=String(b.imageBase64 || "");
+    if(title.length<1) fail("Wallpaper name is required.",400);
+    if(mimeType!=="image/jpeg" && mimeType!=="image/png" && mimeType!=="image/webp") fail("Only JPEG, PNG or WebP images are supported.",415);
+    if(!encoded || encoded.length>1700000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) fail("Wallpaper image payload is invalid or too large.",413);
+    let image;
+    try { const raw=atob(encoded); image=Uint8Array.from(raw,ch=>ch.charCodeAt(0)); } catch { fail("Wallpaper image could not be decoded.",400); }
+    if(image.length<100 || image.length>1200000) fail("Compressed wallpaper must be between 100 bytes and 1.2 MB.",413);
+    const count=await db.prepare("SELECT COUNT(*) AS total FROM vip_wallpapers").first();
+    if(Number(count?.total || 0)>=1000) fail("Maximum 1,000 shared wallpapers reached.",409);
+    const id="shared_"+randomId().replace(/-/g,"");
+    await db.prepare("INSERT INTO vip_wallpapers(wallpaper_id,title,mime_type,image) VALUES(?,?,?,?)").bind(id,title,mimeType,image).run();
+    await audit(db,user.sub,"admin_wallpaper_published",id,"Published a shared wallpaper for all app users","admin-wallpaper");
+    return json({saved:true,wallpaper:{id,title,mimeType,createdAt:new Date().toISOString()}},201);
+  }
+  if(path.startsWith("/v1/admin/wallpapers/") && method==="DELETE") {
+    adminOnly();
+    await ensureWallpaperTable();
+    const id=decodeURIComponent(path.slice("/v1/admin/wallpapers/".length));
+    if(!/^shared_[A-Za-z0-9_-]+$/.test(id)) fail("Wallpaper ID is invalid.",400);
+    const result=await db.prepare("DELETE FROM vip_wallpapers WHERE wallpaper_id=?").bind(id).run();
+    if(!result.meta?.changes) fail("Wallpaper not found.",404);
+    await audit(db,user.sub,"admin_wallpaper_deleted",id,"Removed a shared wallpaper","admin-wallpaper");
+    return json({deleted:true,id});
+  }
 
   if(path==="/v1/policy/accept" && method==="POST") {
     const b=await bodyJson(req), version=Number(b.version);
