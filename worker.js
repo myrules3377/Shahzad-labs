@@ -272,8 +272,11 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
     "SELECT p.provider_id AS providerId,p.display_name AS displayName,p.endpoint_url AS endpointUrl,p.model_name AS modelName,p.protocol,p.encrypted_api_key AS encryptedApiKey,p.daily_request_capacity AS requestCapacity,p.daily_token_capacity AS tokenCapacity,p.priority,h.status AS healthStatus,h.consecutive_failures AS failures,h.last_latency_ms AS lastLatencyMs,h.cooldown_until AS cooldownUntil FROM adaptive_provider_registry p LEFT JOIN adaptive_provider_health h ON h.provider_id=p.provider_id WHERE p.enabled=1 AND p.daily_request_capacity>0 AND p.encrypted_api_key IS NOT NULL AND (h.cooldown_until IS NULL OR h.cooldown_until<=CURRENT_TIMESTAMP) ORDER BY p.priority ASC,COALESCE(h.consecutive_failures,0) ASC,COALESCE(h.last_latency_ms,999999) ASC,p.provider_id ASC"
   ).all();
   const providers = (providerResult.results || []).filter(provider => {
-    try { validateProviderEndpoint(provider.endpointUrl, provider.protocol, hostAllowlist); return true; }
-    catch { return false; }
+    try {
+      validateProviderEndpoint(provider.endpointUrl, provider.protocol, hostAllowlist);
+      if (attachment && attachment.mimeType === "application/pdf" && provider.protocol !== "GEMINI") return false;
+      return true;
+    } catch { return false; }
   });
   if (!providers.length) fail("No enabled, healthy AI provider is configured in Admin.", 503);
 
@@ -311,7 +314,8 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
   }
   const startIndex = rotation.offset % providers.length;
   const selectedProviders = Array.from({ length: Math.min(3, providers.length) }, (_, index) => providers[(startIndex + index) % providers.length]);
-  const estimatedTokens = Math.min(10000000, Math.ceil(prompt.length / 2) + 4096);
+  const attachmentChars = attachment ? Math.ceil(attachment.data.length * 0.75) : 0;
+  const estimatedTokens = Math.min(10000000, Math.ceil((prompt.length + attachmentChars) / 2) + 4096);
   for (const provider of selectedProviders) {
     let reserved = false;
     const started = Date.now();
@@ -331,7 +335,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
       const answer = String(providerResponse?.text || "").trim();
       if (!answer) throw new Error("PROVIDER_EMPTY_RESPONSE");
       const actualTokens = Number.isSafeInteger(providerResponse?.tokens) && providerResponse.tokens >= 0
-        ? providerResponse.tokens : Math.min(10000000, Math.ceil((prompt.length + answer.length) / 2));
+        ? providerResponse.tokens : Math.min(10000000, Math.ceil((prompt.length + attachmentChars + answer.length) / 2));
       const committed = await quotaCoordinatorCall(env, dayKey, {
         op: "commit-provider", dayKey, providerId: provider.providerId, requestId, tokens: actualTokens
       });
