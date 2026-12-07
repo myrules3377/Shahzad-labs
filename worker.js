@@ -296,7 +296,7 @@ async function handle(req,env) {
   if(path==="/v1/wallpapers" && method==="GET") {
     await ensureWallpaperTable();
     const rows=await db.prepare("SELECT wallpaper_id AS id,title,mime_type AS mimeType,created_at AS createdAt FROM vip_wallpapers ORDER BY created_at DESC").all();
-    return json({wallpapers:rows.results || []});
+    return json({wallpapers:rows.results || [],defaultWallpaperId:await setting(db,"vip_wallpaper_default_id") || ""});
   }
   const publicWallpaperMatch=path.match(/^\/v1\/wallpapers\/(shared_[A-Za-z0-9_-]+)$/);
   if(publicWallpaperMatch && method==="GET") {
@@ -440,7 +440,8 @@ async function handle(req,env) {
     if(Number(count?.total || 0)>=100) fail("Maximum 100 shared wallpapers reached.",409);
     const id="shared_"+randomId().replace(/-/g,"");
     await db.prepare("INSERT INTO vip_wallpapers(wallpaper_id,title,mime_type,image) VALUES(?,?,?,?)").bind(id,title,mimeType,image).run();
-    await audit(db,user.sub,"admin_wallpaper_published",id,"Published a shared wallpaper for all app users","admin-wallpaper");
+    await putSetting(db,"vip_wallpaper_default_id",id);
+    await audit(db,user.sub,"admin_wallpaper_published",id,"Published a shared wallpaper and set it as the default for users without a personal override","admin-wallpaper");
     return json({saved:true,wallpaper:{id,title,mimeType,createdAt:new Date().toISOString()}},201);
   }
   if(path.startsWith("/v1/admin/wallpapers/") && method==="DELETE") {
@@ -450,6 +451,10 @@ async function handle(req,env) {
     if(!/^shared_[A-Za-z0-9_-]+$/.test(id)) fail("Wallpaper ID is invalid.",400);
     const result=await db.prepare("DELETE FROM vip_wallpapers WHERE wallpaper_id=?").bind(id).run();
     if(!result.meta?.changes) fail("Wallpaper not found.",404);
+    if((await setting(db,"vip_wallpaper_default_id"))===id) {
+      const next=await db.prepare("SELECT wallpaper_id FROM vip_wallpapers ORDER BY created_at DESC LIMIT 1").first();
+      await putSetting(db,"vip_wallpaper_default_id",next?.wallpaper_id || "");
+    }
     await audit(db,user.sub,"admin_wallpaper_deleted",id,"Removed a shared wallpaper","admin-wallpaper");
     return json({deleted:true,id});
   }
