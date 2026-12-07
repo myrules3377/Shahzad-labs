@@ -48,7 +48,7 @@ object GeminiClient {
         else prompt
         if (attachmentBytes == null && !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
             val response = when {
-                toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
                 toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt)
                 else -> HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt)
             }
