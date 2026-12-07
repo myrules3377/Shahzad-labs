@@ -32,7 +32,7 @@
   - `POST /v1/ai/summarize` — summary category, hard cap 16.
   - `POST /v1/ai/tool` — other specialist tool category, hard cap 20.
 - Existing `/v1/admin/ai/providers` and legacy Gemini/Groq/Cloudflare AI fallback remain available. When `ADAPTIVE_QUOTA_ENABLED` is not `true`, the three AI request paths use the legacy provider flow. This preserves existing behavior until the new database and Cloudflare bindings are verified.
-- Android `HubApi` now exposes the registry/quota API methods. `GeminiClient` routes ordinary text through the gateway when configured and sends specialist tools/summaries to their category-specific routes. It no longer silently falls back to a local Gemini key after a configured text-gateway failure, which would bypass server quota accounting.
+- Android `HubApi` now exposes the registry/quota API methods. `GeminiClient` routes ordinary text through the gateway when configured and sends specialist tools/summaries to their category-specific routes. A gateway error explicitly marked as adaptive-quota-enforced never falls back to a local key; legacy-mode provider errors may use the previous local-key fallback only when the Worker explicitly marks it safe. Admin-disabled AI cannot be bypassed through local fallback. Network failures fail closed when the gateway is configured.
 
 ## Required Cloudflare configuration before activation
 
@@ -48,6 +48,7 @@
 - Provider request reservations are atomic. Token usage is taken from upstream usage metadata when available; otherwise a conservative character-based estimate is used. Therefore token-cap accounting is approximate for providers that do not return usage metadata.
 - Android attachment requests that carry raw attachment bytes still use the existing direct Gemini path because the current Worker AI endpoint accepts text prompts only. Those attachment calls are not covered by the new server-side quota router yet.
 - Host allowlisting narrows custom-provider egress, but it is not a substitute for a network egress proxy with DNS-resolution/IP enforcement. Do not add untrusted custom hostnames to the allowlist.
+- The quota/router source harness was executed against the current Durable Object and endpoint-validator code: hard ceilings, equal share, concurrent reservation atomicity, special override OFF, idempotency, provider token reserve/commit/release, stale reservation expiry, and endpoint allowlisting all passed. Worker/DO/router JavaScript syntax compilation also passed. GitHub Actions currently shows no run for this branch commit, so Android Gradle compilation/unit tests are not yet verified.
 - No production D1 migration, Durable Object namespace, Worker deployment, or APK release was performed by these commits.
 - The final four-pass security/reliability/regression investigation is still pending.
 
