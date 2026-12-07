@@ -189,7 +189,7 @@ fun VipWallpaperPickerScreen(
                         }
                     })
                 }
-                Text("Add New wallpaper (Admin only • total limit 1,000)", fontWeight = FontWeight.Bold)
+                Text("Add New wallpaper (Admin only • total limit 100)", fontWeight = FontWeight.Bold)
                 OutlinedTextField(wallpaperTitle, { wallpaperTitle = it.take(80) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Wallpaper name") }, singleLine = true)
                 OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
@@ -223,7 +223,7 @@ fun VipWallpaperPickerScreen(
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (uploading) "Uploading…" else "Publish for all users") }
                 }
-                Text("Image server par publish hogi aur sab users ko milegi. JPEG compression ke baad maximum size 1.2 MB hai; total limit 1,000 shared wallpapers.",
+                Text("Image server par publish hogi aur sab users ko milegi. JPEG compression ke baad maximum size 1.2 MB hai; total limit 100 shared wallpapers.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
