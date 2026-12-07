@@ -1,4 +1,5 @@
 import { QuotaCoordinator } from "./quota-coordinator.js";
+import { callDynamicProvider, validateProviderEndpoint } from "./dynamic-ai-router.js";
 export { QuotaCoordinator };
 
 const CORS = {
@@ -203,6 +204,135 @@ async function envelopeToDrive(db,env,envelope,prefix) {
   return file.id;
 }
 
+
+function karachiDayKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+function quotaCategoryFor(path, body) {
+  if (path === "/v1/ai/summarize") return "CHAT_SUMMARIZE";
+  if (path === "/v1/ai/tool") return "OTHER_TOOLS";
+  const toolNumber = Number(body.toolNumber || 0);
+  if (toolNumber > 0) return [3, 43, 79, 91].includes(toolNumber) ? "CHAT_SUMMARIZE" : "OTHER_TOOLS";
+  const prompt = String(body.prompt || "").toLowerCase();
+  if (/\b(summarize|summary|khulasa|condense|short summary)\b/.test(prompt)) return "CHAT_SUMMARIZE";
+  return "MAIN_AI";
+}
+async function quotaCoordinatorCall(env, dayKey, payload) {
+  if (!env.QUOTA_COORDINATOR || typeof env.QUOTA_COORDINATOR.idFromName !== "function") {
+    fail("Adaptive quota coordinator is not configured. Admin must complete the Phase 2 Cloudflare binding.", 503);
+  }
+  const id = env.QUOTA_COORDINATOR.idFromName(dayKey);
+  const stub = env.QUOTA_COORDINATOR.get(id);
+  const response = await stub.fetch("https://quota-coordinator.internal/", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return { ...data, ok: false, status: response.status };
+  return data;
+}
+async function adaptiveAiRequest(db, env, user, prompt, category) {
+  if (env.ADAPTIVE_QUOTA_ENABLED !== "true") fail("Adaptive AI routing is not enabled.", 503);
+  if (!env.QUOTA_COORDINATOR) fail("Adaptive quota coordinator is not configured.", 503);
+  const dayKey = karachiDayKey();
+  const policy = await db.prepare("SELECT hard_cap AS hardCap,enabled FROM adaptive_feature_policies WHERE feature_class=?").bind(category).first();
+  const hardCaps = { MAIN_AI: 30, CHAT_SUMMARIZE: 16, OTHER_TOOLS: 20 };
+  const hardCap = Math.min(hardCaps[category] || 0, Number(policy?.hardCap ?? hardCaps[category] ?? 0));
+  if (!policy || Number(policy.enabled) !== 1 || hardCap <= 0) fail("This AI category is disabled by Admin.", 403);
+
+  const hostAllowlist = String(env.PROVIDER_HOST_ALLOWLIST || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+  const providerResult = await db.prepare(
+    "SELECT p.provider_id AS providerId,p.display_name AS displayName,p.endpoint_url AS endpointUrl,p.model_name AS modelName,p.protocol,p.encrypted_api_key AS encryptedApiKey,p.daily_request_capacity AS requestCapacity,p.daily_token_capacity AS tokenCapacity,p.priority,h.status AS healthStatus,h.consecutive_failures AS failures,h.cooldown_until AS cooldownUntil FROM adaptive_provider_registry p LEFT JOIN adaptive_provider_health h ON h.provider_id=p.provider_id WHERE p.enabled=1 AND p.daily_request_capacity>0 AND p.encrypted_api_key IS NOT NULL AND (h.cooldown_until IS NULL OR h.cooldown_until<=CURRENT_TIMESTAMP) ORDER BY p.priority ASC,p.provider_id ASC LIMIT 5"
+  ).all();
+  const providers = providerResult.results || [];
+  if (!providers.length) fail("No enabled, healthy AI provider is configured in Admin.", 503);
+
+  const totalCapacity = providers.reduce((sum, provider) => sum + Number(provider.requestCapacity || 0), 0);
+  const activeRow = await db.prepare("SELECT COUNT(DISTINCT user_id) AS total FROM adaptive_daily_users WHERE day_key=?").bind(dayKey).first();
+  const activeUsers = Math.max(1, Number(activeRow?.total || 0));
+  const override = await db.prepare(
+    "SELECT quota_cap_enabled AS quotaCapEnabled,main_ai_limit AS mainAiLimit,summarize_limit AS summarizeLimit,other_tools_limit AS otherToolsLimit FROM adaptive_user_overrides WHERE user_id=?"
+  ).bind(user.sub).first();
+  const quotaCapEnabled = !override || Number(override.quotaCapEnabled) === 1;
+  const overrideLimit = category === "MAIN_AI" ? Number(override?.mainAiLimit ?? hardCap)
+    : category === "CHAT_SUMMARIZE" ? Number(override?.summarizeLimit ?? hardCap)
+    : Number(override?.otherToolsLimit ?? hardCap);
+
+  const requestId = randomId();
+  const userReservation = await quotaCoordinatorCall(env, dayKey, {
+    op: "reserve-user", dayKey, userId: user.sub, category, activeUsers, totalCapacity,
+    quotaCapEnabled, overrideLimit, requestId
+  });
+  if (!userReservation.ok) {
+    if (userReservation.status === 429 || userReservation.reason === "USER_QUOTA_EXHAUSTED") fail("Aaj ki category quota limit complete ho gayi hai.", 429);
+    fail("User quota reservation could not be completed safely.", 503);
+  }
+
+  if (user.role !== "ADMIN") {
+    await db.prepare(
+      "INSERT INTO adaptive_user_usage(day_key,user_id,ai_requests,ai_tokens,last_request_at,updated_at) VALUES(?,?,1,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(day_key,user_id) DO UPDATE SET ai_requests=ai_requests+1,last_request_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP"
+    ).bind(dayKey, user.sub).run();
+  }
+
+  const estimatedTokens = Math.min(10000000, Math.ceil(prompt.length / 4) + 512);
+  for (const provider of providers.slice(0, 3)) {
+    let reserved = false;
+    const started = Date.now();
+    try {
+      const providerReservation = await quotaCoordinatorCall(env, dayKey, {
+        op: "reserve-provider", dayKey, providerId: provider.providerId, requestId,
+        capacity: Number(provider.requestCapacity), tokenCapacity: Number(provider.tokenCapacity || 0),
+        estimatedTokens
+      });
+      if (!providerReservation.ok) continue;
+      reserved = true;
+      const apiKey = await decryptSecret(provider.encryptedApiKey, env);
+      if (!apiKey) throw new Error("PROVIDER_KEY_NOT_CONFIGURED");
+      const answer = await callDynamicProvider({
+        endpoint_url: provider.endpointUrl, model_name: provider.modelName, protocol: provider.protocol
+      }, apiKey, prompt, hostAllowlist);
+      const actualTokens = Math.min(10000000, Math.ceil((prompt.length + answer.length) / 4));
+      const committed = await quotaCoordinatorCall(env, dayKey, {
+        op: "commit-provider", dayKey, providerId: provider.providerId, requestId, tokens: actualTokens
+      });
+      if (!committed.committed) throw new Error("PROVIDER_USAGE_COMMIT_FAILED");
+
+      await db.prepare(
+        "INSERT INTO adaptive_provider_usage(day_key,provider_id,requests,tokens,errors,timeouts,updated_at) VALUES(?,?,1,?,0,0,CURRENT_TIMESTAMP) ON CONFLICT(day_key,provider_id) DO UPDATE SET requests=requests+1,tokens=tokens+excluded.tokens,updated_at=CURRENT_TIMESTAMP"
+      ).bind(dayKey, provider.providerId, actualTokens).run();
+      await db.prepare(
+        "INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?,'HEALTHY',0,?,NULL,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status='HEALTHY',consecutive_failures=0,last_latency_ms=excluded.last_latency_ms,last_error_code=NULL,last_checked_at=CURRENT_TIMESTAMP,cooldown_until=NULL,updated_at=CURRENT_TIMESTAMP"
+      ).bind(provider.providerId, Date.now() - started).run();
+      await db.prepare(
+        "INSERT INTO adaptive_algorithm_events(event_id,day_key,user_id,mode,decision,reason_code,provider_id,latency_ms) VALUES(?,?,?,?,?,?,?,?)"
+      ).bind(randomId(), dayKey, user.sub, category, "ALLOW", "PROVIDER_SUCCESS", provider.providerId, Date.now() - started).run();
+      return json({ text: answer, provider: provider.providerId, model: provider.modelName, quota: {
+        category, used: userReservation.usage, limit: userReservation.limit, hardCap
+      } });
+    } catch (error) {
+      if (reserved) {
+        await quotaCoordinatorCall(env, dayKey, {
+          op: "release-provider", dayKey, providerId: provider.providerId, requestId
+        }).catch(() => null);
+      }
+      const latency = Date.now() - started;
+      await db.prepare(
+        "INSERT INTO adaptive_provider_usage(day_key,provider_id,requests,tokens,errors,timeouts,updated_at) VALUES(?,?,0,0,1,?,CURRENT_TIMESTAMP) ON CONFLICT(day_key,provider_id) DO UPDATE SET errors=errors+1,timeouts=timeouts+excluded.timeouts,updated_at=CURRENT_TIMESTAMP"
+      ).bind(dayKey, provider.providerId, latency >= 3900 ? 1 : 0).run();
+      await db.prepare(
+        "INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?, 'DEGRADED',1,?,'PROVIDER_ATTEMPT_FAILED',CURRENT_TIMESTAMP,datetime('now','+60 seconds'),CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status=CASE WHEN consecutive_failures+1>=3 THEN 'UNAVAILABLE' ELSE 'DEGRADED' END,consecutive_failures=consecutive_failures+1,last_latency_ms=excluded.last_latency_ms,last_error_code='PROVIDER_ATTEMPT_FAILED',last_checked_at=CURRENT_TIMESTAMP,cooldown_until=datetime('now','+60 seconds'),updated_at=CURRENT_TIMESTAMP"
+      ).bind(provider.providerId, latency).run();
+    }
+  }
+  await db.prepare(
+    "INSERT INTO adaptive_algorithm_events(event_id,day_key,user_id,mode,decision,reason_code,provider_id,latency_ms) VALUES(?,?,?,?,?,?,NULL,NULL)"
+  ).bind(randomId(), dayKey, user.sub, category, "FAILOVER_EXHAUSTED", "NO_PROVIDER_SUCCEEDED").run();
+  fail("All eligible AI providers are temporarily unavailable. Your logical request was counted once; provider attempts were tracked separately.", 503);
+}
+
 async function handle(req,env) {
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers:CORS});
   const url=new URL(req.url), path=url.pathname, method=req.method, db=env.dp || env.DB;
@@ -312,6 +442,10 @@ async function handle(req,env) {
   const noAuthRoutes=["/v1/admin/drive/connect"];
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
+  if(env.ADAPTIVE_QUOTA_ENABLED==="true" && user.role!=="ADMIN") {
+    const dayKey=karachiDayKey();
+    await db.prepare("INSERT INTO adaptive_daily_users(day_key,user_id,display_name_snapshot,first_seen_at,last_seen_at) VALUES(?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(day_key,user_id) DO UPDATE SET display_name_snapshot=excluded.display_name_snapshot,last_seen_at=CURRENT_TIMESTAMP").bind(dayKey,user.sub,String(user.name || "").slice(0,120)).run();
+  }
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
   const getAiProviderKey = async provider => {
     const packed=await setting(db,"ai_key_"+provider+"_enc");
@@ -361,12 +495,90 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_ai_providers_updated",null,"Updated AI provider configuration without returning secrets","admin-ai");
     return json({saved:true});
   }
+  if(path==="/v1/admin/ai/provider-registry" && method==="GET") {
+    adminOnly();
+    const rows=await db.prepare("SELECT provider_id AS providerId,display_name AS displayName,endpoint_url AS endpointUrl,model_name AS modelName,protocol,daily_request_capacity AS dailyRequestCapacity,daily_token_capacity AS dailyTokenCapacity,priority,enabled,CASE WHEN encrypted_api_key IS NULL THEN 0 ELSE 1 END AS keyConfigured,created_at AS createdAt,updated_at AS updatedAt FROM adaptive_provider_registry ORDER BY priority ASC,provider_id ASC").all();
+    return json({providers:rows.results || []});
+  }
+  if(path==="/v1/admin/ai/provider-registry" && method==="POST") {
+    adminOnly();
+    const b=await bodyJson(req);
+    const providerId=String(b.providerId || "").trim().toLowerCase();
+    const displayName=String(b.displayName || "").trim().slice(0,80);
+    const endpointUrl=String(b.endpointUrl || "").trim();
+    const modelName=String(b.modelName || "").trim();
+    const protocol=String(b.protocol || "").toUpperCase();
+    const requestCapacity=Number(b.dailyRequestCapacity);
+    const tokenCapacity=Number(b.dailyTokenCapacity || 0);
+    const priority=Number(b.priority || 100);
+    if(!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(providerId) || !displayName || !modelName || modelName.length>160) fail("Provider ID, display name or model is invalid.",400);
+    if(!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) fail("Unsupported provider protocol.",400);
+    if(!Number.isSafeInteger(requestCapacity) || requestCapacity<1 || requestCapacity>1000000 ||
+       !Number.isSafeInteger(tokenCapacity) || tokenCapacity<0 || tokenCapacity>1000000000 ||
+       !Number.isSafeInteger(priority) || priority<0 || priority>100000) fail("Provider capacity or priority is invalid.",400);
+    const allowlist=String(env.PROVIDER_HOST_ALLOWLIST || "").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+    try { validateProviderEndpoint(endpointUrl,protocol,allowlist); } catch { fail("Provider endpoint blocked. Use HTTPS and an approved public provider hostname.",400); }
+    const prior=await db.prepare("SELECT encrypted_api_key AS encryptedApiKey FROM adaptive_provider_registry WHERE provider_id=?").bind(providerId).first();
+    let encryptedKey=prior?.encryptedApiKey || null;
+    const apiKey=typeof b.apiKey==="string" ? b.apiKey.trim() : "";
+    if(apiKey) {
+      if(apiKey.length<12 || apiKey.length>512 || /\s/.test(apiKey)) fail("Provider API key format is invalid.",400);
+      encryptedKey=await encryptSecret(apiKey,env);
+    } else if(b.clearApiKey===true) encryptedKey=null;
+    if(!encryptedKey) fail("Provider API key is required before enabling this provider.",400);
+    const enabled=b.enabled===true;
+    await db.prepare("INSERT INTO adaptive_provider_registry(provider_id,display_name,endpoint_url,model_name,protocol,encrypted_api_key,daily_request_capacity,daily_token_capacity,priority,enabled,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET display_name=excluded.display_name,endpoint_url=excluded.endpoint_url,model_name=excluded.model_name,protocol=excluded.protocol,encrypted_api_key=excluded.encrypted_api_key,daily_request_capacity=excluded.daily_request_capacity,daily_token_capacity=excluded.daily_token_capacity,priority=excluded.priority,enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP")
+      .bind(providerId,displayName,endpointUrl,modelName,protocol,encryptedKey,requestCapacity,tokenCapacity,priority,enabled?1:0).run();
+    await audit(db,user.sub,"admin_provider_registry_saved",providerId,"Saved provider metadata; secret value was encrypted and not logged","admin-ai");
+    return json({saved:true,providerId,keyConfigured:true});
+  }
+  const providerDeleteMatch=path.match(/^\/v1\/admin\/ai\/provider-registry\/([a-z0-9][a-z0-9_-]{1,63})$/);
+  if(providerDeleteMatch && method==="DELETE") {
+    adminOnly();
+    await db.prepare("DELETE FROM adaptive_provider_registry WHERE provider_id=?").bind(providerDeleteMatch[1]).run();
+    await audit(db,user.sub,"admin_provider_registry_deleted",providerDeleteMatch[1],"Deleted provider registry entry","admin-ai");
+    return json({deleted:true,providerId:providerDeleteMatch[1]});
+  }
+  if(path==="/v1/admin/ai/quota-policy" && method==="GET") {
+    adminOnly();
+    const policies=await db.prepare("SELECT feature_class AS category,hard_cap AS hardCap,enabled FROM adaptive_feature_policies ORDER BY feature_class").all();
+    const overrides=await db.prepare("SELECT user_id AS userId,quota_cap_enabled AS quotaCapEnabled,main_ai_limit AS mainAiLimit,summarize_limit AS summarizeLimit,other_tools_limit AS otherToolsLimit,reason,updated_by AS updatedBy,updated_at AS updatedAt FROM adaptive_user_overrides ORDER BY updated_at DESC").all();
+    return json({policies:policies.results || [],overrides:overrides.results || [],hardCeilings:{MAIN_AI:30,CHAT_SUMMARIZE:16,OTHER_TOOLS:20}});
+  }
+  if(path==="/v1/admin/ai/quota-policy" && method==="PATCH") {
+    adminOnly();
+    const b=await bodyJson(req);
+    const target=String(b.userId || "");
+    if(!validId(target)) fail("Valid 7-digit user ID required.",400);
+    if(!(await db.prepare("SELECT 1 AS yes FROM users WHERE user_id=?").bind(target).first())) fail("User not found.",404);
+    if(typeof b.quotaCapEnabled!=="boolean") fail("quotaCapEnabled must be true or false.",400);
+    const main=Number(b.mainAiLimit ?? 30), summary=Number(b.summarizeLimit ?? 16), other=Number(b.otherToolsLimit ?? 20);
+    if(!Number.isInteger(main)||main<0||main>30||!Number.isInteger(summary)||summary<0||summary>16||!Number.isInteger(other)||other<0||other>20) fail("Override limits cannot exceed the category hard ceilings.",400);
+    const reason=String(b.reason || "").trim().slice(0,500);
+    await db.prepare("INSERT INTO adaptive_user_overrides(user_id,quota_cap_enabled,main_ai_limit,summarize_limit,other_tools_limit,reason,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET quota_cap_enabled=excluded.quota_cap_enabled,main_ai_limit=excluded.main_ai_limit,summarize_limit=excluded.summarize_limit,other_tools_limit=excluded.other_tools_limit,reason=excluded.reason,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP")
+      .bind(target,b.quotaCapEnabled?1:0,main,summary,other,reason,user.sub).run();
+    await audit(db,user.sub,"admin_user_quota_override",target,"Updated bounded per-user quota policy","admin-ai");
+    return json({saved:true,userId:target,quotaCapEnabled:b.quotaCapEnabled,mainAiLimit:main,summarizeLimit:summary,otherToolsLimit:other});
+  }
+  if(path==="/v1/ai/tool" && method==="POST") {
+    if(env.ADAPTIVE_QUOTA_ENABLED!=="true") fail("Adaptive AI tool routing is not enabled.",503);
+    const b=await bodyJson(req), prompt=String(b.prompt || "").trim();
+    if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
+    return await adaptiveAiRequest(db,env,user,prompt,"OTHER_TOOLS");
+  }
+  if(path==="/v1/ai/summarize" && method==="POST") {
+    if(env.ADAPTIVE_QUOTA_ENABLED!=="true") fail("Adaptive AI summary routing is not enabled.",503);
+    const b=await bodyJson(req), prompt=String(b.prompt || "").trim();
+    if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
+    return await adaptiveAiRequest(db,env,user,prompt,"CHAT_SUMMARIZE");
+  }
   if(path==="/v1/ai/chat" && method==="POST") {
     const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
     if(aiFeature==="false") fail("AI tools are currently disabled by the administrator.",403);
     const b=await bodyJson(req);
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
+    if(env.ADAPTIVE_QUOTA_ENABLED==="true") return await adaptiveAiRequest(db,env,user,prompt,quotaCategoryFor(path,b));
     let order=["gemini","groq","cloudflare"];
     try {
       const parsed=JSON.parse((await setting(db,"ai_provider_order")) || "[]");
