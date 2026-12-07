@@ -167,51 +167,69 @@ internal fun DecoyWorkspaceScreen(workspaceStyle: String, onExit: () -> Unit) {
 internal fun VipRoomAccessCard(
     baseUrl: String,
     token: String,
-    onRoomOpened: (chatId: String, roomName: String) -> Unit
+    onRoomOpened: (chatId: String, roomName: String, expiresAt: String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
-    var roomName by remember { mutableStateOf("Secret VIP Room") }
+    var roomName by remember { mutableStateOf("Red Room") }
     var roomCode by remember { mutableStateOf("") }
     var createdCode by remember { mutableStateOf("") }
     var createdChatId by remember { mutableStateOf("") }
     var createdName by remember { mutableStateOf("") }
-    var expiryHours by remember { mutableStateOf("6") }
+    var createdExpiresAt by remember { mutableStateOf("") }
+    var expiryChoice by remember { mutableStateOf("30 minutes") }
+    var customMinutes by remember { mutableStateOf("30") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    val expiryOptions = listOf("30 minutes" to 30, "1 hour" to 60, "2 hours" to 120, "20 hours" to 1200)
+    val durationMinutes = expiryOptions.firstOrNull { it.first == expiryChoice }?.second
+        ?: customMinutes.toIntOrNull()?.takeIf { it in 1..43200 }
 
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = AdvanceChatTheme.Card),
         border = AdvanceChatTheme.GoldBorder) {
         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("TEMPORARY 6-DIGIT VIP ROOM", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text("Room code sirf create karte waqt dikhaya jata hai. Expiry 1–24 hours; room membership encrypted chat mein sync hoti hai.",
+            Text("RED ROOM • TEMPORARY CHAT", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("Choose an expiry before creating the room. The server blocks room access and message operations after expiry.",
                 color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
             OutlinedTextField(roomName, { roomName = it.take(48) }, modifier = Modifier.fillMaxWidth(),
                 singleLine = true, label = { Text("Room name") })
-            OutlinedTextField(expiryHours, { expiryHours = it.filter(Char::isDigit).take(2) },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Expiry hours (1–24)") })
-            Button(enabled = !busy && token.isNotBlank() && expiryHours.toIntOrNull()?.let { it in 1..24 } == true,
+            Text("Expiry duration", color = AdvanceChatTheme.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                expiryOptions.forEach { (label, _) ->
+                    FilterChip(selected = expiryChoice == label, onClick = { expiryChoice = label },
+                        label = { Text(label, fontSize = 9.sp) })
+                }
+            }
+            FilterChip(selected = expiryChoice == "Custom", onClick = { expiryChoice = "Custom" },
+                label = { Text("Custom duration") })
+            if (expiryChoice == "Custom") {
+                OutlinedTextField(customMinutes, { customMinutes = it.filter(Char::isDigit).take(5) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Custom duration in minutes (1–43200)") })
+            }
+            Button(enabled = !busy && token.isNotBlank() && durationMinutes != null,
                 onClick = {
                     scope.launch {
                         busy = true
                         try {
-                            val result = HubApi.createVipRoom(baseUrl, token, roomName, expiryHours.toInt() * 60, null, 20)
+                            val result = HubApi.createVipRoom(baseUrl, token, roomName, durationMinutes!!, null, 20)
                             createdCode = result.optString("roomCode")
                             createdChatId = result.optString("chatId")
                             createdName = result.optString("name", roomName)
-                            status = "Room created. Code ko private taur par share karein."
-                        } catch (e: Exception) { status = e.message ?: "Room create nahi hua." }
+                            createdExpiresAt = result.optString("expiresAt")
+                            status = "Red Room created. Share the one-time code privately."
+                        } catch (e: Exception) { status = e.message ?: "Red Room create nahi hua." }
                         finally { busy = false }
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Create Secret Room") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Create Red Room") }
             if (createdCode.isNotBlank()) {
                 Surface(color = AdvanceChatTheme.ChatBackground, shape = RoundedCornerShape(10.dp)) {
                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("YOUR ONE-TIME ROOM CODE", color = AdvanceChatTheme.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ONE-TIME ROOM CODE", color = AdvanceChatTheme.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(createdCode, color = AdvanceChatTheme.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        Text("Expires: $createdExpiresAt", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { clipboard.setText(AnnotatedString(createdCode)) }) { Text("Copy code") }
-                            TextButton(onClick = { onRoomOpened(createdChatId, createdName) }) { Text("Open room") }
+                            TextButton(onClick = { onRoomOpened(createdChatId, createdName, createdExpiresAt) }) { Text("Open room") }
                         }
                     }
                 }
@@ -227,12 +245,14 @@ internal fun VipRoomAccessCard(
                             val result = HubApi.joinVipRoom(baseUrl, token, roomCode)
                             roomCode = ""
                             val chatId = result.optString("chatId")
-                            status = "VIP room joined."
-                            onRoomOpened(chatId, "Secret VIP Room")
-                        } catch (e: Exception) { status = e.message ?: "Room join nahi hua." }
+                            val name = result.optString("name", "Red Room")
+                            val expiresAt = result.optString("expiresAt")
+                            status = "Red Room joined."
+                            onRoomOpened(chatId, name, expiresAt)
+                        } catch (e: Exception) { status = e.message ?: "Red Room join nahi hua." }
                         finally { busy = false }
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Join Secret Room") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Join Red Room") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (status.isNotBlank()) Text(status, color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
         }
