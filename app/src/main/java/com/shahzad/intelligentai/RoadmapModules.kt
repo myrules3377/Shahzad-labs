@@ -167,7 +167,7 @@ internal fun DecoyWorkspaceScreen(workspaceStyle: String, onExit: () -> Unit) {
 internal fun VipRoomAccessCard(
     baseUrl: String,
     token: String,
-    onRoomOpened: (chatId: String, roomName: String, expiresAt: String) -> Unit
+    onRoomOpened: (chatId: String, roomName: String, expiresAt: String, serverNow: String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -229,7 +229,7 @@ internal fun VipRoomAccessCard(
                         Text("Expires: $createdExpiresAt", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { clipboard.setText(AnnotatedString(createdCode)) }) { Text("Copy code") }
-                            TextButton(onClick = { onRoomOpened(createdChatId, createdName, createdExpiresAt) }) { Text("Open room") }
+                            TextButton(onClick = { onRoomOpened(createdChatId, createdName, createdExpiresAt, result.optString("serverNow")) }) { Text("Open room") }
                         }
                     }
                 }
@@ -248,7 +248,7 @@ internal fun VipRoomAccessCard(
                             val name = result.optString("name", "Red Room")
                             val expiresAt = result.optString("expiresAt")
                             status = "Red Room joined."
-                            onRoomOpened(chatId, name, expiresAt)
+                            onRoomOpened(chatId, name, expiresAt, result.optString("serverNow"))
                         } catch (e: Exception) { status = e.message ?: "Red Room join nahi hua." }
                         finally { busy = false }
                     }
