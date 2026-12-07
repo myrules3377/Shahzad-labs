@@ -235,9 +235,10 @@ function karachiDayKey(date = new Date()) {
 }
 function quotaCategoryFor(path, body) {
   if (path === "/v1/ai/summarize") return "CHAT_SUMMARIZE";
-  if (path === "/v1/ai/tool") return "OTHER_TOOLS";
   const toolNumber = Number(body.toolNumber || 0);
-  if (toolNumber > 0) return [3, 43, 79, 91].includes(toolNumber) ? "CHAT_SUMMARIZE" : "OTHER_TOOLS";
+  if ([3, 43, 79, 91].includes(toolNumber)) return "CHAT_SUMMARIZE";
+  if ([75, 76, 85].includes(toolNumber)) return "MAIN_AI";
+  if (path === "/v1/ai/tool" || toolNumber > 0) return "OTHER_TOOLS";
   const prompt = String(body.prompt || "").toLowerCase();
   if (/\b(summarize|summary|khulasa|condense|short summary)\b/.test(prompt)) return "CHAT_SUMMARIZE";
   return "MAIN_AI";
