@@ -32,6 +32,15 @@ export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
   return url;
 }
 
+export function selectRotatingProviders(providers, offset, maxAttempts = 3) {
+  if (!Array.isArray(providers) || providers.length === 0 ||
+      !Number.isSafeInteger(offset) || offset < 0 ||
+      !Number.isSafeInteger(maxAttempts) || maxAttempts < 1) return [];
+  const count = Math.min(maxAttempts, providers.length);
+  const start = offset % providers.length;
+  return Array.from({ length: count }, (_, index) => providers[(start + index) % providers.length]);
+}
+
 function extractText(data, protocol) {
   if (protocol === "GEMINI") return (data.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("\n").trim();
   return String(data.choices?.[0]?.message?.content || data.output_text || data.response || "").trim();
