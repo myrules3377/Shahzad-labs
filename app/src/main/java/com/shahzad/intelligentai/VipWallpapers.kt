@@ -65,6 +65,7 @@ private suspend fun compressWallpaperImage(context: android.content.Context, uri
         @Suppress("UNREACHABLE_CODE")
         ByteArray(0)
     } finally {
+        if (current !== bitmap) current.recycle()
         bitmap.recycle()
     }
 }
