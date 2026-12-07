@@ -79,10 +79,12 @@ object GeminiClient {
         topic: String,
         answer: String,
         count: Int,
-        language: String
+        language: String,
+        gatewayBaseUrl: String? = null,
+        gatewayToken: String? = null
     ): List<QuizQuestion> = withContext(Dispatchers.IO) {
         require(count in 1..10) { "Quiz count must be between 1 and 10." }
-        if (apiKey.isBlank()) throw IllegalStateException("Text AI key is not configured.")
+        if (apiKey.isBlank() && (gatewayBaseUrl.isNullOrBlank() || gatewayToken.isNullOrBlank())) throw IllegalStateException("Text AI provider is not configured.")
         val languageRule = if (language.equals("Roman Urdu", true)) "Write every question, option and explanation in natural Roman Urdu." else "Use the requested language: $language."
         val quizPrompt = """
 Create exactly $count multiple-choice questions based only on the topic and answer below.
@@ -94,10 +96,15 @@ Topic: $topic
 Verified answer: $answer
 """.trimIndent()
         var last: Exception? = null
-        for (candidate in (listOf(normalizeModelName(primaryModel) ?: DEFAULT_MODEL) +
-            backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct()) {
+        val useGateway = !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()
+        val candidates = (if (useGateway) listOf("server-gateway") else emptyList()) +
+            (if (apiKey.isNotBlank()) (listOf(normalizeModelName(primaryModel) ?: DEFAULT_MODEL) +
+                backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct() else emptyList())
+        for (candidate in candidates) {
             try {
-                val raw = request(apiKey, candidate, quizPrompt)
+                val raw = if (candidate == "server-gateway") {
+                    HubApi.aiChat(gatewayBaseUrl!!, gatewayToken!!, quizPrompt).optString("text")
+                } else request(apiKey, candidate, quizPrompt)
                 val jsonText = Regex("(?s)\\[.*\\]").find(raw)?.value
                     ?: throw IllegalStateException("Quiz provider ne valid JSON return nahi kiya.")
                 val array = JSONArray(jsonText)
