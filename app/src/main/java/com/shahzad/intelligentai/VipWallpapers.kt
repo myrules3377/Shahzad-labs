@@ -46,8 +46,8 @@ private suspend fun compressWallpaperImage(context: android.content.Context, uri
     val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
     var bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         ?: error("Wallpaper image decode nahi hui.")
+    var current = bitmap
     try {
-        var current = bitmap
         while (true) {
             for (quality in listOf(84, 78, 72, 66, 60, 54)) {
                 val output = ByteArrayOutputStream()
