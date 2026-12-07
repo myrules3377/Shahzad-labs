@@ -470,8 +470,11 @@ object HubApi {
         return request(baseUrl, token, "POST", "/v1/ai/chat", body)
     }
 
-    suspend fun aiTool(baseUrl: String, token: String, prompt: String): JSONObject =
-        request(baseUrl, token, "POST", "/v1/ai/tool", JSONObject().put("prompt", prompt))
+    suspend fun aiTool(baseUrl: String, token: String, prompt: String, toolNumber: Int? = null): JSONObject {
+        val body = JSONObject().put("prompt", prompt)
+        toolNumber?.let { body.put("toolNumber", it) }
+        return request(baseUrl, token, "POST", "/v1/ai/tool", body)
+    }
 
     suspend fun aiSummarize(baseUrl: String, token: String, prompt: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/ai/summarize", JSONObject().put("prompt", prompt))
