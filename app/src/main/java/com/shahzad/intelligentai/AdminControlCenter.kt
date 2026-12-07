@@ -256,7 +256,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var clearGeminiKey by remember { mutableStateOf(false) }
     var clearGroqKey by remember { mutableStateOf(false) }
     var geminiModelInput by remember { mutableStateOf("gemini-2.5-flash") }
-    var groqModelInput by remember { mutableStateOf("llama-3.3-70b-versatile") }
+    var groqModelInput by remember { mutableStateOf("openai/gpt-oss-120b") }
     var cloudflareModelInput by remember { mutableStateOf("@cf/meta/llama-3.3-70b-instruct-fp8-fast") }
     val uriHandler = LocalUriHandler.current
     var moderationVipId by remember { mutableStateOf("") }
@@ -291,7 +291,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     .getOrElse { JSONObject().put("error", it.message ?: "AI provider status unavailable") }
                 val providerRows = aiProviderStatus.optJSONObject("providers") ?: JSONObject()
                 geminiModelInput = providerRows.optJSONObject("gemini")?.optString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
-                groqModelInput = providerRows.optJSONObject("groq")?.optString("model", "llama-3.3-70b-versatile") ?: "llama-3.3-70b-versatile"
+                groqModelInput = providerRows.optJSONObject("groq")?.optString("model", "openai/gpt-oss-120b") ?: "openai/gpt-oss-120b"
                 cloudflareModelInput = providerRows.optJSONObject("cloudflare")?.optString("model", "@cf/meta/llama-3.3-70b-instruct-fp8-fast") ?: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
                 val sharedUi = HubApi.adminUiConfig(baseUrl, token)
                 uiPreset = sharedUi.optString("preset", "royal_emerald")
