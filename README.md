@@ -22,7 +22,7 @@
 ## Important security notes
 
 - Existing client-encrypted messages remain encrypted. Envelope version 1 is treated as the legacy format; the Worker records envelope version metadata and accepts the supported version markers.
-- Admin inspection is read-only and audited, but E2EE means the Admin sees metadata and ciphertext references, not decrypted message or attachment contents.
+- Admin review is disclosed in Advance Chat policy consent version 4. For messages encrypted after the Admin public key is registered, the authorized Admin device can decrypt eligible content locally; the Worker never receives the Admin private key or plaintext. Message-list reads and attachment downloads are audited. Older messages without an Admin-wrapped key remain unavailable. Soft-deleted message envelopes remain available to the Admin history view while retained in the database/archive.
 - Rooted or modified Android devices can weaken local storage and screen-capture protections.
 - A GitHub commit does not deploy the Worker or apply D1 migrations automatically.
 
