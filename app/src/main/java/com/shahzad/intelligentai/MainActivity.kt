@@ -172,9 +172,11 @@ private fun ShahzadApp(
             val selectedKey = "vip_wallpaper_selected_${active.userId}"
             if (vault.get(overrideKey) == null && vault.get("vip_wallpaper_user_override") == "true") {
                 vault.put(overrideKey, "true")
+                vault.get("vip_wallpaper_selected")?.takeIf { it.isNotBlank() }?.let { vault.put(selectedKey, it) }
+                vault.put("vip_wallpaper_user_override", "migrated")
             }
             val savedSelection = vault.get(selectedKey)
-            if (!savedSelection.isNullOrBlank()) wallpaperId = savedSelection
+            wallpaperId = savedSelection?.takeIf { it.isNotBlank() } ?: "ocean"
             if (vault.get(overrideKey) != "true") {
                 runCatching { HubApi.wallpaperCatalog(backendUrl, token) }
                     .onSuccess { catalog ->
