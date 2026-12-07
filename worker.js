@@ -267,9 +267,12 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
 
   const hostAllowlist = String(env.PROVIDER_HOST_ALLOWLIST || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
   const providerResult = await db.prepare(
-    "SELECT p.provider_id AS providerId,p.display_name AS displayName,p.endpoint_url AS endpointUrl,p.model_name AS modelName,p.protocol,p.encrypted_api_key AS encryptedApiKey,p.daily_request_capacity AS requestCapacity,p.daily_token_capacity AS tokenCapacity,p.priority,h.status AS healthStatus,h.consecutive_failures AS failures,h.cooldown_until AS cooldownUntil FROM adaptive_provider_registry p LEFT JOIN adaptive_provider_health h ON h.provider_id=p.provider_id WHERE p.enabled=1 AND p.daily_request_capacity>0 AND p.encrypted_api_key IS NOT NULL AND (h.cooldown_until IS NULL OR h.cooldown_until<=CURRENT_TIMESTAMP) ORDER BY p.priority ASC,p.provider_id ASC LIMIT 5"
+    "SELECT p.provider_id AS providerId,p.display_name AS displayName,p.endpoint_url AS endpointUrl,p.model_name AS modelName,p.protocol,p.encrypted_api_key AS encryptedApiKey,p.daily_request_capacity AS requestCapacity,p.daily_token_capacity AS tokenCapacity,p.priority,h.status AS healthStatus,h.consecutive_failures AS failures,h.last_latency_ms AS lastLatencyMs,h.cooldown_until AS cooldownUntil FROM adaptive_provider_registry p LEFT JOIN adaptive_provider_health h ON h.provider_id=p.provider_id WHERE p.enabled=1 AND p.daily_request_capacity>0 AND p.encrypted_api_key IS NOT NULL AND (h.cooldown_until IS NULL OR h.cooldown_until<=CURRENT_TIMESTAMP) ORDER BY p.priority ASC,COALESCE(h.consecutive_failures,0) ASC,COALESCE(h.last_latency_ms,999999) ASC,p.provider_id ASC"
   ).all();
-  const providers = providerResult.results || [];
+  const providers = (providerResult.results || []).filter(provider => {
+    try { validateProviderEndpoint(provider.endpointUrl, provider.protocol, hostAllowlist); return true; }
+    catch { return false; }
+  });
   if (!providers.length) fail("No enabled, healthy AI provider is configured in Admin.", 503);
 
   const totalCapacity = providers.reduce((sum, provider) => sum + Number(provider.requestCapacity || 0), 0);
@@ -299,8 +302,15 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
     ).bind(dayKey, user.sub).run();
   }
 
+  const rotation = await quotaCoordinatorCall(env, dayKey, { op: "next-provider-offset", dayKey });
+  if (!Number.isSafeInteger(rotation.offset) || rotation.offset < 0) {
+    await quotaCoordinatorCall(env, dayKey, { op: "release-user", requestId });
+    fail("Provider rotation could not be coordinated safely.", 503);
+  }
+  const startIndex = rotation.offset % providers.length;
+  const selectedProviders = Array.from({ length: Math.min(3, providers.length) }, (_, index) => providers[(startIndex + index) % providers.length]);
   const estimatedTokens = Math.min(10000000, Math.ceil(prompt.length / 2) + 4096);
-  for (const provider of providers.slice(0, 3)) {
+  for (const provider of selectedProviders) {
     let reserved = false;
     const started = Date.now();
     try {
