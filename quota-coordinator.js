@@ -49,7 +49,7 @@ export class QuotaCoordinator {
     if (!SAFE_ID.test(requestId)) return response({ error: "Invalid request ID" }, 400);
     const hardCap = HARD_CAPS[category];
     const overrideEnabled = body.overrideEnabled === true;
-    const overrideLimit = validPositiveInt(body.overrideLimit, hardCap) ? body.overrideLimit : hardCap;
+    const overrideLimit = Number.isSafeInteger(body.overrideLimit) && body.overrideLimit >= 0 && body.overrideLimit <= hardCap ? body.overrideLimit : 0;
     const equalShare = Math.floor(totalCapacity / activeUsers);
     const effectiveLimit = Math.min(hardCap, overrideEnabled ? overrideLimit : equalShare);
     const usageKey = "u:" + dayKey + ":" + userId + ":" + category;
