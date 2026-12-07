@@ -126,7 +126,7 @@ object InternetAssistant {
     }
 
     fun appGuide(): String = """
-Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain. Iska maqsad study, writing, code, media, visual aur workflow madad ko ek jagah rakhna hai. Ismein 6 sections aur 80 tool entries hain:
+Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain. Iska maqsad study, writing, code, media, visual aur workflow madad ko ek jagah rakhna hai. Ismein 6 sections aur 104 tool entries hain:
 1. Study & Writing (1–10)
 2. Code & Change History (11–20)
 3. Media (21–30)
@@ -134,7 +134,7 @@ Shahzad premium ek Android smart-workspace app hai. Is app ke owner Shahzad hain
 5. Developer & Workflow (41–50)
 6. Library, Research & Deep Analysis (51–80), jisme private saved study files, PDF chunk lookup, research planning aur AI-assisted analysis shamil hain.
 
-SmartToolRouter relevant tool suggest karta hai aur manual selection bhi available hai. Gemini key save ho to supported AI requests chalti hain; AI unavailable ho to eligible public questions ke liye public web fallback try hota hai. Kuch tools ke adapters abhi pending ho sakte hain; status ko Active tabhi samjhein jab service verify ho.
+SmartToolRouter relevant tool suggest karta hai aur manual selection bhi available hai. Admin-managed AI providers configure hon to text requests secure Worker gateway se Gemini → Groq → Cloudflare Workers AI fallback use karti hain. Image/file analysis ke liye supported local Gemini configuration abhi bhi use ho sakti hai; keys ko APK mein hard-code nahi kiya jata. Kuch tools ke adapters abhi pending ho sakte hain; status ko Active tabhi samjhein jab service verify ho.
     """.trimIndent()
 
     private fun get(address: String): String {
@@ -156,6 +156,6 @@ SmartToolRouter relevant tool suggest karta hai aur manual selection bhi availab
                 // No long retry loop: caller moves to the next source or local knowledge.
             }
         }
-        throw IllegalStateException("Public internet source unavailable after retries: ${last?.message ?: "network error"}")
+        throw IllegalStateException("Public internet source unavailable: ${last?.message ?: "network error"}")
     }
 }
