@@ -289,8 +289,54 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+
+  if(path==="/v1/policy" && method==="GET") {
+    let published={}; try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    return json({version:Number(published.version || 1),publishedAt:published.publishedAt || null,pages:Array.isArray(published.pages)?published.pages:[]});
+  }
+  if(path==="/v1/policy/accept" && method==="POST") {
+    const b=await bodyJson(req), version=Number(b.version);
+    const published=JSON.parse((await setting(db,"policy_published")) || "{}");
+    if(!Number.isInteger(version) || version!==Number(published.version || 1)) fail("Policy version changed. Please review the latest policy.",409);
+    await putSetting(db,"policy_acceptance:"+user.sub,JSON.stringify({version,acceptedAt:new Date().toISOString()}));
+    return json({accepted:true,version});
+  }
+  if(path==="/v1/admin/policy" && method==="GET") {
+    adminOnly();
+    let draft={},published={};
+    try { draft=JSON.parse((await setting(db,"policy_draft")) || "{}"); } catch {}
+    try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    return json({draft,published});
+  }
+  if(path==="/v1/admin/policy" && method==="PATCH") {
+    adminOnly();
+    const b=await bodyJson(req), pages=Array.isArray(b.pages)?b.pages:[];
+    if(pages.length<1 || pages.length>100) fail("Policy must contain between 1 and 100 pages.",400);
+    const clean=[], ids=new Set(); let total=0;
+    for(let i=0;i<pages.length;i++) {
+      const p=pages[i] || {}, id=String(p.id || "page-"+(i+1)).slice(0,80);
+      const title=String(p.title || "").trim().slice(0,160), content=String(p.content || "").trim();
+      if(!title || !content || content.length>30000 || ids.has(id)) fail("Every policy page needs a unique ID, title and content (maximum 30,000 characters per page).",400);
+      ids.add(id); total+=title.length+content.length; clean.push({id,title,content,order:i+1});
+    }
+    if(total>250000) fail("Policy draft is too large (maximum 250,000 characters).",413);
+    const draft={pages:clean,updatedAt:new Date().toISOString(),updatedBy:user.sub};
+    await putSetting(db,"policy_draft",JSON.stringify(draft));
+    await audit(db,user.sub,"policy_draft_saved",null,"Privacy policy draft autosaved","admin-policy");
+    return json({saved:true,draft});
+  }
+  if(path==="/v1/admin/policy/publish" && method==="POST") {
+    adminOnly();
+    let draft={}; try { draft=JSON.parse((await setting(db,"policy_draft")) || "{}"); } catch {}
+    if(!Array.isArray(draft.pages) || !draft.pages.length) fail("Save at least one policy page before publishing.",400);
+    let previous={}; try { previous=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    const published={version:Number(previous.version || 0)+1,publishedAt:new Date().toISOString(),pages:draft.pages};
+    await putSetting(db,"policy_published",JSON.stringify(published));
+    await audit(db,user.sub,"policy_published",null,"Privacy policy version "+published.version+" published","admin-policy");
+    return json({published:true,policy:published});
+  }
   if(path==="/v1/ui-config" && method==="GET") {
-    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:true};
     const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     let stored={}; try { stored=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
@@ -305,7 +351,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/ui-config" && method==="GET") {
     adminOnly();
     let uiConfig={}; try { uiConfig=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
-    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true};
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:true};
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     return json({uiConfig:{...defaults,...uiConfig,genderPresets:{...defaultGenderPresets,...(uiConfig.genderPresets || {})}}});
   }
@@ -316,7 +362,7 @@ async function handle(req,env) {
     const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     const currentMap=current.genderPresets && typeof current.genderPresets==="object" ? current.genderPresets : {};
-    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,...current,
+    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:true,...current,
       genderPresets:{...defaultGenderPresets,...currentMap}};
     if(typeof b.preset==="string" && validPresets.includes(b.preset)) next.preset=b.preset;
     if(b.genderPresets && typeof b.genderPresets==="object" && !Array.isArray(b.genderPresets)) {
@@ -328,7 +374,7 @@ async function handle(req,env) {
     if(Number.isFinite(Number(b.bubbleRadius))) next.bubbleRadius=Math.max(10,Math.min(28,Math.round(Number(b.bubbleRadius))));
     if(Number.isFinite(Number(b.messageSpacing))) next.messageSpacing=Math.max(2,Math.min(16,Math.round(Number(b.messageSpacing))));
     if(Number.isFinite(Number(b.iconVerticalOffset))) next.iconVerticalOffset=Math.max(-12,Math.min(12,Math.round(Number(b.iconVerticalOffset))));
-    for(const key of ["showSenderName","showTimestamps","showDeliveryStatus"]) if(typeof b[key]==="boolean") next[key]=b[key];
+    for(const key of ["showSenderName","showTimestamps","showDeliveryStatus","screenshotProtectionEnabled"]) if(typeof b[key]==="boolean") next[key]=b[key];
     await putSetting(db,"admin_ui_config",JSON.stringify(next));
     await audit(db,user.sub,"admin_ui_config_updated",null,"Shared chat appearance and gender defaults updated","admin-ui");
     return json({saved:true,uiConfig:next});
@@ -431,9 +477,11 @@ async function handle(req,env) {
   }
   if(path==="/v1/vip-rooms" && method==="POST") {
     const b=await bodyJson(req);
-    const durationMinutes=Math.max(1,Math.min(43200,Number(b.durationMinutes || Number(b.expiryHours || 6)*60)));
+    const requestedDuration=Number(b.durationMinutes);
+    if(!Number.isInteger(requestedDuration) || requestedDuration<1 || requestedDuration>43200) fail("Select a Red Room expiry duration (30m, 1h, 2h, 20h or a custom duration up to 30 days).",400);
+    const durationMinutes=requestedDuration;
     const maxMembers=Math.max(2,Math.min(20,Number(b.maxMembers || 20)));
-    const name=String(b.name || "Secret Room").trim().slice(0,48) || "Secret Room";
+    const name=String(b.name || "Red Room").trim().slice(0,48) || "Red Room";
     const startsAt=b.startsAt ? new Date(b.startsAt) : new Date();
     if(!Number.isFinite(startsAt.getTime()) || startsAt.getTime()<Date.now()-60000 || startsAt.getTime()>Date.now()+90*86400000) fail("Room start time must be now or within the next 90 days.",400);
     const expiresAt=new Date(startsAt.getTime()+durationMinutes*60000).toISOString();
@@ -448,7 +496,7 @@ async function handle(req,env) {
       db.prepare("INSERT INTO vip_rooms(room_id,chat_id,created_by,code_hash,starts_at,expires_at,max_members) VALUES(?,?,?,?,?,?,?)").bind(roomId,chatId,user.sub,codeHash,startsAt.toISOString(),expiresAt,maxMembers),
       db.prepare("INSERT INTO vip_room_members(room_id,user_id) VALUES(?,?)").bind(roomId,user.sub)
     ]);
-    await audit(db,user.sub,"secret_room_created",roomId,"Temporary Secret Room created with scheduled start and expiry","secret-rooms");
+    await audit(db,user.sub,"secret_room_created",roomId,"Temporary Red Room created with scheduled start and expiry","red-rooms");
     return json({roomId,chatId,roomCode:code,startsAt:startsAt.toISOString(),expiresAt,durationMinutes,maxMembers,name},201);
   }
   if(path==="/v1/vip-rooms/join" && method==="POST") {
@@ -471,7 +519,7 @@ async function handle(req,env) {
     return json({joined:true,...room});
   }
   if(path==="/v1/vip-rooms" && method==="GET") {
-    const rows=await db.prepare("SELECT r.room_id AS roomId,r.chat_id AS chatId,r.created_by AS createdBy,r.starts_at AS startsAt,r.expires_at AS expiresAt,COALESCE(m.display_name,'Secret Room') AS name,(SELECT COUNT(*) FROM vip_room_members x WHERE x.room_id=r.room_id) AS memberCount FROM vip_rooms r JOIN vip_room_members mine ON mine.room_id=r.room_id AND mine.user_id=? LEFT JOIN chat_metadata m ON m.chat_id=r.chat_id WHERE datetime(r.expires_at)>CURRENT_TIMESTAMP ORDER BY r.created_at DESC").bind(user.sub).all();
+    const rows=await db.prepare("SELECT r.room_id AS roomId,r.chat_id AS chatId,r.created_by AS createdBy,r.starts_at AS startsAt,r.expires_at AS expiresAt,COALESCE(m.display_name,'Red Room') AS name,(SELECT COUNT(*) FROM vip_room_members x WHERE x.room_id=r.room_id) AS memberCount FROM vip_rooms r JOIN vip_room_members mine ON mine.room_id=r.room_id AND mine.user_id=? LEFT JOIN chat_metadata m ON m.chat_id=r.chat_id WHERE datetime(r.expires_at)>CURRENT_TIMESTAMP ORDER BY r.created_at DESC").bind(user.sub).all();
     return json({rooms:rows.results || []});
   }
   if(path==="/v1/devices/push-token" && method==="POST") {
@@ -901,8 +949,8 @@ async function handle(req,env) {
   if(m && method==="GET") {
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
     const vipRoomExpiry=await db.prepare("SELECT starts_at AS startsAt,expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
-    if(vipRoomExpiry && Date.parse(vipRoomExpiry.startsAt)>Date.now()) fail("Secret Room has not started yet.",425);
-    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Secret Room has expired.",410);
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.startsAt)>Date.now()) fail("Red Room has not started yet.",425);
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Red Room has expired.",410);
     const incoming=await db.prepare("SELECT message_id AS messageId,author_id AS authorId FROM messages WHERE chat_id=? AND author_id<>? AND deleted_at IS NULL").bind(chatId,user.sub).all();
     const incomingRows=incoming.results || [];
     const deliveryResults=incomingRows.length ? await db.batch(incomingRows.map(item =>
@@ -928,8 +976,9 @@ async function handle(req,env) {
     if(user.role==="ADMIN" || user.sub==="admin") fail("Administrator accounts are read-only and cannot send messages as users.",403);
     await requireFeature("chat_messages");
     const chatId=decodeURIComponent(m[1]); if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
-    const vipRoomExpiry=await db.prepare("SELECT expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
-    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Temporary VIP room has expired.",410);
+    const vipRoomExpiry=await db.prepare("SELECT starts_at AS startsAt,expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.startsAt)>Date.now()) fail("Red Room has not started yet.",425);
+    if(vipRoomExpiry && Date.parse(vipRoomExpiry.expiresAt)<=Date.now()) fail("Red Room has expired.",410);
     const chatSize=await db.prepare("SELECT COUNT(*) AS memberCount FROM chat_members WHERE chat_id=?").bind(chatId).first();
     if(Number(chatSize?.memberCount || 0)<=2) {
       const blocked=await db.prepare("SELECT 1 AS yes FROM blocked_users WHERE (blocker_id=? AND blocked_user_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) OR (blocked_user_id=? AND blocker_id IN (SELECT user_id FROM chat_members WHERE chat_id=? AND user_id<>?)) LIMIT 1").bind(user.sub,chatId,user.sub,user.sub,chatId,user.sub).first();
