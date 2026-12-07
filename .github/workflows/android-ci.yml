@@ -1,6 +1,9 @@
 name: Android CI
 
 on:
+  push:
+    branches:
+      - fix/admin-policy-redroom-screenshot
   workflow_dispatch:
 
 concurrency:
