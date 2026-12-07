@@ -127,6 +127,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var showSenderName by remember { mutableStateOf(true) }
     var showTimestamps by remember { mutableStateOf(true) }
     var showDeliveryStatus by remember { mutableStateOf(true) }
+    var screenshotProtectionEnabled by remember { mutableStateOf(true) }
     var driveStatus by remember { mutableStateOf(JSONObject()) }
     val uriHandler = LocalUriHandler.current
     var moderationVipId by remember { mutableStateOf("") }
@@ -170,6 +171,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 showSenderName = sharedUi.optBoolean("showSenderName", true)
                 showTimestamps = sharedUi.optBoolean("showTimestamps", true)
                 showDeliveryStatus = sharedUi.optBoolean("showDeliveryStatus", true)
+                screenshotProtectionEnabled = sharedUi.optBoolean("screenshotProtectionEnabled", true)
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Admin settings load nahi huin."
@@ -261,7 +263,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             .put("Prefer not to say", undisclosedGenderPreset))
                         .put("bubbleRadius", bubbleRadius.toInt())
                          .put("messageSpacing", messageSpacing.toInt()).put("iconVerticalOffset", iconVerticalOffset.toInt()).put("showSenderName", showSenderName)
-                        .put("showTimestamps", showTimestamps).put("showDeliveryStatus", showDeliveryStatus))
+                        .put("showTimestamps", showTimestamps).put("showDeliveryStatus", showDeliveryStatus)
+                        .put("screenshotProtectionEnabled", screenshotProtectionEnabled))
                 notice = if (result.optBoolean("saved")) "Live UI settings D1 mein sync ho gayin." else "UI settings save confirm nahi hui."
                 error = ""
             } catch (e: Exception) { error = e.message ?: "UI settings save nahi huin." }
@@ -490,6 +493,17 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Text("ADMIN LIVE UI & THEME CONTROL", Modifier.onGloballyPositioned { sectionOffsets["ui"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Shared controls Worker/D1 mein save hotay hain. Clients config refresh par apply karte hain.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Red Room screenshot protection", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(if (screenshotProtectionEnabled) "ON • Android FLAG_SECURE enabled in Red Room" else "OFF • screenshots and screen recording may be allowed",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = screenshotProtectionEnabled, onCheckedChange = {
+                    screenshotProtectionEnabled = it
+                    saveUiConfig()
+                })
+            }
             val availablePresets = listOf("royal_emerald" to "Royal Emerald", "midnight_blue" to "Midnight Blue",
                 "champagne" to "Champagne Gold", "light_pearl" to "Light Pearl")
             Text("SIGNUP GENDER DEFAULTS • Admin har category ka preset choose kar sakta hai. Users apni theme override kar sakte hain.",
