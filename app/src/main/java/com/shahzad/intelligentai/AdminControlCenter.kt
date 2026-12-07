@@ -695,7 +695,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Red Room screenshot protection", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    Text(if (screenshotProtectionEnabled) "ON • Android FLAG_SECURE enabled in Red Room" else "OFF • screenshots and screen recording may be allowed",
+                    Text(if (screenshotProtectionEnabled) "ON • Android FLAG_SECURE enabled app-wide" else "OFF • screenshots and screen recording may be allowed",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = screenshotProtectionEnabled, onCheckedChange = {
