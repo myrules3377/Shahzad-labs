@@ -38,8 +38,9 @@ data class VipWallpaper(val id: String, val title: String, val colors: List<Colo
 
 private suspend fun compressWallpaperImage(context: android.content.Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val boundsStream = context.contentResolver.openInputStream(uri)
         ?: error("Wallpaper file open nahi hui.")
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file valid image nahi hai." }
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1800) sample *= 2
