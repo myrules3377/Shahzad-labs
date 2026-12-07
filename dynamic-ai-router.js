@@ -7,7 +7,9 @@ const BLOCKED_HOSTS = new Set(["localhost","metadata.google.internal","metadata"
 export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
   let url;
   try { url = new URL(String(raw || "")); } catch { throw new Error("PROVIDER_ENDPOINT_INVALID"); }
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const rawHost = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const hasTrailingDot = rawHost.endsWith(".");
+  const host = rawHost.replace(/\.$/, "");
   const mode = String(protocol || "").toUpperCase();
   const blockedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example", ".onion", ".arpa", ".lan", ".home"];
   const isIpLiteral = host.includes(":") || /^\d+(?:\.\d+){0,3}$/.test(host);
@@ -17,7 +19,7 @@ export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
     /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
   );
   const blocked = BLOCKED_HOSTS.has(host) || blockedSuffixes.some(s => host.endsWith(s)) ||
-    PRIVATE_V4.some(re => re.test(host)) || host.endsWith(".") ||
+    PRIVATE_V4.some(re => re.test(host)) || hasTrailingDot ||
     labels[labels.length - 1]?.length < 2;
   const approvedHosts = allowedHosts.map(value => String(value).toLowerCase().replace(/\.$/, ""));
   const protocolHostAllowed =
