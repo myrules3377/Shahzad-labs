@@ -47,14 +47,19 @@ object GeminiClient {
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
         if (attachmentBytes == null && !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
-            val response = when {
-                toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
-                toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt)
-                else -> HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt)
+            try {
+                val response = when {
+                    toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                    toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                    else -> HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                }
+                val answer = response.optString("text").trim()
+                if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
+                return@withContext answer
+            } catch (failure: HubApiException) {
+                if (failure.quotaEnforced || !failure.localFallbackAllowed) throw failure
+                // Legacy mode explicitly permits the existing local-key fallback.
             }
-            val answer = response.optString("text").trim()
-            if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
-            return@withContext answer
         }
         if (apiKey.isNotBlank()) {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
@@ -125,7 +130,10 @@ Verified answer: $answer
                     throw IllegalStateException("Quiz mein $count mukammal sawalat nahi mile.")
                 }
                 return@withContext parsed
-            } catch (e: Exception) { last = e; if (candidate == "server-gateway") break }
+            } catch (e: Exception) {
+                last = e
+                if (candidate == "server-gateway" && (e !is HubApiException || e.quotaEnforced || !e.localFallbackAllowed)) break
+            }
         }
         throw IllegalStateException(last?.message ?: "Quiz provider filhal dastiyab nahi.")
     }
