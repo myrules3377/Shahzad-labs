@@ -138,6 +138,7 @@ fun VipWallpaperPickerScreen(
     isAdmin: Boolean,
     vault: SecureVault,
     token: String,
+    onUseAdminDefault: () -> Unit = {},
     onSelect: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -147,11 +148,15 @@ fun VipWallpaperPickerScreen(
     var pendingWallpaperUri by remember { mutableStateOf<Uri?>(null) }
     var globalEnabled by remember(enabled) { mutableStateOf(enabled) }
     var sharedWallpapers by remember { mutableStateOf(JSONArray()) }
+    var globalDefaultWallpaperId by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
     val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
     LaunchedEffect(baseUrl, token, refresh) {
-        runCatching { HubApi.wallpapers(baseUrl, token) }
-            .onSuccess { sharedWallpapers = it }
+        runCatching { HubApi.wallpaperCatalog(baseUrl, token) }
+            .onSuccess {
+                sharedWallpapers = it.optJSONArray("wallpapers") ?: JSONArray()
+                globalDefaultWallpaperId = it.optString("defaultWallpaperId")
+            }
             .onFailure { Toast.makeText(context, "Shared wallpapers load nahi huay: ${it.message}", Toast.LENGTH_LONG).show() }
     }
     val custom = remember(refresh) {
@@ -169,6 +174,14 @@ fun VipWallpaperPickerScreen(
             Text("VIP WALLPAPERS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(if (globalEnabled) "Wallpaper select karein; change poore app mein foran apply hoga." else "Administrator ne wallpapers feature OFF kiya hua hai.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (globalDefaultWallpaperId.startsWith("shared_")) {
+                Text("Admin global default is available to all users.", fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(enabled = globalEnabled, onClick = {
+                    onSelect(globalDefaultWallpaperId)
+                    onUseAdminDefault()
+                }, modifier = Modifier.fillMaxWidth()) { Text("Use Admin global wallpaper") }
+            }
             if (isAdmin) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Wallpapers enabled", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
@@ -235,7 +248,13 @@ fun VipWallpaperPickerScreen(
                         modifier = Modifier.size(112.dp, 72.dp), contentScale = ContentScale.Crop)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(wallpaper.optString("title"), fontWeight = FontWeight.Bold)
-                        Text(if (selectedId == id) "Currently selected • Shared" else "Shared with all users",
+                        Text(
+                            when {
+                                selectedId == id && globalDefaultWallpaperId == id -> "Selected • Admin global default"
+                                selectedId == id -> "Currently selected • Shared"
+                                globalDefaultWallpaperId == id -> "Admin global default • Shared with all users"
+                                else -> "Shared with all users"
+                            },
                             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (selectedId == id) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
