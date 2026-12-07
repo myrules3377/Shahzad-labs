@@ -50,8 +50,9 @@ private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vau
                 "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
             }.getOrElse { "[Media unavailable: encrypted attachment could not be decrypted with the Admin key.]" }
         } else plain
+        val deletedLabel = row.optString("deletedAt").takeIf { it.isNotBlank() && it != "null" }?.let { " • Deleted: $it" }.orEmpty()
         val metadata = "Chat ID: " + row.optString("chatId") + " • Sender VIP ID: " + row.optString("senderVipId") +
-            " • Receiver VIP ID: " + receiverText + " • " + time
+            " • Receiver VIP ID: " + receiverText + " • " + time + deletedLabel
         decoded += metadata to display
         }
         page++
