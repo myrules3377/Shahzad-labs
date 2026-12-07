@@ -8,7 +8,7 @@ Phase 2 adds the atomic quota admission component and provider-routing contract.
 - `CHAT_SUMMARIZE`: hard ceiling 16 requests/user/day.
 - `OTHER_TOOLS`: hard ceiling 20 requests/user/day.
 - Dynamic equal share per category is `min(hard ceiling, floor(C / U))`, where C is the configured eligible provider request capacity and U is the count of distinct authenticated users active in `Asia/Karachi` on that day.
-- A special-user override is explicit and reversible. ON uses the user's configured category allowance, still bounded by the category hard ceiling and real provider capacity. OFF restores the normal equal-share rule. It never means unlimited.
+- A special-user quota-cap toggle is explicit and reversible. ON enforces the normal dynamic equal-share rule. OFF bypasses that user's equal-share cap and uses the configured per-category allowance, still bounded by the category hard ceiling and real provider capacity. Turning it back ON restores normal equal-share allocation. OFF never means unlimited.
 - Provider request capacity is reserved separately from the user allowance. Provider retries must not consume another logical user request; provider attempts remain separately metered.
 - The Durable Object is the atomic admission gate; D1 remains the reporting/audit ledger. The DO is addressed by the Pakistan-local day key so all reservations for a day share one serialization point.
 
