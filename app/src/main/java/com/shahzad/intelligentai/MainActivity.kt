@@ -539,7 +539,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             quizError = ""
             val count = if (Regex("(?i)\\b(?:10|ten)\\s*(?:mcqs?|multiple.choice|questions?)\\b").containsMatchIn(lastSubmittedPrompt)) 10 else 1
             val key = vault.get("agent_key").orEmpty()
-            if (key.isBlank()) {
+            if (key.isBlank() && chatAccessToken.isNullOrBlank()) {
                 quizError = "Related MCQ filhal tayar nahi ho saka. Asal jawab upar mojood hai."
             } else {
                 runCatching {
@@ -550,7 +550,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         lastSubmittedPrompt,
                         ChatAnswerSanitizer.clean(reply),
                         count,
-                        LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" }
+                        LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" },
+                        gatewayBaseUrl = serverUrl,
+                        gatewayToken = chatAccessToken
                     )
                 }.onSuccess { quizQuestions = it }
                     .onFailure { quizError = "Related MCQ filhal tayar nahi ho saka. Asal jawab upar mojood hai." }
