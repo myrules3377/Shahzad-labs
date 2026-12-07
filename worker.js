@@ -294,6 +294,12 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+  const assertRoomActive=async chatId=>{
+    const room=await db.prepare("SELECT starts_at AS startsAt,expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
+    if(!room) return;
+    if(Date.parse(room.startsAt)>Date.now()) fail("Red Room has not started yet.",425);
+    if(Date.parse(room.expiresAt)<=Date.now()) fail("Red Room has expired.",410);
+  };
 
   if(path==="/v1/policy/accept" && method==="POST") {
     const b=await bodyJson(req), version=Number(b.version);
@@ -865,6 +871,7 @@ async function handle(req,env) {
     const messageId=decodeURIComponent(m[1]);
     const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(messageId).first();
     if(!row || !(await isMember(db,row.chatId,user.sub))) fail("Message not found.",404);
+    await assertRoomActive(row.chatId);
     if(row.authorId===user.sub) fail("Sender cannot acknowledge their own message.",400);
     await db.prepare("INSERT INTO message_user_states(message_id,user_id,delivered_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(message_id,user_id) DO UPDATE SET delivered_at=COALESCE(delivered_at,CURRENT_TIMESTAMP) WHERE message_user_states.delivered_at IS NULL").bind(messageId,user.sub).run();
     await emit(db,[row.authorId],{type:"message_delivered",chatId:row.chatId,messageId,recipientId:user.sub});
@@ -874,6 +881,7 @@ async function handle(req,env) {
     const b=await bodyJson(req), messageId=String(b.messageId || "");
     const row=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId FROM messages WHERE message_id=?").bind(messageId).first();
     if(!row || !(await isMember(db,row.chatId,user.sub))) fail("Message not found.",404);
+    await assertRoomActive(row.chatId);
     if(Object.prototype.hasOwnProperty.call(b,"starred")) {
       await requireFeature("chat_star");
       await db.prepare("INSERT INTO message_user_states(message_id,user_id,starred) VALUES(?,?,?) ON CONFLICT(message_id,user_id) DO UPDATE SET starred=excluded.starred").bind(messageId,user.sub,b.starred?1:0).run();
@@ -1016,7 +1024,7 @@ async function handle(req,env) {
   if(m && method==="PATCH") {
     await requireFeature("chat_messages");
     const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT message_id,chat_id,author_id FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
-    if(!row) fail("Message not found.",404); if(row.author_id!==user.sub) fail("Only the message author can edit it.",403);
+    if(!row) fail("Message not found.",404); await assertRoomActive(row.chat_id); if(row.author_id!==user.sub) fail("Only the message author can edit it.",403);
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys) fail("Encrypted payload envelope is incomplete.",400);
     const envelopeVersion=Number(envelope.version || b.envelopeVersion || 1);
@@ -1029,7 +1037,7 @@ async function handle(req,env) {
   if(m && method==="DELETE") {
     await requireFeature("chat_messages");
     const id=decodeURIComponent(m[1]), row=await db.prepare("SELECT message_id,chat_id,author_id,envelope_json,drive_file_id,message_type,created_at,edited_at FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
-    if(!row) fail("Message not found.",404); if(row.author_id!==user.sub) fail("Only the message author can delete it.",403);
+    if(!row) fail("Message not found.",404); await assertRoomActive(row.chat_id); if(row.author_id!==user.sub) fail("Only the message author can delete it.",403);
     await db.prepare("INSERT INTO safety_archive(archive_id,entity_type,entity_id,user_id,drive_file_id,payload_json,created_at,expires_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP,datetime('now','+3 years'))").bind(randomId(),"message",id,user.sub,row.drive_file_id,JSON.stringify(row)).run();
     await db.prepare("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE message_id=?").bind(id).run();
     await emit(db,await chatMembers(db,row.chat_id),{type:"message_deleted",chatId:row.chat_id,messageId:id});
@@ -1042,6 +1050,7 @@ async function handle(req,env) {
     if(!["thumbs_up","thumbs_down","comment"].includes(reaction)) fail("Unsupported reaction.",400);
     const row=await db.prepare("SELECT chat_id FROM messages WHERE message_id=? AND deleted_at IS NULL").bind(id).first();
     if(!row || !(await isMember(db,row.chat_id,user.sub))) fail("Message not found.",404);
+    await assertRoomActive(row.chat_id);
     let comment=null;
     if(reaction==="comment") {
       const e=b.commentEnvelope;
