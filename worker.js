@@ -310,6 +310,112 @@ async function handle(req,env) {
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+  const getAiProviderKey = async provider => {
+    const packed=await setting(db,"ai_key_"+provider+"_enc");
+    return packed ? await decryptSecret(packed,env) : "";
+  };
+  if(path==="/v1/admin/ai/providers" && method==="GET") {
+    adminOnly();
+    const gemini=await getAiProviderKey("gemini"), groq=await getAiProviderKey("groq");
+    const orderRaw=await setting(db,"ai_provider_order");
+    let order=["gemini","groq","cloudflare"];
+    try { const parsed=JSON.parse(orderRaw || "[]"); if(Array.isArray(parsed) && parsed.length===3 && new Set(parsed).size===3 && parsed.every(x=>["gemini","groq","cloudflare"].includes(x))) order=parsed; } catch {}
+    return json({
+      providers:{
+        gemini:{configured:!!gemini,model:await setting(db,"ai_model_gemini") || "gemini-2.5-flash"},
+        groq:{configured:!!groq,model:await setting(db,"ai_model_groq") || "llama-3.3-70b-versatile"},
+        cloudflare:{configured:typeof env.AI?.run==="function",model:await setting(db,"ai_model_cloudflare") || "@cf/meta/llama-3.3-70b-instruct-fp8-fast"}
+      },
+      order,
+      keyStorage:"AES-GCM encrypted in D1 using the Worker-only DRIVE_TOKEN_ENCRYPTION_KEY. Keys are never returned."
+    });
+  }
+  if(path==="/v1/admin/ai/providers" && method==="POST") {
+    adminOnly();
+    const b=await bodyJson(req);
+    for(const provider of ["gemini","groq"]) {
+      const keyName=provider+"ApiKey", clearName="clear"+provider.charAt(0).toUpperCase()+provider.slice(1);
+      const key=typeof b[keyName]==="string" ? b[keyName].trim() : "";
+      if(key.length>0) {
+        if(key.length<12 || key.length>512 || /\\s/.test(key)) fail(provider+" API key format is invalid.",400);
+        await putSetting(db,"ai_key_"+provider+"_enc",await encryptSecret(key,env));
+      } else if(b[clearName]===true) {
+        await db.prepare("DELETE FROM app_settings WHERE key=?").bind("ai_key_"+provider+"_enc").run();
+      }
+    }
+    for(const provider of ["gemini","groq","cloudflare"]) {
+      const model=typeof b[provider+"Model"]==="string" ? b[provider+"Model"].trim() : "";
+      if(model) {
+        if(model.length>128 || !/^[A-Za-z0-9@._:/-]+$/.test(model)) fail(provider+" model ID is invalid.",400);
+        await putSetting(db,"ai_model_"+provider,model);
+      }
+    }
+    if(Array.isArray(b.order)) {
+      const order=b.order.map(x=>String(x));
+      if(order.length!==3 || new Set(order).size!==3 || order.some(x=>!["gemini","groq","cloudflare"].includes(x))) fail("Provider order must contain Gemini, Groq and Cloudflare exactly once.",400);
+      await putSetting(db,"ai_provider_order",JSON.stringify(order));
+    }
+    await audit(db,user.sub,"admin_ai_providers_updated",null,"Updated AI provider configuration without returning secrets","admin-ai");
+    return json({saved:true});
+  }
+  if(path==="/v1/ai/chat" && method==="POST") {
+    await requireFeature("chat_ai_tools");
+    const b=await bodyJson(req);
+    const prompt=String(b.prompt || "").trim();
+    if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
+    let order=["gemini","groq","cloudflare"];
+    try {
+      const parsed=JSON.parse((await setting(db,"ai_provider_order")) || "[]");
+      if(Array.isArray(parsed) && parsed.length===3 && new Set(parsed).size===3 && parsed.every(x=>["gemini","groq","cloudflare"].includes(x))) order=parsed;
+    } catch {}
+    const failures=[];
+    for(const provider of order) {
+      const model=await setting(db,"ai_model_"+provider) || (provider==="gemini" ? "gemini-2.5-flash" : provider==="groq" ? "llama-3.3-70b-versatile" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+      let key="";
+      if(provider==="gemini" || provider==="groq") key=await getAiProviderKey(provider);
+      if(provider==="gemini" && !key) { failures.push("gemini_not_configured"); continue; }
+      if(provider==="groq" && !key) { failures.push("groq_not_configured"); continue; }
+      if(provider==="cloudflare" && typeof env.AI?.run!=="function") { failures.push("cloudflare_ai_binding_missing"); continue; }
+      for(let attempt=0;attempt<2;attempt++) {
+        try {
+          let answer="";
+          if(provider==="gemini") {
+            const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+              method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}]}),
+              signal:AbortSignal.timeout(12000)
+            });
+            const data=await response.json().catch(()=>({}));
+            if(!response.ok) throw Object.assign(new Error("Gemini provider request failed"),{status:response.status});
+            answer=(data.candidates?.[0]?.content?.parts || []).map(p=>p.text || "").join("\\n").trim();
+          } else if(provider==="groq") {
+            const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+              method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+              body:JSON.stringify({model,messages:[{role:"user",content:prompt}],temperature:0.3,max_tokens:4096}),
+              signal:AbortSignal.timeout(12000)
+            });
+            const data=await response.json().catch(()=>({}));
+            if(!response.ok) throw Object.assign(new Error("Groq provider request failed"),{status:response.status});
+            answer=String(data.choices?.[0]?.message?.content || "").trim();
+          } else {
+            const data=await env.AI.run(model,{messages:[{role:"user",content:prompt}]});
+            answer=String(data?.response || data?.result?.response || "").trim();
+          }
+          if(!answer) throw new Error("Provider returned an empty answer");
+          await audit(db,user.sub,"ai_provider_success",provider,"AI request completed through configured provider","ai");
+          return json({text:answer,provider,model});
+        } catch(error) {
+          const status=Number(error.status || 0);
+          failures.push(provider+"_attempt_"+(attempt+1)+(status ? "_http_"+status : "_error"));
+          if(attempt===0 && (status===0 || status===408 || status===429 || status>=500)) await new Promise(resolve=>setTimeout(resolve,350));
+          else break;
+        }
+      }
+    }
+    await audit(db,user.sub,"ai_provider_exhausted",null,"All configured AI providers failed or were not configured","ai");
+    fail("All configured AI providers are unavailable. Admin must configure Gemini/Groq keys and enable the Cloudflare AI binding.",503);
+  }
+
   const assertRoomActive=async chatId=>{
     const room=await db.prepare("SELECT starts_at AS startsAt,expires_at AS expiresAt FROM vip_rooms WHERE chat_id=?").bind(chatId).first();
     if(!room) return;
