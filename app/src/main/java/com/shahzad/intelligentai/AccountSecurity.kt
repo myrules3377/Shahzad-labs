@@ -427,9 +427,13 @@ fun AuthGatewayScreen(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Checkbox(checked = registrationPolicyAccepted, onCheckedChange = {
-                                if (it) { showRegistrationPolicy = true; registrationPolicyPage = 0 }
-                                else registrationPolicyAccepted = false
-                                error = ""
+                                if (it && registrationPolicyPages.isEmpty()) {
+                                    error = "Pehle Read Privacy Policy button se policy load aur review karein."
+                                } else if (it) {
+                                    showRegistrationPolicy = true
+                                    registrationPolicyPage = 0
+                                } else registrationPolicyAccepted = false
+                                error = if (it && registrationPolicyPages.isEmpty()) error else ""
                             })
                             Text("I have read and understood the Privacy Policy and Admin access notice.", color = Color(0xFFEAF7F6), fontSize = 11.sp)
                         }
