@@ -198,6 +198,10 @@ fun AuthGatewayScreen(
     var genderMenuExpanded by remember { mutableStateOf(false) }
     var registrationPolicyAccepted by remember { mutableStateOf(false) }
     var showRegistrationPolicy by remember { mutableStateOf(false) }
+    var registrationPolicyPages by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var registrationPolicyVersion by remember { mutableIntStateOf(1) }
+    var registrationPolicyPage by remember { mutableIntStateOf(0) }
+    var registrationPolicyLoading by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<String?>(null) }
     // Endpoint is internal app configuration, never a user/admin form field.
@@ -423,12 +427,46 @@ fun AuthGatewayScreen(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Checkbox(checked = registrationPolicyAccepted, onCheckedChange = {
-                                registrationPolicyAccepted = it
+                                if (it) { showRegistrationPolicy = true; registrationPolicyPage = 0 }
+                                else registrationPolicyAccepted = false
                                 error = ""
                             })
                             Text("I have read and understood the Privacy Policy and Admin access notice.", color = Color(0xFFEAF7F6), fontSize = 11.sp)
                         }
-                        TextButton(onClick = { showRegistrationPolicy = true }, modifier = Modifier.align(Alignment.Start)) {
+                        TextButton(onClick = {
+                            showRegistrationPolicy = true
+                            registrationPolicyPage = 0
+                            registrationPolicyLoading = true
+                            scope.launch {
+                                runCatching { HubApi.publicPolicy(serverUrl, "") }
+                                    .onSuccess { response ->
+                                        registrationPolicyVersion = response.optInt("version", 1)
+                                        val rows = response.optJSONArray("pages") ?: JSONArray()
+                                        val fetched = (0 until rows.length()).mapNotNull { index ->
+                                            rows.optJSONObject(index)?.let { it.optString("title") to it.optString("content") }
+                                        }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                                        registrationPolicyPages = if (fetched.isNotEmpty()) fetched else listOf(
+                                            "Purpose and scope" to "This policy explains the main features and privacy practices of Advance Chat. It is an editable policy and should be reviewed before use.",
+                                            "Account information" to "The service processes account ID, display name, profile settings and authentication records to provide account access.",
+                                            "Contacts and groups" to "Contact and group membership information is used to route messages and manage conversation access.",
+                                            "Messages and encryption" to "Messages are encrypted on the sender device and stored or relayed as encrypted envelopes. Authorized recipient devices decrypt them locally.",
+                                            "Admin access" to "The registered Admin review key may decrypt eligible messages on an authorized Admin device. Admin access is not described as inaccessible to the service and should be audited.",
+                                            "Media and attachments" to "Attachments may be stored encrypted with associated file metadata. Confirm the recipient before sharing.",
+                                            "Status visibility" to "Statuses are shown according to the selected audience. Recipients may capture or copy visible information.",
+                                            "Red Room" to "Red Rooms are temporary chats with server-enforced expiry. After expiry, the server rejects room access and message operations.",
+                                            "Security" to "Use a unique password, protect your device and keep the app updated. No software can guarantee absolute security.",
+                                            "Moderation" to "Reports and safety signals may be processed to investigate abuse and enforce platform rules.",
+                                            "Google Drive" to "If connected, Google Drive may store encrypted attachments. Google authorization is managed through the configured OAuth flow.",
+                                            "Data retention" to "Some information may remain for service operation, security, backups or legal obligations. Actual retention periods must be confirmed before publishing.",
+                                            "Third-party services" to "The service may use Cloudflare, Google Drive and configured AI providers, each subject to its own terms and privacy notices.",
+                                            "Your responsibilities" to "Do not share passwords, verification codes or highly sensitive information. Check audience settings before sending.",
+                                            "Updates and contact" to "Policy updates may be published as new versions. Add verified support contact and applicable legal information before publishing."
+                                        )
+                                    }
+                                    .onFailure { error = "Privacy policy load nahi hui: ${it.message ?: "connection error"}" }
+                                registrationPolicyLoading = false
+                            }
+                        }, modifier = Modifier.align(Alignment.Start)) {
                             Text("Read Privacy Policy & Admin Notice", color = Color(0xFFFFD58A), fontSize = 12.sp)
                         }
                     }
@@ -526,16 +564,33 @@ fun AuthGatewayScreen(
 
                 }
                 if (showRegistrationPolicy) {
+                    val page = registrationPolicyPages.getOrNull(registrationPolicyPage)
                     AlertDialog(
                         onDismissRequest = { showRegistrationPolicy = false },
-                        title = { Text("Privacy Policy & Admin Access") },
+                        title = { Text("Privacy Policy • Page ${registrationPolicyPage + 1} of ${registrationPolicyPages.size}") },
                         text = {
-                            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                                Text("Advance Chat is a Secure Server-Managed Chat service. Account details, messages, media metadata and relevant activity/security logs may be stored on platform servers. Authorized Admin may review eligible messages, shared content, account records and app activity logs for user safety, moderation, security investigations and legal compliance.\n\nMessages are encrypted on devices for intended recipients and the registered Admin public key. The authorized Admin device may locally decrypt eligible messages; this is not an Admin-inaccessible end-to-end encrypted service. Admin access and actions are subject to audit logging.\n\nDo not share passwords, verification codes or highly sensitive information. No app can prevent every external capture or guarantee absolute security. Read the complete 15-page policy before using Advance Chat.")
+                            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (registrationPolicyLoading) CircularProgressIndicator()
+                                else if (page != null) {
+                                    Text(page.first, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFFFFD58A))
+                                    Text(page.second, color = Color(0xFFEAF7F6), fontSize = 13.sp)
+                                    Text("Policy version: ${registrationPolicyVersion}", color = Color(0xFF9DEBE3), fontSize = 10.sp)
+                                } else Text("Policy pages unavailable. Check your connection and try again.")
                             }
                         },
-                        confirmButton = { TextButton(onClick = { registrationPolicyAccepted = true; showRegistrationPolicy = false }) { Text("I have read this notice") } },
-                        dismissButton = { TextButton(onClick = { showRegistrationPolicy = false }) { Text("Close") } }
+                        confirmButton = {
+                            TextButton(enabled = !registrationPolicyLoading && registrationPolicyPage < registrationPolicyPages.lastIndex,
+                                onClick = { registrationPolicyPage++ }) { Text("Next page") }
+                            TextButton(enabled = !registrationPolicyLoading && registrationPolicyPages.isNotEmpty() && registrationPolicyPage == registrationPolicyPages.lastIndex,
+                                onClick = { registrationPolicyAccepted = true; showRegistrationPolicy = false }) { Text("I have read all pages") }
+                        },
+                        dismissButton = {
+                            Row {
+                                TextButton(enabled = registrationPolicyPage > 0, onClick = { registrationPolicyPage-- }) { Text("Previous") }
+                                TextButton(onClick = { showRegistrationPolicy = false }) { Text("Close") }
+                            }
+                        }
                     )
                 }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
