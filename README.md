@@ -32,7 +32,7 @@
 - The authoritative production D1 binding is `dp`; the Worker source accepts `DB` only as a backward-compatible fallback.
 - Apply `migrations/0013_combined_roadmap_foundation.sql` to the same D1 database before enabling the new VIP-room, moderation, link-risk and push-token routes.
 - Admin message review is client-side: message envelopes are decrypted only on the registered Admin device using its locally held private key. The Worker stores ciphertext and audit records, not plaintext.
-- Consent version 3 explicitly discloses that the Admin public key is a wrapped-message recipient. Users must accept the updated notice before opening Advance Chat.
+- Advance Chat consent version 4 is required before opening Advance Chat. The notice discloses that the registered Admin public key is a wrapped-message recipient for eligible messages; Admin review and attachment access are limited to the authorized Admin device and are audited. Users with an older consent version must accept version 4 before opening Advance Chat.
 - Admin live UI settings are stored in D1 and fetched by clients. VIP room codes are six digits, hashed server-side, rate-limited and expire within 1–24 hours.
 - Link safety checks inspect message drafts locally. Only a risk level and count are sent to the Worker; the URL and message text are not uploaded. Three separate suspicious-link events within 15 minutes trigger a 24-hour messaging restriction.
 - The app currently has Android device TextToSpeech and realtime polling notifications. FCM delivery is not verified: Firebase project configuration and sender credentials are not present in this repository.
