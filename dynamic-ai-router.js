@@ -10,16 +10,23 @@ export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   const mode = String(protocol || "").toUpperCase();
   const blockedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example", ".onion", ".arpa", ".lan", ".home"];
-  const isIpLiteral = host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+  const isIpLiteral = host.includes(":") || /^\d+(?:\.\d+){0,3}$/.test(host);
+  const labels = host.split(".");
+  const validDnsName = labels.length >= 2 && labels.every(label =>
+    label.length >= 1 && label.length <= 63 &&
+    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+  );
   const blocked = BLOCKED_HOSTS.has(host) || blockedSuffixes.some(s => host.endsWith(s)) ||
-    PRIVATE_V4.some(re => re.test(host)) || host === "::1" || host.startsWith("fc") ||
-    host.startsWith("fd") || host.startsWith("fe80:");
+    PRIVATE_V4.some(re => re.test(host)) || host.endsWith(".") ||
+    labels[labels.length - 1]?.length < 2;
+  const approvedHosts = allowedHosts.map(value => String(value).toLowerCase().replace(/\.$/, ""));
   const protocolHostAllowed =
     (mode === "GEMINI" && host === "generativelanguage.googleapis.com") ||
     (mode === "GROQ" && host === "api.groq.com") ||
-    ((mode === "OPENAI_COMPATIBLE" || mode === "CUSTOM") && allowedHosts.includes(host));
-  if (url.protocol !== "https:" || url.username || url.password || url.hash || url.search ||
-      blocked || isIpLiteral || !host.includes(".") || !protocolHostAllowed) {
+    ((mode === "OPENAI_COMPATIBLE" || mode === "CUSTOM") && approvedHosts.includes(host));
+  if (url.protocol !== "https:" || (url.port && url.port !== "443") ||
+      url.username || url.password || url.hash || url.search ||
+      blocked || isIpLiteral || !validDnsName || !protocolHostAllowed) {
     throw new Error("PROVIDER_ENDPOINT_BLOCKED");
   }
   return url;
@@ -30,7 +37,7 @@ function extractText(data, protocol) {
   return String(data.choices?.[0]?.message?.content || data.output_text || data.response || "").trim();
 }
 
-export async function callDynamicProvider(provider, apiKey, prompt, allowedHosts = []) {
+export async function callDynamicProvider(provider, apiKey, prompt, allowedHosts = [], attachment = null) {
   const protocol = String(provider.protocol || "").toUpperCase();
   if (!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) throw new Error("PROVIDER_PROTOCOL_UNSUPPORTED");
   const endpoint = validateProviderEndpoint(provider.endpoint_url, protocol, allowedHosts);
@@ -46,11 +53,18 @@ export async function callDynamicProvider(provider, apiKey, prompt, allowedHosts
       url = url.includes("{model}") ? url.replaceAll("{model}", encodeURIComponent(model)) : url;
       if (!url.includes(":generateContent")) url = url.replace(/\/$/, "") + "/models/" + encodeURIComponent(model) + ":generateContent";
       if (apiKey) headers["x-goog-api-key"] = apiKey;
-      body = JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 2048, temperature: 0.3 } });
+      const parts = [{ text: prompt }];
+      if (attachment) parts.push({ inlineData: { mimeType: attachment.mimeType, data: attachment.data } });
+      body = JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { maxOutputTokens: 2048, temperature: 0.3 } });
     } else {
       if (apiKey) headers.authorization = "Bearer " + apiKey;
       if (!/\/chat\/completions(?:\?|$)/.test(url)) url = url.replace(/\/$/, "") + "/chat/completions";
-      body = JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.3, max_tokens: 4096 });
+      if (attachment && !String(attachment.mimeType).startsWith("image/")) throw new Error("PROVIDER_ATTACHMENT_UNSUPPORTED");
+      const content = attachment ? [
+        { type: "text", text: prompt },
+        { type: "image_url", image_url: { url: "data:" + attachment.mimeType + ";base64," + attachment.data } }
+      ] : prompt;
+      body = JSON.stringify({ model, messages: [{ role: "user", content }], temperature: 0.3, max_tokens: 4096 });
     }
     const response = await fetch(url, { method: "POST", headers, body, signal: controller.signal, redirect: "error" });
     const data = await response.json().catch(() => ({}));
