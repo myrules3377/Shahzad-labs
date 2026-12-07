@@ -51,7 +51,7 @@ object GeminiClient {
                 val response = when {
                     attachmentBytes != null -> HubApi.aiAttachment(
                         gatewayBaseUrl, gatewayToken, preparedPrompt,
-                        attachmentMimeType ?: "application/octet-stream", attachmentBytes
+                        attachmentMimeType ?: "application/octet-stream", attachmentBytes, toolNumber
                     )
                     toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
                     toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
