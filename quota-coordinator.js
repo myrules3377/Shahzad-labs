@@ -185,10 +185,11 @@ export class QuotaCoordinator {
     try {
       const offset = await this.state.storage.transaction(async txn => {
         const key = "meta:providerRotationOffset";
-        const current = Number(await txn.get(key) || 0);
-        const next = Number.isSafeInteger(current) && current >= 0 && current < Number.MAX_SAFE_INTEGER ? current + 1 : 0;
+        const stored = Number(await txn.get(key) || 0);
+        const current = Number.isSafeInteger(stored) && stored >= 0 ? stored : 0;
+        const next = current < Number.MAX_SAFE_INTEGER ? current + 1 : 0;
         await txn.put(key, next);
-        return next;
+        return current;
       });
       return response({ offset });
     } catch { return response({ error: "Provider rotation could not be coordinated safely" }, 503); }
