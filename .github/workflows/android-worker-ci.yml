@@ -1,6 +1,9 @@
 name: Android and Cloudflare Worker CI
 
 on:
+  push:
+    branches:
+      - feature/adaptive-quota-foundation
   workflow_dispatch:
 
 permissions:
@@ -36,4 +39,4 @@ jobs:
       - name: Recheck Worker syntax in Android build job
         run: node --check worker.js
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
