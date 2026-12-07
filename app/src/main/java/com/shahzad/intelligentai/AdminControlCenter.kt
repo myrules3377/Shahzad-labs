@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -249,6 +250,12 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var showDeliveryStatus by remember { mutableStateOf(true) }
     var screenshotProtectionEnabled by remember { mutableStateOf(true) }
     var driveStatus by remember { mutableStateOf(JSONObject()) }
+    var aiProviderStatus by remember { mutableStateOf(JSONObject()) }
+    var geminiKeyInput by remember { mutableStateOf("") }
+    var groqKeyInput by remember { mutableStateOf("") }
+    var geminiModelInput by remember { mutableStateOf("gemini-2.5-flash") }
+    var groqModelInput by remember { mutableStateOf("llama-3.3-70b-versatile") }
+    var cloudflareModelInput by remember { mutableStateOf("@cf/meta/llama-3.3-70b-instruct-fp8-fast") }
     val uriHandler = LocalUriHandler.current
     var moderationVipId by remember { mutableStateOf("") }
     var moderationReason by remember { mutableStateOf("") }
@@ -278,6 +285,12 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 restrictions = HubApi.adminRestrictions(baseUrl, token)
                 driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, token) }
                     .getOrElse { JSONObject().put("error", it.message ?: "Drive status unavailable") }
+                aiProviderStatus = runCatching { HubApi.adminAiProviders(baseUrl, token) }
+                    .getOrElse { JSONObject().put("error", it.message ?: "AI provider status unavailable") }
+                val providerRows = aiProviderStatus.optJSONObject("providers") ?: JSONObject()
+                geminiModelInput = providerRows.optJSONObject("gemini")?.optString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+                groqModelInput = providerRows.optJSONObject("groq")?.optString("model", "llama-3.3-70b-versatile") ?: "llama-3.3-70b-versatile"
+                cloudflareModelInput = providerRows.optJSONObject("cloudflare")?.optString("model", "@cf/meta/llama-3.3-70b-instruct-fp8-fast") ?: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
                 val sharedUi = HubApi.adminUiConfig(baseUrl, token)
                 uiPreset = sharedUi.optString("preset", "royal_emerald")
                 val genderDefaults = sharedUi.optJSONObject("genderPresets") ?: JSONObject()
@@ -505,6 +518,56 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             }
                         ) { Text("Refresh status") }
                     }
+                }
+            }
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("AI PROVIDER MANAGEMENT", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Priority: Gemini → Groq → Cloudflare Workers AI. API keys server-side AES-GCM encrypted D1 mein save hoti hain; keys dobara display nahi hotin aur APK mein nahi bheji jatin.",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val providerRows = aiProviderStatus.optJSONObject("providers") ?: JSONObject()
+                    val geminiReady = providerRows.optJSONObject("gemini")?.optBoolean("configured", false) == true
+                    val groqReady = providerRows.optJSONObject("groq")?.optBoolean("configured", false) == true
+                    val cloudflareReady = providerRows.optJSONObject("cloudflare")?.optBoolean("configured", false) == true
+                    Text("Gemini: " + if (geminiReady) "Configured" else "Not Set", fontSize = 11.sp,
+                        color = if (geminiReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
+                    OutlinedTextField(geminiKeyInput, { geminiKeyInput = it.take(512) }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Gemini API key (leave blank to keep saved key)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(geminiModelInput, { geminiModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Gemini model ID") }, singleLine = true)
+                    Text("Groq: " + if (groqReady) "Configured" else "Not Set", fontSize = 11.sp,
+                        color = if (groqReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
+                    OutlinedTextField(groqKeyInput, { groqKeyInput = it.take(512) }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Groq API key (leave blank to keep saved key)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(groqModelInput, { groqModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Groq model ID") }, singleLine = true)
+                    Text("Cloudflare Workers AI: " + if (cloudflareReady) "Active" else "Not Set • AI binding missing",
+                        fontSize = 11.sp, color = if (cloudflareReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
+                    OutlinedTextField(cloudflareModelInput, { cloudflareModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Cloudflare AI model ID") }, singleLine = true)
+                    if (aiProviderStatus.optString("error").isNotBlank()) Text(aiProviderStatus.optString("error"), color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+                    Button(enabled = !saving && !loading, onClick = {
+                        scope.launch {
+                            saving = true
+                            try {
+                                val changes = JSONObject()
+                                    .put("geminiApiKey", geminiKeyInput.trim())
+                                    .put("groqApiKey", groqKeyInput.trim())
+                                    .put("geminiModel", geminiModelInput.trim())
+                                    .put("groqModel", groqModelInput.trim())
+                                    .put("cloudflareModel", cloudflareModelInput.trim())
+                                HubApi.updateAdminAiProviders(baseUrl, token, changes)
+                                geminiKeyInput = ""
+                                groqKeyInput = ""
+                                aiProviderStatus = HubApi.adminAiProviders(baseUrl, token)
+                                notice = "AI provider settings securely saved. Keys are not returned by the server."
+                                error = ""
+                            } catch (e: Exception) { error = e.message ?: "AI provider settings save nahi huin." }
+                            finally { saving = false }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save AI Provider Settings") }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
