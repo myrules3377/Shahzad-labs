@@ -961,6 +961,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     ),
                                                     responseLanguage = language,
                                                     backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                                                    gatewayBaseUrl = serverUrl,
+                                                    gatewayToken = chatAccessToken
                                                     attachmentMimeType = contentMime.takeIf { contentBytes != null },
                                                     attachmentBytes = contentBytes
                                                 )
@@ -1029,6 +1031,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             ),
                                             responseLanguage = requestedLanguage,
                                             backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                                                    gatewayBaseUrl = serverUrl,
+                                                    gatewayToken = chatAccessToken
                                             attachmentMimeType = contentMime.takeIf { contentBytes != null },
                                             attachmentBytes = contentBytes
                                         )
@@ -2039,6 +2043,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     selectedTool.buildPrompt(input),
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                     backupModels = if ((selectedTool.requiredVaultKey ?: "agent_key") == "agent_key") configuredTextBackups(vault) else emptyList()
+                                                    gatewayBaseUrl = serverUrl,
+                                                    gatewayToken = chatAccessToken
                                                 )
                                             } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                             finally { busy = false }
@@ -2068,6 +2074,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     selectedTool.buildPrompt(input),
                                                     responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                     backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
+                                                    gatewayBaseUrl = serverUrl,
+                                                    gatewayToken = chatAccessToken
                                                 )
                                             } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                             finally { busy = false }
@@ -2110,6 +2118,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                         selectedTool.buildPrompt(input),
                                                         responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                         backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList()
+                                                    gatewayBaseUrl = serverUrl,
+                                                    gatewayToken = chatAccessToken
                                                     )
                                                 } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                                 finally { busy = false }
@@ -2129,6 +2139,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 selectedTool.buildPrompt(input),
                                                 responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                                                 backupModels = configuredTextBackups(vault)
+                                                    gatewayBaseUrl = serverUrl,
+                                                    gatewayToken = chatAccessToken
                                             )
                                         } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
                                         finally { busy = false }
