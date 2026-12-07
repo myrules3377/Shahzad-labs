@@ -89,9 +89,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val vault = SecureVault(this)
-        if (vault.get("screen_capture_lock") == "true") {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        // Start secure by default; the shared Admin setting may relax it after authenticated config loads.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         notificationChatId = intent.getStringExtra(EXTRA_CHAT_ID)
         notificationSenderVipId = intent.getStringExtra(EXTRA_SENDER_VIP_ID)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -157,7 +156,8 @@ private fun ShahzadApp(
     var decoyUnlocked by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked) {
+    val activity = LocalContext.current as? Activity
+    LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked, page) {
         if (decoyUnlocked) return@LaunchedEffect
         val active = session
         val token = active?.accessToken ?: vault.get("session_access_token")
@@ -167,6 +167,19 @@ private fun ShahzadApp(
                 .onSuccess {
                     wallpapersEnabled = it.optJSONObject("features")?.optBoolean("wallpapers", true) ?: true
                     vault.put("vip_wallpapers_enabled", wallpapersEnabled.toString())
+                }
+            runCatching { HubApi.publicUiConfig(backendUrl, token) }
+                .onSuccess { uiConfig ->
+                    val globalScreenshotEnabled = uiConfig.optBoolean("screenshotProtectionEnabled", true)
+                    vault.put("global_screen_capture_lock", globalScreenshotEnabled.toString())
+                    val effectiveScreenshotProtection = globalScreenshotEnabled || vault.get("screen_capture_lock") == "true"
+                    activity?.window?.let { window ->
+                        if (effectiveScreenshotProtection) {
+                            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                    }
                 }
             val overrideKey = "vip_wallpaper_user_override_${active.userId}"
             val selectedKey = "vip_wallpaper_selected_${active.userId}"
@@ -1523,7 +1536,8 @@ private fun VaultScreen(vault: SecureVault) {
                                 screenCaptureLocked = enabled
                                 vault.put("screen_capture_lock", enabled.toString())
                                 val window = (context as? Activity)?.window
-                                if (enabled) window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                                val globalEnabled = vault.get("global_screen_capture_lock") != "false"
+                                if (enabled || globalEnabled) window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
                                 else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                             })
                         }
