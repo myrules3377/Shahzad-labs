@@ -1541,6 +1541,10 @@ private fun VaultScreen(vault: SecureVault) {
                                 else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                             })
                         }
+                        Text(
+                            "Admin global protection: " + if (vault.get("global_screen_capture_lock") != "false") "ON • this device cannot turn it off" else "OFF • your personal lock setting still applies",
+                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Text("ON hone par Android screenshots aur non-secure screen recording ko block karne ki koshish karta hai. External camera capture ko prevent nahi karta.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
