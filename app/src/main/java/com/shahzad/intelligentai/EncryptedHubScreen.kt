@@ -1074,7 +1074,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val draft = messageText.trim()
         if (draft.isBlank()) { error = "Pehle message likhein."; return }
         val apiKey = vault.get("agent_key").orEmpty()
-        if (apiKey.isBlank()) { error = "AI Tone Fixer ke liye Agent & Text API key configure karein."; return }
+        if (apiKey.isBlank() && token.isBlank()) { error = "AI Tone Fixer ke liye Admin AI provider ya local API key configure karein."; return }
         runAction {
             val polished = GeminiClient.ask(
                 apiKey,
