@@ -329,7 +329,6 @@ async function handle(req,env) {
     if(total>250000) fail("Policy draft is too large (maximum 250,000 characters).",413);
     const draft={pages:clean,updatedAt:new Date().toISOString(),updatedBy:user.sub};
     await putSetting(db,"policy_draft",JSON.stringify(draft));
-    await audit(db,user.sub,"policy_draft_saved",null,"Privacy policy draft autosaved","admin-policy");
     return json({saved:true,draft});
   }
   if(path==="/v1/admin/policy/publish" && method==="POST") {
