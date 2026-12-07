@@ -891,7 +891,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             it.id == manualToolId && it.sectionId == manualSectionId
                         }
                         val fallbackTool = ToolRegistry.allTools.firstOrNull()
-                        val route = DeepAccuracyPipeline.directQuestionRoute(submittedPrompt)
+                        val questionCueCount = Regex("(?i)\\b(what is|what are|who is|where is|when is|why is|how is|how does|why does|define|explain)\\b")
+                            .findAll(submittedPrompt).count()
+                        val hasMultipleQuestions = submittedPrompt.count { it == '?' } >= 2 || questionCueCount >= 2
+                        val route = if (hasMultipleQuestions && manualTool == null) {
+                            val qnaTool = ToolRegistry.allTools.firstOrNull { it.number == 5 }
+                            qnaTool?.let { ToolRoute(it, 100, "Multiple questions detected; use the general Q&A flow and answer every question in order.") }
+                        } else null
+                            ?: DeepAccuracyPipeline.directQuestionRoute(submittedPrompt)
                             ?: if (manualTool != null) {
                                 ToolRoute(manualTool, 100, "User manually selected this tool.")
                             } else {
