@@ -1987,7 +1987,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         }
                                                     } else Toast.makeText(context, "Android Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
                                                 })
-                                                DropdownMenuItem(text = { Text("Translate", color = AdvanceChatTheme.White) }, onClick = {
+                                                DropdownMenuItem(text = { Text("Translate selected message", color = AdvanceChatTheme.White) }, onClick = {
                                                     translationTargetMessageId = message.id
                                                     activeMessageMenuId = null
                                                     showChatMenu = false
