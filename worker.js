@@ -285,15 +285,16 @@ async function handle(req,env) {
     return json({accessToken:await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name},env),user:{userId:id,displayName:user.display_name,publicKey:user.public_key,gender:user.gender || "Prefer not to say"},privateKeyBackup:user.private_key_backup ? JSON.parse(user.private_key_backup) : null});
   }
 
+  if(path==="/v1/policy" && method==="GET") {
+    let published={}; try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    return json({version:Number(published.version || 1),publishedAt:published.publishedAt || null,pages:Array.isArray(published.pages)?published.pages:[]});
+  }
+
   const noAuthRoutes=["/v1/admin/drive/connect"];
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
 
-  if(path==="/v1/policy" && method==="GET") {
-    let published={}; try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
-    return json({version:Number(published.version || 1),publishedAt:published.publishedAt || null,pages:Array.isArray(published.pages)?published.pages:[]});
-  }
   if(path==="/v1/policy/accept" && method==="POST") {
     const b=await bodyJson(req), version=Number(b.version);
     const published=JSON.parse((await setting(db,"policy_published")) || "{}");
