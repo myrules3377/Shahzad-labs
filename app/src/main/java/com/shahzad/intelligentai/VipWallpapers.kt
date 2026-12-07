@@ -272,7 +272,7 @@ fun VipWallpaperPickerScreen(
                         modifier = Modifier.size(112.dp, 72.dp), contentScale = ContentScale.Crop)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(wallpaper.optString("title"), fontWeight = FontWeight.Bold)
-                        Text(if (selectedId == id) "Currently selected" else "Tap to apply", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (selectedId == id) "Selected • This device only" else "This device only", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (selectedId == id) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
