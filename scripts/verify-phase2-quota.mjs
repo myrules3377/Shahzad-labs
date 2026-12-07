@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { QuotaCoordinator } from "../quota-coordinator.js";
-import { validateProviderEndpoint, selectRotatingProviders } from "../dynamic-ai-router.js";
+import { validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "../dynamic-ai-router.js";
 
 class MockStorage {
   constructor() { this.values = new Map(); this.queue = Promise.resolve(); }
@@ -128,5 +128,14 @@ for (const [url, protocol, allowlist] of [
   ["https://2130706433", "CUSTOM", ["2130706433"]],
   ["https://api.example-ai.net./v1", "CUSTOM", ["api.example-ai.net"]]
 ]) assert.throws(() => validateProviderEndpoint(url, protocol, allowlist));
+
+{
+  const pdf = btoa("%PDF-1.7 test document");
+  const accepted = validateAiAttachment("application/pdf", pdf, 1024);
+  assert.equal(accepted.mimeType, "application/pdf");
+  assert.throws(() => validateAiAttachment("text/html", pdf, 1024));
+  assert.throws(() => validateAiAttachment("image/png", pdf, 1024));
+  assert.throws(() => validateAiAttachment("application/pdf", "%%%not-base64%%%", 1024));
+}
 
 console.log("Phase 2 quota/router checks passed.");
