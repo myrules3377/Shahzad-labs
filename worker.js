@@ -10,6 +10,8 @@ const CORS = {
 };
 const ISSUER = "shahzad-premium"; // Keep the established issuer so existing sessions remain valid.
 const MAX_ATTACHMENT = 35 * 1024 * 1024;
+const MAX_AI_ATTACHMENT = 15 * 1024 * 1024;
+const MAX_AI_ATTACHMENT_BODY = 21 * 1024 * 1024;
 const sockets = new Map();
 
 function json(data, status) {
@@ -256,7 +258,7 @@ async function quotaCoordinatorCall(env, dayKey, payload) {
   if (!response.ok) return { ...data, ok: false, status: response.status };
   return data;
 }
-async function adaptiveAiRequest(db, env, user, prompt, category) {
+async function adaptiveAiRequest(db, env, user, prompt, category, attachment = null) {
   if (env.ADAPTIVE_QUOTA_ENABLED !== "true") fail("Adaptive AI routing is not enabled.", 503);
   if (!env.QUOTA_COORDINATOR) fail("Adaptive quota coordinator is not configured.", 503);
   const dayKey = karachiDayKey();
@@ -325,7 +327,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
       if (!apiKey) throw new Error("PROVIDER_KEY_NOT_CONFIGURED");
       const providerResponse = await callDynamicProvider({
         endpoint_url: provider.endpointUrl, model_name: provider.modelName, protocol: provider.protocol
-      }, apiKey, prompt, hostAllowlist);
+      }, apiKey, prompt, hostAllowlist, attachment);
       const answer = String(providerResponse?.text || "").trim();
       if (!answer) throw new Error("PROVIDER_EMPTY_RESPONSE");
       const actualTokens = Number.isSafeInteger(providerResponse?.tokens) && providerResponse.tokens >= 0
@@ -597,13 +599,29 @@ async function handle(req,env) {
     return json({saved:true,userId:target,quotaCapEnabled:b.quotaCapEnabled,mainAiLimit:main,summarizeLimit:summary,otherToolsLimit:other});
   }
 
-  if((path==="/v1/ai/chat" || path==="/v1/ai/tool" || path==="/v1/ai/summarize") && method==="POST") {
+  if((path==="/v1/ai/chat" || path==="/v1/ai/tool" || path==="/v1/ai/summarize" || path==="/v1/ai/attachment") && method==="POST") {
     const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
     if(aiFeature==="false") failNoLocalFallback("AI tools are currently disabled by the administrator.",403);
-    const b=await bodyJson(req);
+    let b, attachment=null;
+    if(path==="/v1/ai/attachment") {
+      const declaredLength=Number(req.headers.get("Content-Length") || 0);
+      if(declaredLength>MAX_AI_ATTACHMENT_BODY) fail("AI attachment request is too large.",413);
+      const raw=await req.text();
+      if(utf8(raw).length>MAX_AI_ATTACHMENT_BODY) fail("AI attachment request is too large.",413);
+      try { b=JSON.parse(raw); } catch { fail("Invalid AI attachment request.",400); }
+      const mimeType=String(b.mimeType || "").toLowerCase();
+      const data=String(b.data || "");
+      if(!new Set(["image/jpeg","image/png","image/webp","image/gif","application/pdf"]).has(mimeType)) fail("Supported AI attachments are JPEG, PNG, WebP, GIF or PDF.",415);
+      if(!data || data.length>Math.ceil(MAX_AI_ATTACHMENT*4/3)+8 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) fail("AI attachment data is invalid or too large.",400);
+      let decoded;
+      try { decoded=atob(data); } catch { fail("AI attachment data is invalid.",400); }
+      if(decoded.length>MAX_AI_ATTACHMENT || decoded.length===0) fail("AI attachment must be between 1 byte and 15 MB.",413);
+      attachment={mimeType,data};
+    } else { b=await bodyJson(req); }
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
-    if(env.ADAPTIVE_QUOTA_ENABLED==="true") return await adaptiveAiRequest(db,env,user,prompt,quotaCategoryFor(path,b));
+    if(env.ADAPTIVE_QUOTA_ENABLED==="true") return await adaptiveAiRequest(db,env,user,prompt,quotaCategoryFor(path,b),attachment);
+    if(attachment) fail("Quota-routed attachment AI is not enabled yet.",503);
     let order=["gemini","groq","cloudflare"];
     try {
       const parsed=JSON.parse((await setting(db,"ai_provider_order")) || "[]");
@@ -1661,7 +1679,7 @@ export default {
       const status=Number(e.status) || 500;
       if(status>=500) console.error("worker_request_failed",e && e.message);
       const requestPath=new URL(request.url).pathname;
-      const aiPath=requestPath==="/v1/ai/chat" || requestPath==="/v1/ai/tool" || requestPath==="/v1/ai/summarize";
+      const aiPath=requestPath==="/v1/ai/chat" || requestPath==="/v1/ai/tool" || requestPath==="/v1/ai/summarize" || requestPath==="/v1/ai/attachment";
       const quotaEnforced=aiPath && env.ADAPTIVE_QUOTA_ENABLED==="true";
       const localFallbackAllowed=aiPath && !quotaEnforced && e?.localFallbackAllowed!==false;
       return json({
