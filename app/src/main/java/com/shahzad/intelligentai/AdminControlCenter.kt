@@ -1,5 +1,122 @@
 package com.shahzad.intelligentai
 
+private data class PolicyEditorPage(val id: String, val title: String, val content: String)
+
+@Composable
+private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val starter = remember {
+        listOf(
+            "Purpose and scope" to "This policy explains how Shahzad premium's Advance Chat features are intended to work. This is an editable starter draft, not legal advice. Admin must review it for the actual deployed service before publishing.",
+            "Information we collect" to "The service may process account identifiers, display names, profile settings, contacts, message envelopes, media metadata, device/session information and security events needed to operate the service.",
+            "Account security" to "Users are responsible for protecting their password and device. Use a unique password, keep the app updated and report suspected account compromise.",
+            "Messages and encryption" to "Messages are encrypted on the sending device and stored or relayed as encrypted envelopes. Authorized recipient devices decrypt messages locally. The Admin review key may decrypt eligible messages on an authorized Admin device; therefore this service must not be described as Admin-inaccessible end-to-end encryption.",
+            "Admin access and audit" to "Authorized Admin functions may expose eligible account records, reports, message content available to the Admin key and operational metadata for moderation and security. Admin access is expected to be restricted and audit logged.",
+            "Media and attachments" to "Images, videos, audio and documents may be stored as encrypted files with related metadata. Users should confirm the recipient and audience before sharing a file.",
+            "Contacts and groups" to "Contact and group membership information is used to deliver conversations and manage access. Group members may see content shared in their group.",
+            "Statuses and visibility" to "Status visibility depends on the selected audience settings. A recipient may still capture or copy content while it is visible.",
+            "Red Room expiry" to "Red Rooms are temporary chat spaces. Their expiry is enforced by the server; after expiry, access and message operations should be rejected. Users should not treat temporary rooms as a secure way to avoid lawful reporting.",
+            "Safety and moderation" to "The service may process reports, abuse signals and moderation records to protect users and enforce platform rules. Do not use the service for threats, harassment, fraud or illegal activity.",
+            "Google Drive storage" to "Where configured, Google Drive may be used for encrypted attachment storage and backup-related operations. Google authorization is managed through the configured OAuth connection.",
+            "Retention and deletion" to "Some records may be retained for service operation, security, backups or legal obligations. Retention periods must be confirmed against the actual Worker and storage configuration before publishing.",
+            "Third-party services" to "The app may connect to infrastructure and providers such as Cloudflare, Google Drive and configured AI providers. Their own terms and privacy notices may also apply.",
+            "User choices and responsibilities" to "Users should avoid sending passwords, verification codes, financial secrets or other highly sensitive information. Review sharing settings and sign out on shared devices.",
+            "Policy updates and contact" to "The Admin may update and publish policy versions. Users should review material changes. Add a verified support contact and applicable legal details here before publishing."
+        ).mapIndexed { index, pair -> PolicyEditorPage("policy-page-${index+1}", pair.first, pair.second) }
+    }
+    var pages by remember { mutableStateOf(starter) }
+    var loaded by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Loading policy draft…") }
+    var publishedVersion by remember { mutableIntStateOf(0) }
+    var pageToDelete by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(baseUrl, token) {
+        if (baseUrl.isBlank() || token.isBlank()) { status = "Admin session required."; return@LaunchedEffect }
+        runCatching { HubApi.adminPolicy(baseUrl, token) }
+            .onSuccess { response ->
+                val draft = response.optJSONObject("draft") ?: JSONObject()
+                val rows = draft.optJSONArray("pages")
+                if (rows != null && rows.length() > 0) {
+                    pages = (0 until rows.length()).mapNotNull { index ->
+                        rows.optJSONObject(index)?.let { PolicyEditorPage(it.optString("id"), it.optString("title"), it.optString("content")) }
+                    }.ifEmpty { starter }
+                } else pages = starter
+                publishedVersion = response.optJSONObject("published")?.optInt("version", 0) ?: 0
+                status = if (rows == null || rows.length() == 0) "Starter draft loaded • review before publishing" else "Draft loaded"
+                loaded = true
+            }
+            .onFailure { status = "Policy load failed: ${it.message ?: "unknown error"}" }
+    }
+
+    LaunchedEffect(pages, loaded) {
+        if (!loaded) return@LaunchedEffect
+        kotlinx.coroutines.delay(800)
+        saving = true
+        val json = JSONArray()
+        pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
+        runCatching { HubApi.saveAdminPolicyDraft(baseUrl, token, json) }
+            .onSuccess { status = "Draft automatically saved • ${pages.size} pages" }
+            .onFailure { status = "Autosave failed: ${it.message ?: "check connection"}" }
+        saving = false
+    }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text("PRIVACY POLICY EDITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text("15-page editable starter policy. Draft changes autosave to Worker/D1. Review every statement and add verified contact/legal details before publishing.",
+            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Published version: ${if (publishedVersion > 0) publishedVersion else "Not published"} • ${if (saving) "Saving…" else status}",
+            fontSize = 10.sp, color = if (status.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                pages = pages + PolicyEditorPage("policy-page-${System.currentTimeMillis()}", "New policy page", "Write the policy content here.")
+            }) { Text("Add page") }
+            Button(enabled = loaded && !saving && pages.isNotEmpty(), onClick = {
+                scope.launch {
+                    saving = true
+                    runCatching {
+                        val json = JSONArray()
+                        pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
+                        HubApi.saveAdminPolicyDraft(baseUrl, token, json)
+                        HubApi.publishAdminPolicy(baseUrl, token)
+                    }.onSuccess { response ->
+                        publishedVersion = response.optJSONObject("policy")?.optInt("version", publishedVersion + 1) ?: publishedVersion + 1
+                        status = "Published version ${publishedVersion}"
+                    }.onFailure { status = "Publish failed: ${it.message ?: "unknown error"}" }
+                    saving = false
+                }
+            }) { Text("Publish policy") }
+        }
+        pages.forEachIndexed { index, page ->
+            Card(shape = RoundedCornerShape(12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Page ${index+1}", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        TextButton(onClick = { pageToDelete = page.id }, enabled = pages.size > 1) { Text("Delete") }
+                    }
+                    OutlinedTextField(value = page.title, onValueChange = { value ->
+                        pages = pages.toMutableList().also { it[index] = page.copy(title = value) }
+                    }, modifier = Modifier.fillMaxWidth(), label = { Text("Page title") }, singleLine = true)
+                    OutlinedTextField(value = page.content, onValueChange = { value ->
+                        pages = pages.toMutableList().also { it[index] = page.copy(content = value) }
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp), label = { Text("Policy content") })
+                }
+            }
+        }
+        if (pageToDelete != null) {
+            AlertDialog(onDismissRequest = { pageToDelete = null },
+                title = { Text("Delete policy page?") },
+                text = { Text("This page will be removed from the draft.") },
+                confirmButton = { TextButton(onClick = {
+                    pages = pages.filterNot { it.id == pageToDelete }
+                    pageToDelete = null
+                }) { Text("Delete") } },
+                dismissButton = { TextButton(onClick = { pageToDelete = null }) { Text("Cancel") } })
+        }
+    }
+}
+
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -88,7 +205,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "safety" to "Safety",
         "export" to "Backup / Export",
         "users" to "User Directory",
-        "history" to "User Chat History"
+        "history" to "User Chat History",
+        "policy" to "Privacy Policy"
     )
     fun jumpToAdminSection(id: String) {
         activeAdminSection = id
@@ -332,6 +450,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     }
                 }
             }
+            AdminPolicyEditor(baseUrl, token, Modifier.onGloballyPositioned { sectionOffsets["policy"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value })
+            HorizontalDivider()
             Text("ADMIN CONTROL CENTER", Modifier.onGloballyPositioned {
                 sectionOffsets["overview"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value
             }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
