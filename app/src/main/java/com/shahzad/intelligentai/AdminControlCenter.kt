@@ -553,7 +553,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         Checkbox(checked = clearGroqKey, onCheckedChange = { clearGroqKey = it })
                         Text("Remove saved Groq key", fontSize = 11.sp)
                     }
-                    Text("Cloudflare Workers AI: " + if (cloudflareReady) "Active" else "Not Set • AI binding missing",
+                    Text("Cloudflare Workers AI: " + if (cloudflareReady) "Binding Ready • runtime test pending" else "Not Set • AI binding missing",
                         fontSize = 11.sp, color = if (cloudflareReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
                     OutlinedTextField(cloudflareModelInput, { cloudflareModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Cloudflare AI model ID") }, singleLine = true)
