@@ -322,7 +322,7 @@ async function handle(req,env) {
     try { const parsed=JSON.parse(orderRaw || "[]"); if(Array.isArray(parsed) && parsed.length===3 && new Set(parsed).size===3 && parsed.every(x=>["gemini","groq","cloudflare"].includes(x))) order=parsed; } catch {}
     return json({
       providers:{
-        gemini:{configured:!!gemini,model:await setting(db,"ai_model_gemini") || "gemini-2.5-flash"},
+        gemini:{configured:!!gemini,model:await setting(db,"ai_model_gemini") || "gemini-3.5-flash-lite"},
         groq:{configured:!!groq,model:await setting(db,"ai_model_groq") || "openai/gpt-oss-120b"},
         cloudflare:{configured:typeof env.AI?.run==="function",model:await setting(db,"ai_model_cloudflare") || "@cf/meta/llama-3.3-70b-instruct-fp8-fast"}
       },
@@ -371,7 +371,7 @@ async function handle(req,env) {
     } catch {}
     const failures=[];
     for(const provider of order) {
-      const model=await setting(db,"ai_model_"+provider) || (provider==="gemini" ? "gemini-2.5-flash" : provider==="groq" ? "openai/gpt-oss-120b" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+      const model=await setting(db,"ai_model_"+provider) || (provider==="gemini" ? "gemini-3.5-flash-lite" : provider==="groq" ? "openai/gpt-oss-120b" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
       let key="";
       if(provider==="gemini" || provider==="groq") key=await getAiProviderKey(provider);
       if(provider==="gemini" && !key) { failures.push("gemini_not_configured"); continue; }
