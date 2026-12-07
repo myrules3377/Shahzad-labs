@@ -47,7 +47,11 @@ object GeminiClient {
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
         if (attachmentBytes == null && !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
-            val response = HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
+            val response = when {
+                toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                else -> HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt)
+            }
             val answer = response.optString("text").trim()
             if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
             return@withContext answer
@@ -103,7 +107,7 @@ Verified answer: $answer
         for (candidate in candidates) {
             try {
                 val raw = if (candidate == "server-gateway") {
-                    HubApi.aiChat(gatewayBaseUrl!!, gatewayToken!!, quizPrompt, toolNumber = 5).optString("text")
+                    HubApi.aiTool(gatewayBaseUrl!!, gatewayToken!!, quizPrompt).optString("text")
                 } else request(apiKey, candidate, quizPrompt)
                 val jsonText = Regex("(?s)\\[.*\\]").find(raw)?.value
                     ?: throw IllegalStateException("Quiz provider ne valid JSON return nahi kiya.")
