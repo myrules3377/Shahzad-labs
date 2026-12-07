@@ -298,7 +298,7 @@ async function handle(req,env) {
     const rows=await db.prepare("SELECT wallpaper_id AS id,title,mime_type AS mimeType,created_at AS createdAt FROM vip_wallpapers ORDER BY created_at DESC").all();
     return json({wallpapers:rows.results || []});
   }
-  const publicWallpaperMatch=path.match(/^\\/v1\\/wallpapers\\/(shared_[A-Za-z0-9_-]+)$/);
+  const publicWallpaperMatch=path.match(/^\/v1\/wallpapers\/(shared_[A-Za-z0-9_-]+)$/);
   if(publicWallpaperMatch && method==="GET") {
     await ensureWallpaperTable();
     const row=await db.prepare("SELECT mime_type AS mimeType,image FROM vip_wallpapers WHERE wallpaper_id=?").bind(publicWallpaperMatch[1]).first();
