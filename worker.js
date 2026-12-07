@@ -331,7 +331,7 @@ async function handle(req,env) {
     try { const raw=atob(encoded); image=Uint8Array.from(raw,ch=>ch.charCodeAt(0)); } catch { fail("Wallpaper image could not be decoded.",400); }
     if(image.length<100 || image.length>1200000) fail("Compressed wallpaper must be between 100 bytes and 1.2 MB.",413);
     const count=await db.prepare("SELECT COUNT(*) AS total FROM vip_wallpapers").first();
-    if(Number(count?.total || 0)>=1000) fail("Maximum 1,000 shared wallpapers reached.",409);
+    if(Number(count?.total || 0)>=100) fail("Maximum 100 shared wallpapers reached.",409);
     const id="shared_"+randomId().replace(/-/g,"");
     await db.prepare("INSERT INTO vip_wallpapers(wallpaper_id,title,mime_type,image) VALUES(?,?,?,?)").bind(id,title,mimeType,image).run();
     await audit(db,user.sub,"admin_wallpaper_published",id,"Published a shared wallpaper for all app users","admin-wallpaper");
