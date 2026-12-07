@@ -4,13 +4,22 @@ const PRIVATE_V4 = [
 ];
 const BLOCKED_HOSTS = new Set(["localhost","metadata.google.internal","metadata","instance-data"]);
 
-export function validateProviderEndpoint(raw) {
+export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
   let url;
   try { url = new URL(String(raw || "")); } catch { throw new Error("PROVIDER_ENDPOINT_INVALID"); }
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (url.protocol !== "https:" || url.username || url.password || url.hash ||
-      BLOCKED_HOSTS.has(host) || host.endsWith(".localhost") || host.endsWith(".local") ||
-      PRIVATE_V4.some(re => re.test(host)) || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const mode = String(protocol || "").toUpperCase();
+  const blockedSuffixes = [".localhost", ".local", ".internal", ".test", ".invalid", ".example"];
+  const isIpLiteral = host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+  const blocked = BLOCKED_HOSTS.has(host) || blockedSuffixes.some(s => host.endsWith(s)) ||
+    PRIVATE_V4.some(re => re.test(host)) || host === "::1" || host.startsWith("fc") ||
+    host.startsWith("fd") || host.startsWith("fe80:");
+  const protocolHostAllowed =
+    (mode === "GEMINI" && host === "generativelanguage.googleapis.com") ||
+    (mode === "GROQ" && host === "api.groq.com") ||
+    ((mode === "OPENAI_COMPATIBLE" || mode === "CUSTOM") && allowedHosts.includes(host));
+  if (url.protocol !== "https:" || url.username || url.password || url.hash || url.search ||
+      blocked || isIpLiteral || !host.includes(".") || !protocolHostAllowed) {
     throw new Error("PROVIDER_ENDPOINT_BLOCKED");
   }
   return url;
@@ -21,10 +30,10 @@ function extractText(data, protocol) {
   return String(data.choices?.[0]?.message?.content || data.output_text || data.response || "").trim();
 }
 
-export async function callDynamicProvider(provider, apiKey, prompt) {
+export async function callDynamicProvider(provider, apiKey, prompt, allowedHosts = []) {
   const protocol = String(provider.protocol || "").toUpperCase();
   if (!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) throw new Error("PROVIDER_PROTOCOL_UNSUPPORTED");
-  const endpoint = validateProviderEndpoint(provider.endpoint_url);
+  const endpoint = validateProviderEndpoint(provider.endpoint_url, protocol, allowedHosts);
   const model = String(provider.model_name || "").trim();
   if (!model || model.length > 160) throw new Error("PROVIDER_MODEL_INVALID");
   const controller = new AbortController();
@@ -37,7 +46,7 @@ export async function callDynamicProvider(provider, apiKey, prompt) {
       url = url.includes("{model}") ? url.replaceAll("{model}", encodeURIComponent(model)) : url;
       if (!url.includes(":generateContent")) url = url.replace(/\/$/, "") + "/models/" + encodeURIComponent(model) + ":generateContent";
       if (apiKey) headers["x-goog-api-key"] = apiKey;
-      body = JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }] });
+      body = JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 2048, temperature: 0.3 } });
     } else {
       if (apiKey) headers.authorization = "Bearer " + apiKey;
       if (!/\/chat\/completions(?:\?|$)/.test(url)) url = url.replace(/\/$/, "") + "/chat/completions";
