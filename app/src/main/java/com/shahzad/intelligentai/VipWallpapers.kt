@@ -152,7 +152,7 @@ fun VipWallpaperPickerScreen(
     var globalDefaultWallpaperId by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
     val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
-    LaunchedEffect(baseUrl, token, refresh) {
+    LaunchedEffect(baseUrl, token, refresh, personalOverride) {
         runCatching { HubApi.wallpaperCatalog(baseUrl, token) }
             .onSuccess {
                 sharedWallpapers = it.optJSONArray("wallpapers") ?: JSONArray()
