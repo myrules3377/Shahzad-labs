@@ -177,6 +177,7 @@ internal fun VipRoomAccessCard(
     var createdChatId by remember { mutableStateOf("") }
     var createdName by remember { mutableStateOf("") }
     var createdExpiresAt by remember { mutableStateOf("") }
+    var createdServerNow by remember { mutableStateOf("") }
     var expiryChoice by remember { mutableStateOf("30 minutes") }
     var customMinutes by remember { mutableStateOf("30") }
     var busy by remember { mutableStateOf(false) }
@@ -216,6 +217,7 @@ internal fun VipRoomAccessCard(
                             createdChatId = result.optString("chatId")
                             createdName = result.optString("name", roomName)
                             createdExpiresAt = result.optString("expiresAt")
+                            createdServerNow = result.optString("serverNow")
                             status = "Red Room created. Share the one-time code privately."
                         } catch (e: Exception) { status = e.message ?: "Red Room create nahi hua." }
                         finally { busy = false }
@@ -229,7 +231,7 @@ internal fun VipRoomAccessCard(
                         Text("Expires: $createdExpiresAt", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { clipboard.setText(AnnotatedString(createdCode)) }) { Text("Copy code") }
-                            TextButton(onClick = { onRoomOpened(createdChatId, createdName, createdExpiresAt, result.optString("serverNow")) }) { Text("Open room") }
+                            TextButton(onClick = { onRoomOpened(createdChatId, createdName, createdExpiresAt, createdServerNow) }) { Text("Open room") }
                         }
                     }
                 }
