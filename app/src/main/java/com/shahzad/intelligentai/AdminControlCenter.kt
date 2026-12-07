@@ -102,6 +102,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var selectedUser by remember { mutableStateOf("") }
     var activity by remember { mutableStateOf<JSONObject?>(null) }
     var selectedUserMessages by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    var selectedUserLoading by remember { mutableStateOf(false) }
+    var selectedUserLoadError by remember { mutableStateOf("") }
     var showTools by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -672,12 +674,18 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             selectedUser = id
                             activity = null
                             selectedUserMessages = emptyList()
+                            selectedUserLoading = true
+                            selectedUserLoadError = ""
                             scope.launch {
-                                try {
-                                    activity = HubApi.adminUserActivity(baseUrl, token, id)
-                                    selectedUserMessages = fetchAdminReviewMessages(baseUrl, token, vault, id)
-                                    error = ""
-                                } catch (e: Exception) { error = e.message ?: "User activity/chat history load nahi hui." }
+                                // Load account activity and message envelopes independently. A failure
+                                // in the metadata endpoint must never prevent chat history from loading.
+                                val activityResult = runCatching { HubApi.adminUserActivity(baseUrl, token, id) }
+                                val messagesResult = runCatching { fetchAdminReviewMessages(baseUrl, token, vault, id) }
+                                activity = activityResult.getOrNull() ?: JSONObject()
+                                selectedUserMessages = messagesResult.getOrDefault(emptyList())
+                                selectedUserLoadError = messagesResult.exceptionOrNull()?.message
+                                    ?: activityResult.exceptionOrNull()?.message.orEmpty()
+                                selectedUserLoading = false
                             }
                         },
                         shape = RoundedCornerShape(10.dp),
@@ -709,6 +717,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("User chat history • ${selectedUserMessages.size} loaded messages", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                if (selectedUserLoading) Text("Loading this user's messages…", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                if (selectedUserLoadError.isNotBlank()) Text("History status: $selectedUserLoadError", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
                 Text("History loads in 200-message pages, up to 10,000 newest messages per selected user. Decryption stays on this authorized Admin device; messages not wrapped for the Admin key remain unavailable.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
