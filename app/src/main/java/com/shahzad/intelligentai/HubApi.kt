@@ -479,10 +479,11 @@ object HubApi {
     suspend fun aiSummarize(baseUrl: String, token: String, prompt: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/ai/summarize", JSONObject().put("prompt", prompt))
 
-    suspend fun aiAttachment(baseUrl: String, token: String, prompt: String, mimeType: String, bytes: ByteArray): JSONObject {
+    suspend fun aiAttachment(baseUrl: String, token: String, prompt: String, mimeType: String, bytes: ByteArray, toolNumber: Int? = null): JSONObject {
         require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) { "AI attachment maximum 15 MB hai." }
         val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val body = JSONObject().put("prompt", prompt).put("mimeType", mimeType).put("data", encoded)
+        toolNumber?.let { body.put("toolNumber", it) }
         return request(baseUrl, token, "POST", "/v1/ai/attachment", body)
     }
 
