@@ -138,6 +138,7 @@ fun VipWallpaperPickerScreen(
     isAdmin: Boolean,
     vault: SecureVault,
     token: String,
+    personalOverride: Boolean = false,
     onUseAdminDefault: () -> Unit = {},
     onSelect: (String) -> Unit
 ) {
@@ -156,6 +157,10 @@ fun VipWallpaperPickerScreen(
             .onSuccess {
                 sharedWallpapers = it.optJSONArray("wallpapers") ?: JSONArray()
                 globalDefaultWallpaperId = it.optString("defaultWallpaperId")
+                if (globalDefaultWallpaperId.startsWith("shared_") && !personalOverride) {
+                    onSelect(globalDefaultWallpaperId)
+                    onUseAdminDefault()
+                }
             }
             .onFailure { Toast.makeText(context, "Shared wallpapers load nahi huay: ${it.message}", Toast.LENGTH_LONG).show() }
     }
