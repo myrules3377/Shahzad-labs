@@ -45,3 +45,6 @@ The existing fixed Gemini/Groq/Cloudflare endpoint must remain as a compatibilit
 4. Scan all changed files for credential-like strings and ensure secrets are never returned.
 5. Compare branch diff against Phase 1 and confirm existing auth/chat/Drive/Secret Room code is unchanged unless a separately reviewed integration commit is made.
 6. Run the Android and Worker CI workflows. No release APK is claimed from this phase until Actions confirms a fresh build.
+
+## Current implementation note
+The implementation has since progressed beyond the initial foundation described above. See [PHASE2_IMPLEMENTATION_STATUS.md](./PHASE2_IMPLEMENTATION_STATUS.md) for the exact Worker/Android API integration, quota classification, activation prerequisites, known limitations and current verification state. The adaptive router remains opt-in and is not deployed.
