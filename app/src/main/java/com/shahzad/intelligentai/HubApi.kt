@@ -420,6 +420,9 @@ object HubApi {
     suspend fun wallpapers(baseUrl: String, token: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/wallpapers").optJSONArray("wallpapers") ?: JSONArray()
 
+    suspend fun wallpaperCatalog(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/wallpapers")
+
     suspend fun uploadAdminWallpaper(baseUrl: String, token: String, title: String, mimeType: String, imageBytes: ByteArray): JSONObject =
         request(baseUrl, token, "POST", "/v1/admin/wallpapers",
             JSONObject().put("title", title).put("mimeType", mimeType)
