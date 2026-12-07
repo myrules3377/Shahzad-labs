@@ -277,7 +277,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
     ).bind(dayKey, user.sub).run();
   }
 
-  const estimatedTokens = Math.min(10000000, Math.ceil(prompt.length / 4) + 512);
+  const estimatedTokens = Math.min(10000000, Math.ceil(prompt.length / 4) + 4096);
   for (const provider of providers.slice(0, 3)) {
     let reserved = false;
     const started = Date.now();
@@ -291,10 +291,13 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
       reserved = true;
       const apiKey = await decryptSecret(provider.encryptedApiKey, env);
       if (!apiKey) throw new Error("PROVIDER_KEY_NOT_CONFIGURED");
-      const answer = await callDynamicProvider({
+      const providerResponse = await callDynamicProvider({
         endpoint_url: provider.endpointUrl, model_name: provider.modelName, protocol: provider.protocol
       }, apiKey, prompt, hostAllowlist);
-      const actualTokens = Math.min(10000000, Math.ceil((prompt.length + answer.length) / 4));
+      const answer = String(providerResponse?.text || "").trim();
+      if (!answer) throw new Error("PROVIDER_EMPTY_RESPONSE");
+      const actualTokens = Number.isSafeInteger(providerResponse?.tokens) && providerResponse.tokens >= 0
+        ? providerResponse.tokens : Math.min(10000000, Math.ceil((prompt.length + answer.length) / 4));
       const committed = await quotaCoordinatorCall(env, dayKey, {
         op: "commit-provider", dayKey, providerId: provider.providerId, requestId, tokens: actualTokens
       });
@@ -303,6 +306,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
       await db.prepare(
         "INSERT INTO adaptive_provider_usage(day_key,provider_id,requests,tokens,errors,timeouts,updated_at) VALUES(?,?,1,?,0,0,CURRENT_TIMESTAMP) ON CONFLICT(day_key,provider_id) DO UPDATE SET requests=requests+1,tokens=tokens+excluded.tokens,updated_at=CURRENT_TIMESTAMP"
       ).bind(dayKey, provider.providerId, actualTokens).run();
+      if (user.role !== "ADMIN") await db.prepare("UPDATE adaptive_user_usage SET ai_tokens=ai_tokens+?,updated_at=CURRENT_TIMESTAMP WHERE day_key=? AND user_id=?").bind(actualTokens,dayKey,user.sub).run();
       await db.prepare(
         "INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?,'HEALTHY',0,?,NULL,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status='HEALTHY',consecutive_failures=0,last_latency_ms=excluded.last_latency_ms,last_error_code=NULL,last_checked_at=CURRENT_TIMESTAMP,cooldown_until=NULL,updated_at=CURRENT_TIMESTAMP"
       ).bind(provider.providerId, Date.now() - started).run();
@@ -560,19 +564,8 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_user_quota_override",target,"Updated bounded per-user quota policy","admin-ai");
     return json({saved:true,userId:target,quotaCapEnabled:b.quotaCapEnabled,mainAiLimit:main,summarizeLimit:summary,otherToolsLimit:other});
   }
-  if(path==="/v1/ai/tool" && method==="POST") {
-    if(env.ADAPTIVE_QUOTA_ENABLED!=="true") fail("Adaptive AI tool routing is not enabled.",503);
-    const b=await bodyJson(req), prompt=String(b.prompt || "").trim();
-    if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
-    return await adaptiveAiRequest(db,env,user,prompt,"OTHER_TOOLS");
-  }
-  if(path==="/v1/ai/summarize" && method==="POST") {
-    if(env.ADAPTIVE_QUOTA_ENABLED!=="true") fail("Adaptive AI summary routing is not enabled.",503);
-    const b=await bodyJson(req), prompt=String(b.prompt || "").trim();
-    if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
-    return await adaptiveAiRequest(db,env,user,prompt,"CHAT_SUMMARIZE");
-  }
-  if(path==="/v1/ai/chat" && method==="POST") {
+
+  if((path==="/v1/ai/chat" || path==="/v1/ai/tool" || path==="/v1/ai/summarize") && method==="POST") {
     const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
     if(aiFeature==="false") fail("AI tools are currently disabled by the administrator.",403);
     const b=await bodyJson(req);
