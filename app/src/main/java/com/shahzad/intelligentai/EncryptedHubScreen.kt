@@ -1082,7 +1082,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 "Rewrite this message in a $tone tone. Preserve the original meaning, do not add facts, and return only the rewritten message:\\n$draft",
                 responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
                 backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
-                    .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+                    .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                gatewayBaseUrl = baseUrl,
+                gatewayToken = token
             )
             withContext(Dispatchers.Main.immediate) { messageText = polished.trim() }
         }
