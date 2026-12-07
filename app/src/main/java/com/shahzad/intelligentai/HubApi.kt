@@ -15,7 +15,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
-class HubApiException(val statusCode: Int, message: String) : IllegalStateException(message)
+class HubApiException(
+    val statusCode: Int,
+    message: String,
+    val quotaEnforced: Boolean = false,
+    val localFallbackAllowed: Boolean = true
+) : IllegalStateException(message)
 
 object HubApi {
     private val httpClient = OkHttpClient.Builder()
@@ -58,8 +63,14 @@ object HubApi {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val message = runCatching { JSONObject(raw).optString("error") }.getOrNull()
-                throw HubApiException(code, message?.takeIf { it.isNotBlank() } ?: "Server request failed (HTTP $code).")
+                val errorBody = runCatching { JSONObject(raw) }.getOrNull()
+                val message = errorBody?.optString("error")
+                throw HubApiException(
+                    code,
+                    message?.takeIf { it.isNotBlank() } ?: "Server request failed (HTTP $code).",
+                    quotaEnforced = errorBody?.optBoolean("quotaEnforced", false) == true,
+                    localFallbackAllowed = errorBody?.optBoolean("localFallbackAllowed", true) != false
+                )
             }
             if (raw.isBlank()) JSONObject() else JSONObject(raw)
         } finally { connection.disconnect() }
