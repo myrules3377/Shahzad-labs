@@ -130,6 +130,26 @@ async function decryptSecret(packed,env) {
   const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64u(p[0])},await driveKey(env),unb64u(p[1]));
   return fromUtf8(plain);
 }
+async function providerEncryptionKey(env) {
+  const raw=String(env.AI_PROVIDER_ENCRYPTION_KEY || "");
+  if(!raw) fail("AI_PROVIDER_ENCRYPTION_KEY is not configured. Add a dedicated 32-byte Worker secret before saving provider keys.",503);
+  let bytes;
+  if(/^[0-9a-fA-F]{64}$/.test(raw)) bytes=Uint8Array.from(raw.match(/../g),x=>parseInt(x,16));
+  else { try { bytes=b64bytes(raw); } catch { fail("AI_PROVIDER_ENCRYPTION_KEY must be a 32-byte hex or base64 key.",503); } }
+  if(bytes.length!==32) fail("AI_PROVIDER_ENCRYPTION_KEY must decode to exactly 32 bytes.",503);
+  return crypto.subtle.importKey("raw",bytes,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+}
+async function encryptProviderSecret(value,env) {
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},await providerEncryptionKey(env),utf8(value));
+  return b64u(iv)+"."+b64u(cipher);
+}
+async function decryptProviderSecret(packed,env) {
+  const p=String(packed || "").split(".");
+  if(p.length!==2) fail("Stored AI provider key cannot be read.",503);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64u(p[0])},await providerEncryptionKey(env),unb64u(p[1]));
+  return fromUtf8(plain);
+}
 function googleConfig(env) {
   const clientId=String(env.GOOGLE_CLIENT_ID || "").trim();
   // Accept the conventional uppercase secret name and the legacy mixed-case name.
@@ -289,7 +309,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category) {
       });
       if (!providerReservation.ok) continue;
       reserved = true;
-      const apiKey = await decryptSecret(provider.encryptedApiKey, env);
+      const apiKey = await decryptProviderSecret(provider.encryptedApiKey, env);
       if (!apiKey) throw new Error("PROVIDER_KEY_NOT_CONFIGURED");
       const providerResponse = await callDynamicProvider({
         endpoint_url: provider.endpointUrl, model_name: provider.modelName, protocol: provider.protocol
@@ -527,7 +547,7 @@ async function handle(req,env) {
     const apiKey=typeof b.apiKey==="string" ? b.apiKey.trim() : "";
     if(apiKey) {
       if(apiKey.length<12 || apiKey.length>512 || /\s/.test(apiKey)) fail("Provider API key format is invalid.",400);
-      encryptedKey=await encryptSecret(apiKey,env);
+      encryptedKey=await encryptProviderSecret(apiKey,env);
     } else if(b.clearApiKey===true) encryptedKey=null;
     if(!encryptedKey) fail("Provider API key is required before enabling this provider.",400);
     const enabled=b.enabled===true;
