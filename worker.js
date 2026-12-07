@@ -337,7 +337,7 @@ async function handle(req,env) {
       const keyName=provider+"ApiKey", clearName="clear"+provider.charAt(0).toUpperCase()+provider.slice(1);
       const key=typeof b[keyName]==="string" ? b[keyName].trim() : "";
       if(key.length>0) {
-        if(key.length<12 || key.length>512 || /\\s/.test(key)) fail(provider+" API key format is invalid.",400);
+        if(key.length<12 || key.length>512 || /\s/.test(key)) fail(provider+" API key format is invalid.",400);
         await putSetting(db,"ai_key_"+provider+"_enc",await encryptSecret(key,env));
       } else if(b[clearName]===true) {
         await db.prepare("DELETE FROM app_settings WHERE key=?").bind("ai_key_"+provider+"_enc").run();
@@ -359,7 +359,8 @@ async function handle(req,env) {
     return json({saved:true});
   }
   if(path==="/v1/ai/chat" && method==="POST") {
-    const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");\n    if(aiFeature==="false") fail("AI tools are currently disabled by the administrator.",403);
+    const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
+    if(aiFeature==="false") fail("AI tools are currently disabled by the administrator.",403);
     const b=await bodyJson(req);
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
@@ -387,7 +388,7 @@ async function handle(req,env) {
             });
             const data=await response.json().catch(()=>({}));
             if(!response.ok) throw Object.assign(new Error("Gemini provider request failed"),{status:response.status});
-            answer=(data.candidates?.[0]?.content?.parts || []).map(p=>p.text || "").join("\\n").trim();
+            answer=(data.candidates?.[0]?.content?.parts || []).map(p=>p.text || "").join("\n").trim();
           } else if(provider==="groq") {
             const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
               method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
