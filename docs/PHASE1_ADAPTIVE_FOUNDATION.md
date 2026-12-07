@@ -5,9 +5,10 @@ This phase adds an additive D1 schema foundation only. It does not change authen
 
 ## Migration ordering and safety
 - The repository already contains `0014_secret_room_scheduling.sql`.
-- Live D1 was observed with migrations through `0013`; therefore `0014` must be inspected and reconciled before any production migration is applied.
+- Live D1 was initially observed with migrations through `0013`. The pre-existing `0014` was inspected: `vip_rooms.starts_at` and its index were absent, and the migration ledger entry was absent.
+- The exact additive `0014_secret_room_scheduling.sql` change was then applied to live D1 and read-back verified: `starts_at` column, `idx_vip_rooms_start_expiry` index, and ledger entry are now present. Existing five Secret Rooms were preserved; the default start timestamp makes existing rooms immediately active.
 - This phase adds `0015_adaptive_quota_foundation.sql`; it must not be applied ahead of `0014`.
-- Apply migrations using the repository's existing migration runner after checking each migration's ledger entry and actual schema. Never blindly replay `0014`.
+- Apply future migrations only after checking each migration's ledger entry and actual schema. Never blindly replay an earlier migration.
 - `0015` uses `CREATE TABLE IF NOT EXISTS`, indexes, and one migration-ledger insert. It does not alter or drop legacy tables.
 
 ## Data model
