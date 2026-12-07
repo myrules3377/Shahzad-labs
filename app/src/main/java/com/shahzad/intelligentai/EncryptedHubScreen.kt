@@ -383,7 +383,6 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     secretRoomChatId = null
                     secretRoomExpiresAt = ""
                     messages = emptyList()
-                    runCatching { loadChats() }
                     refresh++
                     break
                 }
