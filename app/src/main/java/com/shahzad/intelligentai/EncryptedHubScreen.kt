@@ -290,6 +290,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var chats by remember { mutableStateOf<List<HubConversation>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<HubConversation?>(null) }
     var secretRoomChatId by remember { mutableStateOf<String?>(null) }
+    var screenshotProtectionEnabled by remember { mutableStateOf(true) }
     var messages by remember { mutableStateOf<List<HubUiMessage>>(emptyList()) }
     var messageLoadStatus by remember { mutableStateOf("Messages abhi load nahi huay.") }
     var decryptErrors by remember { mutableIntStateOf(0) }
@@ -360,10 +361,20 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         contacts.filter { it.id != userId }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
     }
 
+    LaunchedEffect(baseUrl, token) {
+        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+            while (true) {
+                runCatching { HubApi.publicUiConfig(baseUrl, token) }
+                    .onSuccess { screenshotProtectionEnabled = it.optBoolean("screenshotProtectionEnabled", true) }
+                kotlinx.coroutines.delay(30_000)
+            }
+        }
+    }
+
     DisposableEffect(context, selectedChat?.id, secretRoomChatId) {
         val window = (context as? Activity)?.window
         val wasSecure = window?.let { (it.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0 } ?: false
-        val protectSecretRoom = selectedChat?.id != null && selectedChat?.id == secretRoomChatId
+        val protectSecretRoom = screenshotProtectionEnabled && selectedChat?.id != null && selectedChat?.id == secretRoomChatId
         if (protectSecretRoom) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose {
             if (protectSecretRoom && !wasSecure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -1391,7 +1402,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                listOf("All", "Contacts", "Groups", "Channels", "Status", "Secret Room").forEach { label ->
+                listOf("All", "Contacts", "Groups", "Channels", "Status", "Red Room").forEach { label ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clickable { activeFilter = label }.padding(horizontal = 7.dp, vertical = 3.dp)) {
                         Text(label, color = if (activeFilter == label) Color.White else AdvanceChatTheme.SecondaryText,
@@ -1422,7 +1433,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             else -> {
                 if (selectedChat == null) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (activeFilter == "Secret Room") {
+                        if (activeFilter == "Red Room") {
                             VipRoomAccessCard(baseUrl, token) { roomChatId, roomName ->
                                 runAction {
                                     loadChats()
