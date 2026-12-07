@@ -96,4 +96,16 @@ for (const [url, protocol, allowlist] of [
   ["https://api.groq.com/v1?token=leak", "GROQ", []]
 ]) assert.throws(() => validateProviderEndpoint(url, protocol, allowlist));
 
+{
+  const { coordinator, storage } = makeCoordinator();
+  const base = { op: "reserve-provider", dayKey: "2026-12-08", providerId: "expiry-test", capacity: 1, tokenCapacity: 100 };
+  await post(coordinator, { ...base, requestId: "stale-provider", estimatedTokens: 70 });
+  const staleKey = "pr:stale-provider:expiry-test";
+  const stale = storage.values.get(staleKey);
+  storage.values.set(staleKey, { ...stale, createdAt: Date.now() - 61000 });
+  storage.values.set("meta:providerCleanupAt", 0);
+  const fresh = await post(coordinator, { ...base, requestId: "fresh-provider", estimatedTokens: 70 });
+  assert.equal(fresh.status, 200, "abandoned reservations must release request and token capacity");
+}
+
 console.log("Phase 2 quota/router checks passed.");
