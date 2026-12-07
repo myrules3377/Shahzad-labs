@@ -24,12 +24,51 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import coil.compose.AsyncImage
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import android.widget.Toast
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 data class VipWallpaper(val id: String, val title: String, val colors: List<Color>, val symbol: String)
+
+private suspend fun compressWallpaperImage(context: android.content.Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: error("Wallpaper file open nahi hui.")
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Selected file valid image nahi hai." }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1800) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
+    var bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        ?: error("Wallpaper image decode nahi hui.")
+    try {
+        var current = bitmap
+        while (true) {
+            for (quality in listOf(84, 78, 72, 66, 60, 54)) {
+                val output = ByteArrayOutputStream()
+                current.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                val bytes = output.toByteArray()
+                if (bytes.size in 100..1_200_000) return@withContext bytes
+            }
+            val nextWidth = (current.width * 0.78f).toInt().coerceAtLeast(1)
+            val nextHeight = (current.height * 0.78f).toInt().coerceAtLeast(1)
+            require(nextWidth >= 480 && nextHeight >= 480) { "Image ko 1.2 MB se neeche compress nahi kiya ja saka." }
+            val scaled = Bitmap.createScaledBitmap(current, nextWidth, nextHeight, true)
+            if (current !== bitmap) current.recycle()
+            current = scaled
+        }
+        @Suppress("UNREACHABLE_CODE")
+        ByteArray(0)
+    } finally {
+        bitmap.recycle()
+    }
+}
+
 
 val vipWallpapers = listOf(
     VipWallpaper("forest", "Emerald Forest", listOf(Color(0xFF071D18), Color(0xFF146B45), Color(0xFFB7A45B)), "🌲"),
@@ -42,6 +81,12 @@ val vipWallpapers = listOf(
 
 @Composable
 fun VipWallpaperBackground(modifier: Modifier = Modifier, wallpaperId: String = "ocean", vault: SecureVault? = null) {
+    if (wallpaperId.startsWith("shared_") && vault != null) {
+        val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }.trimEnd("/")
+        AsyncImage(model = "$baseUrl/v1/wallpapers/$wallpaperId", contentDescription = "Shared VIP wallpaper",
+            modifier = modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        return
+    }
     if (wallpaperId.startsWith("custom_") && vault != null) {
         val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
         val row = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.firstOrNull { it.optString("id") == wallpaperId }
@@ -91,6 +136,7 @@ fun VipWallpaperPickerScreen(
     enabled: Boolean,
     isAdmin: Boolean,
     vault: SecureVault,
+    token: String,
     onSelect: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -99,6 +145,14 @@ fun VipWallpaperPickerScreen(
     var wallpaperTitle by remember { mutableStateOf("") }
     var pendingWallpaperUri by remember { mutableStateOf<Uri?>(null) }
     var globalEnabled by remember(enabled) { mutableStateOf(enabled) }
+    var sharedWallpapers by remember { mutableStateOf(JSONArray()) }
+    var uploading by remember { mutableStateOf(false) }
+    val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+    LaunchedEffect(baseUrl, token, refresh) {
+        runCatching { HubApi.wallpapers(baseUrl, token) }
+            .onSuccess { sharedWallpapers = it }
+            .onFailure { Toast.makeText(context, "Shared wallpapers load nahi huay: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
     val custom = remember(refresh) {
         val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
         (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -122,7 +176,7 @@ fun VipWallpaperPickerScreen(
                             runCatching {
                                 HubApi.updateAdminConfig(
                                     vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
-                                    vault.get("session_admin_token").orEmpty(),
+                                    token,
                                     JSONObject().put("features", JSONObject().put("wallpapers", next))
                                 )
                             }.onSuccess {
@@ -143,26 +197,55 @@ fun VipWallpaperPickerScreen(
                 if (pendingWallpaperUri != null) {
                     AsyncImage(model = pendingWallpaperUri, contentDescription = "Wallpaper preview",
                         modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
-                    Button(onClick = {
-                        val rows = runCatching { JSONArray(vault.get("vip_custom_wallpapers") ?: "[]") }.getOrElse { JSONArray() }
+                    Button(enabled = !uploading && !token.isBlank(), onClick = {
+                        val uri = pendingWallpaperUri
                         if (wallpaperTitle.isBlank()) {
                             Toast.makeText(context, "Pehle wallpaper ka naam likhein.", Toast.LENGTH_SHORT).show()
-                        } else if (vipWallpapers.size + 1 + rows.length() >= 1000) {
-                            Toast.makeText(context, "VIP Wallpapers ki maximum limit 1,000 hai.", Toast.LENGTH_LONG).show()
+                        } else if (uri == null) {
+                            Toast.makeText(context, "Pehle image select karein.", Toast.LENGTH_SHORT).show()
                         } else {
-                            val id = "custom_" + System.currentTimeMillis()
-                            rows.put(JSONObject().put("id", id).put("title", wallpaperTitle.trim().take(80))
-                                .put("uri", pendingWallpaperUri.toString()))
-                            vault.put("vip_custom_wallpapers", rows.toString())
-                            wallpaperTitle = ""
-                            pendingWallpaperUri = null
-                            refresh++
-                            Toast.makeText(context, "Wallpaper add ho gaya.", Toast.LENGTH_SHORT).show()
+                            scope.launch {
+                                uploading = true
+                                runCatching {
+                                    val bytes = compressWallpaperImage(context, uri)
+                                    HubApi.uploadAdminWallpaper(baseUrl, token, wallpaperTitle.trim(), "image/jpeg", bytes)
+                                }.onSuccess {
+                                    wallpaperTitle = ""
+                                    pendingWallpaperUri = null
+                                    refresh++
+                                    Toast.makeText(context, "Wallpaper server par publish ho gaya. Ab tamam users ki shared gallery mein available hai.", Toast.LENGTH_LONG).show()
+                                }.onFailure {
+                                    Toast.makeText(context, "Wallpaper upload failed: ${it.message}", Toast.LENGTH_LONG).show()
+                                }
+                                uploading = false
+                            }
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Add More") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (uploading) "Uploading…" else "Publish for all users") }
                 }
-                Text("Phone par pehle download ki hui image select karein. Total limit 1,000 wallpapers hai.",
+                Text("Image server par publish hogi aur sab users ko milegi. JPEG compression ke baad maximum size 1.2 MB hai; total limit 1,000 shared wallpapers.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items((0 until sharedWallpapers.length()).mapNotNull { sharedWallpapers.optJSONObject(it) }) { wallpaper ->
+            val id = wallpaper.optString("id")
+            Card(Modifier.fillMaxWidth().clickable(enabled = globalEnabled) { onSelect(id) }, shape = RoundedCornerShape(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                    AsyncImage(model = "$baseUrl/v1/wallpapers/$id", contentDescription = wallpaper.optString("title"),
+                        modifier = Modifier.size(112.dp, 72.dp), contentScale = ContentScale.Crop)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(wallpaper.optString("title"), fontWeight = FontWeight.Bold)
+                        Text(if (selectedId == id) "Currently selected • Shared" else "Shared with all users",
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (selectedId == id) Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    if (isAdmin) TextButton(onClick = {
+                        scope.launch {
+                            runCatching { HubApi.deleteAdminWallpaper(baseUrl, token, id) }
+                                .onSuccess { refresh++ }
+                                .onFailure { Toast.makeText(context, "Delete failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                        }
+                    }) { Text("Delete") }
+                }
             }
         }
         items(vipWallpapers) { wallpaper ->
