@@ -1,5 +1,5 @@
 import { QuotaCoordinator } from "./quota-coordinator.js";
-import { callDynamicProvider, validateProviderEndpoint } from "./dynamic-ai-router.js";
+import { callDynamicProvider, validateProviderEndpoint, selectRotatingProviders } from "./dynamic-ai-router.js";
 export { QuotaCoordinator };
 
 const CORS = {
@@ -312,8 +312,7 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
     await quotaCoordinatorCall(env, dayKey, { op: "release-user", requestId });
     fail("Provider rotation could not be coordinated safely.", 503);
   }
-  const startIndex = rotation.offset % providers.length;
-  const selectedProviders = Array.from({ length: Math.min(3, providers.length) }, (_, index) => providers[(startIndex + index) % providers.length]);
+  const selectedProviders = selectRotatingProviders(providers, rotation.offset, 3);
   const attachmentChars = attachment ? Math.ceil(attachment.data.length * 0.75) : 0;
   const estimatedTokens = Math.min(10000000, Math.ceil((prompt.length + attachmentChars) / 2) + 4096);
   for (const provider of selectedProviders) {
