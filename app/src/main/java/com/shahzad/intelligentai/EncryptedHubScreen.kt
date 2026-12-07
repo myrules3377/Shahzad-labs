@@ -384,6 +384,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     secretRoomExpiresAt = ""
                     messages = emptyList()
                     refresh++
+                    realtimeTick++
                     break
                 }
                 kotlinx.coroutines.delay(1_000L)
