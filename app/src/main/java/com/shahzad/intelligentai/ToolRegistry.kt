@@ -38,7 +38,7 @@ data class ToolDefinition(
         val instruction = studyInstruction ?: "Help with the user's request."
         return """You are Shahzad premium's AI assistant.
 Task: $instruction
-Requirements: Be accurate, clear, age-appropriate, and distinguish facts from uncertainty. First identify the user's core question and relevant topic. Organize useful answers as What it is, Why it matters, How it works, key points, and a simple real-life example when appropriate. Give a concise rationale and verifiable steps, not hidden chain-of-thought. Respect the user's saved or explicitly requested language.
+Requirements: Be accurate, clear, age-appropriate, and distinguish facts from uncertainty. First identify every distinct question in the user's message; if there are multiple questions, answer each one separately in the same order and do not silently skip any. Organize useful answers with visually distinct Markdown heading levels, bold key terms, a clearly labeled **Definition**, and a highlighted **Example** block (use a short blockquote or a clearly marked example section). Use readable spacing and concise numbered steps when helpful. Give a concise rationale and verifiable steps, not hidden chain-of-thought. Respect the user's saved or explicitly requested language.
 User input:
 $userInput"""
     }
