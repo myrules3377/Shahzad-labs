@@ -162,11 +162,22 @@ private fun ShahzadApp(
         val active = session
         val token = active?.accessToken ?: vault.get("session_access_token")
         if (active != null && !token.isNullOrBlank()) {
-            runCatching { HubApi.features(vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }, token) }
+            val backendUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+            runCatching { HubApi.features(backendUrl, token) }
                 .onSuccess {
                     wallpapersEnabled = it.optJSONObject("features")?.optBoolean("wallpapers", true) ?: true
                     vault.put("vip_wallpapers_enabled", wallpapersEnabled.toString())
                 }
+            if (vault.get("vip_wallpaper_user_override") != "true") {
+                runCatching { HubApi.wallpaperCatalog(backendUrl, token) }
+                    .onSuccess { catalog ->
+                        val defaultId = catalog.optString("defaultWallpaperId")
+                        if (defaultId.startsWith("shared_")) {
+                            wallpaperId = defaultId
+                            vault.put("vip_wallpaper_selected", defaultId)
+                        }
+                    }
+            }
         }
     }
     val colors = if (dark) darkColorScheme(
@@ -269,9 +280,14 @@ private fun ShahzadApp(
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
                                     initialSenderVipId = notificationSenderVipId,
                                     onNotificationChatOpened = onNotificationChatOpened)
-                                "Wallpapers" -> VipWallpaperPickerScreen(wallpaperId, wallpapersEnabled, isAdmin, vault, if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty())) { selected ->
+                                "Wallpapers" -> VipWallpaperPickerScreen(
+                                    wallpaperId, wallpapersEnabled, isAdmin, vault,
+                                    if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty()),
+                                    onUseAdminDefault = { vault.put("vip_wallpaper_user_override", "false") }
+                                ) { selected ->
                                     wallpaperId = selected
                                     vault.put("vip_wallpaper_selected", selected)
+                                    vault.put("vip_wallpaper_user_override", "true")
                                 }
                                 else -> PremiumHomeDashboard(
                                     onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
