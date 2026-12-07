@@ -429,6 +429,15 @@ object HubApi {
     suspend fun deleteAdminWallpaper(baseUrl: String, token: String, wallpaperId: String): JSONObject =
         request(baseUrl, token, "DELETE", "/v1/admin/wallpapers/${java.net.URLEncoder.encode(wallpaperId, "UTF-8")}")
 
+    suspend fun adminAiProviders(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/ai/providers")
+
+    suspend fun updateAdminAiProviders(baseUrl: String, token: String, changes: JSONObject): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/ai/providers", changes)
+
+    suspend fun aiChat(baseUrl: String, token: String, prompt: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/ai/chat", JSONObject().put("prompt", prompt))
+
     suspend fun adminConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/config")
 
