@@ -359,7 +359,7 @@ async function handle(req,env) {
     return json({saved:true});
   }
   if(path==="/v1/ai/chat" && method==="POST") {
-    await requireFeature("chat_ai_tools");
+    const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");\n    if(aiFeature==="false") fail("AI tools are currently disabled by the administrator.",403);
     const b=await bodyJson(req);
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
