@@ -148,7 +148,7 @@ private fun ShahzadApp(
     var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else if (session?.userId?.let { hasCurrentAdvanceChatConsent(vault, it) } == true) "Hub" else "HubPolicy") }
     LaunchedEffect(notificationChatId, session?.userId) { if (!notificationChatId.isNullOrBlank()) page = if (session?.userId?.let { hasCurrentAdvanceChatConsent(vault, it) } == true) "Hub" else "HubPolicy" }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
-    var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected") ?: "ocean") }
+    var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
     var chatSessionStartedAt by remember { mutableLongStateOf(0L) }
     var manualSectionId by remember { mutableStateOf<String?>(null) }
@@ -168,12 +168,20 @@ private fun ShahzadApp(
                     wallpapersEnabled = it.optJSONObject("features")?.optBoolean("wallpapers", true) ?: true
                     vault.put("vip_wallpapers_enabled", wallpapersEnabled.toString())
                 }
-            if (vault.get("vip_wallpaper_user_override") != "true") {
+            val overrideKey = "vip_wallpaper_user_override_${active.userId}"
+            val selectedKey = "vip_wallpaper_selected_${active.userId}"
+            if (vault.get(overrideKey) == null && vault.get("vip_wallpaper_user_override") == "true") {
+                vault.put(overrideKey, "true")
+            }
+            val savedSelection = vault.get(selectedKey)
+            if (!savedSelection.isNullOrBlank()) wallpaperId = savedSelection
+            if (vault.get(overrideKey) != "true") {
                 runCatching { HubApi.wallpaperCatalog(backendUrl, token) }
                     .onSuccess { catalog ->
                         val defaultId = catalog.optString("defaultWallpaperId")
                         if (defaultId.startsWith("shared_")) {
                             wallpaperId = defaultId
+                            vault.put(selectedKey, defaultId)
                             vault.put("vip_wallpaper_selected", defaultId)
                         }
                     }
@@ -283,11 +291,12 @@ private fun ShahzadApp(
                                 "Wallpapers" -> VipWallpaperPickerScreen(
                                     wallpaperId, wallpapersEnabled, isAdmin, vault,
                                     if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty()),
-                                    onUseAdminDefault = { vault.put("vip_wallpaper_user_override", "false") }
+                                    onUseAdminDefault = { vault.put("vip_wallpaper_user_override_${current.userId}", "false") }
                                 ) { selected ->
                                     wallpaperId = selected
                                     vault.put("vip_wallpaper_selected", selected)
-                                    vault.put("vip_wallpaper_user_override", "true")
+                                    vault.put("vip_wallpaper_selected_${current.userId}", selected)
+                                    vault.put("vip_wallpaper_user_override_${current.userId}", "true")
                                 }
                                 else -> PremiumHomeDashboard(
                                     onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
