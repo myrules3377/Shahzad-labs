@@ -92,7 +92,7 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Page ${index+1}", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        TextButton(onClick = { pageToDelete = page.id }, enabled = pages.size > 1) { Text("Delete") }
+                        TextButton(onClick = { pageToDelete = page.id }, enabled = pages.size > 15) { Text("Delete") }
                     }
                     OutlinedTextField(value = page.title, onValueChange = { value ->
                         pages = pages.toMutableList().also { it[index] = page.copy(title = value) }
