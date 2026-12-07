@@ -367,6 +367,21 @@ object HubApi {
     suspend fun adminUiConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/ui-config").optJSONObject("uiConfig") ?: JSONObject()
 
+    suspend fun adminPolicy(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/policy")
+
+    suspend fun saveAdminPolicyDraft(baseUrl: String, token: String, pages: JSONArray): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/admin/policy", JSONObject().put("pages", pages))
+
+    suspend fun publishAdminPolicy(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/policy/publish", JSONObject())
+
+    suspend fun publicPolicy(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/policy")
+
+    suspend fun acceptPublicPolicy(baseUrl: String, token: String, version: Int): JSONObject =
+        request(baseUrl, token, "POST", "/v1/policy/accept", JSONObject().put("version", version))
+
     suspend fun publicUiConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/ui-config").optJSONObject("uiConfig") ?: JSONObject()
 
@@ -384,7 +399,7 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/safety/link-event",
             JSONObject().put("riskLevel", riskLevel).put("signalCount", signalCount))
 
-    suspend fun createVipRoom(baseUrl: String, token: String, name: String, durationMinutes: Int = 360, startsAt: String? = null, maxMembers: Int = 20): JSONObject {
+    suspend fun createVipRoom(baseUrl: String, token: String, name: String, durationMinutes: Int, startsAt: String? = null, maxMembers: Int = 20): JSONObject {
         val body = JSONObject().put("name", name).put("durationMinutes", durationMinutes).put("maxMembers", maxMembers)
         startsAt?.takeIf { it.isNotBlank() }?.let { body.put("startsAt", it) }
         return request(baseUrl, token, "POST", "/v1/vip-rooms", body)
