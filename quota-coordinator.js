@@ -48,10 +48,10 @@ export class QuotaCoordinator {
     const requestId = String(body.requestId || "");
     if (!SAFE_ID.test(requestId)) return response({ error: "Invalid request ID" }, 400);
     const hardCap = HARD_CAPS[category];
-    const overrideEnabled = body.overrideEnabled === true;
-    const overrideLimit = Number.isSafeInteger(body.overrideLimit) && body.overrideLimit >= 0 && body.overrideLimit <= hardCap ? body.overrideLimit : 0;
+    const quotaCapEnabled = body.quotaCapEnabled !== false;
+    const overrideLimit = Number.isSafeInteger(body.overrideLimit) && body.overrideLimit >= 0 && body.overrideLimit <= hardCap ? body.overrideLimit : hardCap;
     const equalShare = Math.floor(totalCapacity / activeUsers);
-    const effectiveLimit = Math.min(hardCap, overrideEnabled ? overrideLimit : equalShare);
+    const effectiveLimit = Math.min(hardCap, quotaCapEnabled ? equalShare : overrideLimit);
     const usageKey = "u:" + dayKey + ":" + userId + ":" + category;
     const reservationKey = "r:" + requestId;
 
@@ -64,7 +64,7 @@ export class QuotaCoordinator {
         const next = usage + 1;
         await txn.put(usageKey, next);
         await txn.put(reservationKey, { status: "RESERVED", usage: next, usageKey, dayKey, userId, category, createdAt: Date.now() });
-        return { ok: true, usage: next, limit: effectiveLimit, equalShare, hardCap, overrideApplied: overrideEnabled };
+        return { ok: true, usage: next, limit: effectiveLimit, equalShare, hardCap, quotaCapBypassed: !quotaCapEnabled };
       });
       return response(result, result.ok ? 200 : 429);
     } catch {
