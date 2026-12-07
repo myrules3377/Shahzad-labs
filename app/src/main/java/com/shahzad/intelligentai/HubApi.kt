@@ -438,8 +438,32 @@ object HubApi {
     suspend fun updateAdminAiProviders(baseUrl: String, token: String, changes: JSONObject): JSONObject =
         request(baseUrl, token, "POST", "/v1/admin/ai/providers", changes)
 
-    suspend fun aiChat(baseUrl: String, token: String, prompt: String): JSONObject =
-        request(baseUrl, token, "POST", "/v1/ai/chat", JSONObject().put("prompt", prompt))
+    suspend fun adminAiProviderRegistry(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/admin/ai/provider-registry").optJSONArray("providers") ?: JSONArray()
+
+    suspend fun saveAdminAiProvider(baseUrl: String, token: String, changes: JSONObject): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/ai/provider-registry", changes)
+
+    suspend fun deleteAdminAiProvider(baseUrl: String, token: String, providerId: String): JSONObject =
+        request(baseUrl, token, "DELETE", "/v1/admin/ai/provider-registry/" + java.net.URLEncoder.encode(providerId, "UTF-8"))
+
+    suspend fun adminAiQuotaPolicy(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/ai/quota-policy")
+
+    suspend fun updateAdminAiQuotaPolicy(baseUrl: String, token: String, changes: JSONObject): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/admin/ai/quota-policy", changes)
+
+    suspend fun aiChat(baseUrl: String, token: String, prompt: String, toolNumber: Int? = null): JSONObject {
+        val body = JSONObject().put("prompt", prompt)
+        toolNumber?.let { body.put("toolNumber", it) }
+        return request(baseUrl, token, "POST", "/v1/ai/chat", body)
+    }
+
+    suspend fun aiTool(baseUrl: String, token: String, prompt: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/ai/tool", JSONObject().put("prompt", prompt))
+
+    suspend fun aiSummarize(baseUrl: String, token: String, prompt: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/ai/summarize", JSONObject().put("prompt", prompt))
 
     suspend fun adminConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/config")
