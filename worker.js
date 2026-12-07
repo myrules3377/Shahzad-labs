@@ -1,5 +1,5 @@
 import { QuotaCoordinator } from "./quota-coordinator.js";
-import { callDynamicProvider, validateProviderEndpoint, selectRotatingProviders } from "./dynamic-ai-router.js";
+import { callDynamicProvider, validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "./dynamic-ai-router.js";
 export { QuotaCoordinator };
 
 const CORS = {
@@ -612,14 +612,13 @@ async function handle(req,env) {
       const raw=await req.text();
       if(utf8(raw).length>MAX_AI_ATTACHMENT_BODY) fail("AI attachment request is too large.",413);
       try { b=JSON.parse(raw); } catch { fail("Invalid AI attachment request.",400); }
-      const mimeType=String(b.mimeType || "").toLowerCase();
-      const data=String(b.data || "");
-      if(!new Set(["image/jpeg","image/png","image/webp","image/gif","application/pdf"]).has(mimeType)) fail("Supported AI attachments are JPEG, PNG, WebP, GIF or PDF.",415);
-      if(!data || data.length>Math.ceil(MAX_AI_ATTACHMENT*4/3)+8 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) fail("AI attachment data is invalid or too large.",400);
-      let decoded;
-      try { decoded=atob(data); } catch { fail("AI attachment data is invalid.",400); }
-      if(decoded.length>MAX_AI_ATTACHMENT || decoded.length===0) fail("AI attachment must be between 1 byte and 15 MB.",413);
-      attachment={mimeType,data};
+      try { attachment=validateAiAttachment(b.mimeType,b.data,MAX_AI_ATTACHMENT); }
+      catch(error) {
+        const code=String(error?.message || "");
+        if(code==="AI_ATTACHMENT_MIME_UNSUPPORTED") fail("Supported AI attachments are JPEG, PNG, WebP, GIF or PDF.",415);
+        if(code==="AI_ATTACHMENT_TOO_LARGE") fail("AI attachment must be between 1 byte and 15 MB.",413);
+        fail("AI attachment data or file signature is invalid.",400);
+      }
     } else { b=await bodyJson(req); }
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
