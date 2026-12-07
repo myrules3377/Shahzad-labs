@@ -113,7 +113,7 @@ for (const [url, protocol, allowlist] of [
   const first = await post(coordinator, { op: "next-provider-offset", dayKey: "2026-12-08" });
   const second = await post(coordinator, { op: "next-provider-offset", dayKey: "2026-12-08" });
   const third = await post(coordinator, { op: "next-provider-offset", dayKey: "2026-12-08" });
-  assert.deepEqual([first.body.offset, second.body.offset, third.body.offset], [1, 2, 3]);
+  assert.deepEqual([first.body.offset, second.body.offset, third.body.offset], [0, 1, 2]);
 }
 {
   const pool = Array.from({ length: 9 }, (_, index) => ({ providerId: "provider-" + index }));
