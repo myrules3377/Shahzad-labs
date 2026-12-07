@@ -1,5 +1,7 @@
 package com.shahzad.intelligentai
 
+import android.util.Base64
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -414,6 +416,18 @@ object HubApi {
     suspend fun registerPushToken(baseUrl: String, token: String, pushToken: String, platform: String = "ANDROID"): JSONObject =
         request(baseUrl, token, "POST", "/v1/devices/push-token",
             JSONObject().put("token", pushToken).put("platform", platform))
+
+    suspend fun wallpapers(baseUrl: String, token: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/wallpapers").optJSONArray("wallpapers") ?: JSONArray()
+
+    suspend fun uploadAdminWallpaper(baseUrl: String, token: String, title: String, mimeType: String, imageBytes: ByteArray): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/wallpapers",
+            JSONObject().put("title", title).put("mimeType", mimeType)
+                .put("imageBase64", Base64.encodeToString(imageBytes, Base64.NO_WRAP)))
+            .optJSONObject("wallpaper") ?: JSONObject()
+
+    suspend fun deleteAdminWallpaper(baseUrl: String, token: String, wallpaperId: String): JSONObject =
+        request(baseUrl, token, "DELETE", "/v1/admin/wallpapers/${java.net.URLEncoder.encode(wallpaperId, "UTF-8")}")
 
     suspend fun adminConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/config")
