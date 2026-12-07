@@ -58,6 +58,9 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -769,6 +772,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(15.dp)) {
+                        if (reply.isNotBlank() && praise.isNotBlank()) Text(praise, color = Teal, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         if (reply.isNotBlank()) AgentFormattedAnswer(reply)
                         if (reply.isNotBlank()) AgentSpeechButton(activeSpeechId == "agent-current-reply") { speakAgentMessage("agent-current-reply", reply) }
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
@@ -885,7 +889,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         reply = ""
                         routedTool = null
                         routedSection = ""
-                        praise = listOf("Bohat acha sawal!", "Shandar!", "Acha topic chuna hai!", "Excellent question!", "Zabardast!").random()
+                        praise = if ((0..2).random() == 0) listOf("Aapka sawal achha hai.", "Aap ne achha point notice kiya.", "Achhi soch — isay step by step samajhte hain.").random() else ""
 
                         val manualTool = ToolRegistry.allTools.firstOrNull {
                             it.id == manualToolId && it.sectionId == manualSectionId
@@ -2169,20 +2173,53 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
 
 @Composable
 private fun AgentFormattedAnswer(value: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         value.lines().forEach { raw ->
             val line = raw.trim()
             when {
                 line.isBlank() -> Spacer(Modifier.height(3.dp))
+                line.startsWith("###") -> Text(line.trimStart('#', ' ').trim(),
+                    color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                line.startsWith("##") -> Text(line.trimStart('#', ' ').trim(),
+                    color = Accent, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 line.startsWith("#") -> Text(line.trimStart('#', ' ').trim(),
-                    color = Accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                line.startsWith("**") && line.endsWith("**") && line.length > 4 ->
-                    Text(line.removePrefix("**").removeSuffix("**"), color = Teal, fontWeight = FontWeight.Bold)
+                    color = Accent, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                line.startsWith(">") -> Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(9.dp)
+                ) {
+                    Text(line.removePrefix(">").trim(), Modifier.fillMaxWidth().padding(10.dp),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 13.sp)
+                }
+                line.startsWith("**Definition**", true) || line.startsWith("Definition:", true) ->
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(9.dp)) {
+                        Text(line.replace("**", ""), Modifier.fillMaxWidth().padding(10.dp),
+                            color = Teal, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    }
+                line.startsWith("**Example**", true) || line.startsWith("Example:", true) ->
+                    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = RoundedCornerShape(9.dp)) {
+                        Text(line.replace("**", ""), Modifier.fillMaxWidth().padding(10.dp),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 13.sp)
+                    }
                 line.startsWith("- ") || line.startsWith("• ") ->
                     Text("• " + line.drop(2), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                 Regex("^\\d+[.)]\\s").containsMatchIn(line) ->
                     Text(line, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                else -> Text(line, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                else -> {
+                    val styled = buildAnnotatedString {
+                        val regex = Regex("\\*\\*(.+?)\\*\\*")
+                        var cursor = 0
+                        regex.findAll(line).forEach { match ->
+                            append(line.substring(cursor, match.range.first))
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Accent)) {
+                                append(match.groupValues[1])
+                            }
+                            cursor = match.range.last + 1
+                        }
+                        append(line.substring(cursor))
+                    }
+                    Text(styled, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                }
             }
         }
     }
