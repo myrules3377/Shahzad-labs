@@ -253,6 +253,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var aiProviderStatus by remember { mutableStateOf(JSONObject()) }
     var geminiKeyInput by remember { mutableStateOf("") }
     var groqKeyInput by remember { mutableStateOf("") }
+    var clearGeminiKey by remember { mutableStateOf(false) }
+    var clearGroqKey by remember { mutableStateOf(false) }
     var geminiModelInput by remember { mutableStateOf("gemini-2.5-flash") }
     var groqModelInput by remember { mutableStateOf("llama-3.3-70b-versatile") }
     var cloudflareModelInput by remember { mutableStateOf("@cf/meta/llama-3.3-70b-instruct-fp8-fast") }
@@ -536,6 +538,10 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(geminiModelInput, { geminiModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Gemini model ID") }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = clearGeminiKey, onCheckedChange = { clearGeminiKey = it })
+                        Text("Remove saved Gemini key", fontSize = 11.sp)
+                    }
                     Text("Groq: " + if (groqReady) "Configured" else "Not Set", fontSize = 11.sp,
                         color = if (groqReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
                     OutlinedTextField(groqKeyInput, { groqKeyInput = it.take(512) }, modifier = Modifier.fillMaxWidth(),
@@ -543,6 +549,10 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(groqModelInput, { groqModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Groq model ID") }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = clearGroqKey, onCheckedChange = { clearGroqKey = it })
+                        Text("Remove saved Groq key", fontSize = 11.sp)
+                    }
                     Text("Cloudflare Workers AI: " + if (cloudflareReady) "Active" else "Not Set • AI binding missing",
                         fontSize = 11.sp, color = if (cloudflareReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
                     OutlinedTextField(cloudflareModelInput, { cloudflareModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
@@ -555,12 +565,16 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 val changes = JSONObject()
                                     .put("geminiApiKey", geminiKeyInput.trim())
                                     .put("groqApiKey", groqKeyInput.trim())
+                                    .put("clearGemini", clearGeminiKey)
+                                    .put("clearGroq", clearGroqKey)
                                     .put("geminiModel", geminiModelInput.trim())
                                     .put("groqModel", groqModelInput.trim())
                                     .put("cloudflareModel", cloudflareModelInput.trim())
                                 HubApi.updateAdminAiProviders(baseUrl, token, changes)
                                 geminiKeyInput = ""
                                 groqKeyInput = ""
+                                clearGeminiKey = false
+                                clearGroqKey = false
                                 aiProviderStatus = HubApi.adminAiProviders(baseUrl, token)
                                 notice = "AI provider settings securely saved. Keys are not returned by the server."
                                 error = ""
