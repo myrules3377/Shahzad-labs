@@ -33,6 +33,7 @@ export class QuotaCoordinator {
     if (op === "commit-provider") return this.commitProvider(body);
     if (op === "release-provider") return this.releaseProvider(body);
     if (op === "snapshot") return this.snapshot(body);
+    if (op === "next-provider-offset") return this.nextProviderOffset(body);
     return response({ error: "Unsupported quota operation" }, 400);
   }
 
@@ -176,6 +177,21 @@ export class QuotaCoordinator {
       });
       return response(result);
     } catch { return response({ error: "Provider release failed safely" }, 503); }
+  }
+
+  async nextProviderOffset(body) {
+    const dayKey = String(body.dayKey || "");
+    if (!DAY_KEY.test(dayKey)) return response({ error: "Invalid day key" }, 400);
+    try {
+      const offset = await this.state.storage.transaction(async txn => {
+        const key = "meta:providerRotationOffset";
+        const current = Number(await txn.get(key) || 0);
+        const next = Number.isSafeInteger(current) && current >= 0 && current < Number.MAX_SAFE_INTEGER ? current + 1 : 0;
+        await txn.put(key, next);
+        return next;
+      });
+      return response({ offset });
+    } catch { return response({ error: "Provider rotation could not be coordinated safely" }, 503); }
   }
 
   async snapshot(body) {
