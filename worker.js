@@ -1649,7 +1649,7 @@ export default {
     } catch(e) {
       const status=Number(e.status) || 500;
       if(status>=500) console.error("worker_request_failed",e && e.message);
-      const aiPath=/^\\/v1\\/ai\\/(chat|tool|summarize)$/.test(url.pathname);
+      const aiPath=url.pathname==="/v1/ai/chat" || url.pathname==="/v1/ai/tool" || url.pathname==="/v1/ai/summarize";
       const quotaEnforced=aiPath && env.ADAPTIVE_QUOTA_ENABLED==="true";
       const localFallbackAllowed=aiPath && !quotaEnforced && e?.localFallbackAllowed!==false;
       return json({
