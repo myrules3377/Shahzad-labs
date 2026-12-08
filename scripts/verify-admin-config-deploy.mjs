@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import worker from "../worker.js";
 
 const secret = "preview-admin-config-test-secret-32-bytes";
@@ -91,4 +92,18 @@ const allowed = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, 
 assert.equal(allowed.status, 200, "user tool authorization must succeed after Deploy");
 assert.equal(allowed.data.allowed, true);
 
-console.log("Admin config draft/save/deploy lifecycle and user-side activation checks passed.");
+const adminUi = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8");
+assert.match(adminUi, /saveConfigDraft\(\)/, "Admin UI must expose an explicit Save action");
+assert.match(adminUi, /deployConfig\(\)/, "Admin UI must expose a separate Deploy action");
+assert.match(adminUi, /Color\(0xFFD32F2F\)/, "pending Deploy button must be red");
+assert.match(adminUi, /Color\.White/, "completed Deploy button must become white");
+assert.match(adminUi, /horizontalScroll\(rememberScrollState\(\)\)/, "provider controls must be arranged in a horizontal row");
+assert.match(adminUi, /\.put\("enabled", draftEnabled\)/, "provider save must preserve SQLite integer enabled state");
+const vaultSource = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/SecureVault.kt", import.meta.url), "utf8");
+assert.match(vaultSource, /shahzad-labs-phase2-preview\.myrules3377\.workers\.dev/);
+assert.match(vaultSource, /fun SecureVault\.backendBaseUrl\(\)/);
+const backendCard = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/RestrictedFeatureNotice.kt", import.meta.url), "utf8");
+assert.match(backendCard, /onEndpointSaved\(endpoint\)/);
+assert.match(backendCard, /Production Worker is locked in this Preview build/);
+
+console.log("Admin config draft/save/deploy lifecycle, user activation, horizontal provider rows and Preview URL safety checks passed.");
