@@ -224,6 +224,21 @@ private fun updateHubPendingActionError(vault: SecureVault, userId: String, acti
         if (it.id == actionId) it.copy(error = message.take(180)) else it
     })
 }
+private suspend fun executeHubPendingAction(baseUrl: String, token: String, action: HubPendingAction) {
+    val payload = JSONObject(action.payload)
+    when (action.kind) {
+        "GROUP_DETAILS" -> HubApi.updateGroupDetails(baseUrl, token, action.chatId,
+            payload.optString("name"), payload.optString("icon"), payload.optString("description"))
+        "GROUP_ADD_MEMBERS" -> {
+            val ids = payload.optJSONArray("userIds") ?: JSONArray()
+            HubApi.addGroupMembers(baseUrl, token, action.chatId, (0 until ids.length()).map { ids.getString(it) })
+        }
+        "GROUP_APPOINT_ADMIN" -> HubApi.updateGroupAdmin(baseUrl, token, action.chatId, payload.optString("userId"), true)
+        "GROUP_REMOVE_ADMIN" -> HubApi.updateGroupAdmin(baseUrl, token, action.chatId, payload.optString("userId"), false)
+        "GROUP_REVOKE_INVITE" -> HubApi.revokeGroupInvite(baseUrl, token, action.chatId)
+        else -> throw IllegalArgumentException("Unsupported pending management action.")
+    }
+}
 
 private fun savedHubContacts(vault: SecureVault, userId: String): List<HubContact> {
     val json = runCatching { JSONArray(vault.get("hub_contacts_$userId") ?: "[]") }.getOrElse { JSONArray() }
@@ -561,6 +576,21 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 ?.let { photos[chat.id] = it }
         }
         groupPhotos = photos
+    }
+
+    LaunchedEffect(userId, baseUrl, token) {
+        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        val queued = loadHubPendingActions(vault, userId)
+        for (action in queued) {
+            try {
+                executeHubPendingAction(baseUrl, token, action)
+                removeHubPendingAction(vault, userId, action.id)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                updateHubPendingActionError(vault, userId, action.id, e.message ?: "Waiting for connection/server confirmation.")
+                break
+            }
+        }
     }
 
     LaunchedEffect(userId, baseUrl, token) {
@@ -1144,6 +1174,27 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
     }
 
+    fun queueGroupAction(kind: String, chatId: String, payload: JSONObject) {
+        val action = HubPendingAction(
+            id = java.util.UUID.randomUUID().toString(),
+            chatId = chatId,
+            kind = kind,
+            payload = payload.toString(),
+            createdAt = java.time.Instant.now().toString()
+        )
+        saveHubPendingActions(vault, userId, loadHubPendingActions(vault, userId) + action)
+        runAction {
+            try {
+                executeHubPendingAction(baseUrl, token, action)
+                removeHubPendingAction(vault, userId, action.id)
+                loadChats()
+            } catch (e: Exception) {
+                updateHubPendingActionError(vault, userId, action.id, e.message ?: "Waiting for connection/server confirmation.")
+                throw e
+            }
+        }
+    }
+
     fun applyMessageTone(tone: String) {
         val draft = messageText.trim()
         if (draft.isBlank()) { error = "Pehle message likhein."; return }
@@ -1566,7 +1617,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
         if (activeBottomTab == "Pending" && selectedChat == null && serverConnected) {
             val pendingItems = chats.flatMap { chat -> loadHubPending(vault, userId, chat.id).map { row -> chat to row } }
-            Text("Pending delivery • ${pendingItems.size}", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
+            val pendingActions = loadHubPendingActions(vault, userId)
+            Text("Pending delivery and management • ${pendingItems.size + pendingActions.size}", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
+            pendingActions.forEach { action ->
+                Surface(Modifier.fillMaxWidth(), color = AdvanceChatTheme.Card, shape = RoundedCornerShape(12.dp), border = AdvanceChatTheme.GoldBorder) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(action.kind.replace('_', ' '), color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.SemiBold)
+                        Text("Group: ${action.chatId} • saved ${action.createdAt}", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                        Text(action.error.ifBlank { "Saved securely. Will retry when connection is available." }, color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp)
+                        TextButton(enabled = !busy, onClick = {
+                            runAction {
+                                executeHubPendingAction(baseUrl, token, action)
+                                removeHubPendingAction(vault, userId, action.id)
+                                loadChats()
+                            }
+                        }) { Text("Retry", color = AdvanceChatTheme.Gold) }
+                    }
+                }
+            }
             if (pendingItems.isEmpty()) HubInfoCard("No pending messages", "Abhi koi message server confirmation ka wait nahi kar raha.")
             pendingItems.forEach { (chat, row) ->
                 Surface(
