@@ -261,7 +261,7 @@ function quotaCategoryFor(path, body) {
   if (path === "/v1/ai/summarize") return "CHAT_SUMMARIZE";
   const toolNumber = Number(body.toolNumber || 0);
   if ([3, 43, 79, 91].includes(toolNumber)) return "CHAT_SUMMARIZE";
-  if ([75, 76, 85].includes(toolNumber)) return "MAIN_AI";
+  if ([5, 75, 76, 85].includes(toolNumber)) return "MAIN_AI";
   if (path === "/v1/ai/tool" || toolNumber > 0) return "OTHER_TOOLS";
   const prompt = String(body.prompt || "").toLowerCase();
   if (/\b(summarize|summary|khulasa|condense|short summary)\b/.test(prompt)) return "CHAT_SUMMARIZE";
