@@ -1,8 +1,8 @@
 # Phase 2 implementation status — adaptive quota and provider router
 
-**Branch:** `feature/adaptive-quota-foundation`  
-**Deployment state:** source-only preview; not deployed to the live Worker.  
-**D1 state:** migrations `0015` and `0016` are not applied to production.
+**Branch:** `feature/phase2-preview-gates`  
+**Deployment state:** isolated Preview Worker deployed and updated to adapter-cleanup commit `16adba0e20adf6c6975b444ef7fa7be2f677e631`; Phase 3 branch changes are being developed separately and have not yet been uploaded to the Preview Worker.  
+**D1 state:** Preview D1 has migrations `0015` and `0016`; production D1 remains untouched.
 
 ## Implemented in this branch
 
@@ -68,3 +68,17 @@
 - CI has a nine-provider mocked CRUD/connectivity/failover test. Live vendor connectivity, live D1 CRUD integration, and authorization testing against a disposable Worker/D1 deployment remain separate gates.
 - Migrations 0015 and 0016 have been applied to an in-memory disposable SQLite database in CI. This validates SQL/table/constraint/cascade behavior, but is not a production D1 migration and does not replace a Cloudflare preview D1 verification.
 - DNS hostname checks and redirect rejection are present, but DNS rebinding is not solved by the current Worker fetch path. A dedicated outbound egress proxy with DNS answer validation and IP pinning remains a release blocker.
+
+
+## Current verification checkpoint — 8 December 2026
+
+- **PASS — Preview D1 migrations:** migrations 0015 and 0016 were applied to the isolated Preview D1; the expected migration records and application schema were read back.
+- **PASS — Preview Durable Object concurrency:** a real Preview Durable Object test accepted exactly 7 of 40 simultaneous reservations at capacity 7, released all 7, and accepted 7 in a second burst.
+- **PASS — adapter security policy:** CI verifies the implemented Gemini, Groq, OpenAI-compatible and Cloudflare AI Gateway-compatible host policy, and rejects unsupported Anthropic-native and Cloudflare REST endpoints.
+- **PASS — nine-provider mocked route lifecycle:** provider registry CRUD, mocked connectivity, secret non-disclosure, blank-key update preservation, sanitized errors and failover simulation passed in CI. These are mocked provider calls, not proof of real vendor credentials.
+- **PASS — disposable SQLite migrations:** migrations 0015/0016 passed the disposable SQLite schema, constraints and cascade checks.
+- **PASS — Preview Worker content update:** the isolated Worker was updated using the content-only upload endpoint. Read-back confirmed its Preview D1 binding still points to `8bc41d68-1f64-44cb-924e-5d3c5eef1f49`, its `QuotaCoordinator` binding still points to `170a44b6ea9540b3a2fa3c05a9e8d1cb`, and its existing secret bindings remain present.
+- **MANUAL ADMIN VERIFICATION PENDING — authenticated Preview HTTP E2E:** no `PREVIEW_ADMIN_TOKEN` was added to GitHub Actions, so the deployed Worker’s authenticated Admin/provider route and quota/failover route have not yet been exercised end-to-end with a test account. This is a separate verification item; it does not invalidate the PASS results above.
+- **Production protection:** no change was made to `main`, production Worker `restless-star-1b06`, or production D1 `sp_dp`.
+
+Phase 2's isolated foundation/security/concurrency/mock-test gates have passed. Keep the final authenticated Preview HTTP E2E marked **Manual Admin Verification Pending**; do not claim that the live authenticated route has passed or that Phase 2 has no remaining verification items.
