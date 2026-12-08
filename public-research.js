@@ -1,6 +1,7 @@
 const SEARCH_ENDPOINT = "https://html.duckduckgo.com/html/";
 const MAX_QUERY_LENGTH = 500;
-import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";\n\nconst MAX_RESPONSE_BYTES = 1_000_000;
+import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
+const MAX_RESPONSE_BYTES = 1_000_000;
 
 export function sanitizeResearchQuery(raw) {
   const query = String(raw || "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH);
@@ -118,6 +119,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   if (!safe.query) throw new Error("RESEARCH_QUERY_REQUIRED");
   if (safe.blocked) return { results: [], blockedForPrivacy: true, searchProvider: "DuckDuckGo", fetchedAt: new Date().toISOString() };
 
+  const researchPlan = buildStudentSearchQuery(safe.query);
   const controller = new AbortController();
   const timeoutMs = Math.min(5000, Math.max(1000, Number(options.timeoutMs) || 4500));
   const timer = setTimeout(() => controller.abort("research_timeout"), timeoutMs);
@@ -141,6 +143,8 @@ export async function searchPublicWeb(rawQuery, options = {}) {
       results,
       blockedForPrivacy: false,
       searchProvider: "DuckDuckGo",
+      researchCategory: researchPlan.category,
+      trustedSourceDomains: researchPlan.domains,
       fetchedAt: new Date().toISOString(),
       warning: results.length ? null : "No usable public search results were returned."
     };
