@@ -67,7 +67,7 @@ object HubApi {
                 val message = errorBody?.optString("error")
                 throw HubApiException(
                     code,
-                    message?.takeIf { it.isNotBlank() } ?: "Server request failed (HTTP $code).",
+                    if (code == 401) "Aapka login session expire ya invalid ho gaya hai. Dobara Login karein." else message?.takeIf { it.isNotBlank() } ?: "Server request failed (HTTP $code).",
                     quotaEnforced = errorBody?.optBoolean("quotaEnforced", false) == true,
                     localFallbackAllowed = errorBody?.optBoolean("localFallbackAllowed", true) != false
                 )
