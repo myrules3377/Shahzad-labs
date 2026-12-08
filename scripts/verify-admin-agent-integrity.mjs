@@ -150,8 +150,10 @@ check("15/16 — Admin policy recovery and confirmed serialized persistence",
   admin.includes("LocalAuthStore.startAdminSession(vault, freshToken, baseUrl)") &&
   admin.includes("policySaveMutex.lock()") &&
   admin.includes("response.optBoolean(\"saved\", false)") &&
-  admin.includes("Unknown (load failed)"),
-  "Expired Admin sessions must be re-unlocked without storing the Admin Code; policy saves must be serialized and server-confirmed.");
+  admin.includes("Unknown (load failed)") &&
+  admin.includes('vault.put("global_screen_capture_lock", screenshotProtectionEnabled.toString())') &&
+  admin.includes("window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)"),
+  "Expired Admin sessions must be re-unlocked without storing the Admin Code; policy saves must be serialized and server-confirmed; screenshot permission must refresh immediately.");
 check("16/16 — whole-app automatic shared wallpaper rotation",
   mainActivity.includes("GlobalWallpaperRotation.chooseCandidate") &&
   mainActivity.includes("wallpaperOverride") &&
