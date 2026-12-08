@@ -168,7 +168,7 @@ object HybridResearchEngine {
 
     private fun parseServerResults(array: JSONArray?): List<ResearchSource> {
         if (array == null) return emptyList()
-        return (0 until minOf(array.length(), 5)).mapNotNull { index ->
+        return (0 until minOf(array.length(), 8)).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val title = item.optString("title").ifBlank { "Public web result" }
             val url = item.optString("url")
