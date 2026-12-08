@@ -137,4 +137,13 @@ assert db.execute("SELECT value FROM app_settings WHERE key='feature_enabled_cha
 assert db.execute("SELECT value FROM app_settings WHERE key='tool_enabled_104'").fetchone() == ('false',)
 assert db.execute("SELECT value FROM app_settings WHERE key='tools_master_enabled'").fetchone() == ('false',)
 
-print("Disposable SQLite migration checks passed for 0015–0019; provider constraints, governance constraints, visibility defaults, rate-limit storage, group admin, and audit retention verified.")
+db.execute("INSERT INTO api_rate_limits(rate_key,window_start,request_count,updated_at) VALUES ('stale-key',1,1,datetime('now','-2 days'))")
+db.execute("DELETE FROM api_rate_limits WHERE rate_key IN (SELECT rate_key FROM api_rate_limits WHERE updated_at<=datetime('now','-1 day') LIMIT 500)")
+assert db.execute("SELECT COUNT(*) FROM api_rate_limits WHERE rate_key='stale-key'").fetchone()[0] == 0
+
+db.execute("INSERT INTO membership_leave_audit(audit_id,scope,resource_id,user_ref,event_type,expires_at) VALUES ('expired-audit','GROUP','group-a','1234568','MEMBER_LEFT',datetime('now','-1 day'))")
+db.execute("DELETE FROM membership_leave_audit WHERE audit_id IN (SELECT audit_id FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 500)")
+assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='expired-audit'").fetchone()[0] == 0
+assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='audit-1'").fetchone()[0] == 1
+
+print("Disposable SQLite migration checks passed for 0015–0019; provider constraints, governance constraints, default-off controls, rate-limit storage and expiry, and 90-day audit cleanup verified.")
