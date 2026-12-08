@@ -896,7 +896,7 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_messages_listed",null,"Admin fetched encrypted message envelopes for local decryption","admin-content-access");
     return json({messages,access:"Encrypted envelopes only; plaintext decryption occurs locally on the Admin device."});
   }
-  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true,app_builder:false,web_research:false,ziauddin_academic_research:false};
+  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true,app_builder:false,web_research:false,ziauddin_academic_research:false,self_awareness:false};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? featureDefaults[name]===true : stored==="true";
@@ -951,6 +951,81 @@ async function handle(req,env) {
   async function requireFeature(name) {
     if(!(await featureEnabled(name))) fail("This feature is currently disabled by the administrator.",403);
   }
+
+  const selfAwarenessFields=["likes","listensTo","dislikes","communicationPreferences","learningPreferences","interests","selfDescription"];
+  const selfAwarenessDefaultPolicy={version:1,allowedFields:selfAwarenessFields,disclosure:"Only information you write yourself is stored. No private chats, browsing history, inferred personality or sensitive traits are analyzed. If you consent, the same summary is visible to you and authorized Admins."};
+  async function getSelfAwarenessPolicy() {
+    let stored={};
+    try { stored=JSON.parse((await setting(db,"self_awareness_policy")) || "{}"); } catch {}
+    const allowed=Array.isArray(stored.allowedFields) ? stored.allowedFields.filter(x=>selfAwarenessFields.includes(x)) : selfAwarenessFields;
+    return {version:1,allowedFields:allowed,disclosure:selfAwarenessDefaultPolicy.disclosure};
+  }
+  function cleanSelfAwarenessValue(value) {
+    return typeof value==="string" ? value.trim().slice(0,400) : "";
+  }
+  function parseSelfAwarenessProfile(raw) {
+    try {
+      const value=JSON.parse(raw || "null");
+      if(!value || value.consented!==true || !value.fields || typeof value.fields!=="object") return null;
+      return value;
+    } catch { return null; }
+  }
+  if(path==="/v1/self-awareness" && method==="GET") {
+    const enabled=await featureEnabled("self_awareness");
+    const policy=await getSelfAwarenessPolicy();
+    if(!enabled) return json({enabled:false,consentRequired:true,policy,profile:null});
+    const profile=parseSelfAwarenessProfile(await setting(db,"self_awareness_profile:"+user.sub));
+    return json({enabled:true,consentRequired:!profile,policy,profile:profile ? {consented:true,consentedAt:profile.consentedAt,updatedAt:profile.updatedAt,fields:profile.fields,summary:profile.summary} : null});
+  }
+  if(path==="/v1/self-awareness" && method==="PUT") {
+    await requireFeature("self_awareness");
+    const b=await bodyJson(req);
+    if(b.consent!==true) fail("Explicit consent is required before sharing a self-awareness summary with Admin.",400);
+    const policy=await getSelfAwarenessPolicy();
+    const supplied=b.fields && typeof b.fields==="object" && !Array.isArray(b.fields) ? b.fields : {};
+    const fields={};
+    for(const key of policy.allowedFields) fields[key]=cleanSelfAwarenessValue(supplied[key]);
+    if(!Object.values(fields).some(Boolean)) fail("Add at least one self-written preference before saving.",400);
+    const now=new Date().toISOString();
+    const previous=parseSelfAwarenessProfile(await setting(db,"self_awareness_profile:"+user.sub));
+    const profile={consented:true,consentedAt:previous?.consentedAt || now,updatedAt:now,fields,summary:fields};
+    await putSetting(db,"self_awareness_profile:"+user.sub,JSON.stringify(profile));
+    await audit(db,user.sub,"self_awareness_profile_saved",null,"User saved a consent-based self-written preference summary; no chat analysis or personality inference was performed.","self-awareness");
+    return json({saved:true,enabled:true,profile:{consented:true,consentedAt:profile.consentedAt,updatedAt:now,fields,summary:fields},policy});
+  }
+  if(path==="/v1/self-awareness" && method==="DELETE") {
+    await putSetting(db,"self_awareness_profile:"+user.sub,"");
+    await audit(db,user.sub,"self_awareness_consent_revoked",null,"User revoked sharing consent and cleared the self-awareness summary.","self-awareness");
+    return json({deleted:true,consentRevoked:true});
+  }
+  if(path==="/v1/admin/self-awareness/policy" && method==="GET") {
+    adminOnly();
+    return json({enabled:await featureEnabled("self_awareness"),policy:await getSelfAwarenessPolicy()});
+  }
+  if(path==="/v1/admin/self-awareness/policy" && method==="PATCH") {
+    adminOnly();
+    const b=await bodyJson(req);
+    if(typeof b.enabled!=="boolean") fail("Admin master switch value is required.",400);
+    const requested=Array.isArray(b.allowedFields) ? b.allowedFields : selfAwarenessFields;
+    if(requested.some(x=>!selfAwarenessFields.includes(x)) || requested.length===0 || new Set(requested).size!==requested.length) fail("Policy fields are invalid.",400);
+    const policy={version:1,allowedFields:requested,updatedAt:new Date().toISOString(),updatedBy:user.sub};
+    await putSetting(db,"self_awareness_policy",JSON.stringify(policy));
+    await putSetting(db,"feature_enabled_self_awareness",String(b.enabled));
+    await audit(db,user.sub,"self_awareness_policy_updated",null,"Admin updated self-awareness master switch and allowed self-reported fields.","admin-self-awareness");
+    return json({saved:true,enabled:b.enabled,policy:await getSelfAwarenessPolicy(),appliesImmediately:true});
+  }
+  if(path.startsWith("/v1/admin/users/") && path.endsWith("/self-awareness") && method==="GET") {
+    adminOnly();
+    const target=decodeURIComponent(path.slice("/v1/admin/users/".length,-"/self-awareness".length));
+    if(!validId(target)) fail("Valid 7-digit VIP ID required.",400);
+    const account=await db.prepare("SELECT user_id AS userId,display_name AS displayName,gender,created_at AS createdAt,last_seen AS lastSeen,role FROM users WHERE user_id=?").bind(target).first();
+    if(!account) fail("User not found.",404);
+    const enabled=await featureEnabled("self_awareness");
+    const profile=enabled ? parseSelfAwarenessProfile(await setting(db,"self_awareness_profile:"+target)) : null;
+    await audit(db,user.sub,"admin_self_awareness_profile_viewed",target,"Admin viewed a consented self-written preference summary.","admin-self-awareness");
+    return json({enabled,account,consented:!!profile,profile:profile ? {consentedAt:profile.consentedAt,updatedAt:profile.updatedAt,fields:profile.fields,summary:profile.summary} : null});
+  }
+
   if(path==="/v1/safety/link-event" && method==="POST") {
     await requireFeature("chat_link_safety");
     const b=await bodyJson(req), risk=String(b.riskLevel || "SUSPICIOUS").toUpperCase();
