@@ -121,6 +121,12 @@ object HubApi {
         return request(baseUrl, token, "GET", "/v1/channels/$encoded/members").optJSONArray("members") ?: JSONArray()
     }
 
+    suspend fun channelRecipientPublicKeys(baseUrl: String, token: String, channelId: String): List<String> {
+        val encoded = java.net.URLEncoder.encode(channelId, "UTF-8")
+        val rows = request(baseUrl, token, "GET", "/v1/channels/$encoded/recipient-keys").optJSONArray("publicKeys") ?: JSONArray()
+        return (0 until rows.length()).map { rows.optString(it) }.filter { it.isNotBlank() }
+    }
+
     suspend fun channelPosts(baseUrl: String, token: String, channelId: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/posts")
 
