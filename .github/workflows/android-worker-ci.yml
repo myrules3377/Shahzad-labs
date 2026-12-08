@@ -79,6 +79,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+
+  verify-android-artifact:
+    name: Verify downloaded APK and AAB artifacts
+    runs-on: ubuntu-latest
+    needs: build-android
+    steps:
+      - name: Download APK and AAB from this exact workflow run
+        uses: actions/download-artifact@v8
+        with:
+          name: Shahzad-Labs-debug-APK
+          path: ./android-artifact
+      - name: Validate both Android packages and record checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "$GITHUB_WORKSPACE/android-artifact" -type f -name '*.apk' -print -quit)"
+          AAB="$(find "$GITHUB_WORKSPACE/android-artifact" -type f -name '*.aab' -print -quit)"
+          test -n "$APK"
+          test -n "$AAB"
+          test -s "$APK"
+          test -s "$AAB"
+          unzip -t "$APK" >/dev/null
+          unzip -t "$AAB" >/dev/null
+          echo "APK: $APK"
+          echo "AAB: $AAB"
+          sha256sum "$APK" "$AAB"
+
   verify-android-emulator-smoke:
     name: Install and launch APK on API ${{ matrix.api-level }} emulator
     # Hold emulator execution until static checks are complete; enable after review.
@@ -93,6 +120,7 @@ jobs:
       - build-android
       - verify-worker
       - verify-preview-auth-e2e
+      - verify-android-artifact
     steps:
       - name: Download the exact APK built by this run
         uses: actions/download-artifact@v8
