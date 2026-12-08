@@ -1,6 +1,7 @@
+import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
+
 const SEARCH_ENDPOINT = "https://html.duckduckgo.com/html/";
 const MAX_QUERY_LENGTH = 500;
-import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
 const MAX_RESPONSE_BYTES = 1_000_000;
 
 export function sanitizeResearchQuery(raw) {
