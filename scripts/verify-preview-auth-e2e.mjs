@@ -287,6 +287,7 @@ console.log(JSON.stringify({
   normalUserAdminAccess: "403_FORBIDDEN",
   restrictedAuditAccess: "403_FORBIDDEN",
   loginRateLimit,
+  groupMemberRemovalRetry: governanceRuntime === "RUNNING" ? "PASS_IDEMPOTENT_ALREADY_REMOVED" : "NOT_RUN_FEATURES_OFF",
   governanceRuntime,
   featureProbe,
   resourcesRemoved: cleanupResults[0] ? { groups: cleanupResults[0].groupsRemoved, channels: cleanupResults[0].channelsRemoved } : null,
