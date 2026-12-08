@@ -43,6 +43,8 @@ assert.match(worker, /user.sub,purpose,scope,resourceId,requestId/);
 assert.match(worker, /Too many requests/);
 assert.match(worker, /register:/);
 assert.match(worker, /login:/);
+assert.match(worker, /DELETE FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTAMP/);
+assert.match(worker, /DELETE FROM api_rate_limits WHERE updated_at<=datetime\('now','-1 day'\)/);
 console.log("Fail-closed feature defaults, restricted security audit route, and rate-limit contracts passed.");
 
 assert.match(worker, /\/v1\/preview\/e2e\/cleanup/);
