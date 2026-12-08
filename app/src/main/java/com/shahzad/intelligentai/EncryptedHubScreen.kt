@@ -1342,18 +1342,22 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                     val headerVipId = headerVip.orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("VIP ID: $headerVipId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            when {
-                                headerVipId in typingUserIds -> "Typing…"
-                                headerVipId in onlineUserIds -> "Online"
-                                serverConnected -> "Offline"
-                                else -> "Connecting..."
-                            },
-                            color = if (headerVipId in onlineUserIds || headerVipId in typingUserIds) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText,
-                            fontSize = 9.sp
-                        )
+                        if (selectedChat!!.type == "GROUP") {
+                            Text("Role: ${selectedChat!!.role}", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                        } else {
+                            Text("VIP ID: $headerVipId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                when {
+                                    headerVipId in typingUserIds -> "Typing…"
+                                    headerVipId in onlineUserIds -> "Online"
+                                    serverConnected -> "Offline"
+                                    else -> "Connecting..."
+                                },
+                                color = if (headerVipId in onlineUserIds || headerVipId in typingUserIds) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText,
+                                fontSize = 9.sp
+                            )
+                        }
                     }
                     if (selectedChat?.id == secretRoomChatId && secretRoomExpiresAt.isNotBlank()) {
                         val seconds = redRoomRemainingMs / 1000L
@@ -1743,7 +1747,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 Text(selectedChannel!!.optString("icon", "📢"), fontSize = 24.sp, color = AdvanceChatTheme.White)
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                     Text(selectedChannel!!.optString("name"), fontWeight = FontWeight.Bold, color = AdvanceChatTheme.White)
-                                    Text("Channel • ${selectedChannel!!.optString("memberCount", "1")} subscribers",
+                                    Text("Channel • ${selectedChannel!!.optString("memberCount", "1")} subscribers • ${selectedChannel!!.optString("displayRole", "Member")}",
                                         fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                 }
                                 TextButton(onClick = { selectedChannel = null }) { Text("Close", color = AdvanceChatTheme.White) }
