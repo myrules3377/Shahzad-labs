@@ -60,6 +60,8 @@ assert.equal(initial.status, 200);
 assert.equal(initial.data.toolsMasterEnabled, false, "unconfigured Agent Tools master switch must default OFF");
 assert.equal(initial.data.features.web_research, true, "General Web Research must default ON");
 assert.equal(initial.data.hasUndeployedChanges, false, "initial active and draft config must match");
+const aiBlockedByDefault = await request("/v1/ai/chat", "POST", { prompt: "hello" }, userToken);
+assert.equal(aiBlockedByDefault.status, 403, "missing AI feature setting must respect its secure OFF default");
 
 const blocked = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
 assert.equal(blocked.status, 403, "user tools must remain blocked while master switch is OFF");
@@ -67,7 +69,7 @@ assert.match(blocked.data.error, /Master is OFF/i);
 
 const saved = await request("/v1/admin/config", "PATCH", {
   toolsMasterEnabled: true,
-  features: { web_research: false, ziauddin_academic_research: true },
+  features: { web_research: false, ziauddin_academic_research: true, chat_ai_tools: true },
   tools: { "5": true }
 });
 assert.equal(saved.status, 200);
@@ -89,15 +91,20 @@ const afterDeploy = await request("/v1/admin/config");
 assert.equal(afterDeploy.data.hasUndeployedChanges, false, "Deploy must clear pending deployment state");
 assert.equal(afterDeploy.data.active.features.web_research, false, "Deploy must apply the Admin web research setting");
 assert.equal(afterDeploy.data.active.toolsMasterEnabled, true, "Deploy must activate the Agent Tools master switch");
+assert.equal(afterDeploy.data.active.features.chat_ai_tools, true, "Deploy must activate the AI chat feature.");
 const allowed = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
 assert.equal(allowed.status, 200, "user tool authorization must succeed after Deploy");
 assert.equal(allowed.data.allowed, true);
 
-// Missing individual settings must fail closed even while the master switch is ON.
+// Missing individual settings must fail closed both on the permission endpoint
+// and on direct AI execution routes, even while the master switch is ON.
 db.settings.delete("tool_enabled_6");
 const missingIndividual = await request("/v1/tools/authorize", "POST", { toolNumber: 6 }, userToken);
 assert.equal(missingIndividual.status, 403, "missing individual tool setting must not inherit an accidental allow");
 assert.match(missingIndividual.data.error, /disabled by Admin/i);
+const directBypass = await request("/v1/ai/tool", "POST", { prompt: "test", toolNumber: 6 }, userToken);
+assert.equal(directBypass.status, 403, "direct AI execution must enforce the same per-tool Admin permission.");
+assert.match(directBypass.data.error, /disabled by Admin/i);
 
 const adminUi = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8");
 assert.match(adminUi, /saveConfigDraft\(\)/, "Admin UI must expose an explicit Save action");
