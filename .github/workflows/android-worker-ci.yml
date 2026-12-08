@@ -39,6 +39,10 @@ jobs:
         run: node scripts/verify-no-legacy-chat-label.mjs
       - name: Verify Phase 7 security, consent, rejection, audit and purge contracts
         run: node scripts/verify-phase7-security.mjs
+      - name: Run five-pass isolated Preview health and auth smoke
+        env:
+          PREVIEW_BASE_URL: https://shahzad-labs-phase2-preview.myrules3377.workers.dev
+        run: node scripts/verify-preview-five-pass-smoke.mjs
 
   build-android:
     runs-on: ubuntu-latest
