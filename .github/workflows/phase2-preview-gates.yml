@@ -8,12 +8,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: phase2-preview-gates-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   preview-security-and-do:
+    # Shares the isolated Preview D1 with Android auth E2E; serialize at job level.
+    concurrency:
+      group: shahzad-preview-e2e-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
