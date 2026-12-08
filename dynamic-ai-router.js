@@ -22,10 +22,13 @@ export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
     PRIVATE_V4.some(re => re.test(host)) || hasTrailingDot ||
     labels[labels.length - 1]?.length < 2;
   const approvedHosts = allowedHosts.map(value => String(value).toLowerCase().replace(/\.$/, ""));
-  const protocolHostAllowed =
+  // Never advertise native Anthropic or Cloudflare REST endpoints as OpenAI-compatible.
+  const explicitlyUnsupportedNativeHost = host === "api.anthropic.com" || host === "api.cloudflare.com";
+  const protocolHostAllowed = !explicitlyUnsupportedNativeHost && (
     (mode === "GEMINI" && host === "generativelanguage.googleapis.com") ||
     (mode === "GROQ" && host === "api.groq.com") ||
-    ((mode === "OPENAI_COMPATIBLE" || mode === "CUSTOM") && approvedHosts.includes(host));
+    ((mode === "OPENAI_COMPATIBLE" || mode === "CUSTOM") && approvedHosts.includes(host))
+  );
   if (url.protocol !== "https:" || (url.port && url.port !== "443") ||
       url.username || url.password || url.hash || url.search ||
       blocked || isIpLiteral || !validDnsName || !protocolHostAllowed) {
