@@ -124,3 +124,20 @@ Phase 3 runtime work is **IN PROGRESS**. The first runtime slice (intent detecti
 - Authenticated Admin confirmation endpoint and Admin-enabled research requests have not yet been exercised end-to-end; no Preview Admin token is configured in Actions.
 
 Phase 3 remains **IN PROGRESS**. Production Worker, production D1, and `main` remain untouched.
+
+
+### Self-Awareness policy and user profile (8 Dec 2026)
+
+- Added `User Self-Awareness (Master)`, default OFF in Worker feature defaults and Admin Control Center.
+- The profile is user-authored, not inferred: likes, music/audio interests, dislikes, communication preferences, learning preferences, interests and self-description.
+- The user sees the same summary and must explicitly consent before authorized Admin visibility. User can edit, revoke consent and delete the summary.
+- Admin policy editor controls allowed fields. Server checks the current policy on every request and purges data for categories removed by Admin. Admin profile reads are audit logged; user profile access is scoped to the signed-in user.
+- Privacy boundary: no private-chat mining, listening-history tracking, browsing-history tracking, personality diagnosis or sensitive-trait inference.
+
+### Latest CI / Preview result
+
+- Android/Worker CI run #261: **PASS** — Android `assembleDebug` and `testDebugUnitTest`; Worker syntax, quota/security, provider registry/failover, Phase 3 regression and disposable SQLite migration tests.
+- Phase 2 Preview gates run #62: **PASS** — security checks, Phase 3 regression, quota concurrency and public Preview health/auth smoke.
+- Preview Worker version #8 `d90ec1da-53b1-400d-b09a-5ee00ea8d269`, deployment `3991f007-43b9-491b-a38c-6da300be4198`; Preview bindings and secret names read back successfully.
+- Authenticated Admin self-awareness routes are still **NOT VERIFIED** end-to-end because GitHub Actions secret `PREVIEW_ADMIN_TOKEN` is not configured. Public smoke does not cover authenticated profile/policy requests.
+- Production Worker, production D1 and `main` remain untouched.
