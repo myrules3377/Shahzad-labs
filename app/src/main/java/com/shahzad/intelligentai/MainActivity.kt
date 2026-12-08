@@ -583,8 +583,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var grammarSuggestion by remember { mutableStateOf<GrammarSuggestion?>(null) }
     var approvedGrammarText by remember { mutableStateOf("") }
     var awaitingCustomCorrection by remember { mutableStateOf(false) }
-    var chatHistory by remember { mutableStateOf(ChatHistoryStore.load(vault, userId).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }) }
+    var chatHistory by remember(userId) { mutableStateOf(emptyList<ChatMessage>()) }
     var lastSavedReply by remember { mutableStateOf("") }
+    LaunchedEffect(userId, sessionStartedAt) {
+        val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            ChatHistoryStore.loadRecent(vault, userId, 40)
+        }
+        chatHistory = recent.filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
+    }
     var showQuickTest by remember { mutableStateOf(false) }
     var testTopic by remember { mutableStateOf("") }
     var quizQuestions by remember { mutableStateOf<List<QuizQuestion>>(emptyList()) }
@@ -597,8 +603,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var editedMessageText by remember { mutableStateOf("") }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
-            ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply), userId)
-            chatHistory = ChatHistoryStore.load(vault, userId).filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
+            val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ChatHistoryStore.append(vault, "assistant", ChatAnswerSanitizer.clean(reply), userId)
+                ChatHistoryStore.loadRecent(vault, userId, 40)
+            }
+            chatHistory = recent.filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
             lastSavedReply = reply
         }
         if (reply.isNotBlank() && reply != lastQuizReply && lastSubmittedPrompt.isNotBlank()) {
@@ -749,8 +758,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { editingMessageId = null; editedMessageText = "" }) { Text("Cancel") }
                             Button(onClick = {
-                                if (ChatHistoryStore.update(vault, userId, message.id, editedMessageText)) {
-                                    chatHistory = ChatHistoryStore.load(vault, userId)
+                                val editedText = editedMessageText
+                                scope.launch {
+                                    val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        if (ChatHistoryStore.update(vault, userId, message.id, editedText))
+                                            ChatHistoryStore.loadRecent(vault, userId, 40)
+                                        else null
+                                    }
+                                    if (recent != null) chatHistory = recent
                                 }
                                 editingMessageId = null
                                 editedMessageText = ""
@@ -780,8 +795,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     Text("Edit", fontSize = 11.sp)
                                 }
                                 TextButton(onClick = {
-                                    ChatHistoryStore.delete(vault, userId, message.id)
-                                    chatHistory = ChatHistoryStore.load(vault, userId)
+                                    scope.launch {
+                                        val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            ChatHistoryStore.delete(vault, userId, message.id)
+                                            ChatHistoryStore.loadRecent(vault, userId, 40)
+                                        }
+                                        chatHistory = recent
+                                    }
                                     if (editingMessageId == message.id) editingMessageId = null
                                 }) {
                                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -1009,8 +1029,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         selectedQuizAnswers = emptyMap()
                         quizSubmitted = false
                         quizError = ""
-                        ChatHistoryStore.append(vault, "user", submittedPrompt, userId)
-                        chatHistory = ChatHistoryStore.load(vault, userId)
+                        scope.launch {
+                            val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                ChatHistoryStore.append(vault, "user", submittedPrompt, userId)
+                                ChatHistoryStore.loadRecent(vault, userId, 40)
+                            }
+                            chatHistory = recent.filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
+                        }
                         busy = true
                         error = ""
                         reply = ""
@@ -1117,7 +1142,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                         submittedPrompt,
                                                         tool.name,
                                                         language,
-                                                        ChatHistoryStore.load(vault, userId).dropLast(1)
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                            ChatHistoryStore.loadRecent(vault, userId, 13).dropLast(1)
+                                                        }
                                                     ),
                                                     responseLanguage = language,
                                                     backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
@@ -1845,8 +1872,14 @@ private fun PrivateArchiveCard(vault: SecureVault, userId: String = "admin") {
     var message by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var selectedChat by remember { mutableStateOf<List<ChatMessage>?>(null) }
+    var messages by remember(userId) { mutableStateOf(emptyList<ChatMessage>()) }
     val hasCode = vault.has("archive_lock_code")
-    val messages = remember(refresh, unlocked) { ChatHistoryStore.load(vault, userId) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(refresh, unlocked, userId) {
+        messages = if (unlocked) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ChatHistoryStore.load(vault, userId) }
+        } else emptyList()
+    }
     val sessions = remember(messages) {
         val groups = mutableListOf<MutableList<ChatMessage>>()
         messages.forEach { entry ->
@@ -1903,7 +1936,12 @@ private fun PrivateArchiveCard(vault: SecureVault, userId: String = "admin") {
                     }
                 }
                 TextButton(onClick = {
-                    ChatHistoryStore.clear(vault, userId); refresh++; message = "Archive cleared."
+                    scope.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ChatHistoryStore.clear(vault, userId) }
+                        messages = emptyList()
+                        refresh++
+                        message = "Archive cleared."
+                    }
                 }) { Text("Clear saved history") }
             }
             if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
