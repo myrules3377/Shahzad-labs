@@ -157,11 +157,16 @@ private fun FeedbackChoice(
 
 /** The guide disappears only after the HTTPS server and Google Drive are both verified live. */
 @Composable
-fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
+fun AdminBackendSettingsCard(
+    vault: SecureVault,
+    adminToken: String,
+    initialEndpoint: String = vault.backendBaseUrl(),
+    onEndpointSaved: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var endpoint by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
-    var savedEndpoint by remember { mutableStateOf(vault.get("hub_backend_url").orEmpty()) }
+    var endpoint by remember { mutableStateOf(initialEndpoint) }
+    var savedEndpoint by remember { mutableStateOf(initialEndpoint) }
     var serverConnected by remember { mutableStateOf(false) }
     var driveConnected by remember { mutableStateOf(false) }
     var oauthConfigured by remember { mutableStateOf(false) }
@@ -215,9 +220,13 @@ fun AdminBackendSettingsCard(vault: SecureVault, adminToken: String) {
                         uri.userInfo == null && uri.query == null && uri.fragment == null) {
                         "Valid HTTPS base URL enter karein."
                     }
+                    require(!uri.host.equals("restless-star-1b06.myrules3377.workers.dev", true)) {
+                        "Production Worker is locked in this Preview build. Preview Worker URL use karein."
+                    }
                     endpoint = uri.toString().trimEnd('/')
                     savedEndpoint = endpoint
                     vault.put("hub_backend_url", endpoint)
+                    onEndpointSaved(endpoint)
                     refresh++
                     error = ""
                 }.onFailure { error = it.message ?: "Server URL invalid hai." }
