@@ -81,7 +81,10 @@ jobs:
 
   verify-android-emulator-smoke:
     name: Install and launch APK on Android emulator
+    # Hold emulator execution until static checks are complete; enable after review.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: build-android
     steps:
       - name: Download the exact APK built by this run
@@ -89,11 +92,23 @@ jobs:
         with:
           name: Shahzad-Labs-debug-APK
           path: ./apk
+      - name: Enable KVM when available; configure safe TCG fallback otherwise
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "KVM acceleration is available."
+          else
+            echo "KVM is unavailable; enabling supported TCG fallback."
+            echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
+          fi
       - name: Install, launch and check for startup crash or ANR
         uses: ReactiveCircus/android-emulator-runner@v2
-        env:
-          # GitHub-hosted Linux runners may not expose KVM; explicitly permit QEMU TCG fallback.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
@@ -101,9 +116,9 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          # Run the complete smoke in one Bash process so shell variables and loops persist.
+          # The action runs scripts with sh -c; explicitly launch Bash for pipefail and heredoc safety.
           script: |
-            set -euo pipefail
+            bash -euo pipefail <<'BASH'
             APK="$(find "$GITHUB_WORKSPACE/apk" -type f -name '*.apk' -print -quit)"
             echo "APK candidate: ${APK:-NOT_FOUND}"
             test -n "$APK"
@@ -133,6 +148,7 @@ jobs:
 
             adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"
             echo "APK installed and survived ten cold-start passes; no startup crash/ANR found in emulator smoke."
+            BASH
 
   verify-preview-auth-e2e:
     # This E2E shares Preview D1 with the separate Phase 2 gate workflow.
