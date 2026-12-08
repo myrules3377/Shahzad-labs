@@ -46,7 +46,7 @@ assert.match(hubApi, /suspend fun acceptPublicPolicy/, "HubApi must expose polic
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
-const statusRoute = routeBlock('if(path==="/v1/policy/status" && method==="GET")', "const ensureWallpaperTable");
+const statusRoute = routeBlock('if(path==="/v1/policy/status" && method==="GET")', 'if(path==="/v1/admin/ai/providers" && method==="GET")');
 assert.match(statusRoute, /user\.sub/, "Policy status must be scoped to the authenticated user.");
 assert.match(statusRoute, /acceptedVersion!==version/, "A changed policy version must require renewed acceptance.");
 const acceptRoute = routeBlock('if(path==="/v1/policy/accept" && method==="POST")', 'if(path==="/v1/admin/policy"');
