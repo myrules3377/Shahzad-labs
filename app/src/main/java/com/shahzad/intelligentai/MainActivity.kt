@@ -939,10 +939,15 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             it.id == manualToolId && it.sectionId == manualSectionId
                         }
                         val fallbackTool = ToolRegistry.allTools.firstOrNull()
+                        val appBuilderRequest = AppBuilderIntent.isBuildRequest(submittedPrompt) && manualTool == null
                         val questionCueCount = Regex("(?i)\\b(what is|what are|who is|where is|when is|why is|how is|how does|why does|define|explain)\\b")
                             .findAll(submittedPrompt).count()
                         val hasMultipleQuestions = submittedPrompt.count { it == '?' } >= 2 || questionCueCount >= 2
-                        val route = if (hasMultipleQuestions && manualTool == null) {
+                        val route = if (appBuilderRequest) {
+                            ToolRegistry.allTools.firstOrNull { it.number == 42 }?.let {
+                                ToolRoute(it, 100, "App Builder creation intent detected.")
+                            }
+                        } else if (hasMultipleQuestions && manualTool == null) {
                             val qnaTool = ToolRegistry.allTools.firstOrNull { it.number == 5 }
                             qnaTool?.let { ToolRoute(it, 100, "Multiple questions detected; use the general Q&A flow and answer every question in order.") }
                         } else null
@@ -963,7 +968,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val tool = route.tool
                             scope.launch {
                                 try {
-                                    if (!chatAccessToken.isNullOrBlank()) {
+                                    if (!appBuilderRequest && !chatAccessToken.isNullOrBlank()) {
                                         HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
                                     }
                                 } catch (e: Exception) {
@@ -971,6 +976,20 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     busy = false
                                     return@launch
                                 }
+                            if (appBuilderRequest) {
+                                try {
+                                    val capability = if (serverUrl.isNotBlank() && !chatAccessToken.isNullOrBlank()) {
+                                        HubApi.appBuilderStatus(serverUrl, chatAccessToken)
+                                    } else {
+                                        JSONObject().put("status", "NOT_READY")
+                                    }
+                                    reply = AppBuilderIntent.responseForStatus(capability.optString("status", "ERROR"))
+                                } catch (_: Exception) {
+                                    reply = AppBuilderIntent.responseForStatus("ERROR")
+                                } finally {
+                                    busy = false
+                                }
+                            } else {
                             val researchDeferred = scope.async {
                                 HybridResearchEngine.research(submittedPrompt, vault, serverUrl, chatAccessToken)
                             }
@@ -1091,6 +1110,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         busy = false
                                     }
                                 }
+                            }
                             }
                             }
                         }
