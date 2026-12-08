@@ -1088,12 +1088,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val researchDeferred = scope.async {
                                 HybridResearchEngine.research(submittedPrompt, vault, serverUrl, chatAccessToken)
                             }
-                            AdminAuditStore.log(vault, userId, "tool_use", tool.id, "[prompt content omitted; chars=\${submittedPrompt.length}]")
+                            AdminAuditStore.log(vault, userId, "tool_use", tool.id, "[prompt content omitted; chars=${submittedPrompt.length}]")
                             if (serverUrl.isNotBlank() && !chatAccessToken.isNullOrBlank()) {
                                 scope.launch {
                                     runCatching {
                                         HubApi.sendAudit(serverUrl, chatAccessToken, userId,
-                                            "tool_use", tool.id, "[prompt content omitted; chars=\${submittedPrompt.length}]", "tool")
+                                            "tool_use", tool.id, "[prompt content omitted; chars=${submittedPrompt.length}]", "tool")
                                     }
                                 }
                             }
