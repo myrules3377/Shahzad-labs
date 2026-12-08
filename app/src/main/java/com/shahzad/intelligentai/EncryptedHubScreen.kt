@@ -2134,7 +2134,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                             val decrypted = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, userId, envelope) }
                                                             val extension = message.mimeType.substringAfter("/", "bin").substringBefore(";").take(8)
                                                             val preview = File(context.cacheDir, "hub_preview_${message.id}.$extension")
-                                                            preview.writeBytes(decrypted)
+                                                            withContext(Dispatchers.IO) { preview.writeBytes(decrypted) }
                                                             attachmentPreviews = attachmentPreviews + (message.id to preview.absolutePath)
                                                         }
                                                     }, enabled = !busy) {
@@ -2218,7 +2218,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         val safeName = (message.fileName ?: "received-file.bin").replace(Regex("[^A-Za-z0-9._-]"), "_")
                                                         val encryptedBackup = File(backupDirectory, "${message.id}_${safeName}.spenc")
                                                         withContext(Dispatchers.IO) { encryptedBackup.writeBytes(raw) }
-                                                        val decrypted = MessageCrypto.decryptBytes(vault, userId, envelope)
+                                                        val decrypted = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, userId, envelope) }
                                                         val exportDirectory = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "Shahzad premium")
                                                         exportDirectory.mkdirs()
                                                         val output = File(exportDirectory, safeName)
