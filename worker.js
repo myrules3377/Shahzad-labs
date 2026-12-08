@@ -67,10 +67,26 @@ async function issueToken(user, env) {
   const now=Math.floor(Date.now()/1000);
   return signToken({sub:user.user_id,role:user.role,name:user.display_name,iss:ISSUER,iat:now,exp:now+7*86400},env.JWT_SECRET);
 }
+async function enforceRateLimit(db, rawKey, limit, windowSeconds) {
+  if(!db) fail("Rate-limit database is unavailable.",503);
+  const digest=await crypto.subtle.digest("SHA-256",utf8(String(rawKey)));
+  const key=b64u(digest), now=Math.floor(Date.now()/1000), windowStart=now-windowSeconds;
+  const row=await db.prepare(
+    "INSERT INTO api_rate_limits(rate_key,window_start,request_count) VALUES(?,?,1) " +
+    "ON CONFLICT(rate_key) DO UPDATE SET " +
+    "request_count=CASE WHEN api_rate_limits.window_start<=? THEN 1 ELSE api_rate_limits.request_count+1 END, " +
+    "window_start=CASE WHEN api_rate_limits.window_start<=? THEN excluded.window_start ELSE api_rate_limits.window_start END " +
+    "RETURNING request_count"
+  ).bind(key,now,windowStart,windowStart).first();
+  if(!row || Number(row.request_count)>limit) fail("Too many requests. Please wait before trying again.",429);
+}
 async function auth(req, env, admin) {
   const token=bearer(req); if(!token) fail("Authentication required.",401);
   const user=await verifyToken(token,env);
   if(admin && user.role!=="ADMIN") fail("Administrator access required.",403);
+  const db=env.dp || env.DB;
+  const ip=req.headers.get("CF-Connecting-IP") || "unknown";
+  await enforceRateLimit(db,"authenticated:"+user.sub+":"+ip,user.role==="ADMIN"?240:120,60);
   return user;
 }
 async function hashPassword(password) {
@@ -383,6 +399,17 @@ async function handle(req,env) {
     const row=await db.prepare("SELECT 1 AS ok").first();
     return json({ok:!!row,service:"Shahzad Prime hub",database:"D1",time:new Date().toISOString()});
   }
+  if(path==="/v1/security/audit/membership-leaves" && method==="POST") {
+    const supplied=req.headers.get("X-Security-Audit-Token") || "";
+    const expected=String(env.SECURITY_AUDIT_TOKEN || "");
+    if(expected.length<32 || !safeEqual(supplied,expected)) fail("Restricted security audit access is not authorized.",403);
+    const b=await bodyJson(req);
+    const scope=String(b.scope || ""), resourceId=String(b.resourceId || ""), purpose=String(b.purpose || ""), requestId=String(b.requestId || "");
+    if(!["CHANNEL","GROUP"].includes(scope) || !validId(resourceId) || !["abuse_investigation","membership_dispute","security_incident"].includes(purpose) || !/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) fail("A valid scope, resource, approved purpose and request ID are required.",400);
+    const rows=await db.prepare("SELECT user_ref AS userId,event_type AS eventType,occurred_at AS occurredAt,expires_at AS expiresAt FROM membership_leave_audit WHERE scope=? AND resource_id=? AND expires_at>CURRENT_TIMESTAMP ORDER BY occurred_at DESC LIMIT 100").bind(scope,resourceId).all();
+    await db.prepare("INSERT INTO security_audit_access(access_id,actor_id,purpose,resource_scope,resource_id,request_id) VALUES(?,?,?,?,?,?)").bind(randomId(),"security-service",purpose,scope,resourceId,requestId).run();
+    return json({records:rows.results || [],count:(rows.results || []).length,accessLogged:true});
+  }
   if(path==="/v1/admin/setup/status" && method==="GET") {
     const email=await setting(db,"admin_email");
     const configured=!!email || !!(await setting(db,"admin_code_hash"));
@@ -442,6 +469,7 @@ async function handle(req,env) {
     return json({accessToken:await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env),role:"ADMIN"});
   }
   if(path==="/v1/auth/register" && method==="POST") {
+    await enforceRateLimit(db,"register:"+String(req.headers.get("CF-Connecting-IP")||"unknown"),5,600);
     const b=await bodyJson(req), id=String(b.userId || ""), name=String(b.displayName || "").trim(), gender=String(b.gender || "");
     const allowedGenders=new Set(["Male","Female","Other / Non-binary","Prefer not to say"]);
     if(!validId(id) || id==="0000000" || name.length<2 || name.length>80 || !allowedGenders.has(gender) || typeof b.password!=="string" || b.password.length<8 || b.password.length>128 || typeof b.publicKey!=="string" || b.publicKey.length<100 || b.publicKey.length>4096) fail("Valid 7-digit ID, name, gender, password and encryption public key are required.",400);
@@ -452,6 +480,7 @@ async function handle(req,env) {
     return json({accessToken,user:{userId:id,displayName:name,publicKey:b.publicKey,gender}},201);
   }
   if(path==="/v1/auth/login" && method==="POST") {
+    await enforceRateLimit(db,"login:"+String(req.headers.get("CF-Connecting-IP")||"unknown"),10,600);
     const b=await bodyJson(req), id=String(b.userId || "");
     if(!validId(id) || typeof b.password!=="string") fail("User ID and password are required.",400);
     const user=await db.prepare("SELECT user_id,display_name,password_hash,public_key,private_key_backup,gender FROM users WHERE user_id=?").bind(id).first();
@@ -937,7 +966,7 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_messages_listed",null,"Admin fetched encrypted message envelopes for local decryption","admin-content-access");
     return json({messages,access:"Encrypted envelopes only; plaintext decryption occurs locally on the Admin device."});
   }
-  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true,app_builder:false,web_research:false,ziauddin_academic_research:false,self_awareness:false};
+  const featureDefaults={chat_messages:false,chat_groups:false,channels:false,chat_read_receipts:false,chat_presence:false,chat_pin:false,chat_mute:false,chat_star:false,chat_disappearing:false,chat_lock:false,chat_reports:false,chat_blocking:false,chat_link_safety:false,chat_ai_tools:false,videos_send:false,audio_voice_send:false,files_attachments:false,statuses:false,app_issue:false,wallpapers:false,app_builder:false,web_research:false,ziauddin_academic_research:false,self_awareness:false};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? featureDefaults[name]===true : stored==="true";
@@ -948,7 +977,7 @@ async function handle(req,env) {
     const activeTools={};
     for(let i=1;i<=104;i++) {
       const stored=await setting(db,"tool_enabled_"+i);
-      activeTools[String(i)]=stored===null ? true : stored==="true";
+      activeTools[String(i)]=stored===null ? false : stored==="true";
     }
     const active={features:activeFeatures,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))==="true",tools:activeTools};
     const draft={features:{...activeFeatures},toolsMasterEnabled:active.toolsMasterEnabled,tools:{...activeTools}};
