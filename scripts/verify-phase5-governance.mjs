@@ -8,6 +8,9 @@ const phase4 = readFileSync("docs/PHASE4_PREVIEW_CAPACITY_BILLING_AUDIT.md", "ut
 assert.match(worker, /channelMembersMatch && method==="GET"/);
 assert.match(worker, /channel\.ownerId!==user\.sub && setting\?\.visibility==="SHOW"/);
 assert.match(worker, /ownerMemberIdsRemainHidden:true/);
+assert.match(worker, /channelRecipientKeysMatch && method==="GET"/);
+assert.match(worker, /publicKeys:\(rows\.results\|\|\[\]\)\.map\(row=>row\.publicKey\)/);
+
 assert.match(worker, /showAuthorIds\?\{authorId:x\.authorId\}:\{\}/);
 assert.match(worker, /Only this channel's Owner can change member visibility/);
 
@@ -41,6 +44,16 @@ assert.match(migration, /CREATE TABLE IF NOT EXISTS group_admins/);
 assert.match(migration, /CREATE TABLE IF NOT EXISTS group_invite_links/);
 assert.match(migration, /CREATE TABLE IF NOT EXISTS membership_leave_audit/);
 assert.match(migration, /CREATE TABLE IF NOT EXISTS security_audit_access/);
+const cryptoClient = readFileSync("app/src/main/java/com/shahzad/intelligentai/MessageCrypto.kt", "utf8");
+const hubApi = readFileSync("app/src/main/java/com/shahzad/intelligentai/HubApi.kt", "utf8");
+const hubUi = readFileSync("app/src/main/java/com/shahzad/intelligentai/EncryptedHubScreen.kt", "utf8");
+assert.match(cryptoClient, /encryptTextForPublicKeys/);
+assert.match(cryptoClient, /fingerprint\(ownPublicKey\)/);
+assert.match(hubApi, /channelRecipientPublicKeys/);
+assert.match(hubUi, /MessageCrypto\.encryptTextForPublicKeys/);
+assert.match(hubUi, /isHubTransientFailure/);
+assert.match(hubUi, /deliveryStatus = if \(pending\) "Pending" else "Failed"/);
+
 
 assert.match(phase4, /CLOSED — AUDIT COMPLETE; UNSTARTED LOAD TESTS WAIVED/);
 assert.match(phase4, /No 10-minute steady load or staged 10→5,000 VU ramp will be started/);
