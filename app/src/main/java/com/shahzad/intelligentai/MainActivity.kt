@@ -260,8 +260,7 @@ private fun ShahzadApp(
                                 toggleTheme = { dark = !dark },
                                 home = { page = "Home" },
                                 settings = {
-                                    if (isAdmin) page = "Settings"
-                                    else scope.launch { snackbarHostState.showSnackbar("API Vault is available to the administrator only.") }
+                                    if (isAdmin) page = "Settings" else page = "Self Awareness"
                                 },
                                 tools = {
                                     if (isAdmin) page = "More"
@@ -284,6 +283,10 @@ private fun ShahzadApp(
                             when (page) {
                                 "Admin" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("Admin")
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
+                                "Self Awareness" -> SelfAwarenessCenter(
+                                    vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                                    current.accessToken ?: vault.get("session_access_token").orEmpty()
+                                )
                                 "Language Style" -> LanguageStyleScreen(vault) { languageStyle = it }
                                 "Explore" -> RestrictedFeatureNotice("Research is handled by the AI Agent in the background.")
                                 "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -324,8 +327,7 @@ private fun ShahzadApp(
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
                                     onSettings = {
-                                        if (isAdmin) page = "Settings"
-                                        else scope.launch { snackbarHostState.showSnackbar("API Vault is available to the administrator only.") }
+                                        if (isAdmin) page = "Settings" else page = "Self Awareness"
                                     },
                                     onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                     userName = current.displayName,
