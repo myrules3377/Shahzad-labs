@@ -167,9 +167,15 @@ private fun ShahzadApp(
         val active = session ?: return@LaunchedEffect
         val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
         if (active.role == AppRole.USER && token.isNotBlank()) {
-            // Validate restored JWT without re-running policy consent. Only a confirmed 401
-            // clears the stale session; transient network failures keep local access intact.
+            // Re-check the current policy on every restored/login session. The Worker
+            // independently enforces acceptance on protected API routes.
             runCatching { HubApi.policyStatus(vault.backendBaseUrl(), token) }
+                .onSuccess { status ->
+                    if (status.optBoolean("requiresAcceptance", false) && page != "HubPolicy") {
+                        policyReturnPage = page
+                        page = "HubPolicy"
+                    }
+                }
                 .onFailure { failure ->
                     if ((failure as? HubApiException)?.statusCode == 401) {
                         LocalAuthStore.logout(vault)
