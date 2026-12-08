@@ -50,6 +50,7 @@ let governanceRuntime = "SKIPPED_DEFAULT_OFF";
 let featureProbe = { channels: "NOT_RUN", groups: "NOT_RUN" };
 let cleanupStatus = "NOT_RUN";
 const cleanupResults = [];
+let ownerCleanupResult = null;
 let governanceAssertionsPassed = false;
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJr8AAAAASUVORK5CYII=";
 
@@ -330,18 +331,19 @@ try {
           cleaned: cleanup.data.cleaned === true
         });
       } else {
-        cleanupResults.push(cleanup.data);
+        cleanupResults.push({ userId: account.userId, ...cleanup.data });
+        if (account.userId === accounts[0]?.userId) ownerCleanupResult = cleanup.data;
       }
     } catch (error) {
       cleanupFailures.push({ userId: account.userId, error: String(error) });
     }
   }
-  if (governanceAssertionsPassed && cleanupResults.length > 0) {
-    if (cleanupResults[0].groupsRemoved !== 1) {
-      cleanupFailures.push({ check: "disposable group cleanup", actual: cleanupResults[0].groupsRemoved });
+  if (governanceAssertionsPassed) {
+    if (ownerCleanupResult?.groupsRemoved !== 1) {
+      cleanupFailures.push({ check: "disposable group cleanup", actual: ownerCleanupResult?.groupsRemoved ?? "OWNER_CLEANUP_MISSING" });
     }
-    if (cleanupResults[0].channelsRemoved !== 2) {
-      cleanupFailures.push({ check: "disposable channel cleanup", actual: cleanupResults[0].channelsRemoved });
+    if (ownerCleanupResult?.channelsRemoved !== 2) {
+      cleanupFailures.push({ check: "disposable channel cleanup", actual: ownerCleanupResult?.channelsRemoved ?? "OWNER_CLEANUP_MISSING" });
     }
   }
   cleanupStatus = cleanupFailures.length === 0 ? "PASS" : "FAIL";
@@ -365,7 +367,7 @@ console.log(JSON.stringify({
   groupMemberRemovalRetry: governanceRuntime === "RUNNING" ? "PASS_IDEMPOTENT_ALREADY_REMOVED" : "NOT_RUN_FEATURES_OFF",
   governanceRuntime,
   featureProbe,
-  resourcesRemoved: cleanupResults[0] ? { groups: cleanupResults[0].groupsRemoved, channels: cleanupResults[0].channelsRemoved } : null,
+  resourcesRemoved: ownerCleanupResult ? { groups: ownerCleanupResult.groupsRemoved, channels: ownerCleanupResult.channelsRemoved } : null,
   governanceCoverage: governanceRuntime === "RUNNING" ? [
     "two-or-four Leader roster",
     "Owner/Leader/Mini Leader/Member permissions",
