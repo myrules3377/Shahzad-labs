@@ -67,10 +67,10 @@ assert.match(mainActivity, /screenshotProtectionEnabled", false/, "Client screen
 assert.match(mainActivity, /Screenshot protection \(Admin managed\)/, "Screenshot permission must be controlled globally by Admin, not overridden by individual users.");
 assert.match(mainActivity, /window\.setFlags\(WindowManager\.LayoutParams\.FLAG_SECURE, WindowManager\.LayoutParams\.FLAG_SECURE\)/, "Screenshot protection must fail closed until authenticated Admin config is loaded.");
 assert.match(secureVault, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW_BACKEND_URL/, "Preview builds must not forward session tokens to arbitrary saved backend hosts.");
-assert.match(researchSource, /phone\(\?:\\s\+number\)\?\|mobile/, "Server-side research must block phone/mobile data before public search.");
-assert.match(researchSource, /home\\s\+address/, "Server-side research must block home-address data before public search.");
+assert.ok(researchSource.includes("phone(?:\\s+number)?|mobile"), "Server-side research must block phone/mobile data before public search.");
+assert.ok(researchSource.includes("home\\s+address"), "Server-side research must block home-address data before public search.");
 assert.match(mainActivity, /prompt content omitted; chars=/, "Chat prompts must not be copied into audit summaries.");
-const auditRoute = routeBlock('if(path==="/v1/admin/audit" && method==="POST")', 'if(path==="/v1/admin/monitoring"');
+const auditRoute = routeBlock('if(path==="/v1/admin/audit" && method==="POST")', 'if(path==="/v1/app-issue" && method==="POST")');
 assert.match(auditRoute, /prompt content omitted/, "Worker must discard raw prompt content from user audit submissions.");
 assert.match(auditRoute, /contentStored:false/, "Worker must confirm that raw prompt content was not stored.");
 
