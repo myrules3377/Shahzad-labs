@@ -1,3 +1,6 @@
+assert.ok(workerSource.includes('path==="/v1/app-builder/confirm" && method==="POST"'));
+assert.ok(workerSource.includes("if(b.confirmed!==true || b.userConfirmed!==true)"));
+assert.ok(workerSource.includes("executionStarted:false"));
 import assert from "node:assert/strict";
 import { searchPublicWeb, sanitizeResearchQuery } from "../public-research.js";
 
@@ -64,8 +67,6 @@ await assert.rejects(
 const workerSource = await (await import("node:fs/promises")).readFile(new URL("../worker.js", import.meta.url), "utf8");
 assert.match(workerSource, /path===\"\/v1\/research\" && method===\"POST\"/);
 assert.match(workerSource, /path===\"\/v1\/app-builder\/status\" && method===\"GET\"/);
-assert.match(workerSource, /path===\\"\\/v1\\/app-builder\\/confirm\\" && method===\\"POST\\"/);
-assert.match(workerSource, /b.confirmed!==true \\|\\| b.userConfirmed!==true/);
 assert.match(workerSource, /executionStarted:false/);
 assert.match(workerSource, /app_builder_workflow_verified/);
 assert.match(workerSource, /featureDefaults\[name\]===true/);
