@@ -2271,7 +2271,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         val sectionReady = tools.any { it.localOnly || (it.requiredVaultKey != null && vault.has(it.requiredVaultKey)) }
                         val sectionStatus = when {
                             error.isNotBlank() -> "Error"
-                            section.id == "library" -> "Public catalogue tools available • live check on use"
+                            section.id == "library" -> "Saved study library • local search and metadata"
+                            section.id == "algorithms" -> "Active • local reasoning and logic tools"
                             sectionReady -> "Available • local tools or saved configuration"
                             else -> "Not Set"
                         }
@@ -2279,6 +2280,41 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     }
                 }
             }
+            if (section.id == "algorithms") {
+                items(tools.chunked(2)) { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        pair.forEach { tool ->
+                            val chosen = tool.id == selectedTool.id
+                            Surface(
+                                color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).clickable {
+                                    selectedToolId = tool.id
+                                    onManualSelection(section.id, tool.id)
+                                    input = ""; output = ""; error = ""
+                                }
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Psychology, null, tint = Accent)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("TOOL " + tool.number, fontSize = 9.sp, color = Accent, fontWeight = FontWeight.Bold)
+                                        if (chosen) Spacer(Modifier.weight(1f))
+                                        if (chosen) Icon(Icons.Default.CheckCircle, null, tint = Accent)
+                                    }
+                                    Text(tool.name, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text(
+                                        if (chosen && error.isNotBlank()) "Error • last request failed" else tool.statusLabel(vault),
+                                        fontSize = 9.sp,
+                                        color = if (chosen && error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else {
             items(tools) { tool ->
                 val chosen = tool.id == selectedTool.id
                 Surface(
@@ -2302,6 +2338,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     }
                 }
             }
+            }
             item {
                 HorizontalDivider()
                 Text("TOOL DETAILS", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Accent)
@@ -2314,11 +2351,11 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Status: ${if (error.isNotBlank()) "Error • check message below" else selectedTool.statusLabel(vault)}", fontSize = 12.sp, color = if (error.isNotBlank()) MaterialTheme.colorScheme.error else Accent)
-                if (section.id in setOf("study", "code", "media", "visual", "developer", "library", "language")) {
+                if (section.id in setOf("study", "code", "media", "visual", "developer", "library", "algorithms", "language")) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it },
                         modifier = Modifier.fillMaxWidth(), minLines = 3,
-                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; "visual" -> "Visual brief / prompt / screen requirements"; "library" -> "Book title / author / research topic / notes"; "language" -> "Language command / text to translate / output to verify"; else -> "Workflow goal / notes / task / raw text" }) }
+                        label = { Text(when (section.id) { "study" -> "Topic / text / question"; "code" -> "Code / error / diff / change context"; "media" -> "Media URL / transcript / captions / use case"; "visual" -> "Visual brief / prompt / screen requirements"; "library" -> "Saved file / book title / research topic / notes"; "algorithms" -> "Logic puzzle / sequence / assumptions / problem"; "language" -> "Language command / text to translate / output to verify"; else -> "Workflow goal / notes / task / raw text" }) }
                     )
                     Button(
                         onClick = {
@@ -2431,6 +2468,10 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             }
                                         }
                                     }
+                                } else if (section.id == "algorithms" && selectedTool.localOnly) {
+                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
+                                        .onFailure { error = "Selected algorithm filhal complete nahi ho saka." }
+                                    busy = false
                                 } else if (section.id == "library" && selectedTool.localOnly) {
                                     runCatching { output = runLocalTool(selectedTool, input, vault) }
                                         .onFailure { error = "Selected tool filhal complete nahi ho saka." }
@@ -2458,7 +2499,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (busy) Text("Deep Research", fontWeight = FontWeight.SemiBold, color = Accent)
-                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; "language" -> "Run language tool"; else -> "Run developer tool" })
+                        else Text(when (section.id) { "study" -> "Run study tool"; "code" -> "Run code analysis"; "media" -> "Run media tool"; "visual" -> "Run visual tool"; "language" -> "Run language tool"; "algorithms" -> "Run algorithm"; else -> "Run developer tool" })
                     }
                     if (output.startsWith(GeminiClient.PUBLIC_WEB_PREFIX)) {
                         StatusPill("PUBLIC WEB FALLBACK", false)
@@ -2479,7 +2520,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
                     Text(
-                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Audio extraction, transcription upload aur thumbnail extraction adapters pending hain." else if (section.id == "visual") "Visual Studio mein on-device planners aur Gemini text helpers hain. Actual image upload/vision aur image rendering pending hain." else if (section.id == "developer") "Developer section ke tools 41–50 workflow planning, summarization, decision analysis, formatting, handoff aur local Vault readiness check karte hain. Gemini-backed review tools ke liye Agent & Text API key required hai. Vault diagnostic secret values reveal nahi karta." else if (section.id == "library") "Saved Study Files ke tools 51–60 device par indexed PDFs, books aur notes search karte hain. Google Drive files Android document picker ke zariye import hoti hain; live cloud sync aur scanned-PDF OCR abhi available nahi. Tools 61–80 deep analysis ke liye Gemini AI key use karte hain." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai.",
+                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Audio extraction, transcription upload aur thumbnail extraction adapters pending hain." else if (section.id == "visual") "Visual Studio mein on-device planners aur Gemini text helpers hain. Actual image upload/vision aur image rendering pending hain." else if (section.id == "developer") "Developer section ke tools 41–50 workflow planning, summarization, decision analysis, formatting, handoff aur local Vault readiness check karte hain. Gemini-backed review tools ke liye Agent & Text API key required hai. Vault diagnostic secret values reveal nahi karta." else if (section.id == "library") "Saved Study Files ke tools 51–60 device par indexed PDFs, books aur notes search karte hain. Tools 61–80 research aur deep analysis ke liye Gemini AI key use karte hain." else if (section.id == "algorithms") "Algorithms & Logic ke tools logical questions, puzzles, probability, pattern reasoning, task decomposition aur answer-quality checks ko local on-device logic se process karte hain." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
