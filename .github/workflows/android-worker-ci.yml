@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/phase2-preview-gates
+      - fix/admin-policy-wallpaper-capture
   pull_request:
     branches:
       - main
