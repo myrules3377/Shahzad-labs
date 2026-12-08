@@ -34,6 +34,11 @@ assert.doesNotMatch(adminUi, retiredLabel, "Retired module label must not appear
 assert.match(consentUi, /HubApi\.publicPolicy/, "User consent form must load the published policy.");
 assert.match(consentUi, /Checkbox\(/, "User consent form must require an explicit confirmation checkbox.");
 assert.match(consentUi, /HubApi\.acceptPublicPolicy/, "User consent must be stored by the Worker.");
+assert.match(consentUi, /Reject & Sign Out/, "Users must have an explicit reject path.");
+assert.match(consentUi, /HubApi\.rejectPublicPolicy/, "Policy rejection must be stored by the Worker.");
+assert.match(adminUi, /Delete Published Policy/, "Authorized Admin must have a policy deletion control.");
+assert.match(adminUi, /HubApi\.deleteAdminPolicy/, "Admin policy deletion must call the Worker.");
+
 assert.match(consentUi, /pages\.forEachIndexed/, "The complete published policy pages must be rendered.");
 assert.doesNotMatch(consentUi, retiredLabel, "Retired module label must not appear in the policy form.");
 
@@ -62,5 +67,13 @@ const acceptRoute = routeBlock('if(path==="/v1/policy/accept" && method==="POST"
 assert.match(acceptRoute, /version!==currentVersion/, "Acceptance must reject stale policy versions.");
 assert.ok(acceptRoute.includes("b.consent!==true"), "Worker must require explicit policy confirmation.");
 assert.match(acceptRoute, /pages\.length===0/, "Acceptance must be blocked until a policy is published.");
+const rejectRoute = routeBlock('if(path==="/v1/policy/reject" && method==="POST")', 'if(path==="/v1/admin/policy"');
+assert.match(rejectRoute, /policy_rejection:/, "User rejection must be persisted.");
+const deleteRoute = routeBlock('if(path==="/v1/admin/policy" && method==="DELETE")', 'if(path==="/v1/admin/policy/publish"');
+assert.match(deleteRoute, /adminOnly\(\)/, "Policy deletion must be Admin-only.");
+assert.match(deleteRoute, /policy_acceptance:%/);
+assert.match(deleteRoute, /policy_rejection:%/);
+assert.match(deleteRoute, /policy_deleted/);
+
 
 console.log("Policy consent verification PASS: Admin-only editing, published policy rendering, explicit user consent, version re-acceptance, and legacy label exclusion.");
