@@ -211,7 +211,7 @@ fun AdminBackendSettingsCard(
                 },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("HTTP Server URL (HTTPS required)") },
-                placeholder = { Text("https://your-service.onrender.com") }
+                placeholder = { Text("https://shahzad-labs-phase2-preview.myrules3377.workers.dev") }
             )
             Button(onClick = {
                 runCatching {
