@@ -78,7 +78,8 @@ val vipWallpapers = listOf(
     VipWallpaper("sunset", "Royal Sunset", listOf(Color(0xFF35104D), Color(0xFFB43E65), Color(0xFFFFB45E)), "☀"),
     VipWallpaper("nebula", "Cosmic Nebula", listOf(Color(0xFF090D2B), Color(0xFF4C287D), Color(0xFF1B6B92)), "✧"),
     VipWallpaper("crystal", "Crystal Lagoon", listOf(Color(0xFF062C43), Color(0xFF087E8B), Color(0xFF62D7C7)), "◇"),
-    VipWallpaper("royal", "Royal Gold", listOf(Color(0xFF171328), Color(0xFF594021), Color(0xFFD6AD55)), "♛")
+    VipWallpaper("royal", "Royal Gold", listOf(Color(0xFF171328), Color(0xFF594021), Color(0xFFD6AD55)), "♛"),
+    VipWallpaper("boys_favorite", "Boys Favorite", listOf(Color(0xFF050914), Color(0xFF15385A), Color(0xFF6C2C85)), "★")
 )
 
 @Composable
