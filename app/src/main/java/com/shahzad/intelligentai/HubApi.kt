@@ -178,6 +178,14 @@ object HubApi {
         request(baseUrl, token, "PATCH", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/details",
             JSONObject().put("name", name).put("icon", icon).put("description", description))
 
+    suspend fun uploadGroupPhoto(baseUrl: String, token: String, chatId: String, mimeType: String, imageData: String): JSONObject =
+        request(baseUrl, token, "PUT", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/photo",
+            JSONObject().put("mimeType", mimeType).put("imageData", imageData))
+
+    suspend fun groupPhoto(baseUrl: String, token: String, chatId: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/photo")
+            .optJSONObject("photo") ?: JSONObject()
+
     suspend fun createGroupInvite(baseUrl: String, token: String, chatId: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/invite-link", JSONObject())
 
