@@ -22,6 +22,16 @@ assert.match(worker, /Only a Group Admin can manage Group Admins/);
 assert.match(worker, /Only a Group Admin can edit group details/);
 assert.match(worker, /Only a Group Admin can manage the invite link/);
 assert.match(worker, /Only the channel Owner can appoint or replace Leaders/);
+assert.match(worker, /channelLeadershipMatch && method==="GET"/);
+assert.match(worker, /channelLeadersMatch && method==="PATCH"/);
+assert.match(worker, /channelMiniLeadersMatch && method==="PATCH"/);
+assert.match(worker, /channelTransferMatch && method==="POST"/);
+assert.match(worker, /CASE WHEN c\.owner_id=\? THEN 'Owner'/);
+assert.match(worker, /AS displayRole/);
+assert.match(worker, /myRole:x\.myRole\|\|"Member"/);
+assert.match(worker, /groupAdminMatch && method==="GET"/);
+assert.match(worker, /groupMessageMatch && method==="DELETE"/);
+
 assert.match(worker, /!\[2,4\]\.includes\(ids\.length\)/);
 assert.match(worker, /Only a Leader can manage their own Mini Leaders/);
 assert.match(worker, /A Leader may have at most two distinct Mini Leaders/);
