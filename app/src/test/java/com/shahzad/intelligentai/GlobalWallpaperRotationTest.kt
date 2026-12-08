@@ -23,6 +23,29 @@ class GlobalWallpaperRotationTest {
         assertEquals("shared_2", selected)
     }
 
+    @Test fun adminDefaultRemainsPreferredWhileOtherWallpapersCanRotate() {
+        assertEquals(
+            "shared_admin_default",
+            GlobalWallpaperRotation.chooseCandidate(
+                candidates = listOf("ocean", "shared_admin_default", "shared_new"),
+                recent = listOf("shared_admin_default"),
+                seed = 1L,
+                preferredId = "shared_admin_default",
+                preferredPercent = 70
+            )
+        )
+        assertEquals(
+            "shared_new",
+            GlobalWallpaperRotation.chooseCandidate(
+                candidates = listOf("ocean", "shared_admin_default", "shared_new"),
+                recent = listOf("shared_admin_default", "ocean"),
+                seed = 99L,
+                preferredId = "shared_admin_default",
+                preferredPercent = 70
+            )
+        )
+    }
+
     @Test fun emptyCatalogDoesNotProduceAnInvalidWallpaperId() {
         assertNull(GlobalWallpaperRotation.chooseCandidate(emptyList(), emptyList(), 1L))
     }
