@@ -23,6 +23,12 @@ assert.equal(health.status, 200, "Preview health must be healthy");
 assert.equal(health.data.ok, true);
 assert.equal(health.data.database, "D1");
 
+const publishedPolicy = await request("/v1/policy");
+assert.equal(publishedPolicy.status, 200, "Public signup policy must be readable");
+const publishedPolicyVersion = Number(publishedPolicy.data.version || 0);
+assert.ok(publishedPolicyVersion > 0 && Array.isArray(publishedPolicy.data.pages) && publishedPolicy.data.pages.length > 0,
+  "Preview E2E requires an Admin-published policy before it can test signup consent.");
+
 const accounts = [];
 const usedIds = new Set();
 let loginRateLimit = "NOT_RUN";
@@ -33,19 +39,40 @@ const cleanupResults = [];
 let governanceAssertionsPassed = false;
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJr8AAAAASUVORK5CYII=";
 
-async function createDisposableAccount() {
+function newDisposableUser() {
   let userId;
   do { userId = String(randomInt(1000000, 9999999)); } while (usedIds.has(userId));
   usedIds.add(userId);
-  const user = {
+  return {
     userId,
     displayName: "Preview Disposable E2E",
     gender: "Prefer not to say",
     password: "Preview-E2E-Disposable-2026!",
     publicKey: "PREVIEW_E2E_PUBLIC_KEY_" + userId + "_" + "x".repeat(180)
   };
-  const registration = await request("/v1/auth/register", "POST", user);
-  assert.equal(registration.status, 201, "Each E2E account must be freshly registered");
+}
+
+function registrationPayload(user, consent = true, version = publishedPolicyVersion) {
+  return {
+    ...user,
+    policyVersion: version,
+    policyConsent: consent,
+    privateKeyBackup: {
+      version: 1,
+      kdf: "PBKDF2WithHmacSHA256",
+      iterations: 310000,
+      publicKey: user.publicKey,
+      salt: "s".repeat(24),
+      iv: "i".repeat(16),
+      ciphertext: "c".repeat(96)
+    }
+  };
+}
+
+async function createDisposableAccount() {
+  const user = newDisposableUser();
+  const registration = await request("/v1/auth/register", "POST", registrationPayload(user));
+  assert.equal(registration.status, 201, "Each E2E account must be freshly registered with current policy consent");
   assert.ok(registration.data.accessToken, "Registration must issue a cleanup-capable access token");
   const account = { ...user, token: registration.data.accessToken };
   accounts.push(account);
@@ -59,6 +86,13 @@ async function expectStatus(path, method, body, token, status, label) {
 }
 
 try {
+  const noConsentUser = newDisposableUser();
+  await expectStatus("/v1/auth/register", "POST", registrationPayload(noConsentUser, false), undefined, 400,
+    "Server must reject account creation without explicit policy consent");
+  const stalePolicyUser = newDisposableUser();
+  await expectStatus("/v1/auth/register", "POST", registrationPayload(stalePolicyUser, true, publishedPolicyVersion - 1), undefined, 409,
+    "Server must reject signup against a stale policy version");
+
   const owner = await createDisposableAccount();
 
   const login = await request("/v1/auth/login", "POST", {
@@ -74,6 +108,8 @@ try {
   const authenticated = await request("/v1/policy/status", "GET", undefined, owner.token);
   assert.equal(authenticated.status, 200, "Valid authenticated Preview request must pass");
   assert.ok(typeof authenticated.data.version === "number");
+  assert.equal(authenticated.data.acceptedVersion, publishedPolicyVersion, "Signup must atomically persist acceptance of the exact published policy version");
+  assert.equal(authenticated.data.requiresAcceptance, false, "Newly registered user must not receive a second policy prompt");
   await expectStatus("/v1/admin/config", "GET", undefined, owner.token, 403, "Normal user must not access Admin configuration");
   await expectStatus("/v1/security/audit/membership-leaves", "POST", {
     scope: "GROUP", resourceId: "synthetic-group-123", purpose: "abuse_investigation", requestId: "preview-audit-test-0001"
