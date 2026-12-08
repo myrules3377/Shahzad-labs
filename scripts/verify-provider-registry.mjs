@@ -234,6 +234,20 @@ try {
     assert.equal(dbMock.health.get(p.provider_id).status,"HEALTHY","successful test updates health row");
   }
 } finally { globalThis.fetch = oldFetchForRoute; }
+{
+  const failingProvider = providers[0];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error:"upstream detail must not be returned" }), { status:503 });
+  try {
+    const failedTest = await workerRequest("/v1/admin/ai/provider-registry/" + failingProvider.provider_id + "/test","POST",{},adminAuth.token);
+    assert.equal(failedTest.status,502,"failed upstream connectivity test returns a controlled 502");
+    assert.equal(failedTest.body.status,"UNAVAILABLE");
+    assert.equal(failedTest.body.errorCode,"PROVIDER_HTTP_ERROR");
+    assert.equal(JSON.stringify(failedTest.body).includes(failingProvider.key),false,"failure response never returns key");
+    assert.equal(JSON.stringify(failedTest.body).includes("upstream detail"),false,"raw upstream error detail is not returned");
+    assert.equal(dbMock.health.get(failingProvider.provider_id).status,"UNAVAILABLE","failed test updates health");
+  } finally { globalThis.fetch = originalFetch; }
+}
 for (const p of providers) {
   const deleted = await workerRequest("/v1/admin/ai/provider-registry/" + p.provider_id,"DELETE",undefined,adminAuth.token);
   assert.equal(deleted.status,200,p.provider_id + " delete route succeeds");
