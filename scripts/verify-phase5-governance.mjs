@@ -92,3 +92,12 @@ assert.match(hubUi, /listOf\("Chat", "Groups", "Channels", "Leadership", "Pendin
 assert.match(hubUi, /Pending delivery/);
 assert.match(hubUi, /loadHubPending\(vault, userId, chat.id\)/);
 console.log("Community navigation and persisted pending-delivery view contracts passed.");
+
+assert.match(worker, /action==="photo" && method==="PUT"/);
+assert.match(worker, /validateAiAttachment\(mimeType,imageData,512\*1024\)/);
+assert.match(worker, /Only a Group Admin can change the group photo/);
+assert.match(worker, /CREATE TABLE IF NOT EXISTS group_photos/);
+assert.match(hubApi, /suspend fun uploadGroupPhoto/);
+assert.match(hubUi, /groupPhotoPicker/);
+assert.match(hubUi, /Save group details and photo/);
+console.log("Group photo authorization, validation, storage, API and Android UI contracts passed.");
