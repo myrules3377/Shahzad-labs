@@ -151,3 +151,14 @@ class SecureVault(context: android.content.Context) {
         finally { spec.clearPassword() }
     }
 }
+
+internal const val PREVIEW_BACKEND_URL = "https://shahzad-labs-phase2-preview.myrules3377.workers.dev"
+internal const val PRODUCTION_BACKEND_URL = "https://restless-star-1b06.myrules3377.workers.dev"
+
+/** Preview branch guard: blank or legacy Production URLs resolve to the isolated Preview Worker. */
+fun SecureVault.backendBaseUrl(): String {
+    val saved = get("hub_backend_url").orEmpty().trim().trimEnd('/')
+    return if (saved.isBlank() || saved.equals(PRODUCTION_BACKEND_URL, ignoreCase = true)) {
+        PREVIEW_BACKEND_URL
+    } else saved
+}
