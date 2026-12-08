@@ -1219,11 +1219,14 @@ async function handle(req,env) {
     adminOnly();
     const state=await readAdminConfigState();
     const draft=state.draft;
-    for(const name of Object.keys(featureDefaults)) await putSetting(db,"feature_enabled_"+name,String(draft.features[name]===true));
-    await putSetting(db,"tools_master_enabled",String(draft.toolsMasterEnabled===true));
-    for(let i=1;i<=104;i++) await putSetting(db,"tool_enabled_"+i,String(draft.tools[String(i)]!==false));
+    const updates=[];
+    const addSetting=(key,value)=>updates.push(db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(key,String(value)));
+    for(const name of Object.keys(featureDefaults)) addSetting("feature_enabled_"+name,draft.features[name]===true);
+    addSetting("tools_master_enabled",draft.toolsMasterEnabled===true);
+    for(let i=1;i<=104;i++) addSetting("tool_enabled_"+i,draft.tools[String(i)]!==false);
     const deployedAt=new Date().toISOString();
-    await putSetting(db,"admin_config_published",JSON.stringify({deployedAt,config:draft}));
+    addSetting("admin_config_published",JSON.stringify({deployedAt,config:draft}));
+    await db.batch(updates);
     await audit(db,user.sub,"admin_config_deployed",null,"Deployed saved feature and tool availability to all users","admin");
     return json({deployed:true,deployedAt,hasUndeployedChanges:false,active:draft});
   }
