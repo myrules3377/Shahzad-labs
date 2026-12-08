@@ -6,7 +6,7 @@ const policyUi = readFileSync("app/src/main/java/com/shahzad/intelligentai/Advan
 const adminUi = readFileSync("app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", "utf8");
 
 assert.match(worker, /app_builder:false/);
-assert.match(worker, /web_research:false/);
+assert.match(worker, /web_research:true/);
 assert.match(worker, /ziauddin_academic_research:false/);
 assert.match(worker, /self_awareness:false/);
 assert.match(worker, /toolsMasterEnabled:\(await setting\(db,"tools_master_enabled"\)\)==="true"/);
