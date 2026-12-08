@@ -120,7 +120,7 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           # The action runs scripts with sh -c; explicitly launch Bash for pipefail and heredoc safety.
           script: |
