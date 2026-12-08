@@ -574,8 +574,8 @@ async function handle(req,env) {
       if(apiKey.length<12 || apiKey.length>512 || /\s/.test(apiKey)) fail("Provider API key format is invalid.",400);
       encryptedKey=await encryptProviderSecret(apiKey,env);
     } else if(b.clearApiKey===true) encryptedKey=null;
-    if(!encryptedKey) fail("Provider API key is required before enabling this provider.",400);
     const enabled=b.enabled===true;
+    if(enabled && !encryptedKey) fail("Provider API key is required before enabling this provider.",400);
     await db.prepare("INSERT INTO adaptive_provider_registry(provider_id,display_name,endpoint_url,model_name,protocol,encrypted_api_key,daily_request_capacity,daily_token_capacity,priority,enabled,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET display_name=excluded.display_name,endpoint_url=excluded.endpoint_url,model_name=excluded.model_name,protocol=excluded.protocol,encrypted_api_key=excluded.encrypted_api_key,daily_request_capacity=excluded.daily_request_capacity,daily_token_capacity=excluded.daily_token_capacity,priority=excluded.priority,enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP")
       .bind(providerId,displayName,endpointUrl,modelName,protocol,encryptedKey,requestCapacity,tokenCapacity,priority,enabled?1:0).run();
     await audit(db,user.sub,"admin_provider_registry_saved",providerId,"Saved provider metadata; secret value was encrypted and not logged","admin-ai");
@@ -609,9 +609,12 @@ async function handle(req,env) {
   const providerDeleteMatch=path.match(/^\/v1\/admin\/ai\/provider-registry\/([a-z0-9][a-z0-9_-]{1,63})$/);
   if(providerDeleteMatch && method==="DELETE") {
     adminOnly();
-    await db.prepare("DELETE FROM adaptive_provider_registry WHERE provider_id=?").bind(providerDeleteMatch[1]).run();
-    await audit(db,user.sub,"admin_provider_registry_deleted",providerDeleteMatch[1],"Deleted provider registry entry","admin-ai");
-    return json({deleted:true,providerId:providerDeleteMatch[1]});
+    const providerId=providerDeleteMatch[1];
+    await db.prepare("DELETE FROM adaptive_provider_health WHERE provider_id=?").bind(providerId).run();
+    const result=await db.prepare("DELETE FROM adaptive_provider_registry WHERE provider_id=?").bind(providerId).run();
+    if(!result.meta || result.meta.changes<1) fail("Provider not found.",404);
+    await audit(db,user.sub,"admin_provider_registry_deleted",providerId,"Deleted provider registry entry and health record","admin-ai");
+    return json({deleted:true,providerId});
   }
   if(path==="/v1/admin/ai/quota-policy" && method==="GET") {
     adminOnly();
@@ -707,7 +710,7 @@ async function handle(req,env) {
       }
     }
     await audit(db,user.sub,"ai_provider_exhausted",null,"All configured AI providers failed or were not configured","ai");
-    fail("All configured AI providers are unavailable. Admin must configure Gemini/Groq keys and enable the Cloudflare AI binding.",503);
+    fail("No enabled AI provider is available. Admin must add a provider in the AI Registry, save its API key, run Test, enable it, then retry.",503);
   }
 
   const assertRoomActive=async chatId=>{
@@ -915,6 +918,34 @@ async function handle(req,env) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? featureDefaults[name]===true : stored==="true";
   }
+  async function readAdminConfigState() {
+    const activeFeatures={};
+    for(const name of Object.keys(featureDefaults)) activeFeatures[name]=await featureEnabled(name);
+    const activeTools={};
+    for(let i=1;i<=104;i++) {
+      const stored=await setting(db,"tool_enabled_"+i);
+      activeTools[String(i)]=stored===null ? true : stored==="true";
+    }
+    const active={features:activeFeatures,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))==="true",tools:activeTools};
+    const draft={features:{...activeFeatures},toolsMasterEnabled:active.toolsMasterEnabled,tools:{...activeTools}};
+    const rawDraft=await setting(db,"admin_config_draft");
+    if(rawDraft) {
+      try {
+        const parsed=JSON.parse(rawDraft);
+        if(parsed && parsed.features && typeof parsed.features==="object" && !Array.isArray(parsed.features)) {
+          for(const name of Object.keys(featureDefaults)) if(typeof parsed.features[name]==="boolean") draft.features[name]=parsed.features[name];
+        }
+        if(typeof parsed?.toolsMasterEnabled==="boolean") draft.toolsMasterEnabled=parsed.toolsMasterEnabled;
+        if(parsed?.tools && typeof parsed.tools==="object" && !Array.isArray(parsed.tools)) {
+          for(const [key,value] of Object.entries(parsed.tools)) {
+            const n=Number(key);
+            if(Number.isInteger(n) && n>=1 && n<=104 && typeof value==="boolean") draft.tools[String(n)]=value;
+          }
+        }
+      } catch {}
+    }
+    return {active,draft,hasUndeployedChanges:JSON.stringify(active)!==JSON.stringify(draft)};
+  }
   if(path==="/v1/app-builder/status" && method==="GET") {
     const enabled=await featureEnabled("app_builder");
     const workflowVerified=(await setting(db,"app_builder_workflow_verified"))==="true";
@@ -963,7 +994,10 @@ async function handle(req,env) {
     return packed ? await decryptSecret(packed,env) : "";
   };
   async function requireFeature(name) {
-    if(!(await featureEnabled(name))) fail("This feature is currently disabled by the administrator.",403);
+    if(!(await featureEnabled(name))) {
+      const label=({web_research:"Web Research Engine",ziauddin_academic_research:"Ziauddin Board Academic Research",self_awareness:"Self-Awareness",app_builder:"App Builder"})[name] || name.replace(/_/g," ");
+      fail(label+" is disabled by Admin. Enable it in Admin, Save, then Deploy to Users.",403);
+    }
   }
 
   const selfAwarenessFields=["likes","listensTo","dislikes","communicationPreferences","learningPreferences","interests","selfDescription"];
@@ -1035,9 +1069,11 @@ async function handle(req,env) {
       for(const key of requested) if(typeof profile.fields?.[key]==="string") filtered[key]=profile.fields[key];
       await putSetting(db,row.key,JSON.stringify({...profile,fields:filtered,summary:filtered}));
     }
-    await putSetting(db,"feature_enabled_self_awareness",String(b.enabled));
-    await audit(db,user.sub,"self_awareness_policy_updated",null,"Admin updated self-awareness master switch and allowed self-reported fields.","admin-self-awareness");
-    return json({saved:true,enabled:b.enabled,policy:await getSelfAwarenessPolicy(),appliesImmediately:true});
+    const configState=await readAdminConfigState();
+    configState.draft.features.self_awareness=b.enabled;
+    await putSetting(db,"admin_config_draft",JSON.stringify(configState.draft));
+    await audit(db,user.sub,"self_awareness_policy_updated",null,"Admin updated self-awareness policy draft; feature activation requires Deploy to Users.","admin-self-awareness");
+    return json({saved:true,enabled:await featureEnabled("self_awareness"),draftEnabled:configState.draft.features.self_awareness,requiresDeploy:true,policy:await getSelfAwarenessPolicy(),appliesImmediately:false});
   }
   if(path.startsWith("/v1/admin/users/") && path.endsWith("/self-awareness") && method==="GET") {
     adminOnly();
@@ -1140,37 +1176,55 @@ async function handle(req,env) {
   if(path==="/v1/tools/authorize" && method==="POST") {
     const b=await bodyJson(req), number=Number(b.toolNumber);
     if(!Number.isInteger(number) || number<1 || number>104) fail("Tool number must be between 1 and 104.",400);
-    const enabled=await toolEnabled(number);
-    await audit(db,user.sub,enabled?"tool_authorized":"tool_blocked","tool_"+number,"","agent-tool");
-    if(!enabled) fail("This Agent AI tool is disabled by the administrator.",403);
+    const master=(await setting(db,"tools_master_enabled"))==="true";
+    const individual=await setting(db,"tool_enabled_"+number);
+    if(!master) {
+      await audit(db,user.sub,"tool_blocked","tool_"+number,"Agent AI Tools master switch is OFF","agent-tool");
+      fail("Agent AI Tools Master is OFF. Admin must enable it, Save, then Deploy to Users.",403);
+    }
+    if(individual==="false") {
+      await audit(db,user.sub,"tool_blocked","tool_"+number,"Individual Agent AI tool is OFF","agent-tool");
+      fail("This Agent AI tool is disabled by Admin. Enable it, Save, then Deploy to Users.",403);
+    }
+    await audit(db,user.sub,"tool_authorized","tool_"+number,"","agent-tool");
     return json({allowed:true,toolNumber:number});
   }
   if(path==="/v1/admin/config" && method==="GET") {
     adminOnly();
-    const features={};
-    for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
-    const tools={};
-    for(let i=1;i<=104;i++) {
-      const stored=await setting(db,"tool_enabled_"+i);
-      tools[String(i)]=stored===null ? true : stored==="true";
-    }
-    return json({features,toolsMasterEnabled:(await setting(db,"tools_master_enabled"))==="true",tools});
+    const state=await readAdminConfigState();
+    return json({...state.draft,active:state.active,hasUndeployedChanges:state.hasUndeployedChanges});
   }
   if(path==="/v1/admin/config" && method==="PATCH") {
     adminOnly();
     const b=await bodyJson(req);
-    if(typeof b.toolsMasterEnabled==="boolean") await putSetting(db,"tools_master_enabled",String(b.toolsMasterEnabled));
+    const state=await readAdminConfigState();
+    const draft=state.draft;
+    if(typeof b.toolsMasterEnabled==="boolean") draft.toolsMasterEnabled=b.toolsMasterEnabled;
     if(b.features && typeof b.features==="object" && !Array.isArray(b.features)) {
-      for(const name of Object.keys(featureDefaults)) if(typeof b.features[name]==="boolean") await putSetting(db,"feature_enabled_"+name,String(b.features[name]));
+      for(const name of Object.keys(featureDefaults)) if(typeof b.features[name]==="boolean") draft.features[name]=b.features[name];
     }
     if(b.tools && typeof b.tools==="object" && !Array.isArray(b.tools)) {
       for(const [key,value] of Object.entries(b.tools)) {
         const n=Number(key);
-        if(Number.isInteger(n) && n>=1 && n<=104 && typeof value==="boolean") await putSetting(db,"tool_enabled_"+n,String(value));
+        if(Number.isInteger(n) && n>=1 && n<=104 && typeof value==="boolean") draft.tools[String(n)]=value;
       }
     }
-    await audit(db,user.sub,"admin_config_updated",null,"Feature and tool availability updated","admin");
-    return json({saved:true});
+    await putSetting(db,"admin_config_draft",JSON.stringify(draft));
+    const hasUndeployedChanges=JSON.stringify(state.active)!==JSON.stringify(draft);
+    await audit(db,user.sub,"admin_config_draft_saved",null,"Saved feature and tool availability draft; active user settings were not changed","admin");
+    return json({saved:true,draft,hasUndeployedChanges});
+  }
+  if(path==="/v1/admin/config/deploy" && method==="POST") {
+    adminOnly();
+    const state=await readAdminConfigState();
+    const draft=state.draft;
+    for(const name of Object.keys(featureDefaults)) await putSetting(db,"feature_enabled_"+name,String(draft.features[name]===true));
+    await putSetting(db,"tools_master_enabled",String(draft.toolsMasterEnabled===true));
+    for(let i=1;i<=104;i++) await putSetting(db,"tool_enabled_"+i,String(draft.tools[String(i)]!==false));
+    const deployedAt=new Date().toISOString();
+    await putSetting(db,"admin_config_published",JSON.stringify({deployedAt,config:draft}));
+    await audit(db,user.sub,"admin_config_deployed",null,"Deployed saved feature and tool availability to all users","admin");
+    return json({deployed:true,deployedAt,hasUndeployedChanges:false,active:draft});
   }
   const buildAdminExport = async () => {
     const rows=await db.prepare("SELECT u.user_id AS userId,u.display_name AS displayName,u.gender,u.role,u.created_at AS createdAt,u.last_seen AS lastSeen,(SELECT COUNT(*) FROM chat_members cm WHERE cm.user_id=u.user_id) AS chatCount,(SELECT COUNT(*) FROM messages m WHERE m.chat_id IN (SELECT chat_id FROM chat_members cm2 WHERE cm2.user_id=u.user_id)) AS messageCount,(SELECT COUNT(*) FROM attachments a WHERE a.owner_id=u.user_id) AS attachmentCount,(SELECT COUNT(*) FROM statuses s WHERE s.owner_id=u.user_id) AS statusCount FROM users u ORDER BY u.created_at DESC LIMIT 2000").all();
