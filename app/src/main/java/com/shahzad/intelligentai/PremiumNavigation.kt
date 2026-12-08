@@ -131,7 +131,7 @@ internal fun PremiumHomeDashboard(
                     Text("◎", color = PremiumGreen, fontSize = 22.sp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Advance Chat", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text("Chat & Community", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                         Text("Open your private contact conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                     Text("→", color = PremiumGreen, fontSize = 20.sp)
@@ -224,7 +224,7 @@ internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) ->
     val items = buildList {
         add(Triple("Home", "⌂", "Home"))
         add(Triple("Archive", "◷", "History"))
-        add(Triple("Hub", "☏", "Advance Chat"))
+        add(Triple("Hub", "☏", "Chat & Community"))
         if (isAdmin) add(Triple("Admin", "⚙", "Admin"))
     }
     Surface(color = Color(0xFF071511), shadowElevation = 10.dp) {
