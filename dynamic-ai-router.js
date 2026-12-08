@@ -82,7 +82,7 @@ export async function callDynamicProvider(provider, apiKey, prompt, allowedHosts
   const model = String(provider.model_name || "").trim();
   if (!model || model.length > 160) throw new Error("PROVIDER_MODEL_INVALID");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort("provider_timeout"), 4000);
+  const timer = setTimeout(() => controller.abort("provider_timeout"), 12000);
   try {
     let url = endpoint.toString();
     let headers = { "content-type": "application/json" };
