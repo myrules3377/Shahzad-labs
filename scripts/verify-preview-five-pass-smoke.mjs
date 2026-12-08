@@ -13,13 +13,16 @@ async function request(path, method = "GET", body) {
     signal: AbortSignal.timeout(10000)
   });
   const elapsedMs = Number((performance.now() - started).toFixed(1));
-  return { status: response.status, elapsedMs, data: await response.json().catch(() => ({})) };
+  const rawBody = await response.text();
+  let data = {};
+  try { data = JSON.parse(rawBody); } catch {}
+  return { status: response.status, elapsedMs, data, rawBody: rawBody.slice(0, 600) };
 }
 
 const healthTimes = [];
 for (let pass = 1; pass <= 5; pass++) {
   const health = await request("/health");
-  assert.equal(health.status, 200, `Pass ${pass}: Preview health HTTP status`);
+  assert.equal(health.status, 200, `Pass ${pass}: Preview health HTTP status; response=${health.rawBody}`);
   assert.equal(health.data.ok, true, `Pass ${pass}: Preview health payload`);
   assert.equal(health.data.database, "D1", `Pass ${pass}: D1 connectivity`);
   healthTimes.push(health.elapsedMs);
