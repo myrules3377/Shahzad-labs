@@ -42,3 +42,7 @@ assert.match(worker, /Too many requests/);
 assert.match(worker, /register:/);
 assert.match(worker, /login:/);
 console.log("Fail-closed feature defaults, restricted security audit route, and rate-limit contracts passed.");
+
+assert.match(worker, /\/v1\/preview\/e2e\/cleanup/);
+assert.match(worker, /PREVIEW_E2E_CLEANUP_ENABLED/);
+assert.match(worker, /Preview Disposable E2E/);
