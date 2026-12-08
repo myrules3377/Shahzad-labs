@@ -920,8 +920,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             val id = message.id
             val timestamp = parseHubTimestampMillis(message.createdAt)
             item.optJSONObject("envelope")?.let { vault.put("hub_message_envelope_$id", it.toString()) }
+            val historySender = if (message.authorId == "admin") "Administrator" else "VIP ID: ${message.authorId}"
             ChatHistoryStore.upsert(vault, userId, "hub_$id", "hub_message",
-                "Chat ${chat.id} • Sender ${message.authorId}\n${message.text}", timestamp)
+                "Chat ${chat.id} • Sender $historySender\n${message.text}", timestamp)
             knownIds.add(id)
             message
         }
