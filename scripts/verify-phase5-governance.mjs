@@ -8,6 +8,7 @@ const phase4 = readFileSync("docs/PHASE4_PREVIEW_CAPACITY_BILLING_AUDIT.md", "ut
 assert.match(worker, /channelMembersMatch && method==="GET"/);
 assert.match(worker, /channel\.ownerId!==user\.sub && setting\?\.visibility==="SHOW"/);
 assert.match(worker, /ownerMemberIdsRemainHidden:true/);
+assert.match(worker, /showAuthorIds\?\{authorId:x\.authorId\}:\{\}/);
 assert.match(worker, /Only this channel's Owner can change member visibility/);
 
 assert.match(worker, /INSERT INTO group_admins\(chat_id,user_id,appointed_by\)/);
