@@ -92,6 +92,7 @@ jobs:
         with:
           name: Shahzad-Labs-debug-APK
           path: ./apk
+
       - name: Enable KVM when available; configure safe TCG fallback otherwise
         shell: bash
         run: |
@@ -107,6 +108,7 @@ jobs:
             echo "KVM is unavailable; enabling supported TCG fallback."
             echo "ANDROID_I_WANT_MY_TCG=yes" >> "$GITHUB_ENV"
           fi
+
       - name: Install, launch and check for startup crash or ANR
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
@@ -119,16 +121,31 @@ jobs:
           # The action runs scripts with sh -c; explicitly launch Bash for pipefail and heredoc safety.
           script: |
             bash -euo pipefail <<'BASH'
+            mkdir -p "$GITHUB_WORKSPACE/emulator-evidence"
+            adb wait-for-device
+
+            BOOTED=""
+            for attempt in $(seq 1 90); do
+              BOOTED="$(adb shell getprop sys.boot_completed | tr -d '\r')"
+              test "$BOOTED" = "1" && break
+              sleep 1
+            done
+            test "$BOOTED" = "1"
+
             APK="$(find "$GITHUB_WORKSPACE/apk" -type f -name '*.apk' -print -quit)"
             echo "APK candidate: ${APK:-NOT_FOUND}"
             test -n "$APK"
             adb install "$APK"
+            adb shell pm path com.shahzad.intelligentai
 
             for round in $(seq 1 10); do
               echo "Cold-start stability pass $round/10"
               adb shell am force-stop com.shahzad.intelligentai || true
               adb logcat -c
-              adb shell am start -W -n com.shahzad.intelligentai/.MainActivity
+
+              START_OUTPUT="$(adb shell am start -W -n com.shahzad.intelligentai/.MainActivity)"
+              printf '%s\n' "$START_OUTPUT" | tee "$GITHUB_WORKSPACE/emulator-evidence/start-$round.txt"
+              printf '%s\n' "$START_OUTPUT" | grep -F "Status: ok"
 
               PID=""
               for attempt in $(seq 1 15); do
@@ -140,15 +157,34 @@ jobs:
               sleep 2
 
               LOG="$(adb logcat -d -t 5000)"
-              if printf "%s" "$LOG" | grep -E "FATAL EXCEPTION|ANR in com.shahzad.intelligentai"; then
-                echo "Android emulator startup crash/ANR detected on pass $round."
+              printf '%s\n' "$LOG" > "$GITHUB_WORKSPACE/emulator-evidence/logcat-$round.txt"
+              if printf '%s\n' "$LOG" | grep -F "Process: com.shahzad.intelligentai"; then
+                echo "Android app process crashed on pass $round."
                 exit 1
               fi
+              if printf '%s\n' "$LOG" | grep -F "ANR in com.shahzad.intelligentai"; then
+                echo "Android app ANR detected on pass $round."
+                exit 1
+              fi
+
+              RESUMED="$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true)"
+              printf '%s\n' "$RESUMED" | tee "$GITHUB_WORKSPACE/emulator-evidence/resumed-$round.txt"
+              printf '%s\n' "$RESUMED" | grep -F "com.shahzad.intelligentai"
             done
 
-            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"
-            echo "APK installed and survived ten cold-start passes; no startup crash/ANR found in emulator smoke."
+            adb exec-out screencap -p > "$GITHUB_WORKSPACE/emulator-evidence/home.png"
+            test -s "$GITHUB_WORKSPACE/emulator-evidence/home.png"
+            echo "APK installed, MainActivity resumed on ten cold starts, and no app crash/ANR was detected."
             BASH
+
+      - name: Upload emulator screenshots and diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shahzad-Labs-emulator-evidence
+          path: emulator-evidence/
+          if-no-files-found: warn
+          retention-days: 7
 
   verify-preview-auth-e2e:
     # This E2E shares Preview D1 with the separate Phase 2 gate workflow.
