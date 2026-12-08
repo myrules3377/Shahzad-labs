@@ -210,6 +210,7 @@ fun VipWallpaperPickerScreen(
                     })
                 }
                 Text("Add New wallpaper (Admin only • total limit 100)", fontWeight = FontWeight.Bold)
+                Text("Voice wallpaper fallback ke liye title exactly: Boys Favorite", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                 OutlinedTextField(wallpaperTitle, { wallpaperTitle = it.take(80) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Wallpaper name") }, singleLine = true)
                 OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) {
