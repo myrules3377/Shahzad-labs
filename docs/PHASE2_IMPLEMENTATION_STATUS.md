@@ -99,3 +99,15 @@ Phase 2's isolated foundation/security/concurrency/mock-test gates have passed. 
 - Preview Worker latest deployment: `49aa08f11cf742708d1e449db0ea257a` (source commit `fc141e2b9bb957cdcae7005c627e884cc7551a4e`). Content-only upload preserved Preview D1 `8bc41d68-1f64-44cb-924e-5d3c5eef1f49`, DO namespace `170a44b6ea9540b3a2fa3c05a9e8d1cb`, and all four secret bindings.
 - CI run #42 passed the Phase 3 static/runtime contract, Preview health/auth smoke, adapter policy, and quota regression. Android/Worker CI run #241 has Worker verification PASS; Android `assembleDebug` is still in progress at this documentation checkpoint.
 - Authenticated Preview Admin plan-confirmation and toggled research route E2E remain unverified because no Preview Admin JWT/token has been supplied to CI. Do not claim those authenticated requests passed.
+
+
+## Current verification update — 8 Dec 2026
+
+- Phase 3 Self-Awareness: added the `self_awareness` Admin master feature, default OFF. User preferences are self-entered only; private chats, listening history, browsing history, and inferred personality/sensitive traits are not analyzed.
+- Users can view/edit their own likes, music/audio preferences, dislikes, learning/communication preferences and self-description. Sharing with Admin requires explicit consent; users can revoke consent and delete the profile.
+- Admin can select allowed profile fields. Policy changes apply on the server immediately and disallowed fields are purged from stored profiles. Admin user-detail card displays account metadata and the same consented user-written summary; reads are audit logged.
+- Preview Worker version #8: `d90ec1da-53b1-400d-b09a-5ee00ea8d269`; deployment `3991f007-43b9-491b-a38c-6da300be4198`. Preview D1, Durable Object, plain-text bindings, and secret names were read back and verified after deployment.
+- Phase 2 Preview gates run #62: PASS, including security policy, Phase 3 regression checks, quota concurrency and deployed Preview health/auth smoke.
+- Android/Worker CI run #261: PASS. `assembleDebug` and `testDebugUnitTest` completed successfully; Worker syntax, quota/security, provider registry/failover, Phase 3 regression and disposable SQLite migration tests passed.
+- Authenticated Admin self-awareness policy/profile E2E remains pending because `PREVIEW_ADMIN_TOKEN` is not configured in GitHub Actions. Public Preview smoke does not prove authenticated Admin routes.
+- `main`, production Worker `restless-star-1b06`, and production D1 `sp_dp` remain untouched.
