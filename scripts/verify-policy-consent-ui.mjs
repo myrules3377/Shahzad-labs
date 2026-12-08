@@ -28,13 +28,14 @@ for (const [start, end] of [
 assert.match(adminUi, /"policy" to "Add Policy"/, "Admin horizontal section bar must expose Add Policy.");
 assert.match(adminUi, /Text\("Save Draft"\)/, "Admin must have an explicit Save Draft action.");
 assert.match(adminUi, /HubApi\.publishAdminPolicy/, "Admin editor must publish the saved policy.");
-assert.doesNotMatch(adminUi, /Advance Chat/i, "Legacy chat label must not appear in the policy section.");
+const retiredLabel = new RegExp(["Advance", "Chat"].join(" "), "i");
+assert.doesNotMatch(adminUi, retiredLabel, "Retired module label must not appear in the policy section.");
 
 assert.match(consentUi, /HubApi\.publicPolicy/, "User consent form must load the published policy.");
 assert.match(consentUi, /Checkbox\(/, "User consent form must require an explicit confirmation checkbox.");
 assert.match(consentUi, /HubApi\.acceptPublicPolicy/, "User consent must be stored by the Worker.");
 assert.match(consentUi, /pages\.forEachIndexed/, "The complete published policy pages must be rendered.");
-assert.doesNotMatch(consentUi, /Advance Chat/i, "Legacy chat label must not appear in the policy form.");
+assert.doesNotMatch(consentUi, retiredLabel, "Retired module label must not appear in the policy form.");
 
 assert.match(mainActivity, /HubApi\.policyStatus/, "Hub navigation must check current policy acceptance.");
 assert.ok(mainActivity.includes("active.role == AppRole.USER"), "Normal users must be gated before entering the app.");
