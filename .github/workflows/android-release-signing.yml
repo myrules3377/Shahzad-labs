@@ -1,6 +1,9 @@
 name: Signed Android Release (Preview Branch Only)
 
 on:
+  push:
+    branches:
+      - feature/phase2-preview-gates
   workflow_dispatch:
 
 permissions:
