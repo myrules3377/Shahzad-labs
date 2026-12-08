@@ -93,6 +93,12 @@ const allowed = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, 
 assert.equal(allowed.status, 200, "user tool authorization must succeed after Deploy");
 assert.equal(allowed.data.allowed, true);
 
+// Missing individual settings must fail closed even while the master switch is ON.
+db.settings.delete("tool_enabled_6");
+const missingIndividual = await request("/v1/tools/authorize", "POST", { toolNumber: 6 }, userToken);
+assert.equal(missingIndividual.status, 403, "missing individual tool setting must not inherit an accidental allow");
+assert.match(missingIndividual.data.error, /disabled by Admin/i);
+
 const adminUi = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8");
 assert.match(adminUi, /saveConfigDraft\(\)/, "Admin UI must expose an explicit Save action");
 assert.match(adminUi, /deployConfig\(\)/, "Admin UI must expose a separate Deploy action");
