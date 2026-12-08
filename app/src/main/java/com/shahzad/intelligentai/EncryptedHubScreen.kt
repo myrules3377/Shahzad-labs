@@ -1635,7 +1635,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
             }
-            if (pendingItems.isEmpty()) HubInfoCard("No pending messages", "Abhi koi message server confirmation ka wait nahi kar raha.")
+            if (pendingItems.isEmpty() && pendingActions.isEmpty()) HubInfoCard("Nothing pending", "Koi message ya group management action server confirmation ka wait nahi kar raha.")
             pendingItems.forEach { (chat, row) ->
                 Surface(
                     modifier = Modifier.fillMaxWidth().clickable {
