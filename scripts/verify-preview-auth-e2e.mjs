@@ -28,6 +28,8 @@ const usedIds = new Set();
 let loginRateLimit = "NOT_RUN";
 let governanceRuntime = "SKIPPED_DEFAULT_OFF";
 let cleanupStatus = "NOT_RUN";
+const cleanupResults = [];
+let governanceAssertionsPassed = false;
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJr8AAAAASUVORK5CYII=";
 
 async function createDisposableAccount() {
@@ -251,12 +253,18 @@ try {
     }, leader1.token, 409, "Group must retain at least one Admin");
     await expectStatus("/v1/groups/" + encodeURIComponent(groupId) + "/leave", "POST", {}, leader1.token, 409, "Last Group Admin cannot leave");
     await expectStatus("/v1/groups/" + encodeURIComponent(groupId) + "/leave", "POST", {}, member.token, 200, "Ordinary member can leave group and create audit record");
+    governanceAssertionsPassed = true;
   }
 } finally {
   for (const account of accounts) {
     const cleanup = await request("/v1/preview/e2e/cleanup", "POST", { userId: account.userId }, account.token);
     assert.equal(cleanup.status, 200, "Synthetic Preview account and owned test resources must be cleaned");
     assert.equal(cleanup.data.cleaned, true);
+    cleanupResults.push(cleanup.data);
+  }
+  if (governanceAssertionsPassed) {
+    assert.equal(cleanupResults[0].groupsRemoved, 1, "E2E cleanup must remove its disposable group");
+    assert.equal(cleanupResults[0].channelsRemoved, 2, "E2E cleanup must remove both disposable channels");
   }
   cleanupStatus = "PASS";
 }
@@ -273,6 +281,7 @@ console.log(JSON.stringify({
   restrictedAuditAccess: "403_FORBIDDEN",
   loginRateLimit,
   governanceRuntime,
+  resourcesRemoved: cleanupResults[0] ? { groups: cleanupResults[0].groupsRemoved, channels: cleanupResults[0].channelsRemoved } : null,
   governanceCoverage: governanceRuntime === "RUNNING" ? [
     "two-or-four Leader roster",
     "Owner/Leader/Mini Leader/Member permissions",
