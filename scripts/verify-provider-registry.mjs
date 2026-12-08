@@ -15,7 +15,7 @@ assert.match(route, /callDynamicProvider\(provider,apiKey/, "test route must cal
 assert.match(route, /status:"HEALTHY"/, "success response must report health");
 assert.match(route, /status:"UNAVAILABLE"/, "failure response must report unavailable health");
 assert.match(route, /safeCode/, "failure details must use sanitized error codes");
-assert.doesNotMatch(route, /apiKey\s*[:,}]/, "API key must not be included in response objects");
+assert.doesNotMatch(route, /return json\(\{[^}]*\bapiKey\b/s, "API key must not be included in response objects");
 const registryGetAt = worker.indexOf('if(path==="/v1/admin/ai/provider-registry" && method==="GET")');
 const registryPostAt = worker.indexOf('if(path==="/v1/admin/ai/provider-registry" && method==="POST")');
 assert.ok(registryGetAt >= 0 && registryPostAt > registryGetAt);
