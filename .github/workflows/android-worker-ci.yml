@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Check Worker and research module syntax
@@ -54,14 +54,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.11.1"
       - name: Recheck Worker syntax in Android build job
@@ -70,7 +70,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug :app:bundleDebug :app:testDebugUnitTest
 
       - name: Upload debug APK for testing
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Shahzad-Labs-debug-APK
           path: |
@@ -80,15 +80,19 @@ jobs:
           retention-days: 7
 
   verify-android-emulator-smoke:
-    name: Install and launch APK on Android emulator
+    name: Install and launch APK on API ${{ matrix.api-level }} emulator
     # Hold emulator execution until static checks are complete; enable after review.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [26, 35]
     needs: build-android
     steps:
       - name: Download the exact APK built by this run
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: Shahzad-Labs-debug-APK
           path: ./apk
@@ -112,7 +116,7 @@ jobs:
       - name: Install, launch and check for startup crash or ANR
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 900
@@ -137,8 +141,11 @@ jobs:
             test -n "$APK"
             adb install "$APK"
             adb shell pm path com.shahzad.intelligentai
-            # MainActivity requests notification permission on first launch; pre-grant it so the system dialog does not obscure the app-resume smoke check.
-            adb shell pm grant com.shahzad.intelligentai android.permission.POST_NOTIFICATIONS
+            # MainActivity requests notifications on first launch; pre-grant on Android 13+ so the system dialog does not obscure the app-resume smoke check.
+            SDK_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+            if [ "$SDK_LEVEL" -ge 33 ]; then
+              adb shell pm grant com.shahzad.intelligentai android.permission.POST_NOTIFICATIONS
+            fi
 
             for round in $(seq 1 10); do
               echo "Cold-start stability pass $round/10"
@@ -181,9 +188,9 @@ jobs:
 
       - name: Upload emulator screenshots and diagnostic logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: Shahzad-Labs-emulator-evidence
+          name: Shahzad-Labs-emulator-evidence-api-${{ matrix.api-level }}
           path: emulator-evidence/
           if-no-files-found: warn
           retention-days: 7
@@ -198,9 +205,9 @@ jobs:
     needs: verify-worker
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Verify isolated Preview authentication end-to-end
