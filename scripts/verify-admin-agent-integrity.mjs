@@ -158,7 +158,9 @@ check("16/16 — whole-app automatic shared wallpaper rotation",
   mainActivity.includes("15L * 60L * 1000L") &&
   vipWallpapers.includes('VipWallpaper("girls_favorite", "Girls Favorite"') &&
   vipWallpapers.includes("object GlobalWallpaperRotation") &&
-  mainActivity.includes("HubApi.wallpaperCatalog(backendUrl, token)"),
-  "All shared Admin wallpapers, including newly uploaded images and Girls Favorite, must enter the non-AI whole-app rotation while respecting manual user overrides.");
+  mainActivity.includes("HubApi.wallpaperCatalog(backendUrl, token)") &&
+  mainActivity.includes('catalog.optString("defaultWallpaperId").takeIf') &&
+  vipWallpapers.includes("preferredPercent: Int = 70"),
+  "All shared Admin wallpapers, including newly uploaded images and Girls Favorite, must enter the non-AI whole-app rotation while respecting manual overrides and the Admin default.");
 if (process.exitCode) process.exit(process.exitCode);
 console.log("All sixteen source-integrity checks passed.");
