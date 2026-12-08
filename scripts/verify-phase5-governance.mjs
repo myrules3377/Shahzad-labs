@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 const worker = readFileSync("worker.js", "utf8");
 const migration = readFileSync("migrations/0017_phase5_channel_group_governance.sql", "utf8");
+const groupPhotoMigration = readFileSync("migrations/0020_group_photo_storage.sql", "utf8");
 const phase4 = readFileSync("docs/PHASE4_PREVIEW_CAPACITY_BILLING_AUDIT.md", "utf8");
 const cryptoClient = readFileSync("app/src/main/java/com/shahzad/intelligentai/MessageCrypto.kt", "utf8");
 const hubApi = readFileSync("app/src/main/java/com/shahzad/intelligentai/HubApi.kt", "utf8");
@@ -96,7 +97,7 @@ console.log("Community navigation and persisted pending-delivery view contracts 
 assert.match(worker, /action==="photo" && method==="PUT"/);
 assert.match(worker, /validateAiAttachment\(mimeType,imageData,512\*1024\)/);
 assert.match(worker, /Only a Group Admin can change the group photo/);
-assert.match(worker, /CREATE TABLE IF NOT EXISTS group_photos/);
+assert.match(groupPhotoMigration, /CREATE TABLE IF NOT EXISTS group_photos/);
 assert.match(hubApi, /suspend fun uploadGroupPhoto/);
 assert.match(hubUi, /groupPhotoPicker/);
 assert.match(hubUi, /Save group details and photo/);
