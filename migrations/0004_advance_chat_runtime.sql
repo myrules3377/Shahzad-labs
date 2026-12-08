@@ -1,4 +1,4 @@
--- Advance Chat runtime support: presence, block list and message expiry.
+-- Chat & Community runtime support: presence, block list and message expiry.
 -- Additive only; existing message ciphertext and user data are preserved.
 ALTER TABLE messages ADD COLUMN expires_at TEXT;
 
