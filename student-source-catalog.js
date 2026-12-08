@@ -50,12 +50,12 @@ export function classifyStudentResearchTopic(query) {
   for (const [category, pattern] of TOPIC_PATTERNS) {
     if (pattern.test(value)) return category;
   }
-  return "general_student";
+  if (/\\b(student|school|exam|homework|biology|mathematics|math|chemistry|physics|science|study)\\b/i.test(value)) return "general_student";\n  return "general";
 }
 
 export function buildStudentSearchQuery(query) {
   const category = classifyStudentResearchTopic(query);
-  const domains = STUDENT_SOURCE_CATALOG[category] || STUDENT_SOURCE_CATALOG.general_student;
+  const domains = STUDENT_SOURCE_CATALOG[category] || [];
   const siteFilter = domains.map(domain => `site:${domain}`).join(" OR ");
   return {
     category,
