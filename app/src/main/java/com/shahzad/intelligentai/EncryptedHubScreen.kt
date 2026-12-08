@@ -356,6 +356,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var translatingMessageId by remember { mutableStateOf<String?>(null) }
     var showRenameContactDialog by remember { mutableStateOf(false) }
     var showGroupManagementDialog by remember { mutableStateOf(false) }
+    var showJoinGroupDialog by remember { mutableStateOf(false) }
+    var groupInviteTokenInput by remember { mutableStateOf("") }
     var groupMemberIdInput by remember { mutableStateOf("") }
     var groupAdminIdInput by remember { mutableStateOf("") }
     var groupNameInput by remember { mutableStateOf("") }
@@ -1451,6 +1453,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     DropdownMenu(expanded = showHubMenu, onDismissRequest = { showHubMenu = false }, modifier = Modifier.background(Color(0xFF132620))) {
                         DropdownMenuItem(text = { Text("Chat & Community Features", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("AI Chat Settings", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Join Group with Invite Token", color = Color.White) }, onClick = { showHubMenu = false; showJoinGroupDialog = true })
                         DropdownMenuItem(text = { Text("Archived Chats", color = Color.White) }, onClick = {
                             showHubMenu = false
                             Toast.makeText(context, "Archived chats are available from the app History tab.", Toast.LENGTH_SHORT).show()
@@ -2490,6 +2493,33 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             )
         }
 
+        if (showJoinGroupDialog) {
+            AlertDialog(
+                onDismissRequest = { showJoinGroupDialog = false },
+                title = { Text("Join a Group", color = AdvanceChatTheme.Gold) },
+                text = {
+                    OutlinedTextField(
+                        value = groupInviteTokenInput,
+                        onValueChange = { groupInviteTokenInput = it.trim().take(128) },
+                        label = { Text("Seven-day invite token") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy && groupInviteTokenInput.length >= 32, onClick = {
+                        runAction {
+                            HubApi.acceptGroupInvite(baseUrl, token, groupInviteTokenInput)
+                            groupInviteTokenInput = ""
+                            showJoinGroupDialog = false
+                            loadChats()
+                        }
+                    }) { Text("Join Group", color = AdvanceChatTheme.Gold) }
+                },
+                dismissButton = { TextButton(onClick = { showJoinGroupDialog = false }) { Text("Cancel") } },
+                containerColor = AdvanceChatTheme.BackgroundBottom
+            )
+        }
+
         if (showGroupManagementDialog && selectedChat?.type == "GROUP") {
             val groupId = selectedChat!!.id
             AlertDialog(
@@ -2537,7 +2567,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     Toast.makeText(context, "Seven-day invite token copied.", Toast.LENGTH_LONG).show()
                                 }
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Create / Replace Invite Link") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Create / Replace Invite Token") }
                         OutlinedButton(enabled = !busy, onClick = {
                             runAction { HubApi.revokeGroupInvite(baseUrl, token, groupId); Toast.makeText(context, "Invite link revoked.", Toast.LENGTH_SHORT).show() }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Revoke Invite Link") }
