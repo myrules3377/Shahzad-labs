@@ -915,7 +915,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 onValueChange = { prompt = it },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
-                placeholder = { Text("Ask Shahzad Prime...") },
+                placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1507,7 +1507,7 @@ private fun VideoPreview(url: String, context: Context) {
             else if (downloadState != "downloading") {
                 runCatching {
                     downloadState = "downloading"; downloadMessage = "Download in progress…"
-                    val request = DownloadManager.Request(Uri.parse(url.trim())).setTitle("Shahzad Prime media")
+                    val request = DownloadManager.Request(Uri.parse(url.trim())).setTitle("Shahzad premium media")
                         .setDescription("Media download")
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     val id = (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
@@ -2147,7 +2147,7 @@ private fun PinGate(vault: SecureVault, onUnlock: (PinUnlockResult) -> Unit) {
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
-        Text("Shahzad Prime", fontWeight = FontWeight.Bold)
+        Text("Shahzad premium", fontWeight = FontWeight.Bold)
         Text("Enter your private PIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))
         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
