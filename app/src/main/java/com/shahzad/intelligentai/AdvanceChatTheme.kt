@@ -5,7 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 
 /**
- * Single source of truth for the Advance Chat luxury emerald / metallic gold UI.
+ * Single source of truth for the Chat & Community luxury emerald / metallic gold UI.
  * Keep all shared visual values here to prevent inconsistent screens.
  */
 internal object AdvanceChatTheme {
