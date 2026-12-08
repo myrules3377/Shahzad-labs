@@ -58,7 +58,7 @@ async function request(path, method = "GET", body, token = adminToken) {
 const initial = await request("/v1/admin/config");
 assert.equal(initial.status, 200);
 assert.equal(initial.data.toolsMasterEnabled, false, "unconfigured Agent Tools master switch must default OFF");
-assert.equal(initial.data.features.web_research, false, "Web Research must default OFF");
+assert.equal(initial.data.features.web_research, true, "General Web Research must default ON");
 assert.equal(initial.data.hasUndeployedChanges, false, "initial active and draft config must match");
 
 const blocked = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
@@ -67,7 +67,7 @@ assert.match(blocked.data.error, /Master is OFF/i);
 
 const saved = await request("/v1/admin/config", "PATCH", {
   toolsMasterEnabled: true,
-  features: { web_research: true, ziauddin_academic_research: true },
+  features: { web_research: false, ziauddin_academic_research: true },
   tools: { "5": true }
 });
 assert.equal(saved.status, 200);
@@ -75,8 +75,8 @@ assert.equal(saved.data.saved, true);
 assert.equal(saved.data.hasUndeployedChanges, true, "Save must create a pending draft");
 
 const beforeDeploy = await request("/v1/admin/config");
-assert.equal(beforeDeploy.data.features.web_research, true, "Admin must see its saved draft");
-assert.equal(beforeDeploy.data.active.features.web_research, false, "draft must not activate before Deploy");
+assert.equal(beforeDeploy.data.features.web_research, false, "Admin must see its saved draft");
+assert.equal(beforeDeploy.data.active.features.web_research, true, "draft must not activate before Deploy");
 assert.equal(beforeDeploy.data.active.toolsMasterEnabled, false, "tool master must remain OFF before Deploy");
 const stillBlocked = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
 assert.equal(stillBlocked.status, 403, "users must not receive draft changes before Deploy");
@@ -87,7 +87,7 @@ assert.equal(deployed.data.deployed, true);
 
 const afterDeploy = await request("/v1/admin/config");
 assert.equal(afterDeploy.data.hasUndeployedChanges, false, "Deploy must clear pending deployment state");
-assert.equal(afterDeploy.data.active.features.web_research, true, "Deploy must activate Web Research for users");
+assert.equal(afterDeploy.data.active.features.web_research, false, "Deploy must apply the Admin web research setting");
 assert.equal(afterDeploy.data.active.toolsMasterEnabled, true, "Deploy must activate the Agent Tools master switch");
 const allowed = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
 assert.equal(allowed.status, 200, "user tool authorization must succeed after Deploy");
