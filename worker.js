@@ -1432,7 +1432,6 @@ async function handle(req,env) {
         db.prepare("UPDATE channel_leadership SET active=0,updated_at=CURRENT_TIMESTAMP WHERE channel_id=? AND leadership_role='MINI_LEADER' AND (parent_leader_id NOT IN ("+marks+") OR user_id IN ("+marks+"))").bind(governanceChannelId,...ids,...ids),
         db.prepare("UPDATE channel_leadership SET active=0,updated_at=CURRENT_TIMESTAMP WHERE channel_id=? AND leadership_role='LEADER' AND user_id NOT IN ("+marks+")").bind(governanceChannelId,...ids),
         ...ids.map(id=>db.prepare("INSERT INTO channel_leadership(channel_id,user_id,leadership_role,parent_leader_id,active,appointed_by) VALUES(?,?,'LEADER',NULL,1,?) ON CONFLICT(channel_id,user_id) DO UPDATE SET leadership_role='LEADER',parent_leader_id=NULL,active=1,appointed_by=excluded.appointed_by,updated_at=CURRENT_TIMESTAMP").bind(governanceChannelId,id,user.sub)),
-        ...ids.map(id=>db.prepare("DELETE FROM channel_leadership_selection_tokens WHERE channel_id=? AND target_user_id=?").bind(governanceChannelId,id))
       ];
       await db.batch(statements);
       await audit(db,user.sub,"channel_leader_roster_updated",governanceChannelId,"Saved a valid two-or-four Leader roster","channel-governance");
