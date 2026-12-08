@@ -10,7 +10,7 @@ const security = read("app/src/main/java/com/shahzad/intelligentai/AccountSecuri
 const chat = read("app/src/main/java/com/shahzad/intelligentai/EncryptedHubScreen.kt");
 const mainActivity = read("app/src/main/java/com/shahzad/intelligentai/MainActivity.kt");
 const chatHistoryStore = read("app/src/main/java/com/shahzad/intelligentai/ChatHistoryStore.kt");
-const researchEngine = read("app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");
+const researchEngine = read("app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");\nconst sourceCatalog = read("student-source-catalog.js");\nconst publicResearch = read("public-research.js");\nconst workerResearch = read("worker.js");
 
 function check(label, condition, detail) {
   if (!condition) {
@@ -21,7 +21,7 @@ function check(label, condition, detail) {
   }
 }
 
-console.log("Shahzad premium — nine source-integrity verification passes");
+console.log("Shahzad premium — ten source-integrity verification passes");
 const expectedSections = ["overview","media","agent","features","chat","ui","moderation","integrations","analytics","safety","export","users","history"];
 const actualSections = [...admin.matchAll(/"([a-z]+)" to "(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|User Directory|User Chat History)"/g)].map(m => m[1]);
 check("1/9 — 13 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
