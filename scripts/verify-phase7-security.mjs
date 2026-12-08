@@ -50,6 +50,14 @@ console.log("Fail-closed feature defaults, restricted security audit route, and 
 assert.match(worker, /\/v1\/preview\/e2e\/cleanup/);
 assert.match(worker, /PREVIEW_E2E_CLEANUP_ENABLED/);
 assert.match(worker, /Preview Disposable E2E/);
+const previewCleanup = worker.slice(
+  worker.indexOf('if(path==="/v1/preview/e2e/cleanup" && method==="POST")'),
+  worker.indexOf('if(env.ADAPTIVE_QUOTA_ENABLED==="true" && user.role!=="ADMIN")')
+);
+assert.match(previewCleanup, /remainingTestAccounts/, "Preview cleanup must wait for the final disposable account before resetting CI limits.");
+assert.match(previewCleanup, /register:"\+ip/, "Preview cleanup must reset only the CI runner registration IP counter.");
+assert.match(previewCleanup, /login:"\+ip/, "Preview cleanup must reset only the CI runner login IP counter.");
+assert.match(previewCleanup, /DELETE FROM api_rate_limits WHERE rate_key=/, "Preview cleanup must remove only hashed CI rate-limit keys.");
 assert.match(worker, /DELETE FROM group_photos WHERE chat_id=\?/);
 assert.match(worker, /DELETE FROM channels WHERE channel_id=\? AND owner_id=\?/);
 assert.match(worker, /DELETE FROM membership_leave_audit WHERE user_ref=\?/);
