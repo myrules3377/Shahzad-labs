@@ -93,6 +93,15 @@ assert.match(registerRoute, /requestedPolicyVersion!==currentPolicyVersion/, "Wo
 assert.match(registerRoute, /policy_acceptance:/, "Signup must persist consent in the same operation as account creation.");
 assert.match(registerRoute, /private_key_backup/, "Signup must save the encrypted chat-key backup atomically.");
 assert.match(registerRoute, /await db\.batch\(/, "Account, key backup and policy acceptance must be committed atomically.");
+const signupTokenIndex = registerRoute.indexOf("const accessToken=await issueToken");
+const signupWriteIndex = registerRoute.indexOf("await db.batch");
+assert.ok(signupTokenIndex >= 0 && signupTokenIndex < signupWriteIndex,
+  "Signup must validate JWT signing configuration before creating an account.");
+const loginRoute = routeBlock('if(path==="/v1/auth/login" && method==="POST")', 'if(path==="/v1/policy" && method==="GET")');
+const loginTokenIndex = loginRoute.indexOf("const accessToken=await issueToken");
+const loginSideEffectIndex = loginRoute.indexOf("UPDATE users SET last_seen");
+assert.ok(loginTokenIndex >= 0 && loginTokenIndex < loginSideEffectIndex,
+  "Login must validate JWT signing configuration before updating last_seen.");
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
