@@ -500,6 +500,10 @@ object HubApi {
     suspend fun appBuilderStatus(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/app-builder/status")
 
+    suspend fun confirmAppBuilderPlan(baseUrl: String, token: String, plan: JSONObject): JSONObject =
+        request(baseUrl, token, "POST", "/v1/app-builder/confirm",
+            JSONObject(plan.toString()).put("confirmed", true))
+
     suspend fun authorizeTool(baseUrl: String, token: String, toolNumber: Int): Boolean =
         request(baseUrl, token, "POST", "/v1/tools/authorize",
             JSONObject().put("toolNumber", toolNumber)).optBoolean("allowed", false)
