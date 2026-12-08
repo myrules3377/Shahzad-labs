@@ -302,7 +302,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var showSenderName by remember { mutableStateOf(true) }
     var showTimestamps by remember { mutableStateOf(true) }
     var showDeliveryStatus by remember { mutableStateOf(true) }
-    var screenshotProtectionEnabled by remember { mutableStateOf(true) }
+    var screenshotProtectionEnabled by remember { mutableStateOf(false) }
     var driveStatus by remember { mutableStateOf(JSONObject()) }
     var aiProviderStatus by remember { mutableStateOf(JSONObject()) }
     var providerRegistry by remember { mutableStateOf(JSONArray()) }
@@ -397,7 +397,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 showSenderName = sharedUi.optBoolean("showSenderName", true)
                 showTimestamps = sharedUi.optBoolean("showTimestamps", true)
                 showDeliveryStatus = sharedUi.optBoolean("showDeliveryStatus", true)
-                screenshotProtectionEnabled = sharedUi.optBoolean("screenshotProtectionEnabled", true)
+                screenshotProtectionEnabled = sharedUi.optBoolean("screenshotProtectionEnabled", false)
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Admin settings load nahi huin."
@@ -860,7 +860,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), fontSize = 13.sp)
                     Switch(
-                        checked = features.optBoolean(key, key !in setOf("app_builder", "web_research", "ziauddin_academic_research", "self_awareness")),
+                        checked = features.optBoolean(key, key !in setOf("app_builder", "ziauddin_academic_research", "self_awareness")),
                         enabled = !saving && !loading,
                         onCheckedChange = { save(JSONObject().put("features", JSONObject().put(key, it))) }
                     )
