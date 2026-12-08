@@ -8,9 +8,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: phase2-preview-gates-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   preview-security-and-do:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout tested commit
         uses: actions/checkout@v4
@@ -36,10 +41,9 @@ jobs:
       - name: Run guarded authenticated Preview Self-Awareness E2E (executed only with marker)
         if: contains(github.event.head_commit.message, '[run-authenticated-preview-e2e]')
         env:
-          PREVIEW_ADMIN_TOKEN: \${{ secrets.PREVIEW_ADMIN_TOKEN }}
-          PREVIEW_TEST_USER_TOKEN: \${{ secrets.PREVIEW_TEST_USER_TOKEN }}
-          PREVIEW_TEST_USER_ID: \${{ vars.PREVIEW_TEST_USER_ID }}
-          PREVIEW_E2E_ENABLE_POLICY_PURGE: \${{ vars.PREVIEW_E2E_ENABLE_POLICY_PURGE }}
+          PREVIEW_ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
+          PREVIEW_TEST_USER_TOKEN: ${{ secrets.PREVIEW_TEST_USER_TOKEN }}
+          PREVIEW_TEST_USER_ID: ${{ vars.PREVIEW_TEST_USER_ID }}
         run: node scripts/verify-preview-authenticated-self-awareness.mjs
 
       - name: Verify quota coordinator concurrency and reservation invariants
