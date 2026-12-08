@@ -43,7 +43,7 @@ class MockD1 {
 }
 
 const db = new MockD1();
-const env = { dp: db, JWT_SECRET: secret };
+const env = { dp: db, JWT_SECRET: secret, AI: { run: async () => ({ response: "Cloudflare fallback OK" }) } };
 const adminToken = makeToken("ADMIN", "admin");
 const userToken = makeToken("USER", "1234567");
 async function request(path, method = "GET", body, token = adminToken) {
@@ -55,6 +55,9 @@ async function request(path, method = "GET", body, token = adminToken) {
   return { status: response.status, data: await response.json() };
 }
 
+const legacyProviderStatus = await request("/v1/admin/ai/providers");
+assert.equal(legacyProviderStatus.status, 200, "legacy Admin provider status must load without a temporal-dead-zone error");
+assert.equal(legacyProviderStatus.data.providers.gemini.configured, false);
 const initial = await request("/v1/admin/config");
 assert.equal(initial.status, 200);
 assert.equal(initial.data.toolsMasterEnabled, false, "unconfigured Agent Tools master switch must default OFF");
@@ -95,6 +98,13 @@ assert.equal(afterDeploy.data.active.features.chat_ai_tools, true, "Deploy must 
 const allowed = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
 assert.equal(allowed.status, 200, "user tool authorization must succeed after Deploy");
 assert.equal(allowed.data.allowed, true);
+
+// A corrupted first-provider secret must not abort the provider chain.
+db.settings.set("ai_key_gemini_enc", "broken-ciphertext");
+const recovered = await request("/v1/ai/tool", "POST", { prompt: "Reply OK", toolNumber: 5 }, userToken);
+assert.equal(recovered.status, 200, "AI must continue to the next configured provider when one encrypted key cannot be decrypted");
+assert.equal(recovered.data.provider, "cloudflare");
+assert.equal(recovered.data.text, "Cloudflare fallback OK");
 
 // Missing individual settings must fail closed both on the permission endpoint
 // and on direct AI execution routes, even while the master switch is ON.
