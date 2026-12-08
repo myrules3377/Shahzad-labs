@@ -105,7 +105,7 @@ assert.match(adminUi, /SELF-AWARENESS POLICY ENGINE/);
 assert.match(adminUi, /USER SELF-AWARENESS • CONSENT-BASED SUMMARY/);
 assert.match(selfAwarenessSource, /explicit consent/);
 assert.match(selfAwarenessSource, /Revoke consent & delete my summary/);
-assert.match(selfAwarenessSource, /No private chat/);
+assert.match(selfAwarenessSource, /no private chat/i);
 assert.match(appBuilderSource, /Self Awareness/);
 
 console.log(JSON.stringify({
