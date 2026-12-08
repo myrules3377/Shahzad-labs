@@ -791,7 +791,7 @@ async function handle(req,env) {
 
   if((path==="/v1/ai/chat" || path==="/v1/ai/tool" || path==="/v1/ai/summarize" || path==="/v1/ai/attachment") && method==="POST") {
     const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
-    if(aiFeature==="false") failNoLocalFallback("AI tools are currently disabled by the administrator.",403);
+    if(aiFeature!=="true") failNoLocalFallback("AI tools are currently disabled by the administrator.",403);
     let b, attachment=null;
     if(path==="/v1/ai/attachment") {
       const declaredLength=Number(req.headers.get("Content-Length") || 0);
@@ -809,6 +809,14 @@ async function handle(req,env) {
     } else { b=await bodyJson(req); }
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
+    const requestedTool=Number(b.toolNumber || 0);
+    const toolRouteRequiresAuthorization=path==="/v1/ai/tool" || path==="/v1/ai/summarize" ||
+      path==="/v1/ai/attachment" || requestedTool>0;
+    if(toolRouteRequiresAuthorization) {
+      if(!Number.isInteger(requestedTool) || requestedTool<1 || requestedTool>104) fail("A valid enabled tool number is required for this AI route.",400);
+      if(path==="/v1/ai/summarize" && ![3,43,79,91].includes(requestedTool)) fail("This tool is not authorized for the summarize endpoint.",400);
+      await requireToolEnabled(requestedTool);
+    }
     if(env.ADAPTIVE_QUOTA_ENABLED==="true") return await adaptiveAiRequest(db,env,user,prompt,quotaCategoryFor(path,b),attachment);
     if(attachment) fail("Quota-routed attachment AI is not enabled yet.",503);
     let order=["gemini","groq","cloudflare"];
@@ -1348,8 +1356,7 @@ async function handle(req,env) {
     const master=(await setting(db,"tools_master_enabled"))==="true";
     return json({features,toolsMasterEnabled:master});
   }
-  if(path==="/v1/tools/authorize" && method==="POST") {
-    const b=await bodyJson(req), number=Number(b.toolNumber);
+  async function requireToolEnabled(number) {
     if(!Number.isInteger(number) || number<1 || number>104) fail("Tool number must be between 1 and 104.",400);
     const master=(await setting(db,"tools_master_enabled"))==="true";
     const individual=await setting(db,"tool_enabled_"+number);
@@ -1362,6 +1369,11 @@ async function handle(req,env) {
       fail("This Agent AI tool is disabled by Admin. Enable it, Save, then Deploy to Users.",403);
     }
     await audit(db,user.sub,"tool_authorized","tool_"+number,"","agent-tool");
+    return true;
+  }
+  if(path==="/v1/tools/authorize" && method==="POST") {
+    const b=await bodyJson(req), number=Number(b.toolNumber);
+    await requireToolEnabled(number);
     return json({allowed:true,toolNumber:number});
   }
   if(path==="/v1/admin/config" && method==="GET") {
