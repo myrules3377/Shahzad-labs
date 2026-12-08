@@ -1357,8 +1357,8 @@ async function handle(req,env) {
       await audit(db,user.sub,"tool_blocked","tool_"+number,"Agent AI Tools master switch is OFF","agent-tool");
       fail("Agent AI Tools Master is OFF. Admin must enable it, Save, then Deploy to Users.",403);
     }
-    if(individual==="false") {
-      await audit(db,user.sub,"tool_blocked","tool_"+number,"Individual Agent AI tool is OFF","agent-tool");
+    if(individual!=="true") {
+      await audit(db,user.sub,"tool_blocked","tool_"+number,"Individual Agent AI tool is not explicitly enabled","agent-tool");
       fail("This Agent AI tool is disabled by Admin. Enable it, Save, then Deploy to Users.",403);
     }
     await audit(db,user.sub,"tool_authorized","tool_"+number,"","agent-tool");
