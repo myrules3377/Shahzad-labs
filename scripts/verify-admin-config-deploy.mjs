@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import worker from "../worker.js";
+
+const secret = "preview-admin-config-test-secret-32-bytes";
+const now = Math.floor(Date.now() / 1000);
+const b64u = value => Buffer.from(value).toString("base64url");
+function makeToken(role, sub) {
+  const header = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = b64u(JSON.stringify({ sub, role, name: "Synthetic test", iss: "shahzad-premium", iat: now, exp: now + 3600 }));
+  const input = header + "." + payload;
+  return input + "." + createHmac("sha256", secret).update(input).digest("base64url");
+}
+
+class MockStatement {
+  constructor(db, sql) { this.db = db; this.sql = sql; this.values = []; }
+  bind(...values) { this.values = values; return this; }
+  async first() {
+    if (this.sql.includes("SELECT value FROM app_settings WHERE key=?")) {
+      const value = this.db.settings.get(String(this.values[0]));
+      return value === undefined ? null : { value };
+    }
+    return null;
+  }
+  async all() { return { results: [] }; }
+  async run() {
+    if (this.sql.startsWith("INSERT INTO app_settings")) {
+      this.db.settings.set(String(this.values[0]), String(this.values[1]));
+    }
+    return { success: true, meta: { changes: 1 } };
+  }
+}
+class MockD1 {
+  constructor() { this.settings = new Map(); }
+  prepare(sql) { return new MockStatement(this, sql); }
+  async batch(statements) {
+    const results = [];
+    for (const statement of statements) results.push(await statement.run());
+    return results;
+  }
+}
+
+const db = new MockD1();
+const env = { dp: db, JWT_SECRET: secret };
+const adminToken = makeToken("ADMIN", "admin");
+const userToken = makeToken("USER", "1234567");
+async function request(path, method = "GET", body, token = adminToken) {
+  const response = await worker.fetch(new Request("https://preview.example.test" + path, {
+    method,
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }), env, {});
+  return { status: response.status, data: await response.json() };
+}
+
+const initial = await request("/v1/admin/config");
+assert.equal(initial.status, 200);
+assert.equal(initial.data.toolsMasterEnabled, false, "unconfigured Agent Tools master switch must default OFF");
+assert.equal(initial.data.features.web_research, false, "Web Research must default OFF");
+assert.equal(initial.data.hasUndeployedChanges, false, "initial active and draft config must match");
+
+const blocked = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
+assert.equal(blocked.status, 403, "user tools must remain blocked while master switch is OFF");
+assert.match(blocked.data.error, /Master is OFF/i);
+
+const saved = await request("/v1/admin/config", "PATCH", {
+  toolsMasterEnabled: true,
+  features: { web_research: true, ziauddin_academic_research: true },
+  tools: { "5": true }
+});
+assert.equal(saved.status, 200);
+assert.equal(saved.data.saved, true);
+assert.equal(saved.data.hasUndeployedChanges, true, "Save must create a pending draft");
+
+const beforeDeploy = await request("/v1/admin/config");
+assert.equal(beforeDeploy.data.features.web_research, true, "Admin must see its saved draft");
+assert.equal(beforeDeploy.data.active.features.web_research, false, "draft must not activate before Deploy");
+assert.equal(beforeDeploy.data.active.toolsMasterEnabled, false, "tool master must remain OFF before Deploy");
+const stillBlocked = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
+assert.equal(stillBlocked.status, 403, "users must not receive draft changes before Deploy");
+
+const deployed = await request("/v1/admin/config/deploy", "POST", {});
+assert.equal(deployed.status, 200);
+assert.equal(deployed.data.deployed, true);
+
+const afterDeploy = await request("/v1/admin/config");
+assert.equal(afterDeploy.data.hasUndeployedChanges, false, "Deploy must clear pending deployment state");
+assert.equal(afterDeploy.data.active.features.web_research, true, "Deploy must activate Web Research for users");
+assert.equal(afterDeploy.data.active.toolsMasterEnabled, true, "Deploy must activate the Agent Tools master switch");
+const allowed = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
+assert.equal(allowed.status, 200, "user tool authorization must succeed after Deploy");
+assert.equal(allowed.data.allowed, true);
+
+console.log("Admin config draft/save/deploy lifecycle and user-side activation checks passed.");
