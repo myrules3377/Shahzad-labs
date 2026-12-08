@@ -229,9 +229,14 @@ try {
     assert.equal(photoRead.data.photo.mimeType, "image/png");
     assert.equal(photoRead.data.photo.imageData, png);
 
-    await expectStatus("/v1/groups/" + encodeURIComponent(groupId) + "/members", "DELETE", {
+    const removedMember = await expectStatus("/v1/groups/" + encodeURIComponent(groupId) + "/members", "DELETE", {
       userId: member.userId
     }, leader1.token, 200, "Group Admin can remove a member");
+    assert.equal(removedMember.data.alreadyRemoved, false);
+    const repeatedRemoval = await expectStatus("/v1/groups/" + encodeURIComponent(groupId) + "/members", "DELETE", {
+      userId: member.userId
+    }, leader1.token, 200, "Repeated member removal must be idempotent for safe offline retry");
+    assert.equal(repeatedRemoval.data.alreadyRemoved, true);
     await expectStatus("/v1/groups/" + encodeURIComponent(groupId) + "/photo", "GET", undefined, member.token, 403, "Removed member loses group access");
     const acceptedInvite = await request("/v1/group-invites/accept", "POST", { token: invite.data.token }, member.token);
     assert.equal(acceptedInvite.status, 200);
