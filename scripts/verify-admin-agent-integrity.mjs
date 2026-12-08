@@ -93,7 +93,7 @@ check("9/14 — mobile performance safeguards",
   "Session config must not refetch on navigation; history IO stays off the UI thread; locked archives remain unloaded; ordinary questions skip public research and automatic quiz calls.");
 check("10/14 — Admin replies are separate, encrypted, authorized and visible",
   worker.includes("const adminReplyMatch=path.match(/^\\/v1\\/admin\\/chats\\/([^/]+)\\/messages$/)") &&
-  worker.includes("feature_enabled_chat_messages") &&
+  !worker.slice(worker.indexOf("const adminReplyMatch"), worker.indexOf("const featureDefaults")).includes("feature_enabled_chat_messages") &&
   worker.includes("Reply must be encrypted for every chat participant and the Admin device.") &&
   worker.includes("INSERT INTO admin_chat_replies") &&
   worker.includes("adminOnly();") &&
