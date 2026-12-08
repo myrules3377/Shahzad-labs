@@ -141,6 +141,7 @@ private fun ShahzadApp(
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf(if (session?.role == AppRole.USER || !notificationChatId.isNullOrBlank()) "PolicyChecking" else "Home") }
+    var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
@@ -158,6 +159,7 @@ private fun ShahzadApp(
         val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
         val backendUrl = vault.get("hub_backend_url").orEmpty()
             .ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+        policyReturnPage = "Hub"
         page = "PolicyChecking"
         scope.launch {
             runCatching { HubApi.policyStatus(backendUrl, token) }
@@ -174,6 +176,7 @@ private fun ShahzadApp(
     LaunchedEffect(session?.userId, session?.accessToken) {
         val active = session ?: return@LaunchedEffect
         if (active.role == AppRole.USER) {
+            policyReturnPage = if (notificationChatId.isNullOrBlank()) "Home" else "Hub"
             val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
             val backendUrl = vault.get("hub_backend_url").orEmpty()
                 .ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
@@ -253,7 +256,7 @@ private fun ShahzadApp(
                 session = authenticated
                 showWalkthrough = !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
                 unlocked = true
-                page = if (notificationChatId.isNullOrBlank()) "Home" else "PolicyChecking"
+                page = if (authenticated.role == AppRole.USER || !notificationChatId.isNullOrBlank()) "PolicyChecking" else "Home"
             }
             showWalkthrough -> VipWalkthroughScreen {
                 session?.let { LocalAuthStore.completeWalkthrough(vault, it.userId) }
@@ -341,7 +344,7 @@ private fun ShahzadApp(
                                     baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
                                     token = current.accessToken ?: vault.get("session_access_token").orEmpty(),
                                     onBack = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
-                                    onAgree = { page = if (notificationChatId.isNullOrBlank()) "Home" else "Hub" }
+                                    onAgree = { page = policyReturnPage }
                                 )
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
