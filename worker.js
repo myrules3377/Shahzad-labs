@@ -608,6 +608,7 @@ async function handle(req,env) {
       db.prepare("DELETE FROM user_contacts WHERE owner_id=? OR contact_id=?").bind(user.sub,user.sub),
       db.prepare("DELETE FROM blocked_users WHERE blocker_id=? OR blocked_user_id=?").bind(user.sub,user.sub),
       db.prepare("DELETE FROM app_settings WHERE key=?").bind("self_awareness_profile:"+user.sub),
+      db.prepare("DELETE FROM app_settings WHERE key=? OR key=?").bind("policy_acceptance:"+user.sub,"policy_rejection:"+user.sub),
       db.prepare("DELETE FROM users WHERE user_id=? AND display_name='Preview Disposable E2E'").bind(user.sub)
     );
     await db.batch(statements);
