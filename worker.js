@@ -910,6 +910,23 @@ async function handle(req,env) {
         status==="INACTIVE" ? "App Builder is currently disabled by Admin." :
         "App Builder intent is recognized, but the build workflow is not configured yet."});
   }
+  if(path==="/v1/app-builder/confirm" && method==="POST") {
+    await requireFeature("app_builder");
+    const b=await bodyJson(req);
+    const request=String(b.request || "").trim();
+    const purpose=String(b.purpose || "").trim();
+    const platform=String(b.platform || "").trim();
+    const features=String(b.features || "").trim();
+    if(b.confirmed!==true || b.userConfirmed!==true) fail("Explicit user confirmation is required.",400);
+    if(request.length<5 || request.length>1000 || purpose.length<10 || purpose.length>2000 ||
+       !platform || platform.length>80 || features.length<5 || features.length>4000) {
+      fail("App Builder requirements are incomplete or exceed the allowed limits.",400);
+    }
+    const approvalId=randomId();
+    await audit(db,user.sub,"app_builder_plan_confirmed",null,"User explicitly approved an App Builder plan; no build action was executed.","app-builder");
+    return json({confirmed:true,approvalId,executionStarted:false,workflowAvailable:false,
+      message:"Plan approval recorded. Build execution is not configured; no repository or build action was performed."});
+  }
   if(path==="/v1/research" && method==="POST") {
     const b=await bodyJson(req), query=String(b.query || "").trim();
     const mode=String(b.mode || "web").toLowerCase();
