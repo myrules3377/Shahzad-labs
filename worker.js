@@ -175,7 +175,7 @@ function googleConfig(env) {
   const clientId=String(env.GOOGLE_CLIENT_ID || "").trim();
   // Accept the conventional uppercase secret name and the legacy mixed-case name.
   const clientSecret=String(env.GOOGLE_CLIENT_SECRET || env.GOOGLE_CLIENT_secret || "").trim();
-  const redirect=String(env.GOOGLE_REDIRECT_URI || "https://restless-star-1b06.myrules3377.workers.dev/v1/drive/oauth/callback").trim();
+  const redirect=String(env.GOOGLE_REDIRECT_URI || "https://shahzad-labs-phase2-preview.myrules3377.workers.dev/v1/drive/oauth/callback").trim();
   if(!clientId || !clientSecret || !redirect) fail("Google Drive OAuth credentials are not configured.",503);
   return {clientId,clientSecret,redirect};
 }
