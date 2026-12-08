@@ -29,6 +29,7 @@ internal fun SelfAwarenessCenter(baseUrl: String, token: String) {
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(false) }
     var consent by remember { mutableStateOf(false) }
+    var savedConsent by remember { mutableStateOf(false) }
     var allowedFields by remember { mutableStateOf(emptySet<String>()) }
     var values by remember { mutableStateOf(emptyMap<String, String>()) }
     var loading by remember { mutableStateOf(true) }
@@ -47,6 +48,7 @@ internal fun SelfAwarenessCenter(baseUrl: String, token: String) {
                     allowedFields = (0 until allowed.length()).map { allowed.optString(it) }.toSet()
                     val profile = result.optJSONObject("profile")
                     consent = profile?.optBoolean("consented", false) == true
+                    savedConsent = consent
                     val fields = profile?.optJSONObject("fields") ?: JSONObject()
                     values = selfAwarenessLabels.associate { (key, _) -> key to fields.optString(key, "") }
                     notice = if (!enabled) "This feature is currently OFF. Admin must enable it before you can use it."
@@ -106,6 +108,7 @@ internal fun SelfAwarenessCenter(baseUrl: String, token: String) {
                         runCatching { HubApi.saveSelfAwareness(baseUrl, token, payload) }
                             .onSuccess {
                                 consent = true
+                                savedConsent = true
                                 notice = "Your summary is saved and visible to you and authorized Admin."
                                 error = ""
                             }
@@ -124,6 +127,7 @@ internal fun SelfAwarenessCenter(baseUrl: String, token: String) {
                         runCatching { HubApi.revokeSelfAwareness(baseUrl, token) }
                             .onSuccess {
                                 consent = false
+                                savedConsent = false
                                 values = emptyMap()
                                 notice = "Consent revoked and your self-awareness profile cleared."
                                 error = ""
@@ -133,7 +137,7 @@ internal fun SelfAwarenessCenter(baseUrl: String, token: String) {
                         loadProfile()
                     }
                 },
-                enabled = !saving && consent,
+                enabled = !saving && savedConsent,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Revoke consent & delete my summary") }
         }
