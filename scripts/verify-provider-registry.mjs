@@ -96,7 +96,7 @@ assert.equal(registry.size, 0, "all nine providers can be deleted");
 console.log("Provider registry contract, 9-provider mock CRUD/connectivity, secret non-disclosure, and failover checks passed.");
 
 
-import worker from "../worker.js";
+import workerModule from "../worker.js";
 import { createHmac } from "node:crypto";
 
 class RegistryD1Mock {
@@ -182,7 +182,7 @@ async function workerRequest(path, method, body, token) {
   const request = new Request("https://worker.test" + path, {
     method, headers, body:body === undefined ? undefined : JSON.stringify(body)
   });
-  const response = await worker.fetch(request, env, {});
+  const response = await workerModule.fetch(request, env, {});
   return { status:response.status, body:await response.json() };
 }
 {
