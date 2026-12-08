@@ -285,6 +285,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var selectedChannel by remember { mutableStateOf<JSONObject?>(null) }
     var channelPostText by remember { mutableStateOf("") }
     var channelPosts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var leadershipSummary by remember { mutableStateOf<List<String>>(emptyList()) }
+    var leaderIdsInput by remember { mutableStateOf("") }
+    var miniLeaderIdsInput by remember { mutableStateOf("") }
+    var miniLeaderParentIdInput by remember { mutableStateOf("") }
+    var transferOwnerIdInput by remember { mutableStateOf("") }
     var contacts by remember { mutableStateOf(savedHubContacts(vault, userId)) }
     var directoryUsers by remember { mutableStateOf<List<HubContact>>(emptyList()) }
     var statusMediaUri by remember { mutableStateOf<Uri?>(null) }
@@ -674,6 +679,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
                 .getOrElse { "[Encrypted channel post could not be opened on this device.]" }
             author to text
+        }
+        val leadership = HubApi.channelLeadership(baseUrl, token, channelId).optJSONArray("leadership") ?: JSONArray()
+        leadershipSummary = (0 until leadership.length()).mapNotNull { index ->
+            leadership.optJSONObject(index)?.let { row ->
+                val parent = row.optString("parentLeaderName").takeIf { it.isNotBlank() }
+                if (row.optString("role") == "MINI_LEADER" && parent != null) "Mini Leader • ${row.optString("displayName")} (under $parent)"
+                else "${row.optString("role")} • ${row.optString("displayName")}"
+            }
         }
     }
 
@@ -1753,6 +1766,68 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 TextButton(onClick = { selectedChannel = null }) { Text("Close", color = AdvanceChatTheme.White) }
                             }
                             Text(selectedChannel!!.optString("description"), fontSize = 12.sp, color = AdvanceChatTheme.White)
+                            if (leadershipSummary.isNotEmpty()) {
+                                Text("CHANNEL LEADERSHIP", fontSize = 10.sp, color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
+                                leadershipSummary.forEach { Text(it, fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText) }
+                            }
+                            val channelRole = selectedChannel!!.optString("displayRole", "Member")
+                            if (channelRole == "Owner") {
+                                OutlinedButton(onClick = {
+                                    runAction {
+                                        val next = if (selectedChannel!!.optString("memberIdsVisibility", "HIDDEN") == "SHOW") "HIDDEN" else "SHOW"
+                                        HubApi.updateChannelMemberVisibility(baseUrl, token, selectedChannel!!.optString("channelId"), next)
+                                        selectedChannel = JSONObject(selectedChannel!!.toString()).put("memberIdsVisibility", next)
+                                        loadChannels()
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Member IDs: ${selectedChannel!!.optString("memberIdsVisibility", "HIDDEN")} • Toggle visibility")
+                                }
+                                OutlinedTextField(leaderIdsInput, { leaderIdsInput = it }, modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Leader IDs (exactly 2 or 4, comma separated)") })
+                                Button(enabled = !busy, onClick = {
+                                    runAction {
+                                        val ids = leaderIdsInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                        HubApi.updateChannelLeaders(baseUrl, token, selectedChannel!!.optString("channelId"), ids)
+                                        leaderIdsInput = ""
+                                        loadChannelPosts(selectedChannel!!)
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Save Leader roster") }
+                                OutlinedTextField(miniLeaderParentIdInput, { miniLeaderParentIdInput = it.filter(Char::isDigit).take(7) },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("Leader ID for Mini Leader management") })
+                            }
+                            if (channelRole == "Leader" || channelRole == "Owner") {
+                                OutlinedTextField(miniLeaderIdsInput, { miniLeaderIdsInput = it }, modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Mini Leader IDs (maximum 2, comma separated; blank removes all)") })
+                                Button(enabled = !busy, onClick = {
+                                    runAction {
+                                        val ids = miniLeaderIdsInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                        val parentId = if (channelRole == "Owner") miniLeaderParentIdInput else null
+                                        HubApi.updateChannelMiniLeaders(baseUrl, token, selectedChannel!!.optString("channelId"), parentId, ids)
+                                        miniLeaderIdsInput = ""
+                                        loadChannelPosts(selectedChannel!!)
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Save Mini Leaders") }
+                            }
+                            if (channelRole == "Owner") {
+                                OutlinedTextField(transferOwnerIdInput, { transferOwnerIdInput = it.filter(Char::isDigit).take(7) },
+                                    modifier = Modifier.fillMaxWidth(), label = { Text("New Owner member ID") })
+                                OutlinedButton(enabled = !busy && transferOwnerIdInput.length == 7, onClick = {
+                                    runAction {
+                                        HubApi.transferChannelOwnership(baseUrl, token, selectedChannel!!.optString("channelId"), transferOwnerIdInput)
+                                        transferOwnerIdInput = ""
+                                        selectedChannel = null
+                                        loadChannels()
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Transfer ownership") }
+                            } else {
+                                OutlinedButton(enabled = !busy, onClick = {
+                                    runAction {
+                                        HubApi.leaveChannel(baseUrl, token, selectedChannel!!.optString("channelId"))
+                                        selectedChannel = null
+                                        loadChannels()
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Leave channel") }
+                            }
                             Text("ENCRYPTED CHANNEL POSTS", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = AdvanceChatTheme.Gold)
                             channelPosts.forEach { post ->
                                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant,
