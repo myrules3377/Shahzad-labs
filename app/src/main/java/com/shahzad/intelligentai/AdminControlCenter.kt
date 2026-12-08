@@ -284,7 +284,7 @@ private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vau
 
 @Composable
 internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: String) {
-    var adminAccessToken by remember(baseUrl, adminAccessToken) { mutableStateOf(adminAccessToken) }
+    var adminAccessToken by remember(baseUrl, token) { mutableStateOf(token) }
     val scope = rememberCoroutineScope()
     val adminScrollState = rememberScrollState()
     val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
