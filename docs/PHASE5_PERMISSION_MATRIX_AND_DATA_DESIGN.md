@@ -94,3 +94,30 @@ The existing `channel_members` table remains the canonical active channel member
 - Leave immediately revokes membership and permissions; audit row contains only allowed fields; expiry cleanup deletes after 90 days.
 - Unauthorized direct Worker requests are denied even if UI controls are manually invoked.
 - Migration tested against disposable SQLite fixtures and isolated Preview clone only.
+
+
+## Implementation record — Preview branch
+
+Implemented on `feature/phase2-preview-gates`:
+
+- Migration `0017_phase5_channel_group_governance.sql` adds leadership assignments, member-ID visibility, Group Admins, expiring/revocable invite tokens, minimized leave audit, and restricted audit-access logging schema.
+- Existing `channel_members.role` CHECK was left unchanged.
+- Worker channel routes enforce Owner-only Leader roster changes, exactly 2 or 4 saved Leaders, Leader-owned Mini Leader management, a maximum of two Mini Leaders per Leader, and Owner transfer with former Owner demotion.
+- Worker group routes enforce Group Admin-only member/admin/detail/invite/message moderation operations. The group creator is inserted as the first Group Admin in the same D1 batch as group creation.
+- Channel member IDs and channel-post author IDs are hidden from the channel Owner and hidden by default for other members. Owner visibility preference is per-channel. A separate recipient-key endpoint returns public keys without member IDs; the Android client wraps encrypted post keys by public-key fingerprint.
+- Channel and group leave operations immediately remove active membership and create minimal 90-day audit rows. The Preview Worker has a daily 03:00 UTC scheduled cleanup for expired leave-audit rows.
+- Android chat UI exposes role labels and management controls; group invite tokens can be created, revoked, and accepted in the app.
+- Transient send failures remain Pending until the server confirms delivery; explicit non-transient server failures are shown as Failed.
+
+Preview deployment evidence:
+- Migration 0017 applied to the isolated Preview D1 and recorded in `d1_migrations`.
+- Preview Worker version 10 deployed at 100% traffic, source commit `b0cb7c213530f30144ad3748aa4819b57def4bb3`.
+- CI run #400 passed Worker source checks, disposable SQLite migration checks, Android build/unit tests, retired-label audit, Phase 7 source checks, and authenticated Preview smoke tests.
+
+Still required before Phase 5 can be called complete:
+- Dedicated authenticated runtime matrix for Leader/Mini Leader hierarchy, concurrency around the 2-or-4 roster invariant, Group Admin authorization, channel privacy, invite revocation races, and leave-audit behavior.
+- Verify restricted security-audit access and 90-day cleanup in runtime.
+- Verify group message moderation and group detail/invite flows with disposable synthetic accounts.
+- Any runtime tests must use synthetic Preview accounts only and clean them up; do not use real student accounts or Production data.
+
+Static/SQLite PASS is not a substitute for the pending authenticated runtime matrix.
