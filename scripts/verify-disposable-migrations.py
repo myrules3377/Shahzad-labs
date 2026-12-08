@@ -22,6 +22,7 @@ for name in (
     "0017_phase5_channel_group_governance.sql",
     "0018_api_rate_limits.sql",
     "0019_default_sensitive_features_off.sql",
+    "0020_group_photo_storage.sql",
 ):
     sql = (root / "migrations" / name).read_text(encoding="utf-8")
     db.executescript(sql)
@@ -32,7 +33,7 @@ required = {
     "adaptive_feature_policies", "adaptive_user_overrides", "adaptive_daily_users",
     "adaptive_user_usage", "adaptive_algorithm_events", "channel_leadership",
     "channel_settings", "group_admins", "group_invite_links", "membership_leave_audit", "security_audit_access",
-    "api_rate_limits"
+    "api_rate_limits", "group_photos"
 }
 missing = required - tables
 assert not missing, f"Missing migrated tables: {sorted(missing)}"
@@ -131,6 +132,9 @@ for migration in (
 ):
     assert migration in applied, f"Migration tracking missing {migration}"
 
+db.execute("INSERT INTO group_photos(chat_id,mime_type,image_data,updated_by) VALUES ('group-a','image/png','iVBORw0KGgo=','1234567')")
+assert db.execute("SELECT mime_type FROM group_photos WHERE chat_id='group-a'").fetchone() == ("image/png",)
+
 db.execute("INSERT INTO api_rate_limits(rate_key,window_start,request_count) VALUES ('hashed-test-key',1700000000,1)")
 assert db.execute("SELECT request_count FROM api_rate_limits WHERE rate_key='hashed-test-key'").fetchone() == (1,)
 assert db.execute("SELECT value FROM app_settings WHERE key='feature_enabled_chat_messages'").fetchone() == ('false',)
@@ -146,4 +150,4 @@ db.execute("DELETE FROM membership_leave_audit WHERE audit_id IN (SELECT audit_i
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='expired-audit'").fetchone()[0] == 0
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='audit-1'").fetchone()[0] == 1
 
-print("Disposable SQLite migration checks passed for 0015–0019; provider constraints, governance constraints, default-off controls, rate-limit storage and expiry, and 90-day audit cleanup verified.")
+print("Disposable SQLite migration checks passed for 0015–0020; provider constraints, governance constraints, default-off controls, rate-limit storage and expiry, and 90-day audit cleanup verified.")
