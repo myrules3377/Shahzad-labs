@@ -142,7 +142,7 @@ jobs:
             adb install "$APK"
             adb shell pm path com.shahzad.intelligentai
             # MainActivity requests notifications on first launch; pre-grant on Android 13+ so the system dialog does not obscure the app-resume smoke check.
-            SDK_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+            SDK_LEVEL="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
             if [ "$SDK_LEVEL" -ge 33 ]; then
               adb shell pm grant com.shahzad.intelligentai android.permission.POST_NOTIFICATIONS
             fi
