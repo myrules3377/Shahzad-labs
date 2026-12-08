@@ -9,6 +9,7 @@ CREATE TABLE users (user_id TEXT PRIMARY KEY);
 CREATE TABLE d1_migrations (name TEXT PRIMARY KEY);
 CREATE TABLE channels (channel_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(user_id));
 CREATE TABLE chats (chat_id TEXT PRIMARY KEY);
+CREATE TABLE chat_metadata (chat_id TEXT PRIMARY KEY REFERENCES chats(chat_id), chat_type TEXT NOT NULL, display_name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '👥');
 INSERT INTO users(user_id) VALUES
  ('1234567'),('1234568'),('1234569'),('1234570'),('1234571');
 INSERT INTO channels(channel_id,owner_id) VALUES ('channel-a','1234567');
