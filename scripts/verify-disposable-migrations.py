@@ -6,7 +6,8 @@ db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
 db.executescript("""
 CREATE TABLE users (user_id TEXT PRIMARY KEY);
-CREATE TABLE d1_migrations (name TEXT PRIMARY KEY);\nCREATE TABLE app_settings (key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE d1_migrations (name TEXT PRIMARY KEY);
+CREATE TABLE app_settings (key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE channels (channel_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(user_id));
 CREATE TABLE chats (chat_id TEXT PRIMARY KEY);
 CREATE TABLE chat_metadata (chat_id TEXT PRIMARY KEY REFERENCES chats(chat_id), chat_type TEXT NOT NULL, display_name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '👥');
@@ -131,6 +132,9 @@ for migration in (
     assert migration in applied, f"Migration tracking missing {migration}"
 
 db.execute("INSERT INTO api_rate_limits(rate_key,window_start,request_count) VALUES ('hashed-test-key',1700000000,1)")
-assert db.execute("SELECT request_count FROM api_rate_limits WHERE rate_key='hashed-test-key'").fetchone() == (1,)\nassert db.execute("SELECT value FROM app_settings WHERE key='feature_enabled_chat_messages'").fetchone() == ('false',)\nassert db.execute("SELECT value FROM app_settings WHERE key='tool_enabled_104'").fetchone() == ('false',)\nassert db.execute("SELECT value FROM app_settings WHERE key='tools_master_enabled'").fetchone() == ('false',)
+assert db.execute("SELECT request_count FROM api_rate_limits WHERE rate_key='hashed-test-key'").fetchone() == (1,)
+assert db.execute("SELECT value FROM app_settings WHERE key='feature_enabled_chat_messages'").fetchone() == ('false',)
+assert db.execute("SELECT value FROM app_settings WHERE key='tool_enabled_104'").fetchone() == ('false',)
+assert db.execute("SELECT value FROM app_settings WHERE key='tools_master_enabled'").fetchone() == ('false',)
 
 print("Disposable SQLite migration checks passed for 0015–0019; provider constraints, governance constraints, visibility defaults, rate-limit storage, group admin, and audit retention verified.")
