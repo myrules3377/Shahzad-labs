@@ -304,7 +304,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         selfAwarenessAllowedFields = (0 until fields.length()).map { fields.optString(it) }.toSet()
                         selfAwarenessPolicyNotice = if (response.optBoolean("enabled", false)) "Master switch: ON • policy active" else "Master switch: OFF • user summaries hidden"
                     }
-                    .onFailure { selfAwarenessPolicyNotice = "Policy load failed: ${it.message ?: \"unknown error\"}" }
+                    .onFailure { selfAwarenessPolicyNotice = "Policy load failed: " + (it.message ?: "unknown error") }
                 users = HubApi.adminUsers(baseUrl, token)
                 analytics = HubApi.adminAnalytics(baseUrl, token)
                 restrictions = HubApi.adminRestrictions(baseUrl, token)
