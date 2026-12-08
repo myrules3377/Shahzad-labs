@@ -526,6 +526,27 @@ object HubApi {
     suspend fun adminUserActivity(baseUrl: String, token: String, userId: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/users/$userId/activity")
 
+    suspend fun selfAwareness(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/self-awareness")
+
+    suspend fun saveSelfAwareness(baseUrl: String, token: String, fields: JSONObject): JSONObject =
+        request(baseUrl, token, "PUT", "/v1/self-awareness",
+            JSONObject().put("consent", true).put("fields", fields))
+
+    suspend fun revokeSelfAwareness(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "DELETE", "/v1/self-awareness", JSONObject())
+
+    suspend fun adminSelfAwarenessPolicy(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/self-awareness/policy")
+
+    suspend fun updateAdminSelfAwarenessPolicy(
+        baseUrl: String, token: String, enabled: Boolean, allowedFields: JSONArray
+    ): JSONObject = request(baseUrl, token, "PATCH", "/v1/admin/self-awareness/policy",
+        JSONObject().put("enabled", enabled).put("allowedFields", allowedFields))
+
+    suspend fun adminUserSelfAwareness(baseUrl: String, token: String, userId: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/admin/users/$userId/self-awareness")
+
     suspend fun adminDriveStatus(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/drive/status")
 
