@@ -137,6 +137,8 @@ jobs:
             test -n "$APK"
             adb install "$APK"
             adb shell pm path com.shahzad.intelligentai
+            # MainActivity requests notification permission on first launch; pre-grant it so the system dialog does not obscure the app-resume smoke check.
+            adb shell pm grant com.shahzad.intelligentai android.permission.POST_NOTIFICATIONS
 
             for round in $(seq 1 10); do
               echo "Cold-start stability pass $round/10"
