@@ -46,6 +46,9 @@ const db = new MockD1();
 const env = { dp: db, JWT_SECRET: secret, AI: { run: async () => ({ response: "Cloudflare fallback OK" }) } };
 const adminToken = makeToken("ADMIN", "admin");
 const userToken = makeToken("USER", "1234567");
+// The integration fixture represents a user who accepted the current policy.
+db.settings.set("policy_published", JSON.stringify({ version: 1, pages: [{ id: "terms", title: "Terms", content: "Test policy" }] }));
+db.settings.set("policy_acceptance:1234567", JSON.stringify({ version: 1, acceptedAt: new Date().toISOString() }));
 async function request(path, method = "GET", body, token = adminToken) {
   const response = await worker.fetch(new Request("https://preview.example.test" + path, {
     method,
@@ -65,6 +68,14 @@ assert.equal(initial.data.features.web_research, true, "General Web Research mus
 assert.equal(initial.data.hasUndeployedChanges, false, "initial active and draft config must match");
 const aiBlockedByDefault = await request("/v1/ai/chat", "POST", { prompt: "hello" }, userToken);
 assert.equal(aiBlockedByDefault.status, 403, "missing AI feature setting must respect its secure OFF default");
+
+// A stale acceptance must be blocked at the API boundary, while policy recovery routes stay reachable.
+db.settings.set("policy_acceptance:1234567", JSON.stringify({ version: 0 }));
+const stalePolicy = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
+assert.equal(stalePolicy.status, 428, "protected APIs must require the latest published policy version");
+const policyStatus = await request("/v1/policy/status", "GET", undefined, userToken);
+assert.equal(policyStatus.status, 200, "users must still be able to inspect the policy status while gated");
+db.settings.set("policy_acceptance:1234567", JSON.stringify({ version: 1, acceptedAt: new Date().toISOString() }));
 
 const blocked = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
 assert.equal(blocked.status, 403, "user tools must remain blocked while master switch is OFF");
