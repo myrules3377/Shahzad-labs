@@ -25,6 +25,14 @@ class GeminiClientTest {
     }
 
     @Test
+    fun builtInFallbackModelsUsePublishedGeminiModelIds() {
+        assertTrue(GeminiClient.builtInBackupModels.contains("gemini-3.8-flash"))
+        assertTrue(GeminiClient.builtInBackupModels.contains("gemini-3.1-pro-preview"))
+        assertTrue(GeminiClient.builtInBackupModels.contains("gemini-3.1-flash-lite"))
+        assertFalse(GeminiClient.builtInBackupModels.contains("gemini-3.1-pro"))
+    }
+
+    @Test
     fun rejectsBlankOrMalformedModelNames() {
         assertNull(GeminiClient.normalizeModelName(""))
         assertNull(GeminiClient.normalizeModelName("https://example.com/not-a-model"))
