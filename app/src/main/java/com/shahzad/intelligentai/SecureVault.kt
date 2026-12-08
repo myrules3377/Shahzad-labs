@@ -155,5 +155,5 @@ class SecureVault(context: android.content.Context) {
 internal const val PREVIEW_BACKEND_URL = "https://shahzad-labs-phase2-preview.myrules3377.workers.dev"
 internal const val PRODUCTION_BACKEND_URL = "https://restless-star-1b06.myrules3377.workers.dev"
 
-/** This build is pinned to the isolated Preview Worker; never forward session tokens to a saved custom host. */
-fun SecureVault.backendBaseUrl(): String = PREVIEW_BACKEND_URL
+/** Use one fixed backend origin for login, session tokens, and every authenticated API call. */
+fun SecureVault.backendBaseUrl(): String = PRODUCTION_BACKEND_URL
