@@ -59,6 +59,11 @@ assert.ok(typeof authenticated.data.version === "number");
 const forbiddenAdmin = await request("/v1/admin/config", "GET", undefined, login.data.accessToken);
 assert.equal(forbiddenAdmin.status, 403, "Normal user token must not access Admin configuration");
 
+const restrictedAudit = await request("/v1/security/audit/membership-leaves", "POST", {
+  scope: "GROUP", resourceId: "synthetic-group-123", purpose: "abuse_investigation", requestId: "preview-audit-test-0001"
+}, login.data.accessToken);
+assert.equal(restrictedAudit.status, 403, "Normal users must not access restricted membership audit records");
+
 
 } finally {
   if (loginToken) {
