@@ -1,5 +1,6 @@
 import { QuotaCoordinator } from "./quota-coordinator.js";
 import { callDynamicProvider, validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "./dynamic-ai-router.js";
+import { searchPublicWeb } from "./public-research.js";
 export { QuotaCoordinator };
 
 const CORS = {
@@ -488,6 +489,28 @@ async function handle(req,env) {
     await db.prepare("INSERT INTO adaptive_daily_users(day_key,user_id,display_name_snapshot,first_seen_at,last_seen_at) VALUES(?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(day_key,user_id) DO UPDATE SET display_name_snapshot=excluded.display_name_snapshot,last_seen_at=CURRENT_TIMESTAMP").bind(dayKey,user.sub,String(user.name || "").slice(0,120)).run();
   }
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+  if(path==="/v1/app-builder/status" && method==="GET") {
+    const enabled=await featureEnabled("app_builder");
+    const workflowVerified=(await setting(db,"app_builder_workflow_verified"))==="true";
+    const status=!enabled ? "INACTIVE" : workflowVerified ? "ACTIVE" : "NOT_READY";
+    return json({status,workflowAvailable:workflowVerified,requiresConfirmation:true,
+      message:status==="ACTIVE" ? "App Builder workflow is enabled. Requirements and a build plan must be reviewed before any repository changes." :
+        status==="INACTIVE" ? "App Builder is currently disabled by Admin." :
+        "App Builder intent is recognized, but the build workflow is not configured yet."});
+  }
+  if(path==="/v1/research" && method==="POST") {
+    const b=await bodyJson(req), query=String(b.query || "").trim();
+    if(!query || query.length>500) fail("Research query must contain 1–500 characters.",400);
+    try {
+      const result=await searchPublicWeb(query,{maxResults:5,timeoutMs:6000,maxBytes:1000000});
+      await audit(db,user.sub,"public_web_research",null,"Public web research request","research");
+      return json(result);
+    } catch(error) {
+      const code=String(error?.message || "");
+      const safeCode=["RESEARCH_TIMEOUT","RESEARCH_CONTENT_TYPE_UNSUPPORTED","RESEARCH_RESPONSE_TOO_LARGE"].includes(code) ? code : "RESEARCH_UPSTREAM_UNAVAILABLE";
+      return json({results:[],blockedForPrivacy:false,errorCode:safeCode,searchProvider:"DuckDuckGo"},503);
+    }
+  }
   const getAiProviderKey = async provider => {
     const packed=await setting(db,"ai_key_"+provider+"_enc");
     return packed ? await decryptSecret(packed,env) : "";
@@ -898,10 +921,10 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_messages_listed",null,"Admin fetched encrypted message envelopes for local decryption","admin-content-access");
     return json({messages,access:"Encrypted envelopes only; plaintext decryption occurs locally on the Admin device."});
   }
-  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true};
+  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true,app_builder:false};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
-    return stored===null ? true : stored==="true";
+    return stored===null ? name!=="app_builder" : stored==="true";
   }
   async function requireFeature(name) {
     if(!(await featureEnabled(name))) fail("This feature is currently disabled by the administrator.",403);
