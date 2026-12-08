@@ -80,8 +80,8 @@ console.log("Phase 5 governance source checks passed. These are static contract 
 
 assert.match(worker, /A Leader cannot take over another Leader's Mini Leaders/);
 assert.match(worker, /Channel ownership changed before this transfer completed/);
-assert.match(worker, /const transferResults=await db\\.batch\\(\\[/);
-assert.match(worker, /const publicChannel=\\{channelId:channel\\.channelId/);
-assert.match(worker, /Number\\(inserted\\.meta\\?\\.changes\\|\\|0\\)!==1/);
-assert.match(hubUi, /filter \\{ it\\.status == "Pending" \\}/);
-assert.doesNotMatch(hubUi, /filter \\{ it\\.status == "Pending" \\|\\| it\\.status == "Failed" \\}/);
+assert.match(worker, /const transferResults=await db\.batch\(\[/);
+assert.match(worker, /const publicChannel=\{channelId:channel\.channelId/);
+assert.match(worker, /Number\(inserted\.meta\?\.changes\|\|0\)!==1/);
+assert.match(hubUi, /filter \{ it\.status == "Pending" \}/);
+assert.doesNotMatch(hubUi, /filter \{ it\.status == "Pending" \|\| it\.status == "Failed" \}/);
