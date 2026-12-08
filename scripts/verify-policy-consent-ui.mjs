@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi] = await Promise.all([
+const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi, secureVault, researchSource] = await Promise.all([
   read("worker.js"),
   read("app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/AdvanceChatPolicyScreen.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/MainActivity.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/HubApi.kt"),
-  read("app/src/main/java/com/shahzad/intelligentai/AccountSecurity.kt")
+  read("app/src/main/java/com/shahzad/intelligentai/AccountSecurity.kt"),
+  read("app/src/main/java/com/shahzad/intelligentai/SecureVault.kt"),
+  read("public-research.js")
 ]);
 
 function routeBlock(start, end) {
@@ -48,7 +50,10 @@ assert.match(mainActivity, /statusCode == 401/, "Only an expired/invalid session
 assert.match(mainActivity, /page = "Hub"/, "Returning users must enter Hub without a second policy prompt.");
 assert.doesNotMatch(mainActivity, /requiresAcceptance\(true\).*HubPolicy/s, "Returning users must not be gated by a second policy consent screen.");
 assert.match(signupUi, /HubApi\.publicPolicy/, "New-user signup must load the latest Admin-published policy.");
-assert.match(signupUi, /HubApi\.acceptPublicPolicy/, "New-user signup must record policy acceptance once.");
+assert.match(signupUi, /registrationPolicyVersion/, "Signup must submit the exact version the user reviewed.");
+assert.match(signupUi, /HubApi\.register\(serverUrl,[\s\S]*registrationPolicyVersion/, "Signup must send policy consent with account creation.");
+assert.doesNotMatch(signupUi, /HubApi\.acceptPublicPolicy/, "Signup must not perform a second policy request after creating the account.");
+assert.match(hubApi, /policyVersion: Int, privateKeyBackup: JSONObject/, "Register API must carry policy version and encrypted key backup.");
 assert.match(signupUi, /registrationPolicyPages = fetched/, "Signup must display the actual published policy, not a hardcoded sample.");
 assert.match(signupUi, /published policy available nahi karwai/, "Signup must block if Admin has not published a policy.");
 assert.doesNotMatch(mainActivity, /hasCurrentAdvanceChatConsent|ADVANCE_CHAT_POLICY_CONSENT_VERSION/, "Old local-only consent bypass must be removed.");
@@ -60,6 +65,21 @@ assert.match(worker, /web_research:true/, "General public web research must be e
 assert.match(adminUi, /screenshotProtectionEnabled by remember \{ mutableStateOf\(false\) \}/, "Admin screenshot protection must default OFF so screenshots are allowed.");
 assert.match(mainActivity, /screenshotProtectionEnabled", false/, "Client screenshot protection must default OFF until Admin enables it.");
 assert.match(mainActivity, /Screenshot protection \(Admin managed\)/, "Screenshot permission must be controlled globally by Admin, not overridden by individual users.");
+assert.match(mainActivity, /window\.setFlags\(WindowManager\.LayoutParams\.FLAG_SECURE, WindowManager\.LayoutParams\.FLAG_SECURE\)/, "Screenshot protection must fail closed until authenticated Admin config is loaded.");
+assert.match(secureVault, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW_BACKEND_URL/, "Preview builds must not forward session tokens to arbitrary saved backend hosts.");
+assert.match(researchSource, /phone\(\?:\\s\+number\)\?\|mobile/, "Server-side research must block phone/mobile data before public search.");
+assert.match(researchSource, /home\\s\+address/, "Server-side research must block home-address data before public search.");
+assert.match(mainActivity, /prompt content omitted; chars=/, "Chat prompts must not be copied into audit summaries.");
+const auditRoute = routeBlock('if(path==="/v1/admin/audit" && method==="POST")', 'if(path==="/v1/admin/monitoring"');
+assert.match(auditRoute, /prompt content omitted/, "Worker must discard raw prompt content from user audit submissions.");
+assert.match(auditRoute, /contentStored:false/, "Worker must confirm that raw prompt content was not stored.");
+
+const registerRoute = routeBlock('if(path==="/v1/auth/register" && method==="POST")', 'if(path==="/v1/auth/login" && method==="POST")');
+assert.match(registerRoute, /b\.policyConsent!==true/, "Worker must reject signup requests without explicit policy consent.");
+assert.match(registerRoute, /requestedPolicyVersion!==currentPolicyVersion/, "Worker must reject stale signup policy versions.");
+assert.match(registerRoute, /policy_acceptance:/, "Signup must persist consent in the same operation as account creation.");
+assert.match(registerRoute, /private_key_backup/, "Signup must save the encrypted chat-key backup atomically.");
+assert.match(registerRoute, /await db\.batch\(/, "Account, key backup and policy acceptance must be committed atomically.");
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
