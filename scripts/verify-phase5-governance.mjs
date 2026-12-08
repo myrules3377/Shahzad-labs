@@ -102,3 +102,12 @@ assert.match(hubApi, /suspend fun uploadGroupPhoto/);
 assert.match(hubUi, /groupPhotoPicker/);
 assert.match(hubUi, /Save group details and photo/);
 console.log("Group photo authorization, validation, storage, API and Android UI contracts passed.");
+
+assert.match(hubUi, /data class HubPendingAction/);
+assert.match(hubUi, /saveHubPendingActions\(vault, userId/);
+assert.match(hubUi, /executeHubPendingAction\(baseUrl, token, action\)/);
+assert.match(hubUi, /GROUP_ADD_MEMBERS/);
+assert.match(hubUi, /GROUP_APPOINT_ADMIN/);
+assert.match(hubUi, /GROUP_REVOKE_INVITE/);
+assert.match(hubUi, /Will retry when connection is available/);
+console.log("Encrypted durable group-management queue, reconnect retry and manual retry contracts passed.");
