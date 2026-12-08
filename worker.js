@@ -896,10 +896,10 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_messages_listed",null,"Admin fetched encrypted message envelopes for local decryption","admin-content-access");
     return json({messages,access:"Encrypted envelopes only; plaintext decryption occurs locally on the Admin device."});
   }
-  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true,app_builder:false};
+  const featureDefaults={chat_messages:true,chat_groups:true,channels:true,chat_read_receipts:true,chat_presence:true,chat_pin:true,chat_mute:true,chat_star:true,chat_disappearing:true,chat_lock:true,chat_reports:true,chat_blocking:true,chat_link_safety:true,chat_ai_tools:true,videos_send:true,audio_voice_send:true,files_attachments:true,statuses:true,app_issue:true,wallpapers:true,app_builder:false,web_research:false,ziauddin_academic_research:false};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
-    return stored===null ? name!=="app_builder" : stored==="true";
+    return stored===null ? featureDefaults[name]===true : stored==="true";
   }
   if(path==="/v1/app-builder/status" && method==="GET") {
     const enabled=await featureEnabled("app_builder");
@@ -912,15 +912,19 @@ async function handle(req,env) {
   }
   if(path==="/v1/research" && method==="POST") {
     const b=await bodyJson(req), query=String(b.query || "").trim();
+    const mode=String(b.mode || "web").toLowerCase();
     if(!query || query.length>500) fail("Research query must contain 1–500 characters.",400);
+    if(!["web","ziauddin_board"].includes(mode)) fail("Unsupported research mode.",400);
+    await requireFeature("web_research");
+    if(mode==="ziauddin_board") await requireFeature("ziauddin_academic_research");
     try {
       const result=await searchPublicWeb(query,{maxResults:5,timeoutMs:6000,maxBytes:1000000});
-      await audit(db,user.sub,"public_web_research",null,"Public web research request","research");
-      return json(result);
+      await audit(db,user.sub,mode==="ziauddin_board"?"ziauddin_academic_research":"public_web_research",null,"Public research request","research");
+      return json({...result,researchMode:mode});
     } catch(error) {
       const code=String(error?.message || "");
       const safeCode=["RESEARCH_TIMEOUT","RESEARCH_CONTENT_TYPE_UNSUPPORTED","RESEARCH_RESPONSE_TOO_LARGE"].includes(code) ? code : "RESEARCH_UPSTREAM_UNAVAILABLE";
-      return json({results:[],blockedForPrivacy:false,errorCode:safeCode,searchProvider:"DuckDuckGo"},503);
+      return json({results:[],blockedForPrivacy:false,errorCode:safeCode,searchProvider:"DuckDuckGo",researchMode:mode},503);
     }
   }
   const getAiProviderKey = async provider => {
