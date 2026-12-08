@@ -3,11 +3,6 @@ name: Authenticated Self-Awareness Preview E2E
 on:
   workflow_dispatch:
     inputs:
-      allow_policy_purge:
-        description: "Confirm this run may temporarily remove one field from the isolated Preview policy to test permanent purge."
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -37,18 +32,15 @@ jobs:
           PREVIEW_ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
           PREVIEW_TEST_USER_TOKEN: ${{ secrets.PREVIEW_TEST_USER_TOKEN }}
           PREVIEW_TEST_USER_ID: ${{ vars.PREVIEW_TEST_USER_ID }}
-          ALLOW_POLICY_PURGE: ${{ inputs.allow_policy_purge }}
         run: |
           test -n "$PREVIEW_ADMIN_TOKEN" || { echo "::error::Missing PREVIEW_ADMIN_TOKEN secret"; exit 1; }
           test -n "$PREVIEW_TEST_USER_TOKEN" || { echo "::error::Missing PREVIEW_TEST_USER_TOKEN secret"; exit 1; }
           [[ "$PREVIEW_TEST_USER_ID" =~ ^[0-9]{7}$ ]] || { echo "::error::PREVIEW_TEST_USER_ID must be a 7-digit test VIP ID"; exit 1; }
-          [[ "$ALLOW_POLICY_PURGE" == "true" ]] || { echo "::error::Confirm allow_policy_purge in workflow_dispatch; no API calls were made"; exit 1; }
-          echo "Preview-only credentials and explicit purge confirmation are present."
+          echo "Preview-only credentials are present; existing test profiles will not be overwritten."
 
-      - name: Run authenticated Preview E2E (fixed Preview hostname)
+      - name: Run non-destructive authenticated Preview E2E (fixed Preview hostname)
         env:
           PREVIEW_ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
           PREVIEW_TEST_USER_TOKEN: ${{ secrets.PREVIEW_TEST_USER_TOKEN }}
           PREVIEW_TEST_USER_ID: ${{ vars.PREVIEW_TEST_USER_ID }}
-          PREVIEW_E2E_ALLOW_POLICY_PURGE: ${{ inputs.allow_policy_purge }}
         run: node scripts/verify-preview-authenticated-self-awareness.mjs
