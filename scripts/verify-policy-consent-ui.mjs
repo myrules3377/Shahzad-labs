@@ -47,9 +47,9 @@ assert.match(hubApi, /suspend fun acceptPublicPolicy/, "HubApi must expose polic
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
 const statusRoute = routeBlock('if(path==="/v1/policy/status" && method==="GET")', 'if(path==="/v1/admin/ai/providers" && method==="GET")');
-assert.match(
-  worker.slice(0, worker.indexOf('if(path==="/v1/policy/status" && method==="GET")')),
-  /const user=await auth\\(req,env,false\\)/,
+assert.ok(
+  worker.slice(0, worker.indexOf('if(path==="/v1/policy/status" && method==="GET")'))
+    .includes("const user=await auth(req,env,false);"),
   "Policy status must be placed after session authentication."
 );
 assert.match(statusRoute, /user\.sub/, "Policy status must be scoped to the authenticated user.");
