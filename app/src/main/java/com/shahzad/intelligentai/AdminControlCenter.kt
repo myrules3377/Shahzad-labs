@@ -1,5 +1,7 @@
 package com.shahzad.intelligentai
 
+import android.app.Activity
+import android.view.WindowManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -622,7 +624,16 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                          .put("messageSpacing", messageSpacing.toInt()).put("iconVerticalOffset", iconVerticalOffset.toInt()).put("showSenderName", showSenderName)
                         .put("showTimestamps", showTimestamps).put("showDeliveryStatus", showDeliveryStatus)
                         .put("screenshotProtectionEnabled", screenshotProtectionEnabled))
-                notice = if (result.optBoolean("saved")) "Live UI settings D1 mein sync ho gayin." else "UI settings save confirm nahi hui."
+                if (!result.optBoolean("saved")) error("Server did not confirm the UI settings save.")
+                vault.put("global_screen_capture_lock", screenshotProtectionEnabled.toString())
+                (context as? Activity)?.window?.let { window ->
+                    if (screenshotProtectionEnabled) {
+                        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+                notice = "Live UI settings D1 mein sync ho gayin."
                 error = ""
             } catch (e: Exception) { error = e.message ?: "UI settings save nahi huin." }
             finally { saving = false }
