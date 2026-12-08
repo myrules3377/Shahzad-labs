@@ -72,7 +72,7 @@ try {
     Object.prototype.hasOwnProperty.call(syntheticValues, field)
   );
   expect(allowedTestFields.length >= 2,
-    "Active policy must allow at least two recognized E2E fields. Currently allowed: " + JSON.stringify(originalPolicy.allowedFields));
+    "Active policy must allow at least two recognized E2E fields. Currently allowed: " + JSON.stringify(activePolicy.allowedFields));
   const syntheticFields = {};
   for (const field of allowedTestFields) syntheticFields[field] = syntheticValues[field];
 
@@ -115,9 +115,9 @@ try {
 
   const revoked = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
   expectStatus(revoked, 200, "User revokes consent");
-  testProfileMayExist = false;
   expect(revoked.data.deleted === true && revoked.data.consentRevoked === true,
     "Consent revoke did not confirm profile deletion.");
+  testProfileMayExist = false;
 
   const userAfterRevoke = await request("/v1/self-awareness", { token: userToken });
   const adminAfterRevoke = await request(adminProfilePath, { token: adminToken });
