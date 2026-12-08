@@ -2111,7 +2111,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             .combinedClickable(onClick = {}, onLongClick = { activeMessageMenuId = message.id })
                                     ) {
                                         Column(Modifier.padding(if (message.authorId == userId) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 10.dp, vertical = 7.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            val senderName = if (message.authorId == userId) "YOU" else {
+                                            val senderName = if (message.authorId == userId) "YOU" else if (message.authorId == "admin") "ADMINISTRATOR" else {
                                                 contacts.firstOrNull { it.id == message.authorId }?.name
                                                     ?: directoryUsers.firstOrNull { it.id == message.authorId }?.name
                                                     ?: "CONTACT ${message.authorId}"
