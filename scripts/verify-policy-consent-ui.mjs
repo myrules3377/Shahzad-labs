@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi, secureVault, researchSource] = await Promise.all([
+const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi, secureVault, researchSource, manifest, geminiClient, internetAssistant] = await Promise.all([
   read("worker.js"),
   read("app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/AdvanceChatPolicyScreen.kt"),
@@ -10,7 +10,10 @@ const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi, secureVault, 
   read("app/src/main/java/com/shahzad/intelligentai/HubApi.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/AccountSecurity.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/SecureVault.kt"),
-  read("public-research.js")
+  read("public-research.js"),
+  read("app/src/main/AndroidManifest.xml"),
+  read("app/src/main/java/com/shahzad/intelligentai/GeminiClient.kt"),
+  read("app/src/main/java/com/shahzad/intelligentai/InternetAssistant.kt")
 ]);
 
 function routeBlock(start, end) {
@@ -70,6 +73,16 @@ assert.match(secureVault, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW
 assert.ok(researchSource.includes("phone(?:\\s+number)?|mobile"), "Server-side research must block phone/mobile data before public search.");
 assert.ok(researchSource.includes("home\\s+address"), "Server-side research must block home-address data before public search.");
 assert.match(mainActivity, /prompt content omitted; chars=/, "Chat prompts must not be copied into audit summaries.");
+assert.match(manifest, /android:label="Shahzad premium"/, "Android launcher must use the exact Shahzad premium brand.");
+assert.doesNotMatch(mainActivity, /Shahzad Prime/, "Legacy app branding must not remain in the Android chat UI.");
+assert.match(mainActivity, /Shahzad premium/, "Android chat UI must use the current app brand.");
+assert.match(worker, /service:"Shahzad premium hub"/, "Worker health response must use the current app brand.");
+assert.match(worker, /Return to Shahzad premium/, "Google Drive OAuth screens must use the current app brand.");
+assert.match(geminiClient, /gemini-3\.1-pro-preview/, "Gemini fallback must use the published Pro preview model ID.");
+assert.doesNotMatch(geminiClient, /gemini-3\.1-pro["']/, "Gemini fallback must not use the invalid non-preview Pro model ID.");
+assert.match(geminiClient, /PublicWebClient\.canSearchPublicly\(translationText\)/, "Sensitive translation text must not be sent to the public translation provider.");
+assert.match(internetAssistant, /ToolRegistry\.sections\.size/, "App guide must derive its section count from the live tool registry.");
+assert.match(internetAssistant, /ToolRegistry\.allTools\.size/, "App guide must derive its tool count from the live tool registry.");
 const auditRoute = routeBlock('if(path==="/v1/admin/audit" && method==="POST")', 'if(path==="/v1/app-issue" && method==="POST")');
 assert.match(auditRoute, /prompt content omitted/, "Worker must discard raw prompt content from user audit submissions.");
 assert.match(auditRoute, /contentStored:false/, "Worker must confirm that raw prompt content was not stored.");
