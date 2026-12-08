@@ -403,21 +403,12 @@ private fun TopBar(
     val language = LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" }
     Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (!userPhotoUri.isNullOrBlank()) {
-            AsyncImage(
-                model = userPhotoUri,
-                contentDescription = "Profile photo",
-                modifier = Modifier.size(42.dp).clip(CircleShape),
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop
-            )
-        } else {
-            Surface(shape = RoundedCornerShape(14.dp), color = Color(0xCC0A3440),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Accent), modifier = Modifier.size(42.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("SP", color = Accent, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                }
-            }
-        }
+        AsyncImage(
+            model = userPhotoUri?.takeIf { it.isNotBlank() } ?: R.drawable.profile_avatar,
+            contentDescription = "Profile photo",
+            modifier = Modifier.size(42.dp).clip(CircleShape),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+        )
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text("Welcome to $displayName", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
