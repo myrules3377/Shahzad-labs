@@ -35,7 +35,9 @@ fi
 for round in $(seq 1 10); do
   echo "Cold-start stability pass $round/10"
   adb shell am force-stop com.shahzad.intelligentai || true
-  adb logcat -c
+  if ! adb logcat -c >/dev/null 2>&1; then
+    echo "Warning: emulator could not clear logcat buffers; continuing with captured diagnostics."
+  fi
   START_OUTPUT="$(adb shell am start -W -n com.shahzad.intelligentai/.MainActivity)"
   printf '%s\n' "$START_OUTPUT" | tee "$EVIDENCE_DIR/start-$round.txt"
   printf '%s\n' "$START_OUTPUT" | grep -F "Status: ok"
