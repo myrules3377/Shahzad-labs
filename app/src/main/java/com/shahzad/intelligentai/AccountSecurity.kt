@@ -537,7 +537,7 @@ fun AuthGatewayScreen(
                                             }
                                             if (registerMode) {
                                                 require(!hasLocalAccount) { "Yeh ID is device par pehle se registered hai. Login karein." }
-                                                LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri)
+                                                LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri, gender)
                                             } else LocalAuthStore.login(vault, userId, password.toCharArray())
                                         }
                                         if (!centralToken.isNullOrBlank()) LocalAuthStore.saveUserAccessToken(vault, userId, centralToken)
