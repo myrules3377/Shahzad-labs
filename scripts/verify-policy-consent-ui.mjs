@@ -37,13 +37,15 @@ assert.match(consentUi, /pages\.forEachIndexed/, "The complete published policy 
 assert.doesNotMatch(consentUi, /Advance Chat/i, "Legacy chat label must not appear in the policy form.");
 
 assert.match(mainActivity, /HubApi\.policyStatus/, "Hub navigation must check current policy acceptance.");
+assert.ok(mainActivity.includes("active.role == AppRole.USER"), "Normal users must be gated before entering the app.");
+assert.ok(mainActivity.includes('"HubPolicy", "PolicyChecking"'), "Policy gate screens must not expose navigation around the gate.");
 assert.match(mainActivity, /PolicyConsentScreen\(/, "Hub navigation must use the dynamic policy consent screen.");
 assert.match(mainActivity, /Fail closed/, "Policy status errors must block Hub entry.");
 assert.doesNotMatch(mainActivity, /hasCurrentAdvanceChatConsent|ADVANCE_CHAT_POLICY_CONSENT_VERSION/, "Old local-only consent bypass must be removed.");
 
 assert.match(hubApi, /suspend fun policyStatus/, "HubApi must expose policy status.");
 assert.match(hubApi, /suspend fun acceptPublicPolicy/, "HubApi must expose policy acceptance.");
-assert.match(hubApi, /put\\("consent", true\\)/, "HubApi must send explicit consent after checkbox confirmation.");
+assert.ok(hubApi.includes('put("consent", true)'), "HubApi must send explicit consent after checkbox confirmation.");
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
@@ -57,6 +59,7 @@ assert.match(statusRoute, /user\.sub/, "Policy status must be scoped to the auth
 assert.match(statusRoute, /acceptedVersion!==version/, "A changed policy version must require renewed acceptance.");
 const acceptRoute = routeBlock('if(path==="/v1/policy/accept" && method==="POST")', 'if(path==="/v1/admin/policy"');
 assert.match(acceptRoute, /version!==currentVersion/, "Acceptance must reject stale policy versions.");
+assert.ok(acceptRoute.includes("b.consent!==true"), "Worker must require explicit policy confirmation.");
 assert.match(acceptRoute, /b\\.consent!==true/, "Worker must require explicit policy confirmation.");
 assert.match(acceptRoute, /pages\.length===0/, "Acceptance must be blocked until a policy is published.");
 
