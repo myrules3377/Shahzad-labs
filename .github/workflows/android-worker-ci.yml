@@ -19,8 +19,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check Cloudflare Worker syntax
-        run: node --check worker.js
+      - name: Check Worker and research module syntax
+        run: node --check worker.js && node --check public-research.js && node --check student-source-catalog.js
       - name: Verify Admin config draft, Save, Deploy and user activation
         run: node --experimental-default-type=module scripts/verify-admin-config-deploy.mjs
       - name: Run adaptive quota, rotation and endpoint security tests
