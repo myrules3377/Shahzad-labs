@@ -89,7 +89,10 @@ jobs:
       fail-fast: false
       matrix:
         api-level: [26, 35]
-    needs: build-android
+    needs:
+      - build-android
+      - verify-worker
+      - verify-preview-auth-e2e
     steps:
       - name: Download the exact APK built by this run
         uses: actions/download-artifact@v8
