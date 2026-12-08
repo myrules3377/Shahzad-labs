@@ -33,6 +33,7 @@ private data class PolicyEditorPage(val id: String, val title: String, val conte
 @Composable
 private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String, onTokenRefreshed: (String) -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
+    val policySaveMutex = remember { kotlinx.coroutines.sync.Mutex() }
     var activeToken by remember(baseUrl, token) { mutableStateOf(token) }
     var showReauth by remember { mutableStateOf(false) }
     var adminCode by remember { mutableStateOf("") }
@@ -93,19 +94,31 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
             }
     }
 
+    suspend fun persistDraft(manual: Boolean) {
+        policySaveMutex.lock()
+        try {
+            if (!loaded) return
+            saving = true
+            val snapshot = pages.toList()
+            val json = JSONArray()
+            snapshot.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
+            val response = HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json)
+            if (!response.optBoolean("saved", false)) error("Server did not confirm that the policy draft was saved.")
+            status = if (manual) "Draft saved and confirmed by server • ${snapshot.size} pages"
+                else "Autosaved and confirmed by server • ${snapshot.size} pages"
+        } catch (failure: Throwable) {
+            status = "Policy draft save failed: ${failure.message ?: "check connection"}"
+            if ((failure as? HubApiException)?.statusCode == 401) showReauth = true
+        } finally {
+            saving = false
+            policySaveMutex.unlock()
+        }
+    }
+
     LaunchedEffect(pages, loaded, activeToken) {
         if (!loaded) return@LaunchedEffect
-        kotlinx.coroutines.delay(800)
-        saving = true
-        val json = JSONArray()
-        pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
-        runCatching { HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json) }
-            .onSuccess { status = "Draft automatically saved • ${pages.size} pages" }
-            .onFailure { failure ->
-                status = "Autosave failed: ${failure.message ?: "check connection"}"
-                if ((failure as? HubApiException)?.statusCode == 401) showReauth = true
-            }
-        saving = false
+        kotlinx.coroutines.delay(1_000)
+        persistDraft(manual = false)
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -119,29 +132,31 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
                 pages = pages + PolicyEditorPage("policy-page-${System.currentTimeMillis()}", "New policy page", "Write the policy content here.")
             }) { Text("Add page") }
             OutlinedButton(enabled = loaded && !saving && pages.isNotEmpty(), onClick = {
-                scope.launch {
-                    saving = true
-                    val json = JSONArray()
-                    pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
-                    runCatching { HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json) }
-                        .onSuccess { status = "Draft saved • ${pages.size} pages" }
-                        .onFailure { status = "Draft save failed: ${it.message ?: "unknown error"}" }
-                    saving = false
-                }
+                scope.launch { persistDraft(manual = true) }
             }) { Text("Save Draft") }
             Button(enabled = loaded && !saving && pages.size >= 15, onClick = {
                 scope.launch {
-                    saving = true
-                    runCatching {
+                    policySaveMutex.lock()
+                    try {
+                        saving = true
                         val json = JSONArray()
-                        pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
-                        HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json)
-                        HubApi.publishAdminPolicy(baseUrl, activeToken)
-                    }.onSuccess { response ->
-                        publishedVersion = response.optJSONObject("policy")?.optInt("version", publishedVersion + 1) ?: publishedVersion + 1
-                        status = "Published version ${publishedVersion}"
-                    }.onFailure { status = "Publish failed: ${it.message ?: "unknown error"}" }
-                    saving = false
+                        val snapshot = pages.toList()
+                        snapshot.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
+                        val saved = HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json)
+                        if (!saved.optBoolean("saved", false)) error("Server did not confirm the draft save.")
+                        val response = HubApi.publishAdminPolicy(baseUrl, activeToken)
+                        if (!response.optBoolean("published", false)) error("Server did not confirm policy publication.")
+                        val published = response.optJSONObject("policy") ?: error("Published policy version missing from server response.")
+                        publishedVersion = published.optInt("version", 0)
+                        if (publishedVersion < 1) error("Server returned an invalid published version.")
+                        status = "Published version ${publishedVersion} confirmed by server"
+                    } catch (failure: Throwable) {
+                        status = "Publish failed: ${failure.message ?: "unknown error"}"
+                        if ((failure as? HubApiException)?.statusCode == 401) showReauth = true
+                    } finally {
+                        saving = false
+                        policySaveMutex.unlock()
+                    }
                 }
             }) { Text("Publish policy") }
             OutlinedButton(enabled = loaded && !saving && publishedVersion > 0, onClick = { confirmDeletePolicy = true }) {
