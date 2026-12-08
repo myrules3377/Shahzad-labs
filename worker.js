@@ -75,7 +75,8 @@ async function enforceRateLimit(db, rawKey, limit, windowSeconds) {
     "INSERT INTO api_rate_limits(rate_key,window_start,request_count) VALUES(?,?,1) " +
     "ON CONFLICT(rate_key) DO UPDATE SET " +
     "request_count=CASE WHEN api_rate_limits.window_start<=? THEN 1 ELSE api_rate_limits.request_count+1 END, " +
-    "window_start=CASE WHEN api_rate_limits.window_start<=? THEN excluded.window_start ELSE api_rate_limits.window_start END " +
+    "window_start=CASE WHEN api_rate_limits.window_start<=? THEN excluded.window_start ELSE api_rate_limits.window_start END, " +
+    "updated_at=CURRENT_TIMESTAMP " +
     "RETURNING request_count"
   ).bind(key,now,windowStart,windowStart).first();
   if(!row || Number(row.request_count)>limit) fail("Too many requests. Please wait before trying again.",429);
@@ -471,6 +472,7 @@ async function handle(req,env) {
   if(path==="/v1/auth/register" && method==="POST") {
     await enforceRateLimit(db,"register:"+String(req.headers.get("CF-Connecting-IP")||"unknown"),5,600);
     const b=await bodyJson(req), id=String(b.userId || ""), name=String(b.displayName || "").trim(), gender=String(b.gender || "");
+    if(validId(id)) await enforceRateLimit(db,"register-account:"+id,3,3600);
     const allowedGenders=new Set(["Male","Female","Other / Non-binary","Prefer not to say"]);
     if(!validId(id) || id==="0000000" || name.length<2 || name.length>80 || !allowedGenders.has(gender) || typeof b.password!=="string" || b.password.length<8 || b.password.length>128 || typeof b.publicKey!=="string" || b.publicKey.length<100 || b.publicKey.length>4096) fail("Valid 7-digit ID, name, gender, password and encryption public key are required.",400);
     const hash=await hashPassword(b.password);
@@ -482,6 +484,7 @@ async function handle(req,env) {
   if(path==="/v1/auth/login" && method==="POST") {
     await enforceRateLimit(db,"login:"+String(req.headers.get("CF-Connecting-IP")||"unknown"),10,600);
     const b=await bodyJson(req), id=String(b.userId || "");
+    if(validId(id)) await enforceRateLimit(db,"login-account:"+id,8,600);
     if(!validId(id) || typeof b.password!=="string") fail("User ID and password are required.",400);
     const user=await db.prepare("SELECT user_id,display_name,password_hash,public_key,private_key_backup,gender FROM users WHERE user_id=?").bind(id).first();
     if(!user || !(await checkPassword(b.password,user.password_hash))) fail("User ID or password is incorrect.",401);
@@ -2220,6 +2223,7 @@ export default {
       if(storageReady) await db.prepare("DELETE FROM chats WHERE chat_id=?").bind(room.chatId).run();
     }
     await db.prepare("DELETE FROM membership_leave_audit WHERE audit_id IN (SELECT audit_id FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 500)").run();
+    await db.prepare("DELETE FROM api_rate_limits WHERE rate_key IN (SELECT rate_key FROM api_rate_limits WHERE updated_at<=datetime('now','-1 day') LIMIT 500)").run();
     const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const item of (expired.results || [])) {
       if(item.drive_file_id) { try { await driveDelete(db,env,item.drive_file_id); } catch(e) { console.error("archive_drive_purge_failed",item.entity_id,e.message); continue; } }
