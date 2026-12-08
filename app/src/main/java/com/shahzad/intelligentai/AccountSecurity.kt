@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -249,8 +251,11 @@ fun AuthGatewayScreen(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(if (adminMode) Icons.Default.AdminPanelSettings else Icons.Default.Person,
-                    contentDescription = null, tint = Color(0xFFFFD58A), modifier = Modifier.size(40.dp).align(Alignment.CenterHorizontally))
+                Image(
+                    painter = painterResource(id = R.drawable.launcher_icon),
+                    contentDescription = "Shahzad premium app icon",
+                    modifier = Modifier.size(92.dp).clip(RoundedCornerShape(22.dp)).align(Alignment.CenterHorizontally)
+                )
                 Text("Welcome", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { adminEntryTaps++; if (adminEntryTaps >= 7) { adminMode = true; adminEntryTaps = 0; error = ""; password = "" } })
                 Text(
                     if (adminMode) "Administrator Access" else if (registerMode) "Create your account" else "Sign in to your workspace",
