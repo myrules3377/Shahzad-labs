@@ -492,6 +492,9 @@ async function handle(req,env) {
     const serializedBackup=JSON.stringify(backup);
     if(serializedBackup.length>20000) fail("Key backup payload is too large.",413);
 
+    // Validate signing configuration and prepare the session before writing
+    // any account data, so a bad JWT secret cannot create a locked-out account.
+    const accessToken=await issueToken({user_id:id,role:"USER",display_name:name},env);
     const hash=await hashPassword(b.password);
     const acceptedAt=new Date().toISOString();
     try {
@@ -505,7 +508,6 @@ async function handle(req,env) {
       if(String(e.message).includes("UNIQUE") || String(e.message).includes("constraint")) fail("This user ID is already registered on the server.",409);
       throw e;
     }
-    const accessToken=await issueToken({user_id:id,role:"USER",display_name:name},env);
     return json({accessToken,user:{userId:id,displayName:name,publicKey:b.publicKey,gender}},201);
   }
   if(path==="/v1/auth/login" && method==="POST") {
@@ -515,8 +517,9 @@ async function handle(req,env) {
     if(!validId(id) || typeof b.password!=="string") fail("User ID and password are required.",400);
     const user=await db.prepare("SELECT user_id,display_name,password_hash,public_key,private_key_backup,gender FROM users WHERE user_id=?").bind(id).first();
     if(!user || !(await checkPassword(b.password,user.password_hash))) fail("User ID or password is incorrect.",401);
+    const accessToken=await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name},env);
     await db.prepare("UPDATE users SET last_seen=CURRENT_TIMESTAMP WHERE user_id=?").bind(id).run();
-    return json({accessToken:await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name},env),user:{userId:id,displayName:user.display_name,publicKey:user.public_key,gender:user.gender || "Prefer not to say"},privateKeyBackup:user.private_key_backup ? JSON.parse(user.private_key_backup) : null});
+    return json({accessToken,user:{userId:id,displayName:user.display_name,publicKey:user.public_key,gender:user.gender || "Prefer not to say"},privateKeyBackup:user.private_key_backup ? JSON.parse(user.private_key_backup) : null});
   }
 
   if(path==="/v1/policy" && method==="GET") {
