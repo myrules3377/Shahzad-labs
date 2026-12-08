@@ -60,7 +60,6 @@ assert.match(statusRoute, /acceptedVersion!==version/, "A changed policy version
 const acceptRoute = routeBlock('if(path==="/v1/policy/accept" && method==="POST")', 'if(path==="/v1/admin/policy"');
 assert.match(acceptRoute, /version!==currentVersion/, "Acceptance must reject stale policy versions.");
 assert.ok(acceptRoute.includes("b.consent!==true"), "Worker must require explicit policy confirmation.");
-assert.match(acceptRoute, /b\\.consent!==true/, "Worker must require explicit policy confirmation.");
 assert.match(acceptRoute, /pages\.length===0/, "Acceptance must be blocked until a policy is published.");
 
 console.log("Policy consent verification PASS: Admin-only editing, published policy rendering, explicit user consent, version re-acceptance, and legacy label exclusion.");
