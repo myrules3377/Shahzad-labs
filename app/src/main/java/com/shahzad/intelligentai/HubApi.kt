@@ -573,7 +573,7 @@ object HubApi {
         require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) { "AI attachment maximum 15 MB hai." }
         val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val body = JSONObject().put("prompt", prompt).put("mimeType", mimeType).put("data", encoded)
-        toolNumber?.let { body.put("toolNumber", it) }
+            .put("toolNumber", toolNumber ?: 5)
         return request(baseUrl, token, "POST", "/v1/ai/attachment", body)
     }
 
