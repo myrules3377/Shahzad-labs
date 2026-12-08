@@ -759,6 +759,7 @@ async function handle(req,env) {
     const pages=Array.isArray(published.pages)?published.pages:[];
     const currentVersion=Number(published.version || 0);
     if(currentVersion<1 || pages.length===0) fail("The administrator has not published a policy yet.",409);
+    if(b.consent!==true) fail("Explicit policy confirmation is required.",400);
     if(!Number.isInteger(version) || version!==currentVersion) fail("Policy version changed. Please review the latest policy.",409);
     await putSetting(db,"policy_acceptance:"+user.sub,JSON.stringify({version,acceptedAt:new Date().toISOString()}));
     return json({accepted:true,version});
