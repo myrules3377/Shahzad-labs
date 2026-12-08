@@ -920,7 +920,7 @@ async function handle(req,env) {
     return json({published:true,policy:published});
   }
   if(path==="/v1/ui-config" && method==="GET") {
-    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:true};
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:false};
     const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     let stored={}; try { stored=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
@@ -935,7 +935,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/ui-config" && method==="GET") {
     adminOnly();
     let uiConfig={}; try { uiConfig=JSON.parse((await setting(db,"admin_ui_config")) || "{}"); } catch {}
-    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:true};
+    const defaults={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:false};
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     return json({uiConfig:{...defaults,...uiConfig,genderPresets:{...defaultGenderPresets,...(uiConfig.genderPresets || {})}}});
   }
@@ -946,7 +946,7 @@ async function handle(req,env) {
     const validPresets=["royal_emerald","midnight_blue","champagne","light_pearl"];
     const defaultGenderPresets={"Male":"royal_emerald","Female":"royal_emerald","Other / Non-binary":"royal_emerald","Prefer not to say":"royal_emerald"};
     const currentMap=current.genderPresets && typeof current.genderPresets==="object" ? current.genderPresets : {};
-    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:true,...current,
+    const next={preset:"royal_emerald",bubbleRadius:16,messageSpacing:5,iconVerticalOffset:0,showSenderName:true,showTimestamps:true,showDeliveryStatus:true,screenshotProtectionEnabled:false,...current,
       genderPresets:{...defaultGenderPresets,...currentMap}};
     if(typeof b.preset==="string" && validPresets.includes(b.preset)) next.preset=b.preset;
     if(b.genderPresets && typeof b.genderPresets==="object" && !Array.isArray(b.genderPresets)) {
@@ -1032,7 +1032,7 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_messages_listed",null,"Admin fetched encrypted message envelopes for local decryption","admin-content-access");
     return json({messages,access:"Encrypted envelopes only; plaintext decryption occurs locally on the Admin device."});
   }
-  const featureDefaults={chat_messages:false,chat_groups:false,channels:false,chat_read_receipts:false,chat_presence:false,chat_pin:false,chat_mute:false,chat_star:false,chat_disappearing:false,chat_lock:false,chat_reports:false,chat_blocking:false,chat_link_safety:false,chat_ai_tools:false,videos_send:false,audio_voice_send:false,files_attachments:false,statuses:false,app_issue:false,wallpapers:false,app_builder:false,web_research:false,ziauddin_academic_research:false,self_awareness:false};
+  const featureDefaults={chat_messages:false,chat_groups:false,channels:false,chat_read_receipts:false,chat_presence:false,chat_pin:false,chat_mute:false,chat_star:false,chat_disappearing:false,chat_lock:false,chat_reports:false,chat_blocking:false,chat_link_safety:false,chat_ai_tools:false,videos_send:false,audio_voice_send:false,files_attachments:false,statuses:false,app_issue:false,wallpapers:false,app_builder:false,web_research:true,ziauddin_academic_research:false,self_awareness:false};
   async function featureEnabled(name) {
     const stored=await setting(db,"feature_enabled_"+name);
     return stored===null ? featureDefaults[name]===true : stored==="true";
