@@ -65,6 +65,26 @@ const workerSource = await (await import("node:fs/promises")).readFile(new URL("
 assert.match(workerSource, /path===\"\/v1\/research\" && method===\"POST\"/);
 assert.match(workerSource, /path===\"\/v1\/app-builder\/status\" && method===\"GET\"/);
 assert.match(workerSource, /app_builder_workflow_verified/);
+assert.match(workerSource, /featureDefaults\[name\]===true/);
+assert.match(workerSource, /web_research:false/);
+assert.match(workerSource, /ziauddin_academic_research:false/);
+assert.match(workerSource, /await requireFeature\("web_research"\)/);
+assert.match(workerSource, /await requireFeature\("ziauddin_academic_research"\)/);
+const adminUi = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8"
+);
+assert.match(adminUi, /Web Research Engine \(Master\)/);
+assert.match(adminUi, /Ziauddin Board Academic Research \(Master\)/);
+const hybridSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt", import.meta.url), "utf8"
+);
+assert.doesNotMatch(hybridSource, /PublicHtmlSearch\.search/);
+const appBuilderSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
+);
+assert.match(appBuilderSource, /Confirm plan \(no build action\)/);
+assert.match(appBuilderSource, /app_builder_approved_plan_/);
+assert.match(appBuilderSource, /no GitHub write/i);
 assert.match(workerSource, /name!==\"app_builder\"/);
 
 console.log(JSON.stringify({
