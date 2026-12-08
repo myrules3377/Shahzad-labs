@@ -27,6 +27,8 @@ jobs:
         run: node --experimental-default-type=module scripts/verify-provider-registry.mjs
       - name: Run Phase 3 intent gate and public research runtime tests
         run: node scripts/verify-phase3-runtime.mjs
+      - name: Verify Admin policy editor and user consent flow
+        run: node scripts/verify-policy-consent-ui.mjs
       - name: Verify migrations against disposable SQLite database
         run: python3 scripts/verify-disposable-migrations.py
 
