@@ -1277,6 +1277,25 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 enabled = !saving && !loading,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Optional: Encrypted backup to Google Drive") }
+            Text("PRIVATE ADMIN-ONLY NEW JOINERS FEED", Modifier.onGloballyPositioned { sectionOffsets["new_members"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("Har successful signup automatically appears here. This is not a public/user channel; data is loaded only through the Admin-authorized users endpoint. Refresh interval: 60 seconds.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("NEW JOINERS • " + users.length() + " registered accounts", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    for (i in 0 until minOf(users.length(), 20)) {
+                        val row = users.optJSONObject(i) ?: continue
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(row.optString("displayName", "User"), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                                Text("VIP ID " + row.optString("userId") + " • " + row.optString("gender", "Not set"), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(row.optString("createdAt", "Date unavailable").take(16).replace("T", " "), fontSize = 9.sp)
+                        }
+                        if (i < minOf(users.length(), 20) - 1) HorizontalDivider()
+                    }
+                    if (users.length() == 0) Text("Abhi koi registered user nahi.", fontSize = 10.sp)
+                }
+            }
             Text("USER DIRECTORY & ACCOUNT DETAILS", Modifier.onGloballyPositioned { sectionOffsets["users"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
