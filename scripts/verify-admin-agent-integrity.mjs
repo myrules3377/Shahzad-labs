@@ -24,7 +24,7 @@ function check(label, condition, detail) {
   }
 }
 
-console.log("Shahzad premium — eleven source-integrity verification passes");
+console.log("Shahzad premium — twelve source-integrity verification passes");
 const expectedSections = ["overview","media","agent","features","chat","ui","moderation","integrations","analytics","safety","export","users","history"];
 const actualSections = [...admin.matchAll(/"([a-z]+)" to "(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|User Directory|User Chat History)"/g)].map(m => m[1]);
 check("1/11 — 13 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
