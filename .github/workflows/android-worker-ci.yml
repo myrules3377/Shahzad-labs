@@ -86,10 +86,9 @@ jobs:
       - name: Install, launch and check for startup crash or ANR
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 30
-          target: default
-          arch: x86
-          profile: Nexus 6
+          api-level: 35
+          target: google_apis
+          arch: x86_64
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
@@ -101,10 +100,16 @@ jobs:
             for round in $(seq 1 10); do
               echo "Cold-start stability pass $round/10"
               adb shell am force-stop com.shahzad.intelligentai || true
+              adb logcat -c
               adb shell am start -W -n com.shahzad.intelligentai/.MainActivity
-              sleep 2
-              PID="$(adb shell pidof com.shahzad.intelligentai | tr -d '\r')"
+              PID=""
+              for attempt in $(seq 1 15); do
+                PID="$(adb shell pidof com.shahzad.intelligentai | tr -d '\r')"
+                test -n "$PID" && break
+                sleep 1
+              done
               test -n "$PID"
+              sleep 2
               LOG="$(adb logcat -d -t 5000)"
               if printf '%s' "$LOG" | grep -E "FATAL EXCEPTION|ANR in com.shahzad.intelligentai"; then
                 echo "Android emulator startup crash/ANR detected on pass $round."
