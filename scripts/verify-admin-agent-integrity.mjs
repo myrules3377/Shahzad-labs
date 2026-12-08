@@ -24,12 +24,12 @@ const actualSections = [...admin.matchAll(/"([a-z]+)" to "(?:Overview|Media & Dr
 check("1/7 — 13 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
   "Expected all 13 horizontal navigation destinations.");
 
-const registryMatches = [...registry.matchAll(/tool\\((\\d+),\\s*"([^"]+)"/g)];
+const registryMatches = [...registry.matchAll(/tool\((\d+),\s*"([^"]+)"/g)];
 const registryNumbers = registryMatches.map(m => Number(m[1]));
 const routeNumbers = new Set([...router.matchAll(/(\\d+) to listOf\\(/g)].map(m => Number(m[1])));
 const expectedToolNumbers = Array.from({length:104},(_,i)=>i+1);
 const uniqueRegistryNumbers = new Set(registryNumbers);
-const definedSections = new Set([...registry.matchAll(/ToolSection\\("([^"]+)"/g)].map(m => m[1]));
+const definedSections = new Set([...registry.matchAll(/ToolSection\("([^"]+)"/g)].map(m => m[1]));
 const toolSections = registryMatches.map(m => m[2]);
 check("2/7 — all 104 tools registered and routed",
   registryNumbers.length === 104 &&
