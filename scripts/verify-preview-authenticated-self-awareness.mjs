@@ -4,20 +4,15 @@ const BASE = "https://shahzad-labs-phase2-preview.myrules3377.workers.dev";
 const adminToken = process.env.PREVIEW_ADMIN_TOKEN;
 const userToken = process.env.PREVIEW_TEST_USER_TOKEN;
 const userId = process.env.PREVIEW_TEST_USER_ID;
-const purgeEnabled = process.env.PREVIEW_E2E_ENABLE_POLICY_PURGE;
 
 for (const [name, value] of Object.entries({
   PREVIEW_ADMIN_TOKEN: adminToken,
   PREVIEW_TEST_USER_TOKEN: userToken,
-  PREVIEW_TEST_USER_ID: userId,
-  PREVIEW_E2E_ENABLE_POLICY_PURGE: purgeEnabled
+  PREVIEW_TEST_USER_ID: userId
 })) {
   if (!value) throw new Error("Missing required GitHub Secret/Variable: " + name);
 }
 if (!/^\d{7}$/.test(userId)) throw new Error("PREVIEW_TEST_USER_ID must be exactly 7 digits.");
-if (purgeEnabled !== "true") {
-  throw new Error("Policy-purge E2E is disabled. Set repository Variable PREVIEW_E2E_ENABLE_POLICY_PURGE=true to authorize it.");
-}
 
 async function request(path, options = {}) {
   const headers = { accept: "application/json" };
@@ -45,9 +40,6 @@ function expect(condition, message) {
   assert.ok(condition, message);
 }
 
-let originalPolicy;
-let originalEnabled;
-let policyMayNeedRestore = false;
 let testProfileMayExist = false;
 const results = [];
 const cleanupErrors = [];
@@ -62,38 +54,33 @@ try {
 
   const policyResult = await request("/v1/admin/self-awareness/policy", { token: adminToken });
   expectStatus(policyResult, 200, "Admin policy read");
-  originalPolicy = policyResult.data.policy;
-  originalEnabled = policyResult.data.enabled;
-  expect(Array.isArray(originalPolicy && originalPolicy.allowedFields), "Admin policy must expose allowedFields array.");
-  expect(originalEnabled === true, "Preview Self-Awareness master switch must be ON before E2E.");
+  const activePolicy = policyResult.data.policy;
+  expect(Array.isArray(activePolicy && activePolicy.allowedFields), "Admin policy must expose allowedFields array.");
+  expect(policyResult.data.enabled === true, "Preview Self-Awareness master switch must be ON before E2E.");
 
   // Only test fields explicitly permitted by the currently active policy.
   const syntheticValues = {
     likes: "E2E synthetic preference: science",
     listensTo: "E2E synthetic audio preference",
-    dislikes: "E2E synthetic preference selected for policy-purge verification",
+    dislikes: "E2E synthetic preference for consent-flow verification",
     communicationPreferences: "E2E synthetic concise explanations",
     learningPreferences: "E2E synthetic step-by-step learning",
     interests: "E2E synthetic software testing",
     selfDescription: "E2E-only synthetic profile; not a real personal description"
   };
-  const allowedTestFields = originalPolicy.allowedFields.filter((field) =>
+  const allowedTestFields = activePolicy.allowedFields.filter((field) =>
     Object.prototype.hasOwnProperty.call(syntheticValues, field)
   );
   expect(allowedTestFields.length >= 2,
     "Active policy must allow at least two recognized E2E fields. Currently allowed: " + JSON.stringify(originalPolicy.allowedFields));
-  const purgeField = allowedTestFields[allowedTestFields.length - 1];
   const syntheticFields = {};
   for (const field of allowedTestFields) syntheticFields[field] = syntheticValues[field];
 
-  // This is a dedicated Preview test identity only; never point it at a real user.
-  const cleared = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
-  expectStatus(cleared, 200, "Clear dedicated Preview test-user profile before test");
-
+  // Never erase pre-existing data: refuse to run unless this dedicated Preview account is clean.
   const hiddenUser = await request("/v1/self-awareness", { token: userToken });
-  expectStatus(hiddenUser, 200, "Unconsented user profile read");
+  expectStatus(hiddenUser, 200, "Dedicated Preview test-user profile preflight");
   expect(hiddenUser.data.profile === null && hiddenUser.data.consentRequired === true,
-    "Unconsented user must see no profile and consentRequired=true.");
+    "Safety stop: test account already has a profile or consent state. Use a fresh dedicated Preview test account; no profile was changed.");
 
   const hiddenAdmin = await request(adminProfilePath, { token: adminToken });
   expectStatus(hiddenAdmin, 200, "Admin view before user consent");
@@ -124,36 +111,7 @@ try {
   }
   results.push("consented user/Admin fields match; tested only active-policy allowed fields");
 
-  const reducedFields = originalPolicy.allowedFields.filter((field) => field !== purgeField);
-  expect(reducedFields.length > 0, "Cannot run purge test without retaining at least one allowed field.");
-  // Restore in finally even if the request times out after the server applies the change.
-  policyMayNeedRestore = true;
-  const policyUpdate = await request("/v1/admin/self-awareness/policy", {
-    token: adminToken,
-    method: "PATCH",
-    body: { enabled: originalEnabled, allowedFields: reducedFields }
-  });
-  expectStatus(policyUpdate, 200, "Temporarily remove " + purgeField + " from Preview policy");
-  expect(policyUpdate.data.appliesImmediately === true, "Policy update must confirm appliesImmediately=true.");
-
-  const afterPurgeUser = await request("/v1/self-awareness", { token: userToken });
-  const afterPurgeAdmin = await request(adminProfilePath, { token: adminToken });
-  expectStatus(afterPurgeUser, 200, "User profile after policy purge");
-  expectStatus(afterPurgeAdmin, 200, "Admin profile after policy purge");
-  expect(!Object.prototype.hasOwnProperty.call(afterPurgeUser.data.profile.fields, purgeField),
-    "Removed field still appears in user's profile: " + purgeField);
-  expect(!Object.prototype.hasOwnProperty.call(afterPurgeAdmin.data.profile.fields, purgeField),
-    "Removed field still appears in Admin's profile: " + purgeField);
-  results.push("active-policy field '" + purgeField + "' was purged");
-
-  const restored = await request("/v1/admin/self-awareness/policy", {
-    token: adminToken,
-    method: "PATCH",
-    body: { enabled: originalEnabled, allowedFields: originalPolicy.allowedFields }
-  });
-  expectStatus(restored, 200, "Restore original Preview policy");
-  policyMayNeedRestore = false;
-  results.push("original Preview policy restored");
+  results.push("policy-purge mutation deliberately not run: Worker policy updates purge fields across all Preview profiles");
 
   const revoked = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
   expectStatus(revoked, 200, "User revokes consent");
@@ -171,21 +129,7 @@ try {
     "Admin can still see profile after revoke.");
   results.push("consent revoke deleted profile for both user and Admin");
 } finally {
-  // Restore policy first so cleanup is not blocked by the temporary field restriction.
-  if (policyMayNeedRestore && originalPolicy) {
-    try {
-      const restore = await request("/v1/admin/self-awareness/policy", {
-        token: adminToken,
-        method: "PATCH",
-        body: { enabled: originalEnabled, allowedFields: originalPolicy.allowedFields }
-      });
-      expectStatus(restore, 200, "Emergency restoration of original Preview policy");
-      policyMayNeedRestore = false;
-      results.push("original policy restored by failure cleanup");
-    } catch (error) {
-      cleanupErrors.push("Policy restoration failed: " + String(error));
-    }
-  }
+  // Cleanup only the profile created by this run; pre-existing profiles are never deleted.
   if (testProfileMayExist) {
     try {
       const cleanup = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
@@ -199,4 +143,4 @@ try {
 }
 
 if (cleanupErrors.length) throw new Error(cleanupErrors.join("\n"));
-console.log(JSON.stringify({ pass: true, environment: "isolated Preview Worker", purgedField: results.find((item) => item.startsWith("active-policy field")) || null, checks: results }, null, 2));
+console.log(JSON.stringify({ pass: true, environment: "isolated Preview Worker", policyPurge: "NOT RUN (global Preview profile mutation intentionally excluded)", checks: results }, null, 2));
