@@ -124,6 +124,7 @@ for migration in (
     "0015_adaptive_quota_foundation.sql",
     "0016_adaptive_quota_policy_controls.sql",
     "0017_phase5_channel_group_governance.sql",
+    "0018_api_rate_limits.sql",
 ):
     assert migration in applied, f"Migration tracking missing {migration}"
 
