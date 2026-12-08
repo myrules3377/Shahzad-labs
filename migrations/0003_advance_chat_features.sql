@@ -1,4 +1,4 @@
--- Additive Advance Chat metadata, channels and per-user feature state.
+-- Additive Chat & Community metadata, channels and per-user feature state.
 -- Existing chats, members, messages and encrypted envelopes are not modified.
 CREATE TABLE IF NOT EXISTS chat_metadata (
   chat_id TEXT PRIMARY KEY REFERENCES chats(chat_id) ON DELETE CASCADE,
