@@ -363,6 +363,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var groupNameInput by remember { mutableStateOf("") }
     var groupIconInput by remember { mutableStateOf("👥") }
     var groupDescriptionInput by remember { mutableStateOf("") }
+    var groupPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var groupPhotoMime by remember { mutableStateOf("image/jpeg") }
+    var groupPhotos by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var renameContactName by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("All") }
     var activeBottomTab by remember { mutableStateOf("Chat") }
@@ -509,6 +512,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (granted) startVoiceCapture()
         else Toast.makeText(context, "Voice input ke liye microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
     }
+    val groupPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            groupPhotoUri = uri
+            groupPhotoMime = context.contentResolver.getType(uri).orEmpty().lowercase()
+        }
+    }
     val statusMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -516,6 +526,17 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             statusMediaMime = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
             statusMediaName = displayFileName(context, uri)
         }
+    }
+
+    LaunchedEffect(chats, baseUrl, token) {
+        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        val photos = mutableMapOf<String, JSONObject>()
+        chats.filter { it.type == "GROUP" || it.members.size > 2 }.forEach { chat ->
+            runCatching { HubApi.groupPhoto(baseUrl, token, chat.id) }.getOrNull()
+                ?.takeIf { it.has("imageData") && it.optString("imageData").isNotBlank() }
+                ?.let { photos[chat.id] = it }
+        }
+        groupPhotos = photos
     }
 
     LaunchedEffect(userId, baseUrl, token) {
@@ -1636,7 +1657,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     }
                                 ) {
                                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(icon, fontSize = 20.sp, color = AdvanceChatTheme.White, modifier = Modifier.offset(y = iconVerticalOffsetDp))
+                                        val groupPhoto = groupPhotos[group.id]
+                                        if (groupPhoto != null) {
+                                            AsyncImage(model = "data:${groupPhoto.optString("mimeType")};base64,${groupPhoto.optString("imageData")}",
+                                                contentDescription = "Group photo", modifier = Modifier.size(34.dp).clip(RoundedCornerShape(50)), contentScale = ContentScale.Crop)
+                                        } else {
+                                            Text(icon, fontSize = 20.sp, color = AdvanceChatTheme.White, modifier = Modifier.offset(y = iconVerticalOffsetDp))
+                                        }
                                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -2582,9 +2609,29 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         OutlinedTextField(groupNameInput, { groupNameInput = it.take(48) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group name") })
                         OutlinedTextField(groupIconInput, { groupIconInput = it.take(12) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group icon") })
                         OutlinedTextField(groupDescriptionInput, { groupDescriptionInput = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group details") }, minLines = 2, maxLines = 4)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            groupPhotoUri?.let { photo -> AsyncImage(model = photo, contentDescription = "Selected group photo", modifier = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) }
+                            OutlinedButton(enabled = !busy, onClick = { groupPhotoPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }) {
+                                Text(if (groupPhotoUri == null) "Choose group photo" else "Change photo")
+                            }
+                        }
+                        Text("JPEG, PNG or WebP • maximum 512 KB", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                         Button(enabled = !busy && groupNameInput.isNotBlank(), onClick = {
-                            runAction { HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }, groupDescriptionInput.trim()); loadChats() }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Save group details") }
+                            runAction {
+                                HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }, groupDescriptionInput.trim())
+                                val photoUri = groupPhotoUri
+                                if (photoUri != null) {
+                                    val bytes = context.contentResolver.openInputStream(photoUri)?.use { it.readBytes() }
+                                        ?: throw IllegalStateException("Group photo could not be read.")
+                                    require(bytes.size in 1..(512 * 1024)) { "Group photo must be 512 KB or smaller." }
+                                    require(groupPhotoMime in setOf("image/jpeg", "image/png", "image/webp")) { "Unsupported group photo format." }
+                                    val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                                    HubApi.uploadGroupPhoto(baseUrl, token, groupId, groupPhotoMime, encoded)
+                                    groupPhotoUri = null
+                                }
+                                loadChats()
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Save group details and photo") }
                         HorizontalDivider()
                         OutlinedTextField(groupMemberIdInput, { groupMemberIdInput = it.filter(Char::isDigit).take(7) }, modifier = Modifier.fillMaxWidth(), label = { Text("Member VIP ID") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
