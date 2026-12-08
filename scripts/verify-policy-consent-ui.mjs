@@ -102,6 +102,18 @@ const loginTokenIndex = loginRoute.indexOf("const accessToken=await issueToken")
 const loginSideEffectIndex = loginRoute.indexOf("UPDATE users SET last_seen");
 assert.ok(loginTokenIndex >= 0 && loginTokenIndex < loginSideEffectIndex,
   "Login must validate JWT signing configuration before updating last_seen.");
+const adminSetupRoute = routeBlock('if(path==="/v1/admin/setup" && method==="POST")', 'if(path==="/v1/admin/unlock" && method==="POST")');
+assert.ok(
+  adminSetupRoute.indexOf("const accessToken=await issueToken") >= 0 &&
+  adminSetupRoute.indexOf("const accessToken=await issueToken") < adminSetupRoute.indexOf("await db.batch"),
+  "One-time Admin setup must validate JWT signing before locking in credentials."
+);
+const adminUnlockRoute = routeBlock('if(path==="/v1/admin/unlock" && method==="POST")', 'if(path==="/v1/auth/register" && method==="POST")');
+assert.ok(
+  adminUnlockRoute.indexOf("const accessToken=await issueToken") >= 0 &&
+  adminUnlockRoute.indexOf("const accessToken=await issueToken") < adminUnlockRoute.indexOf('putSetting(db,"admin_login_failures","0")'),
+  "Admin unlock must validate JWT signing before clearing login lock state."
+);
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
