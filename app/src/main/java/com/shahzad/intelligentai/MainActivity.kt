@@ -181,7 +181,7 @@ private fun ShahzadApp(
         }
         if (!notificationChatId.isNullOrBlank()) page = "Hub"
     }
-    LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked, page) {
+    LaunchedEffect(session?.userId, session?.accessToken) {
         if (decoyUnlocked) return@LaunchedEffect
         val active = session
         val token = active?.accessToken ?: vault.get("session_access_token")
@@ -2469,17 +2469,32 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         }
                                     }
                                 } else if (section.id == "study" && selectedTool.localOnly) {
-                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                        .onFailure { error = "Selected study tool filhal complete nahi ho saka." }
-                                    busy = false
+                                    scope.launch {
+                                        try {
+                                            output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                runLocalTool(selectedTool, input, vault)
+                                            }
+                                        } catch (e: Exception) { error = "Selected study tool filhal complete nahi ho saka." }
+                                        finally { busy = false }
+                                    }
                                 } else if (section.id == "algorithms" && selectedTool.localOnly) {
-                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                        .onFailure { error = "Selected algorithm filhal complete nahi ho saka." }
-                                    busy = false
+                                    scope.launch {
+                                        try {
+                                            output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                runLocalTool(selectedTool, input, vault)
+                                            }
+                                        } catch (e: Exception) { error = "Selected algorithm filhal complete nahi ho saka." }
+                                        finally { busy = false }
+                                    }
                                 } else if (section.id == "library" && selectedTool.localOnly) {
-                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                        .onFailure { error = "Selected tool filhal complete nahi ho saka." }
-                                    busy = false
+                                    scope.launch {
+                                        try {
+                                            output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                runLocalTool(selectedTool, input, vault)
+                                            }
+                                        } catch (e: Exception) { error = "Selected tool filhal complete nahi ho saka." }
+                                        finally { busy = false }
+                                    }
                                 } else {
                                     scope.launch {
                                         try {
