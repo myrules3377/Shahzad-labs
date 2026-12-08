@@ -13,6 +13,7 @@ const chatHistoryStore = read("app/src/main/java/com/shahzad/intelligentai/ChatH
 const researchEngine = read("app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");
 const sourceCatalog = read("student-source-catalog.js");
 const publicResearch = read("public-research.js");
+const adminRepliesMigration = read("migrations/0021_admin_chat_replies.sql");
 
 function check(label, condition, detail) {
   if (!condition) {
@@ -23,7 +24,7 @@ function check(label, condition, detail) {
   }
 }
 
-console.log("Shahzad premium — ten source-integrity verification passes");
+console.log("Shahzad premium — eleven source-integrity verification passes");
 const expectedSections = ["overview","media","agent","features","chat","ui","moderation","integrations","analytics","safety","export","users","history"];
 const actualSections = [...admin.matchAll(/"([a-z]+)" to "(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|User Directory|User Chat History)"/g)].map(m => m[1]);
 check("1/9 — 13 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
@@ -86,7 +87,20 @@ check("9/9 — mobile performance safeguards",
   researchEngine.includes("if (!allowOnlineSearch)") &&
   chatHistoryStore.includes("fun loadRecent("),
   "Session config must not refetch on navigation; history IO stays off the UI thread; locked archives remain unloaded; ordinary questions skip public research and automatic quiz calls.");
-check("10/10 — student IT research coverage and bounded latency",
+check("10/11 — Admin replies are separate, encrypted, authorized and visible",
+  worker.includes("const adminReplyMatch=path.match(/^\\/v1\\/admin\\/chats\\/([^/]+)\\/messages$/)") &&
+  worker.includes("feature_enabled_chat_messages") &&
+  worker.includes("Reply must be encrypted for every chat participant and the Admin device.") &&
+  worker.includes("INSERT INTO admin_chat_replies") &&
+  worker.includes("adminOnly();") &&
+  worker.includes("admin_chat_replies WHERE chat_id=?") &&
+  admin.includes("REPLY AS ADMINISTRATOR") &&
+  api.includes("adminSendChatMessage") &&
+  chat.includes('message.authorId == "admin") "ADMINISTRATOR"') &&
+  adminRepliesMigration.includes("CREATE TABLE IF NOT EXISTS admin_chat_replies") &&
+  !adminRepliesMigration.includes("REFERENCES users"),
+  "Admin must reply through a separate encrypted table, without creating or exposing a VIP user ID.");
+check("11/11 — student IT research coverage and bounded latency",
   sourceCatalog.includes("owasp.org") && sourceCatalog.includes("cisa.gov") && sourceCatalog.includes("nist.gov") &&
   sourceCatalog.includes("docs.python.org") && sourceCatalog.includes("developer.mozilla.org") &&
   sourceCatalog.includes("openstax.org") && sourceCatalog.includes("ocw.mit.edu") &&
