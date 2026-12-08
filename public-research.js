@@ -1,6 +1,6 @@
 const SEARCH_ENDPOINT = "https://html.duckduckgo.com/html/";
 const MAX_QUERY_LENGTH = 500;
-const MAX_RESPONSE_BYTES = 1_000_000;\nimport { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
+import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";\n\nconst MAX_RESPONSE_BYTES = 1_000_000;
 
 export function sanitizeResearchQuery(raw) {
   const query = String(raw || "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH);
@@ -119,7 +119,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   if (safe.blocked) return { results: [], blockedForPrivacy: true, searchProvider: "DuckDuckGo", fetchedAt: new Date().toISOString() };
 
   const controller = new AbortController();
-  const timeoutMs = Math.min(8000, Math.max(1000, Number(options.timeoutMs) || 6000));
+  const timeoutMs = Math.min(5000, Math.max(1000, Number(options.timeoutMs) || 4500));
   const timer = setTimeout(() => controller.abort("research_timeout"), timeoutMs);
   try {
     const endpoint = new URL(SEARCH_ENDPOINT);
