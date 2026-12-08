@@ -23,6 +23,9 @@ jobs:
       - name: Verify strict official vendor hostname policy
         run: node scripts/verify-preview-egress-policy.mjs
 
+      - name: Verify Phase 3 App Builder gate and public research runtime
+        run: node scripts/verify-phase3-runtime.mjs
+
       - name: Verify live preview Durable Object concurrency
         run: |
           node --input-type=module <<'NODE'
