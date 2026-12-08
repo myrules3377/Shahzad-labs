@@ -2468,6 +2468,10 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             }
                                         }
                                     }
+                                } else if (section.id == "study" && selectedTool.localOnly) {
+                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
+                                        .onFailure { error = "Selected study tool filhal complete nahi ho saka." }
+                                    busy = false
                                 } else if (section.id == "algorithms" && selectedTool.localOnly) {
                                     runCatching { output = runLocalTool(selectedTool, input, vault) }
                                         .onFailure { error = "Selected algorithm filhal complete nahi ho saka." }
