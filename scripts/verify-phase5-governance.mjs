@@ -1,0 +1,35 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const worker = readFileSync("worker.js", "utf8");
+const migration = readFileSync("migrations/0017_phase5_channel_group_governance.sql", "utf8");
+const phase4 = readFileSync("docs/PHASE4_PREVIEW_CAPACITY_BILLING_AUDIT.md", "utf8");
+
+assert.match(worker, /channelMembersMatch && method==="GET"/);
+assert.match(worker, /channel\.ownerId!==user\.sub && setting\?\.visibility==="SHOW"/);
+assert.match(worker, /ownerMemberIdsRemainHidden:true/);
+assert.match(worker, /Only this channel's Owner can change member visibility/);
+
+assert.match(worker, /INSERT INTO group_admins\(chat_id,user_id,appointed_by\)/);
+assert.match(worker, /await db\.batch\(createStatements\)/);
+assert.match(worker, /Only a Group Admin can add group members/);
+assert.match(worker, /Only a Group Admin can remove group members/);
+assert.match(worker, /Only a Group Admin can manage Group Admins/);
+assert.match(worker, /Only a Group Admin can edit group details/);
+assert.match(worker, /Only a Group Admin can manage the invite link/);
+assert.match(worker, /group_invites\/accept/);
+assert.match(worker, /crypto\.subtle\.digest\("SHA-256",utf8\(token\)\)/);
+assert.match(worker, /datetime\('now','\+90 days'\)/);
+
+assert.match(migration, /leadership_role IN \('LEADER','MINI_LEADER'\)/);
+assert.match(migration, /A Leader may have at most two Mini Leaders/);
+assert.match(migration, /member_ids_visibility TEXT NOT NULL DEFAULT 'HIDDEN'/);
+assert.match(migration, /CREATE TABLE IF NOT EXISTS group_admins/);
+assert.match(migration, /CREATE TABLE IF NOT EXISTS group_invite_links/);
+assert.match(migration, /CREATE TABLE IF NOT EXISTS membership_leave_audit/);
+assert.match(migration, /CREATE TABLE IF NOT EXISTS security_audit_access/);
+
+assert.match(phase4, /CLOSED — AUDIT COMPLETE; UNSTARTED LOAD TESTS WAIVED/);
+assert.match(phase4, /No 10-minute steady load or staged 10→5,000 VU ramp will be started/);
+
+console.log("Phase 5 governance source checks passed. These are static contract checks; runtime authorization and Preview integration tests remain separate gates.");
