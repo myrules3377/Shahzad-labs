@@ -63,13 +63,15 @@ jobs:
       - name: Recheck Worker syntax in Android build job
         run: node --check worker.js
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:bundleDebug :app:testDebugUnitTest
 
       - name: Upload debug APK for testing
         uses: actions/upload-artifact@v4
         with:
           name: Shahzad-Labs-debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/bundle/debug/*.aab
           if-no-files-found: error
           retention-days: 7
 
