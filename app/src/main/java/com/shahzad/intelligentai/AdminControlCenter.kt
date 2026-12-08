@@ -465,7 +465,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "statuses" to "Statuses",
         "app_issue" to "App Issue Reports",
         "wallpapers" to "VIP Wallpapers",
-        "app_builder" to "App Builder (Intent Gate)"
+        "app_builder" to "App Builder (Intent Gate)",
+        "web_research" to "Web Research Engine (Master)",
+        "ziauddin_academic_research" to "Ziauddin Board Academic Research (Master)"
     )
 
     Card(shape = RoundedCornerShape(20.dp)) {
@@ -719,7 +721,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), fontSize = 13.sp)
                     Switch(
-                        checked = features.optBoolean(key, true),
+                        checked = features.optBoolean(key, key !in setOf("app_builder", "web_research", "ziauddin_academic_research")),
                         enabled = !saving && !loading,
                         onCheckedChange = { save(JSONObject().put("features", JSONObject().put(key, it))) }
                     )
