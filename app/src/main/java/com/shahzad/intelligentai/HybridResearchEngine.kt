@@ -65,16 +65,30 @@ data class HybridResearchResult(
     }
 }
 
+object PublicResearchIntent {
+    private val explicitResearch = Regex(
+        "(?i)\\b(web search|search (?:the )?web|search online|look up online|research (?:this|it|about)|deep research|find sources|with sources|source links|citations|verify online|check online)\\b"
+    )
+    private val timeSensitive = Regex(
+        "(?i)\\b(latest|current|currently|today|yesterday|this week|this month|recent|newest|updated|price|prices|exchange rate|weather|news|schedule|score|results|release date|new version|admission deadline|election|market rate|availability|live status)\\b"
+    )
+
+    fun shouldSearchPublicly(question: String): Boolean =
+        question.isNotBlank() && (explicitResearch.containsMatchIn(question) || timeSensitive.containsMatchIn(question))
+}
+
 object HybridResearchEngine {
     suspend fun research(
         question: String,
         vault: SecureVault,
         serverUrl: String = "",
         accessToken: String? = null,
-        researchMode: String = if (Regex("(?i)\\b(ziauddin|zauddin)\\b").containsMatchIn(question)) "ziauddin_board" else "web"
+        researchMode: String = if (Regex("(?i)\\b(ziauddin|zauddin)\\b").containsMatchIn(question)) "ziauddin_board" else "web",
+        allowOnlineSearch: Boolean = true
     ): HybridResearchResult = withContext(Dispatchers.IO) {
         val cleanQuestion = QuestionText.extract(question).trim().take(1000)
         val local = searchLocalLibrary(vault, cleanQuestion)
+        if (!allowOnlineSearch) return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, false, emptyList())
         val warnings = mutableListOf<String>()
         val maySearchOnline = PublicWebClient.canSearchPublicly(cleanQuestion)
         if (!maySearchOnline) {
