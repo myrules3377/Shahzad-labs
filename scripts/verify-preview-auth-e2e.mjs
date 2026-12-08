@@ -99,14 +99,9 @@ async function expectStatus(path, method, body, token, status, label) {
   return result;
 }
 
-try {
-  const noConsentUser = newDisposableUser();
-  await expectStatus("/v1/auth/register", "POST", registrationPayload(noConsentUser, false), undefined, 400,
-    "Server must reject account creation without explicit policy consent");
-  const stalePolicyUser = newDisposableUser();
-  await expectStatus("/v1/auth/register", "POST", registrationPayload(stalePolicyUser, true, publishedPolicyVersion - 1), undefined, 409,
-    "Server must reject signup against a stale policy version");
+let signupConsentRuntime = "SKIPPED_GOVERNANCE_REGISTRATION_BUDGET";
 
+try {
   const owner = await createDisposableAccount();
 
   const login = await request("/v1/auth/login", "POST", {
@@ -152,6 +147,15 @@ try {
 
   if (channelsProbe.status === 403 && groupsProbe.status === 403) {
     governanceRuntime = "SKIPPED_FEATURES_CONFIRMED_OFF";
+    // With governance OFF there is room under the five-signups-per-IP guard
+    // to exercise both negative consent cases in the live Preview Worker.
+    const noConsentUser = newDisposableUser();
+    await expectStatus("/v1/auth/register", "POST", registrationPayload(noConsentUser, false), undefined, 400,
+      "Server must reject account creation without explicit policy consent");
+    const stalePolicyUser = newDisposableUser();
+    await expectStatus("/v1/auth/register", "POST", registrationPayload(stalePolicyUser, true, publishedPolicyVersion - 1), undefined, 409,
+      "Server must reject signup against a stale policy version");
+    signupConsentRuntime = "PASS_NO_CONSENT_AND_STALE_POLICY_REJECTED";
   } else {
     assert.equal(channelsProbe.status, 400, "Channels must be enabled together for governance E2E or remain OFF");
     assert.equal(groupsProbe.status, 404, "Chat messages and groups must both be enabled for governance E2E or remain OFF");
@@ -337,6 +341,7 @@ console.log(JSON.stringify({
   normalUserAdminAccess: "403_FORBIDDEN",
   restrictedAuditAccess: "403_FORBIDDEN",
   loginRateLimit,
+  signupConsentRuntime,
   groupMemberRemovalRetry: governanceRuntime === "RUNNING" ? "PASS_IDEMPOTENT_ALREADY_REMOVED" : "NOT_RUN_FEATURES_OFF",
   governanceRuntime,
   featureProbe,
