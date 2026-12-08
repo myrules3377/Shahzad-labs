@@ -19,6 +19,7 @@ for name in (
     "0015_adaptive_quota_foundation.sql",
     "0016_adaptive_quota_policy_controls.sql",
     "0017_phase5_channel_group_governance.sql",
+    "0018_api_rate_limits.sql",
 ):
     sql = (root / "migrations" / name).read_text(encoding="utf-8")
     db.executescript(sql)
@@ -28,7 +29,8 @@ required = {
     "adaptive_provider_registry", "adaptive_provider_health", "adaptive_provider_usage",
     "adaptive_feature_policies", "adaptive_user_overrides", "adaptive_daily_users",
     "adaptive_user_usage", "adaptive_algorithm_events", "channel_leadership",
-    "channel_settings", "group_admins", "group_invite_links", "membership_leave_audit", "security_audit_access"
+    "channel_settings", "group_admins", "group_invite_links", "membership_leave_audit", "security_audit_access",
+    "api_rate_limits"
 }
 missing = required - tables
 assert not missing, f"Missing migrated tables: {sorted(missing)}"
@@ -125,4 +127,7 @@ for migration in (
 ):
     assert migration in applied, f"Migration tracking missing {migration}"
 
-print("Disposable SQLite migration checks passed for 0015–0017; provider constraints, governance constraints, visibility defaults, group admin, and audit retention verified.")
+db.execute("INSERT INTO api_rate_limits(rate_key,window_start,request_count) VALUES ('hashed-test-key',1700000000,1)")
+assert db.execute("SELECT request_count FROM api_rate_limits WHERE rate_key='hashed-test-key'").fetchone() == (1,)
+
+print("Disposable SQLite migration checks passed for 0015–0018; provider constraints, governance constraints, visibility defaults, rate-limit storage, group admin, and audit retention verified.")
