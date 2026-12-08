@@ -448,6 +448,12 @@ object HubApi {
             .optJSONArray("messages") ?: JSONArray()
     }
 
+    suspend fun adminSendChatMessage(baseUrl: String, token: String, chatId: String, envelope: JSONObject): JSONObject {
+        val safeChatId = java.net.URLEncoder.encode(chatId, "UTF-8")
+        return request(baseUrl, token, "POST", "/v1/admin/chats/$safeChatId/messages",
+            JSONObject().put("envelope", envelope))
+    }
+
     suspend fun adminChats(baseUrl: String, token: String, query: String = ""): JSONArray {
         val encoded = java.net.URLEncoder.encode(query, "UTF-8")
         return request(baseUrl, token, "GET", "/v1/admin/chats?q=$encoded").optJSONArray("chats") ?: JSONArray()
