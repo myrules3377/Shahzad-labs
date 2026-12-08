@@ -12,7 +12,7 @@ Production isolation: `main`, Worker `restless-star-1b06`, and D1 `sp_dp` must r
 - Never merge to `main`, deploy Production, write Production D1, or use production/student accounts before final explicit GO.
 - Ask before proceeding if a material schema, security, retention, or edge-case ambiguity remains.
 - A phase is complete only when its stated gates have evidence. Static assertions and CI alone do not prove authenticated runtime E2E.
-- Do not expose any `ADVANCE CHAT` UI, option, label, route, or feature reference.
+- Do not expose the retired legacy chat-module label, option, route, or feature reference.
 - After each phase report tests, CI, edge cases, blockers, and exact evidence.
 
 ## Phase 3 — Authenticated Preview E2E
