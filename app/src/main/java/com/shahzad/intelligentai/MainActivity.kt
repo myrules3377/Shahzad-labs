@@ -2296,7 +2296,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Psychology, null, tint = Accent)
+                                        Icon(Icons.Default.Build, null, tint = Accent)
                                         Spacer(Modifier.width(6.dp))
                                         Text("TOOL " + tool.number, fontSize = 9.sp, color = Accent, fontWeight = FontWeight.Bold)
                                         if (chosen) Spacer(Modifier.weight(1f))
