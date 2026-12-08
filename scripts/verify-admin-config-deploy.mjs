@@ -102,9 +102,11 @@ assert.match(adminUi, /horizontalScroll\(rememberScrollState\(\)\)/, "provider c
 assert.match(adminUi, /\.put\("enabled", draftEnabled\)/, "provider save must preserve SQLite integer enabled state");
 const vaultSource = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/SecureVault.kt", import.meta.url), "utf8");
 assert.match(vaultSource, /shahzad-labs-phase2-preview\.myrules3377\.workers\.dev/);
-assert.match(vaultSource, /fun SecureVault\.backendBaseUrl\(\)/);
+assert.match(vaultSource, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW_BACKEND_URL/);
 const backendCard = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/RestrictedFeatureNotice.kt", import.meta.url), "utf8");
-assert.match(backendCard, /onEndpointSaved\(endpoint\)/);
-assert.match(backendCard, /Production Worker is locked in this Preview build/);
+assert.match(backendCard, /onEndpointSaved\(PREVIEW_BACKEND_URL\)/);
+assert.match(backendCard, /shahzad-labs-phase2-preview\.myrules3377\.workers\.dev/);
+assert.match(backendCard, /uri\.host\?\.equals\("shahzad-labs-phase2-preview/);
+assert.doesNotMatch(backendCard, /vault\.put\("hub_backend_url", endpoint\)/, "Admin tokens must never be sent to an arbitrary saved endpoint.");
 
 console.log("Admin config draft/save/deploy lifecycle, user activation, horizontal provider rows and Preview URL safety checks passed.");
