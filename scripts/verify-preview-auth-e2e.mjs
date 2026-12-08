@@ -27,6 +27,7 @@ const accounts = [];
 const usedIds = new Set();
 let loginRateLimit = "NOT_RUN";
 let governanceRuntime = "SKIPPED_DEFAULT_OFF";
+let featureProbe = { channels: "NOT_RUN", groups: "NOT_RUN" };
 let cleanupStatus = "NOT_RUN";
 const cleanupResults = [];
 let governanceAssertionsPassed = false;
@@ -97,6 +98,7 @@ try {
   const groupsProbe = await request("/v1/chats", "POST", {
     memberIds: ["1234567", "1234568"], name: "Preview feature probe"
   }, owner.token);
+  featureProbe = { channels: channelsProbe.status, groups: groupsProbe.status };
 
   if (channelsProbe.status === 403 && groupsProbe.status === 403) {
     governanceRuntime = "SKIPPED_FEATURES_CONFIRMED_OFF";
@@ -281,6 +283,7 @@ console.log(JSON.stringify({
   restrictedAuditAccess: "403_FORBIDDEN",
   loginRateLimit,
   governanceRuntime,
+  featureProbe,
   resourcesRemoved: cleanupResults[0] ? { groups: cleanupResults[0].groupsRemoved, channels: cleanupResults[0].channelsRemoved } : null,
   governanceCoverage: governanceRuntime === "RUNNING" ? [
     "two-or-four Leader roster",
