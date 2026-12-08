@@ -1441,8 +1441,10 @@ async function handle(req,env) {
     const membership=await db.prepare("SELECT role FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub).first();
     if(!membership) fail("Subscribe to this channel first.",403);
     if(action==="posts" && method==="GET") {
+      const visibility=await db.prepare("SELECT member_ids_visibility AS visibility FROM channel_settings WHERE channel_id=?").bind(channelId).first();
+      const showAuthorIds=channel.ownerId!==user.sub && visibility?.visibility==="SHOW";
       const rows=await db.prepare("SELECT post_id AS postId,author_id AS authorId,envelope_json AS envelopeJson,created_at AS createdAt FROM channel_posts WHERE channel_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(channelId).all();
-      return json({channel,posts:(rows.results || []).reverse().map(x=>({postId:x.postId,authorId:x.authorId,envelope:JSON.parse(x.envelopeJson),createdAt:x.createdAt}))});
+      return json({channel,posts:(rows.results || []).reverse().map(x=>({postId:x.postId,...(showAuthorIds?{authorId:x.authorId}:{}),envelope:JSON.parse(x.envelopeJson),createdAt:x.createdAt}))});
     }
     if(action==="posts" && method==="POST") {
       if(!["OWNER","ADMIN"].includes(membership.role)) fail("Only channel owners and admins can publish.",403);
