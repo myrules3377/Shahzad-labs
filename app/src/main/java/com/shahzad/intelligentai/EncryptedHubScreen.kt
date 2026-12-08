@@ -1194,7 +1194,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             kotlinx.coroutines.delay(12000)
             val chat = selectedChat ?: continue
             if (!busy && baseUrl.isNotBlank() && token.isNotBlank()) {
-                val retryable = loadHubPending(vault, userId, chat.id).filter { it.status == "Pending" || it.status == "Failed" }
+                val retryable = loadHubPending(vault, userId, chat.id).filter { it.status == "Pending" }
                 for (row in retryable) {
                     // Detach each retry from LaunchedEffect so navigating away cannot cancel the request.
                     HubBackgroundScope.scope.launch {
