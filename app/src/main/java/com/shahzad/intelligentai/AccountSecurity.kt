@@ -29,6 +29,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -489,11 +491,11 @@ fun AuthGatewayScreen(
                                         if (serverUrl.isNotBlank()) {
                                             if (registerMode) {
                                                 if (hasLocalAccount) LocalAuthStore.login(vault, userId, password.toCharArray())
-                                                val publicKey = MessageCrypto.ensureKeyPair(vault, userId)
+                                                val publicKey = withContext(Dispatchers.Default) { MessageCrypto.ensureKeyPair(vault, userId) }
                                                 val displayName = userName.ifBlank {
                                                     vault.get("account_" + userId + "_name").orEmpty().ifBlank { "User" }
                                                 }
-                                                val backup = MessageCrypto.createPasswordEncryptedBackup(vault, userId, password.toCharArray())
+                                                val backup = withContext(Dispatchers.Default) { MessageCrypto.createPasswordEncryptedBackup(vault, userId, password.toCharArray()) }
                                                 centralToken = HubApi.register(serverUrl, userId, displayName, password, publicKey, gender, registrationPolicyVersion, backup)
                                                 if (!hasLocalAccount) LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri, gender)
                                             } else {
