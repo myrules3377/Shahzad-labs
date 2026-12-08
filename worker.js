@@ -400,17 +400,6 @@ async function handle(req,env) {
     const row=await db.prepare("SELECT 1 AS ok").first();
     return json({ok:!!row,service:"Shahzad Prime hub",database:"D1",time:new Date().toISOString()});
   }
-  if(path==="/v1/security/audit/membership-leaves" && method==="POST") {
-    const supplied=req.headers.get("X-Security-Audit-Token") || "";
-    const expected=String(env.SECURITY_AUDIT_TOKEN || "");
-    if(expected.length<32 || !safeEqual(supplied,expected)) fail("Restricted security audit access is not authorized.",403);
-    const b=await bodyJson(req);
-    const scope=String(b.scope || ""), resourceId=String(b.resourceId || ""), purpose=String(b.purpose || ""), requestId=String(b.requestId || "");
-    if(!["CHANNEL","GROUP"].includes(scope) || !/^[A-Za-z0-9_-]{8,100}$/.test(resourceId) || !["abuse_investigation","membership_dispute","security_incident"].includes(purpose) || !/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) fail("A valid scope, resource, approved purpose and request ID are required.",400);
-    const rows=await db.prepare("SELECT user_ref AS userId,event_type AS eventType,occurred_at AS occurredAt,expires_at AS expiresAt FROM membership_leave_audit WHERE scope=? AND resource_id=? AND expires_at>CURRENT_TIMESTAMP ORDER BY occurred_at DESC LIMIT 100").bind(scope,resourceId).all();
-    await db.prepare("INSERT INTO security_audit_access(access_id,actor_id,purpose,resource_scope,resource_id,request_id) VALUES(?,?,?,?,?,?)").bind(randomId(),"security-service",purpose,scope,resourceId,requestId).run();
-    return json({records:rows.results || [],count:(rows.results || []).length,accessLogged:true});
-  }
   if(path==="/v1/admin/setup/status" && method==="GET") {
     const email=await setting(db,"admin_email");
     const configured=!!email || !!(await setting(db,"admin_code_hash"));
@@ -516,6 +505,16 @@ async function handle(req,env) {
   const noAuthRoutes=["/v1/admin/drive/connect"];
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
+  if(path==="/v1/security/audit/membership-leaves" && method==="POST") {
+    if(user.role!=="ADMIN" || user.sub!=="admin") fail("Restricted security audit access requires the system Admin role.",403);
+    const b=await bodyJson(req);
+    const scope=String(b.scope || ""), resourceId=String(b.resourceId || ""), purpose=String(b.purpose || ""), requestId=String(b.requestId || "");
+    if(!["CHANNEL","GROUP"].includes(scope) || !/^[A-Za-z0-9_-]{8,100}$/.test(resourceId) || !["abuse_investigation","membership_dispute","security_incident"].includes(purpose) || !/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) fail("A valid scope, resource, approved purpose and request ID are required.",400);
+    const rows=await db.prepare("SELECT user_ref AS userId,event_type AS eventType,occurred_at AS occurredAt,expires_at AS expiresAt FROM membership_leave_audit WHERE scope=? AND resource_id=? AND expires_at>CURRENT_TIMESTAMP ORDER BY occurred_at DESC LIMIT 100").bind(scope,resourceId).all();
+    await db.prepare("INSERT INTO security_audit_access(access_id,actor_id,purpose,resource_scope,resource_id,request_id) VALUES(?,?,?,?,?,?)").bind(randomId(),user.sub,purpose,scope,resourceId,requestId).run();
+    await audit(db,user.sub,"restricted_security_audit_access",resourceId,"Accessed minimal 90-day membership leave audit records for "+purpose,"security-audit");
+    return json({records:rows.results || [],count:(rows.results || []).length,accessLogged:true});
+  }
   if(path==="/v1/preview/e2e/cleanup" && method==="POST") {
     if(env.PREVIEW_E2E_CLEANUP_ENABLED!=="true") fail("Preview E2E cleanup is disabled.",404);
     const b=await bodyJson(req), targetId=String(b.userId || "");
