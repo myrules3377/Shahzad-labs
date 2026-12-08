@@ -50,3 +50,7 @@ console.log("Fail-closed feature defaults, restricted security audit route, and 
 assert.match(worker, /\/v1\/preview\/e2e\/cleanup/);
 assert.match(worker, /PREVIEW_E2E_CLEANUP_ENABLED/);
 assert.match(worker, /Preview Disposable E2E/);
+assert.match(worker, /DELETE FROM group_photos WHERE chat_id=\?/);
+assert.match(worker, /DELETE FROM channels WHERE channel_id=\? AND owner_id=\?/);
+assert.match(worker, /DELETE FROM membership_leave_audit WHERE user_ref=\?/);
+assert.match(worker, /DELETE FROM chat_sync_jobs WHERE user_id=\?/);
