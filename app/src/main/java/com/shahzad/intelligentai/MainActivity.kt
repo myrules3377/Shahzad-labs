@@ -533,6 +533,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
     var routedSection by remember { mutableStateOf("") }
     var privacyPending by remember { mutableStateOf("") }
+    var showAppBuilderIntake by remember { mutableStateOf(false) }
+    var appBuilderOriginalRequest by remember { mutableStateOf("") }
+    var appBuilderPurpose by remember { mutableStateOf("") }
+    var appBuilderPlatform by remember { mutableStateOf("Android") }
+    var appBuilderFeatures by remember { mutableStateOf("") }
+    var appBuilderConfirmChecked by remember { mutableStateOf(false) }
     var privacyConfirmed by remember { mutableStateOf("") }
     var grammarSuggestion by remember { mutableStateOf<GrammarSuggestion?>(null) }
     var approvedGrammarText by remember { mutableStateOf("") }
@@ -983,7 +989,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     } else {
                                         JSONObject().put("status", "NOT_READY")
                                     }
-                                    reply = AppBuilderIntent.responseForStatus(capability.optString("status", "ERROR"))
+                                    val capabilityStatus = capability.optString("status", "ERROR")
+                                    if (capabilityStatus == "INACTIVE" || capabilityStatus == "ERROR") {
+                                        reply = AppBuilderIntent.responseForStatus(capabilityStatus)
+                                    } else {
+                                        appBuilderOriginalRequest = submittedPrompt
+                                        appBuilderPurpose = ""
+                                        appBuilderPlatform = "Android"
+                                        appBuilderFeatures = ""
+                                        appBuilderConfirmChecked = false
+                                        showAppBuilderIntake = true
+                                        reply = ""
+                                    }
                                 } catch (_: Exception) {
                                     reply = AppBuilderIntent.responseForStatus("ERROR")
                                 } finally {
@@ -1127,6 +1144,67 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Spacer(Modifier.width(8.dp))
                     Text("Send message")
                 }
+            }
+            if (showAppBuilderIntake) {
+                AlertDialog(
+                    onDismissRequest = { showAppBuilderIntake = false },
+                    title = { Text("App Builder — Requirements & Approval") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Original request: " + appBuilderOriginalRequest.take(240))
+                            Text("Pehle requirements complete karein. Neeche plan approve karna sirf aapki approval record karega; abhi koi GitHub write, commit, APK build ya deployment connected nahi.")
+                            OutlinedTextField(
+                                value = appBuilderPurpose,
+                                onValueChange = { appBuilderPurpose = it },
+                                label = { Text("App ka maqsad (kam az kam 10 characters)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 2
+                            )
+                            OutlinedTextField(
+                                value = appBuilderPlatform,
+                                onValueChange = { appBuilderPlatform = it },
+                                label = { Text("Target platform (Android / Web / iOS)") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = appBuilderFeatures,
+                                onValueChange = { appBuilderFeatures = it },
+                                label = { Text("Zaroori features (kam az kam 5 characters)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 2
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = appBuilderConfirmChecked,
+                                    onCheckedChange = { appBuilderConfirmChecked = it }
+                                )
+                                Text("Main ne requirements aur proposed plan review kar liya hai.")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            enabled = appBuilderConfirmChecked && AppBuilderIntent.requirementsComplete(
+                                appBuilderPurpose, appBuilderPlatform, appBuilderFeatures
+                            ),
+                            onClick = {
+                                val receipt = AppBuilderIntent.approvedPlanJson(
+                                    appBuilderOriginalRequest, appBuilderPurpose,
+                                    appBuilderPlatform, appBuilderFeatures
+                                )
+                                vault.put("app_builder_approved_plan_$userId", receipt.toString())
+                                showAppBuilderIntake = false
+                                reply = "Aapka App Builder plan explicitly approve ho gaya aur device par approval receipt save ho gayi. Lekin build connector abhi configured nahi; is liye koi GitHub write, commit, APK build ya deployment execute nahi hua."
+                                busy = false
+                            }
+                        ) { Text("Confirm plan (no build action)") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showAppBuilderIntake = false; appBuilderConfirmChecked = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
             }
             if (privacyPending.isNotBlank()) {
                 AlertDialog(
