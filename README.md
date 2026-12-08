@@ -1,6 +1,6 @@
-# Shahzad Prime
+# Shahzad premium
 
-**Shahzad Prime** is an Android AI and communication client backed by Cloudflare Workers and Cloudflare D1.
+**Shahzad premium** is an Android AI and communication client backed by Cloudflare Workers and Cloudflare D1.
 
 ## Backend architecture
 
