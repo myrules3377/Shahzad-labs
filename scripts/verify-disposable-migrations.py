@@ -137,6 +137,7 @@ for migration in (
 db.execute("INSERT INTO group_photos(chat_id,mime_type,image_data,updated_by) VALUES ('group-a','image/png','iVBORw0KGgo=','1234567')")
 db.execute("INSERT INTO admin_chat_replies(reply_id,chat_id,admin_id,envelope_json,message_type) VALUES (?,?,?,?,?)", ("reply-1", "group-a", "admin", '{"ciphertext":"encrypted"}', "text"))
 assert db.execute("SELECT admin_id FROM admin_chat_replies WHERE reply_id='reply-1'").fetchone() == ("admin",)
+assert "expires_at" in {row[1] for row in db.execute("PRAGMA table_info(admin_chat_replies)")}
 
 assert db.execute("SELECT mime_type FROM group_photos WHERE chat_id='group-a'").fetchone() == ("image/png",)
 
