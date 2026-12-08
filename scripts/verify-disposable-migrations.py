@@ -88,6 +88,7 @@ except sqlite3.IntegrityError:
 
 db.execute("INSERT INTO channel_settings(channel_id) VALUES ('channel-a')")
 assert db.execute("SELECT member_ids_visibility FROM channel_settings WHERE channel_id='channel-a'").fetchone() == ("HIDDEN",)
+assert "description" in {row[1] for row in db.execute("PRAGMA table_info(chat_metadata)") }
 db.execute("INSERT INTO group_admins(chat_id,user_id,appointed_by) VALUES ('group-a','1234567','1234567')")
 assert db.execute("SELECT COUNT(*) FROM group_admins WHERE chat_id='group-a'").fetchone()[0] == 1
 
