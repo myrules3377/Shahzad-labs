@@ -177,6 +177,12 @@ function googleConfig(env) {
   const clientSecret=String(env.GOOGLE_CLIENT_SECRET || env.GOOGLE_CLIENT_secret || "").trim();
   const redirect=String(env.GOOGLE_REDIRECT_URI || "https://shahzad-labs-phase2-preview.myrules3377.workers.dev/v1/drive/oauth/callback").trim();
   if(!clientId || !clientSecret || !redirect) fail("Google Drive OAuth credentials are not configured.",503);
+  let redirectUrl;
+  try { redirectUrl=new URL(redirect); } catch { fail("Preview Google Drive OAuth redirect URL is invalid.",503); }
+  if(redirectUrl.origin!=="https://shahzad-labs-phase2-preview.myrules3377.workers.dev" ||
+     redirectUrl.pathname!=="/v1/drive/oauth/callback" || redirectUrl.search || redirectUrl.hash) {
+    fail("Preview Google Drive OAuth must use the isolated Preview Worker callback URL. Update GOOGLE_REDIRECT_URI in Preview Worker settings.",503);
+  }
   return {clientId,clientSecret,redirect};
 }
 async function driveAccessToken(db,env) {
