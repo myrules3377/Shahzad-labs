@@ -1717,7 +1717,9 @@ async function handle(req,env) {
         if(!isGroupAdmin) fail("Only a Group Admin can remove group members.",403);
         const b=await bodyJson(req), targetId=String(b.userId||"");
         if(!validId(targetId)||targetId===user.sub) fail("Select a valid different group member.",400);
-        if(!(await isMember(db,groupIdFromRoute,targetId))) fail("Group member not found.",404);
+        if(!(await isMember(db,groupIdFromRoute,targetId))) {
+          return json({removed:false,alreadyRemoved:true,userId:targetId});
+        }
         const targetAdmin=!!(await db.prepare("SELECT 1 AS yes FROM group_admins WHERE chat_id=? AND user_id=?").bind(groupIdFromRoute,targetId).first());
         if(targetAdmin) {
           const count=await db.prepare("SELECT COUNT(*) AS total FROM group_admins WHERE chat_id=?").bind(groupIdFromRoute).first();
@@ -1730,7 +1732,7 @@ async function handle(req,env) {
         ]);
         await audit(db,user.sub,"group_member_removed",targetId,"Removed group member; minimal 90-day leave audit created","group-governance");
         await emit(db,[targetId],{type:"group_removed",chatId:groupIdFromRoute,removedBy:user.sub});
-        return json({removed:true,userId:targetId});
+        return json({removed:true,alreadyRemoved:false,userId:targetId});
       }
       if(action==="photo" && method==="GET") {
         const photo=await db.prepare("SELECT mime_type AS mimeType,image_data AS imageData,updated_at AS updatedAt FROM group_photos WHERE chat_id=?").bind(groupIdFromRoute).first();
