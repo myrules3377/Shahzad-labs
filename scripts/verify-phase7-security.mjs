@@ -31,3 +31,14 @@ assert.match(policyUi, /HubApi\.rejectPublicPolicy/);
 assert.match(adminUi, /Delete Published Policy/);
 assert.match(adminUi, /HubApi\.deleteAdminPolicy/);
 console.log("Phase 7 security, policy consent/rejection, Admin authorization, audit, and purge source checks passed.");
+
+assert.match(worker, /chat_messages:false/);
+assert.match(worker, /chat_groups:false/);
+assert.match(worker, /channels:false/);
+assert.match(worker, /activeTools\[String\(i\)\]=stored===null \? false/);
+assert.match(worker, /SECURITY_AUDIT_TOKEN/);
+assert.match(worker, /security_audit_access/);
+assert.match(worker, /Too many requests/);
+assert.match(worker, /register:/);
+assert.match(worker, /login:/);
+console.log("Fail-closed feature defaults, restricted security audit route, and rate-limit contracts passed.");
