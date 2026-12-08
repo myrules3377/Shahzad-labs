@@ -238,6 +238,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         }
     }
     var config by remember { mutableStateOf(JSONObject()) }
+    var configDraftDirty by remember { mutableStateOf(false) }
+    var hasUndeployedChanges by remember { mutableStateOf(false) }
+    var configNotice by remember { mutableStateOf("") }
     var users by remember { mutableStateOf(JSONArray()) }
     var analytics by remember { mutableStateOf(JSONObject()) }
     var selectedUser by remember { mutableStateOf("") }
@@ -315,13 +318,23 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         scope.launch {
             loading = true
             try {
-                config = HubApi.adminConfig(baseUrl, token)
+                val loadedConfig = HubApi.adminConfig(baseUrl, token)
+                config = loadedConfig
+                hasUndeployedChanges = loadedConfig.optBoolean("hasUndeployedChanges", false)
+                configDraftDirty = false
                 runCatching { HubApi.adminSelfAwarenessPolicy(baseUrl, token) }
                     .onSuccess { response ->
                         val policy = response.optJSONObject("policy") ?: JSONObject()
                         val fields = policy.optJSONArray("allowedFields") ?: JSONArray()
                         selfAwarenessAllowedFields = (0 until fields.length()).map { fields.optString(it) }.toSet()
-                        selfAwarenessPolicyNotice = if (response.optBoolean("enabled", false)) "Master switch: ON • policy active" else "Master switch: OFF • user summaries hidden"
+                        val activeEnabled = response.optBoolean("enabled", false)
+                        val draftEnabled = response.optBoolean("draftEnabled", activeEnabled)
+                        selfAwarenessPolicyNotice = when {
+                            draftEnabled && !activeEnabled -> "Draft ON • Save and Deploy required"
+                            !draftEnabled && activeEnabled -> "Draft OFF • Deploy required to disable"
+                            activeEnabled -> "Master switch: ON • policy active"
+                            else -> "Master switch: OFF • user summaries hidden"
+                        }
                     }
                     .onFailure { selfAwarenessPolicyNotice = "Policy load failed: " + (it.message ?: "unknown error") }
                 users = HubApi.adminUsers(baseUrl, token)
@@ -419,21 +432,76 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     }
 
     fun save(changes: JSONObject) {
-        scope.launch {
-            saving = true
-            try {
-                HubApi.updateAdminConfig(baseUrl, token, changes)
-                config = HubApi.adminConfig(baseUrl, token)
-                notice = "D1 settings saved."
-                error = ""
-            } catch (e: Exception) {
-                error = e.message ?: "D1 setting save nahi hui."
-            } finally { saving = false }
+        val updated = JSONObject(config.toString())
+        if (changes.has("toolsMasterEnabled")) updated.put("toolsMasterEnabled", changes.optBoolean("toolsMasterEnabled"))
+        changes.optJSONObject("features")?.let { patch ->
+            val merged = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
+            val keys = patch.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (patch.opt(key) is Boolean) merged.put(key, patch.optBoolean(key))
+            }
+            updated.put("features", merged)
         }
+        changes.optJSONObject("tools")?.let { patch ->
+            val merged = JSONObject(updated.optJSONObject("tools")?.toString() ?: "{}")
+            val keys = patch.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (patch.opt(key) is Boolean) merged.put(key, patch.optBoolean(key))
+            }
+            updated.put("tools", merged)
+        }
+        config = updated
+        configDraftDirty = true
+        configNotice = "Unsaved changes • press Save before Deploy."
+        error = ""
     }
 
     val features = config.optJSONObject("features") ?: JSONObject()
     val tools = config.optJSONObject("tools") ?: JSONObject()
+    fun saveConfigDraft() {
+        scope.launch {
+            saving = true
+            try {
+                val payload = JSONObject()
+                    .put("toolsMasterEnabled", config.optBoolean("toolsMasterEnabled", false))
+                    .put("features", JSONObject(features.toString()))
+                    .put("tools", JSONObject(tools.toString()))
+                HubApi.updateAdminConfig(baseUrl, token, payload)
+                val updated = HubApi.adminConfig(baseUrl, token)
+                config = updated
+                hasUndeployedChanges = updated.optBoolean("hasUndeployedChanges", false)
+                configDraftDirty = false
+                configNotice = if (hasUndeployedChanges) "Saved to Admin draft • Deploy to Users is still required."
+                    else "Saved • no pending deployment."
+                error = ""
+            } catch (e: Exception) {
+                error = e.message ?: "Admin draft save failed."
+            } finally { saving = false }
+        }
+    }
+    fun deployConfig() {
+        if (configDraftDirty) {
+            configNotice = "Pehle Save dabayein, phir Deploy karein."
+            return
+        }
+        scope.launch {
+            saving = true
+            try {
+                HubApi.deployAdminConfig(baseUrl, token)
+                val updated = HubApi.adminConfig(baseUrl, token)
+                config = updated
+                hasUndeployedChanges = updated.optBoolean("hasUndeployedChanges", false)
+                configDraftDirty = false
+                configNotice = if (hasUndeployedChanges) "Deployment incomplete • changes remain pending."
+                    else "Deployed successfully • settings are active for all users."
+                error = ""
+            } catch (e: Exception) {
+                error = e.message ?: "Deploy to Users failed."
+            } finally { saving = false }
+        }
+    }
     fun saveUiConfig() {
         scope.launch {
             saving = true
@@ -525,7 +593,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Text("ADMIN CONTROL CENTER", Modifier.onGloballyPositioned {
                 sectionOffsets["overview"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value
             }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("104 tools aur user features ki settings D1 app_settings mein sync hoti hain.",
+            Text("104 tools aur user features ke changes pehle draft mein Save hote hain; Deploy to Users ke baad hi active hote hain.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             Surface(
@@ -759,6 +827,33 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
             }
             HorizontalDivider()
+            Text(
+                when {
+                    configDraftDirty -> "Status: Unsaved changes"
+                    hasUndeployedChanges -> "Status: Saved draft • not deployed to users"
+                    else -> "Status: Deployed • active for all users"
+                },
+                fontSize = 10.sp,
+                color = if (configDraftDirty || hasUndeployedChanges) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+            )
+            if (configNotice.isNotBlank()) Text(configNotice, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !saving && !loading && configDraftDirty,
+                    onClick = { saveConfigDraft() },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (saving) "Saving…" else "Save") }
+                Button(
+                    enabled = !saving && !loading && !configDraftDirty && hasUndeployedChanges,
+                    onClick = { deployConfig() },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (configDraftDirty || hasUndeployedChanges) androidx.compose.ui.graphics.Color(0xFFD32F2F) else androidx.compose.ui.graphics.Color.White,
+                        contentColor = if (configDraftDirty || hasUndeployedChanges) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
+                    )
+                ) { Text(if (hasUndeployedChanges || configDraftDirty) "Deploy to Users" else "Deployed ✓") }
+            }
+            HorizontalDivider()
             Text("SELF-AWARENESS POLICY ENGINE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text("Sirf user ke khud likhe huay preferences. Private chats, listening history ya behavior ko scan/infer nahi kiya jata. Consent user ke control mein rahega; Admin policy consent ko bypass nahi kar sakti.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -790,7 +885,12 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 JSONArray(selfAwarenessOptions.map { it.first }.filter { it in selfAwarenessAllowedFields })
                             )
                         }.onSuccess { result ->
-                            selfAwarenessPolicyNotice = if (result.optBoolean("appliesImmediately")) "Policy saved • server enforcement applies immediately." else "Policy saved."
+                            val updated = HubApi.adminConfig(baseUrl, token)
+                            config = updated
+                            hasUndeployedChanges = updated.optBoolean("hasUndeployedChanges", false)
+                            configDraftDirty = false
+                            selfAwarenessPolicyNotice = if (result.optBoolean("requiresDeploy")) "Policy draft saved • Deploy to Users to activate master switch changes." else "Policy saved."
+                            configNotice = if (hasUndeployedChanges) "Saved draft • Deploy to Users is still required." else "Policy saved • no pending deployment."
                             error = ""
                         }.onFailure { error = it.message ?: "Self-awareness policy save nahi hui." }
                         saving = false
