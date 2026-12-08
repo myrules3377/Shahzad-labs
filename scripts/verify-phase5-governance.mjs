@@ -47,6 +47,7 @@ assert.match(worker, /Only the current Owner can transfer channel ownership/);
 assert.match(worker, /former Owner demoted to ordinary member/);
 
 assert.match(worker, /group-invites\/accept/);
+assert.match(worker, /INSERT OR IGNORE INTO chat_members\(chat_id,user_id\) SELECT chat_id,\? FROM group_invite_links/);
 assert.match(worker, /crypto\.subtle\.digest\("SHA-256",utf8\(token\)\)/);
 assert.match(worker, /datetime\('now','\+90 days'\)/);
 assert.match(worker, /channelLeaveMatch && method==="POST"/);
