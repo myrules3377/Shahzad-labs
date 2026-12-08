@@ -1405,6 +1405,78 @@ async function handle(req,env) {
     const rows=await db.prepare("SELECT cm.user_id AS userId,u.public_key AS publicKey,cm.role FROM channel_members cm JOIN users u ON u.user_id=cm.user_id WHERE cm.channel_id=? ORDER BY cm.joined_at").bind(channelId).all();
     return json({members:rows.results || [],memberCount:Number(count?.total||0),memberIdsHidden:false,visibility:"SHOW"});
   }
+  let channelLeadershipMatch=path.match(/^\/v1\/channels\/([^/]+)\/leadership$/);
+  let channelLeadersMatch=path.match(/^\/v1\/channels\/([^/]+)\/leaders$/);
+  let channelMiniLeadersMatch=path.match(/^\/v1\/channels\/([^/]+)\/mini-leaders$/);
+  let channelTransferMatch=path.match(/^\/v1\/channels\/([^/]+)\/transfer-ownership$/);
+  const governanceChannelId=channelLeadershipMatch||channelLeadersMatch||channelMiniLeadersMatch||channelTransferMatch
+    ? decodeURIComponent((channelLeadershipMatch||channelLeadersMatch||channelMiniLeadersMatch||channelTransferMatch)[1]) : "";
+  if(governanceChannelId) {
+    const channel=await db.prepare("SELECT owner_id AS ownerId FROM channels WHERE channel_id=?").bind(governanceChannelId).first();
+    if(!channel) fail("Channel not found.",404);
+    if(!(await db.prepare("SELECT 1 AS yes FROM channel_members WHERE channel_id=? AND user_id=?").bind(governanceChannelId,user.sub).first())) fail("Channel membership required.",403);
+    const owner=user.sub===channel.ownerId;
+    const currentLeadership=await db.prepare("SELECT leadership_role AS role,parent_leader_id AS parentLeaderId FROM channel_leadership WHERE channel_id=? AND user_id=? AND active=1").bind(governanceChannelId,user.sub).first();
+    if(channelLeadershipMatch && method==="GET") {
+      const rows=await db.prepare("SELECT u.display_name AS displayName,cl.leadership_role AS role,COALESCE(parent.display_name,'') AS parentLeaderName,(SELECT COUNT(*) FROM channel_leadership mini WHERE mini.channel_id=cl.channel_id AND mini.parent_leader_id=cl.user_id AND mini.leadership_role='MINI_LEADER' AND mini.active=1) AS miniLeaderCount FROM channel_leadership cl JOIN users u ON u.user_id=cl.user_id LEFT JOIN users parent ON parent.user_id=cl.parent_leader_id WHERE cl.channel_id=? AND cl.active=1 ORDER BY cl.leadership_role,u.display_name").bind(governanceChannelId).all();
+      return json({leadership:(rows.results||[]).map(x=>({displayName:x.displayName,role:x.role,parentLeaderName:x.parentLeaderName,miniLeaderCount:Number(x.miniLeaderCount||0)}))});
+    }
+    if(channelLeadersMatch && method==="PATCH") {
+      if(!owner) fail("Only the channel Owner can appoint or replace Leaders.",403);
+      const b=await bodyJson(req), ids=[...new Set((Array.isArray(b.leaderIds)?b.leaderIds:[]).map(String))];
+      if(![2,4].includes(ids.length)||ids.some(id=>!validId(id))||ids.includes(channel.ownerId)) fail("The saved Leader roster must contain exactly 2 or 4 distinct non-Owner members.",400);
+      const marks=ids.map(()=>"?").join(",");
+      const found=await db.prepare("SELECT user_id FROM channel_members WHERE channel_id=? AND user_id IN ("+marks+")").bind(governanceChannelId,...ids).all();
+      if((found.results||[]).length!==ids.length) fail("Every selected Leader must already be a channel member.",409);
+      const statements=[
+        db.prepare("UPDATE channel_leadership SET active=0,updated_at=CURRENT_TIMESTAMP WHERE channel_id=? AND leadership_role='MINI_LEADER' AND (parent_leader_id NOT IN ("+marks+") OR user_id IN ("+marks+"))").bind(governanceChannelId,...ids,...ids),
+        db.prepare("UPDATE channel_leadership SET active=0,updated_at=CURRENT_TIMESTAMP WHERE channel_id=? AND leadership_role='LEADER' AND user_id NOT IN ("+marks+")").bind(governanceChannelId,...ids),
+        ...ids.map(id=>db.prepare("INSERT INTO channel_leadership(channel_id,user_id,leadership_role,parent_leader_id,active,appointed_by) VALUES(?,?,'LEADER',NULL,1,?) ON CONFLICT(channel_id,user_id) DO UPDATE SET leadership_role='LEADER',parent_leader_id=NULL,active=1,appointed_by=excluded.appointed_by,updated_at=CURRENT_TIMESTAMP").bind(governanceChannelId,id,user.sub)),
+        ...ids.map(id=>db.prepare("DELETE FROM channel_leadership_selection_tokens WHERE channel_id=? AND target_user_id=?").bind(governanceChannelId,id))
+      ];
+      await db.batch(statements);
+      await audit(db,user.sub,"channel_leader_roster_updated",governanceChannelId,"Saved a valid two-or-four Leader roster","channel-governance");
+      return json({saved:true,leaderCount:ids.length,allowedCounts:[2,4]});
+    }
+    if(channelMiniLeadersMatch && method==="PATCH") {
+      const b=await bodyJson(req);
+      const parentId=owner?String(b.leaderId||""):user.sub;
+      if(!owner && currentLeadership?.role!=="LEADER") fail("Only a Leader can manage their own Mini Leaders.",403);
+      if(!validId(parentId)) fail("A valid Leader reference is required.",400);
+      const parent=await db.prepare("SELECT 1 AS yes FROM channel_leadership WHERE channel_id=? AND user_id=? AND leadership_role='LEADER' AND active=1").bind(governanceChannelId,parentId).first();
+      if(!parent) fail("Selected parent is not an active Leader in this channel.",409);
+      const ids=[...new Set((Array.isArray(b.userIds)?b.userIds:[]).map(String))];
+      if(ids.length>2||ids.some(id=>!validId(id)||id===channel.ownerId||id===parentId)) fail("A Leader may have at most two distinct Mini Leaders.",400);
+      if(ids.length) {
+        const marks=ids.map(()=>"?").join(",");
+        const found=await db.prepare("SELECT user_id FROM channel_members WHERE channel_id=? AND user_id IN ("+marks+")").bind(governanceChannelId,...ids).all();
+        if((found.results||[]).length!==ids.length) fail("Every Mini Leader must already be a channel member.",409);
+        const alreadyLeader=await db.prepare("SELECT COUNT(*) AS total FROM channel_leadership WHERE channel_id=? AND user_id IN ("+marks+") AND leadership_role='LEADER' AND active=1").bind(governanceChannelId,...ids).first();
+        if(Number(alreadyLeader?.total||0)>0) fail("An active Leader cannot also be a Mini Leader.",409);
+      }
+      const statements=[
+        db.prepare("UPDATE channel_leadership SET active=0,updated_at=CURRENT_TIMESTAMP WHERE channel_id=? AND leadership_role='MINI_LEADER' AND parent_leader_id=? AND user_id NOT IN ("+(ids.length?ids.map(()=>"?").join(","):"SELECT ''")+")").bind(governanceChannelId,parentId,...ids),
+        ...ids.map(id=>db.prepare("INSERT INTO channel_leadership(channel_id,user_id,leadership_role,parent_leader_id,active,appointed_by) VALUES(?,?,'MINI_LEADER',?,1,?) ON CONFLICT(channel_id,user_id) DO UPDATE SET leadership_role='MINI_LEADER',parent_leader_id=excluded.parent_leader_id,active=1,appointed_by=excluded.appointed_by,updated_at=CURRENT_TIMESTAMP").bind(governanceChannelId,id,parentId,user.sub))
+      ];
+      await db.batch(statements);
+      await audit(db,user.sub,"channel_mini_leaders_updated",governanceChannelId,"Updated Mini Leader assignments for one Leader","channel-governance");
+      return json({saved:true,miniLeaderCount:ids.length,maximum:2});
+    }
+    if(channelTransferMatch && method==="POST") {
+      if(!owner) fail("Only the current Owner can transfer channel ownership.",403);
+      const b=await bodyJson(req), newOwnerId=String(b.newOwnerId||"");
+      if(!validId(newOwnerId)||newOwnerId===user.sub) fail("Select a different valid channel member.",400);
+      if(!(await db.prepare("SELECT 1 AS yes FROM channel_members WHERE channel_id=? AND user_id=?").bind(governanceChannelId,newOwnerId).first())) fail("New Owner must already be a channel member.",409);
+      if(await db.prepare("SELECT 1 AS yes FROM channel_leadership WHERE channel_id=? AND user_id=? AND active=1").bind(governanceChannelId,newOwnerId).first()) fail("Remove the selected member from channel leadership before transferring ownership.",409);
+      await db.batch([
+        db.prepare("UPDATE channels SET owner_id=?,updated_at=CURRENT_TIMESTAMP WHERE channel_id=? AND owner_id=?").bind(newOwnerId,governanceChannelId,user.sub),
+        db.prepare("UPDATE channel_members SET role='SUBSCRIBER' WHERE channel_id=? AND user_id=?").bind(governanceChannelId,user.sub),
+        db.prepare("UPDATE channel_members SET role='OWNER' WHERE channel_id=? AND user_id=?").bind(governanceChannelId,newOwnerId)
+      ]);
+      await audit(db,user.sub,"channel_ownership_transferred",governanceChannelId,"Transferred ownership; former Owner demoted to ordinary member","channel-governance");
+      return json({transferred:true,formerOwnerRole:"Member",newOwnerRole:"Owner"});
+    }
+  }
   let channelVisibilityMatch=path.match(/^\/v1\/channels\/([^/]+)\/member-visibility$/);
   if(channelVisibilityMatch && method==="PATCH") {
     const channelId=decodeURIComponent(channelVisibilityMatch[1]);
