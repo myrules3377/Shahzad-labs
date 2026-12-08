@@ -37,6 +37,8 @@ jobs:
         run: node scripts/verify-phase5-governance.mjs
       - name: Audit retired chat label absence across source and resources
         run: node scripts/verify-no-legacy-chat-label.mjs
+      - name: Verify Phase 7 security, consent, rejection, audit and purge contracts
+        run: node scripts/verify-phase7-security.mjs
 
   build-android:
     runs-on: ubuntu-latest
