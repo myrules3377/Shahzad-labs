@@ -56,7 +56,7 @@ check("3/14 — every tool belongs to a defined section",
 check("4/14 — global Admin search and per-user chat view",
   admin.includes("Global search: VIP ID, name, chat ID or message text") &&
   admin.includes("selectedUserMessages") &&
-  admin.includes("fetchAdminReviewMessages(baseUrl, token, vault, id)"),
+  admin.includes("fetchAdminReviewMessages(baseUrl, adminAccessToken, vault, id)"),
   "Search and selected-user encrypted chat history wiring must exist.");
 
 check("5/14 — complete history pagination",
