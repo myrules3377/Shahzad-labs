@@ -150,6 +150,7 @@ private fun ShahzadApp(
     var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
+    var wallpaperOverride by remember(session?.userId) { mutableStateOf(vault.get("vip_wallpaper_user_override_${session?.userId}") == "true") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
     var chatSessionStartedAt by remember { mutableLongStateOf(0L) }
     var manualSectionId by remember { mutableStateOf<String?>(null) }
@@ -191,7 +192,7 @@ private fun ShahzadApp(
         }
         if (!notificationChatId.isNullOrBlank()) page = "Hub"
     }
-    LaunchedEffect(session?.userId, session?.accessToken, wallpapersEnabled) {
+    LaunchedEffect(session?.userId, session?.accessToken, wallpapersEnabled, wallpaperOverride) {
         if (decoyUnlocked) return@LaunchedEffect
         val active = session
         val token = active?.accessToken ?: vault.get("session_access_token")
@@ -222,8 +223,9 @@ private fun ShahzadApp(
                 vault.put(overrideKey, "true")
                 vault.get("vip_wallpaper_selected")?.takeIf { it.isNotBlank() }?.let { vault.put(selectedKey, it) }
                 vault.put("vip_wallpaper_user_override", "migrated")
+                wallpaperOverride = true
             }
-            if (vault.get(overrideKey) != "true" && wallpapersEnabled) {
+            if (vault.get(overrideKey) != "true" && !wallpaperOverride && wallpapersEnabled) {
                 // The app background is shared by every screen. Refresh the shared
                 // catalog periodically so newly uploaded Admin wallpapers enter the
                 // non-AI rotation automatically for every user without a personal override.
@@ -249,7 +251,7 @@ private fun ShahzadApp(
                             }
                         }
                     kotlinx.coroutines.delay(15L * 60L * 1000L)
-                    if (session?.userId != active.userId || vault.get(overrideKey) == "true") break
+                    if (session?.userId != active.userId || vault.get(overrideKey) == "true" || wallpaperOverride) break
                 }
             }
         }
@@ -365,12 +367,16 @@ private fun ShahzadApp(
                                     wallpaperId, wallpapersEnabled, isAdmin, vault,
                                     if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty()),
                                     personalOverride = vault.get("vip_wallpaper_user_override_${current.userId}") == "true",
-                                    onUseAdminDefault = { vault.put("vip_wallpaper_user_override_${current.userId}", "false") }
+                                    onUseAdminDefault = {
+                                        vault.put("vip_wallpaper_user_override_${current.userId}", "false")
+                                        wallpaperOverride = false
+                                    }
                                 ) { selected ->
                                     wallpaperId = selected
                                     vault.put("vip_wallpaper_selected", selected)
                                     vault.put("vip_wallpaper_selected_${current.userId}", selected)
                                     vault.put("vip_wallpaper_user_override_${current.userId}", "true")
+                                    wallpaperOverride = true
                                 }
                                 else -> PremiumHomeDashboard(
                                     onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
