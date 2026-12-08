@@ -1,7 +1,7 @@
 # Phase 2 implementation status — adaptive quota and provider router
 
 **Branch:** `feature/phase2-preview-gates`  
-**Deployment state:** isolated Preview Worker deployed and updated to adapter-cleanup commit `16adba0e20adf6c6975b444ef7fa7be2f677e631`; Phase 3 branch changes are being developed separately and have not yet been uploaded to the Preview Worker.  
+**Deployment state:** isolated Preview Worker now runs the Phase 3 runtime slice from commit `2dba48d301e10e71307373fcef82fce618eca345` (deployment `276a954e40854535ac9c81e06fbe01d5`). The adapter-cleanup baseline `16adba0e...` is included. Deployment used content-only upload; existing Preview bindings and secrets were read back after deployment.  
 **D1 state:** Preview D1 has migrations `0015` and `0016`; production D1 remains untouched.
 
 ## Implemented in this branch
@@ -77,8 +77,11 @@
 - **PASS — adapter security policy:** CI verifies the implemented Gemini, Groq, OpenAI-compatible and Cloudflare AI Gateway-compatible host policy, and rejects unsupported Anthropic-native and Cloudflare REST endpoints.
 - **PASS — nine-provider mocked route lifecycle:** provider registry CRUD, mocked connectivity, secret non-disclosure, blank-key update preservation, sanitized errors and failover simulation passed in CI. These are mocked provider calls, not proof of real vendor credentials.
 - **PASS — disposable SQLite migrations:** migrations 0015/0016 passed the disposable SQLite schema, constraints and cascade checks.
-- **PASS — Preview Worker content update:** the isolated Worker was updated using the content-only upload endpoint. Read-back confirmed its Preview D1 binding still points to `8bc41d68-1f64-44cb-924e-5d3c5eef1f49`, its `QuotaCoordinator` binding still points to `170a44b6ea9540b3a2fa3c05a9e8d1cb`, and its existing secret bindings remain present.
+- **PASS — Preview Worker content update:** the isolated Worker was updated using the content-only upload endpoint first to adapter-cleanup source and then to the Phase 3 runtime source. Latest deployment: `276a954e40854535ac9c81e06fbe01d5`. Read-back confirmed its Preview D1 binding still points to `8bc41d68-1f64-44cb-924e-5d3c5eef1f49`, its `QuotaCoordinator` binding still points to `170a44b6ea9540b3a2fa3c05a9e8d1cb`, and all four existing secret bindings remain present.
 - **MANUAL ADMIN VERIFICATION PENDING — authenticated Preview HTTP E2E:** no `PREVIEW_ADMIN_TOKEN` was added to GitHub Actions, so the deployed Worker’s authenticated Admin/provider route and quota/failover route have not yet been exercised end-to-end with a test account. This is a separate verification item; it does not invalidate the PASS results above.
 - **Production protection:** no change was made to `main`, production Worker `restless-star-1b06`, or production D1 `sp_dp`.
 
 Phase 2's isolated foundation/security/concurrency/mock-test gates have passed. Keep the final authenticated Preview HTTP E2E marked **Manual Admin Verification Pending**; do not claim that the live authenticated route has passed or that Phase 2 has no remaining verification items.
+
+- **PASS — fresh Phase 2 + Phase 3 CI:** run #21 passed the adapter policy, Phase 3 runtime tests, and deterministic quota reservation/concurrency regression. Android/Worker CI run #220 passed Worker syntax, quota/router tests, provider mocked lifecycle, Phase 3 runtime tests, disposable SQLite migrations, Android `assembleDebug`, and Android unit tests.
+- **PREVIEW PUBLIC SMOKE CHECK:** a new workflow step now checks the deployed Preview `/health` endpoint and confirms the App Builder and research routes require authentication. This public-only smoke check does not replace the still-pending authenticated Admin E2E.
