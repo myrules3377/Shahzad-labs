@@ -1188,14 +1188,30 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 appBuilderPurpose, appBuilderPlatform, appBuilderFeatures
                             ),
                             onClick = {
-                                val receipt = AppBuilderIntent.approvedPlanJson(
+                                val plan = AppBuilderIntent.approvedPlanJson(
                                     appBuilderOriginalRequest, appBuilderPurpose,
                                     appBuilderPlatform, appBuilderFeatures
                                 )
-                                vault.put("app_builder_approved_plan_$userId", receipt.toString())
-                                showAppBuilderIntake = false
-                                reply = "Aapka App Builder plan explicitly approve ho gaya aur device par approval receipt save ho gayi. Lekin build connector abhi configured nahi; is liye koi GitHub write, commit, APK build ya deployment execute nahi hua."
-                                busy = false
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        if (serverUrl.isBlank() || chatAccessToken.isNullOrBlank()) {
+                                            throw IllegalStateException("App Builder confirmation ke liye authenticated account session zaroori hai.")
+                                        }
+                                        val receipt = HubApi.confirmAppBuilderPlan(serverUrl, chatAccessToken, plan)
+                                        if (!receipt.optBoolean("confirmed") || receipt.optBoolean("executionStarted")) {
+                                            throw IllegalStateException("Server ne safe plan approval confirm nahi ki.")
+                                        }
+                                        plan.put("approvalId", receipt.optString("approvalId"))
+                                        vault.put("app_builder_approved_plan_$userId", plan.toString())
+                                        showAppBuilderIntake = false
+                                        reply = "Aapka App Builder plan explicitly approve ho gaya aur server audit mein record ho gaya. Build connector abhi configured nahi; koi GitHub write, commit, APK build ya deployment execute nahi hua."
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "App Builder approval record nahi ho saka."
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
                             }
                         ) { Text("Confirm plan (no build action)") }
                     },
