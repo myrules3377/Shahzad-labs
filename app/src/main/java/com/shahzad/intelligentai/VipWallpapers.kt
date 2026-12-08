@@ -84,12 +84,22 @@ val vipWallpapers = listOf(
 )
 
 object GlobalWallpaperRotation {
-    fun chooseCandidate(candidates: List<String>, recent: List<String>, seed: Long): String? {
+    fun chooseCandidate(
+        candidates: List<String>,
+        recent: List<String>,
+        seed: Long,
+        preferredId: String? = null,
+        preferredPercent: Int = 70
+    ): String? {
         val unique = candidates.filter { it.isNotBlank() }.distinct()
         if (unique.isEmpty()) return null
-        val fresh = unique.filterNot { it in recent.takeLast(3) }
-        val pool = if (fresh.isNotEmpty()) fresh else unique
-        return pool[kotlin.random.Random(seed).nextInt(pool.size)]
+        val random = kotlin.random.Random(seed)
+        if (preferredId != null && preferredId in unique &&
+            random.nextInt(100) < preferredPercent.coerceIn(0, 100)) return preferredId
+        val fresh = unique.filterNot { it in recent.takeLast(3) && it != preferredId }
+        val alternatives = fresh.filterNot { it == preferredId }
+        val pool = alternatives.ifEmpty { unique.filterNot { it == preferredId }.ifEmpty { unique } }
+        return pool[random.nextInt(pool.size)]
     }
 }
 
