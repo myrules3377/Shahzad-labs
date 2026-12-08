@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feature/phase2-preview-gates
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,7 @@ permissions:
 
 jobs:
   signed-release:
-    if: github.ref == 'refs/heads/feature/phase2-preview-gates'
+    if: github.ref == 'refs/heads/feature/phase2-preview-gates' || (github.event_name == 'pull_request' && github.head_ref == 'feature/phase2-preview-gates')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
