@@ -799,14 +799,8 @@ async function handle(req,env) {
       const raw=await req.text();
       if(utf8(raw).length>MAX_AI_ATTACHMENT_BODY) fail("AI attachment request is too large.",413);
       try { b=JSON.parse(raw); } catch { fail("Invalid AI attachment request.",400); }
-      try { attachment=validateAiAttachment(b.mimeType,b.data,MAX_AI_ATTACHMENT); }
-      catch(error) {
-        const code=String(error?.message || "");
-        if(code==="AI_ATTACHMENT_MIME_UNSUPPORTED") fail("Supported AI attachments are JPEG, PNG, WebP, GIF or PDF.",415);
-        if(code==="AI_ATTACHMENT_TOO_LARGE") fail("AI attachment must be between 1 byte and 15 MB.",413);
-        fail("AI attachment data or file signature is invalid.",400);
-      }
     } else { b=await bodyJson(req); }
+    if(!b || typeof b!=="object" || Array.isArray(b)) fail("Invalid AI request body.",400);
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
     const requestedTool=Number(b.toolNumber || 0);
@@ -816,6 +810,16 @@ async function handle(req,env) {
       if(!Number.isInteger(requestedTool) || requestedTool<1 || requestedTool>104) fail("A valid enabled tool number is required for this AI route.",400);
       if(path==="/v1/ai/summarize" && ![3,43,79,91].includes(requestedTool)) fail("This tool is not authorized for the summarize endpoint.",400);
       await requireToolEnabled(requestedTool);
+    }
+    // Check tool permission before decoding or validating a potentially large attachment.
+    if(path==="/v1/ai/attachment") {
+      try { attachment=validateAiAttachment(b.mimeType,b.data,MAX_AI_ATTACHMENT); }
+      catch(error) {
+        const code=String(error?.message || "");
+        if(code==="AI_ATTACHMENT_MIME_UNSUPPORTED") fail("Supported AI attachments are JPEG, PNG, WebP, GIF or PDF.",415);
+        if(code==="AI_ATTACHMENT_TOO_LARGE") fail("AI attachment must be between 1 byte and 15 MB.",413);
+        fail("AI attachment data or file signature is invalid.",400);
+      }
     }
     if(env.ADAPTIVE_QUOTA_ENABLED==="true") return await adaptiveAiRequest(db,env,user,prompt,quotaCategoryFor(path,b),attachment);
     if(attachment) fail("Quota-routed attachment AI is not enabled yet.",503);
