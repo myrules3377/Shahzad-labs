@@ -101,6 +101,8 @@ try {
     "Admin must not see profile before explicit consent.");
   results.push("consent-hidden profile verified for user and Admin");
 
+  // Mark cleanup before the write: even a lost/invalid response may follow a successful server-side save.
+  testProfileMayExist = true;
   const consented = await request("/v1/self-awareness", {
     token: userToken,
     method: "PUT",
@@ -108,7 +110,6 @@ try {
   });
   expectStatus(consented, 200, "User explicitly consents and saves policy-allowed synthetic fields");
   expect(consented.data.saved === true, "User profile save did not confirm saved=true.");
-  testProfileMayExist = true;
 
   const userView = await request("/v1/self-awareness", { token: userToken });
   const adminView = await request(adminProfilePath, { token: adminToken });
@@ -125,14 +126,14 @@ try {
 
   const reducedFields = originalPolicy.allowedFields.filter((field) => field !== purgeField);
   expect(reducedFields.length > 0, "Cannot run purge test without retaining at least one allowed field.");
+  // Restore in finally even if the request times out after the server applies the change.
+  policyMayNeedRestore = true;
   const policyUpdate = await request("/v1/admin/self-awareness/policy", {
     token: adminToken,
     method: "PATCH",
     body: { enabled: originalEnabled, allowedFields: reducedFields }
   });
   expectStatus(policyUpdate, 200, "Temporarily remove " + purgeField + " from Preview policy");
-  // Set this immediately after successful PATCH, before any response-shape assertion.
-  policyMayNeedRestore = true;
   expect(policyUpdate.data.appliesImmediately === true, "Policy update must confirm appliesImmediately=true.");
 
   const afterPurgeUser = await request("/v1/self-awareness", { token: userToken });
