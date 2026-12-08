@@ -6,9 +6,9 @@ import worker from "../worker.js";
 const secret = "preview-admin-config-test-secret-32-bytes";
 const now = Math.floor(Date.now() / 1000);
 const b64u = value => Buffer.from(value).toString("base64url");
-function makeToken(role, sub) {
+function makeToken(role, sub, expiresAt = now + 3600) {
   const header = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const payload = b64u(JSON.stringify({ sub, role, name: "Synthetic test", iss: "shahzad-premium", iat: now, exp: now + 3600 }));
+  const payload = b64u(JSON.stringify({ sub, role, name: "Synthetic test", iss: "shahzad-premium", iat: now, exp: expiresAt }));
   const input = header + "." + payload;
   return input + "." + createHmac("sha256", secret).update(input).digest("base64url");
 }
@@ -126,6 +126,31 @@ assert.match(missingIndividual.data.error, /disabled by Admin/i);
 const directBypass = await request("/v1/ai/tool", "POST", { prompt: "test", toolNumber: 6 }, userToken);
 assert.equal(directBypass.status, 403, "direct AI execution must enforce the same per-tool Admin permission.");
 assert.match(directBypass.data.error, /disabled by Admin/i);
+
+// Exercise the real Worker policy draft/save/publish routes with an authenticated Admin fixture.
+const expiredAdminToken = makeToken("ADMIN", "admin", now - 1);
+const expiredPolicyRead = await request("/v1/admin/policy", "GET", undefined, expiredAdminToken);
+assert.equal(expiredPolicyRead.status, 401, "expired Admin sessions must be rejected clearly by the Worker");
+const policyPages = Array.from({ length: 16 }, (_, index) => ({
+  id: "policy-test-" + (index + 1),
+  title: "Policy test page " + (index + 1),
+  content: "Verified policy fixture content " + (index + 1)
+}));
+const policyDraftSave = await request("/v1/admin/policy", "PATCH", { pages: policyPages });
+assert.equal(policyDraftSave.status, 200, "Admin must be able to save a complete policy draft");
+assert.equal(policyDraftSave.data.saved, true);
+assert.equal(policyDraftSave.data.draft.pages.length, 16);
+const policyDraftRead = await request("/v1/admin/policy");
+assert.equal(policyDraftRead.status, 200);
+assert.equal(policyDraftRead.data.draft.pages.length, 16, "saved policy draft must survive a separate read");
+const policyPublish = await request("/v1/admin/policy/publish", "POST", {});
+assert.equal(policyPublish.status, 200, "Admin must be able to publish the saved policy draft");
+assert.equal(policyPublish.data.published, true);
+assert.equal(policyPublish.data.policy.version, 2, "publishing must increment the policy version");
+assert.equal(policyPublish.data.policy.pages.length, 16);
+const publishedPolicyRead = await request("/v1/policy", "GET", undefined, userToken);
+assert.equal(publishedPolicyRead.status, 200);
+assert.equal(publishedPolicyRead.data.version, 2, "users must receive the newly published policy version");
 
 const adminUi = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8");
 assert.match(adminUi, /saveConfigDraft\(\)/, "Admin UI must expose an explicit Save action");
