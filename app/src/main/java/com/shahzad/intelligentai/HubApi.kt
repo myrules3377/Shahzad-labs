@@ -534,7 +534,7 @@ object HubApi {
             JSONObject().put("consent", true).put("fields", fields))
 
     suspend fun revokeSelfAwareness(baseUrl: String, token: String): JSONObject =
-        request(baseUrl, token, "DELETE", "/v1/self-awareness", JSONObject())
+        request(baseUrl, token, "DELETE", "/v1/self-awareness")
 
     suspend fun adminSelfAwarenessPolicy(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/self-awareness/policy")
