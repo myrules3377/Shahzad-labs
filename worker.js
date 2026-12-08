@@ -1134,7 +1134,7 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_messages_listed",null,"Admin fetched encrypted message envelopes for local decryption","admin-content-access");
     return json({messages,access:"Encrypted envelopes only; plaintext decryption occurs locally on the Admin device."});
   }
-  const adminReplyMatch=path.match(/^\\/v1\\/admin\\/chats\\/([^/]+)\\/messages$/);
+  const adminReplyMatch=path.match(/^\/v1\/admin\/chats\/([^/]+)\/messages$/);
   if(adminReplyMatch && method==="POST") {
     adminOnly();
     if((await setting(db,"feature_enabled_chat_messages"))!=="true") fail("Chat Messages feature is disabled by Admin.",403);
