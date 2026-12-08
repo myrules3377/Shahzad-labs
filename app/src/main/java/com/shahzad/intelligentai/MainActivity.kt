@@ -570,6 +570,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
+    var showResearchSources by remember { mutableStateOf(false) }
     var videoUrl by remember { mutableStateOf("") }
     var contentName by remember { mutableStateOf("") }
     var contentMime by remember { mutableStateOf("") }
@@ -859,6 +861,43 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             }
         }
 
+        if (busy && visibleResearchSources.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showResearchSources = !showResearchSources },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Language, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (showResearchSources) "Hide sources" else "Sources (${visibleResearchSources.size})")
+                    }
+                    if (showResearchSources) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                visibleResearchSources.forEachIndexed { index, source ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("${index + 1}. ${source.title}",
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        // Plain text by design: source references must never launch a browser.
+                                        Text(source.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (reply.isNotBlank() || error.isNotBlank()) {
             item {
                 Surface(
@@ -983,6 +1022,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         busy = true
                         error = ""
                         reply = ""
+                        visibleResearchSources = emptyList()
+                        showResearchSources = false
                         routedTool = null
                         routedSection = ""
                         praise = if ((0..2).random() == 0) listOf("Aapka sawal achha hai.", "Aap ne achha point notice kiya.", "Achhi soch — isay step by step samajhte hain.").random() else ""
@@ -1074,6 +1115,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         scope.launch {
                                             try {
                                                 val research = researchDeferred.await()
+                                                visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 val polished = GeminiClient.ask(
                                                     localKey,
@@ -1102,6 +1144,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         scope.launch {
                                             try {
                                                 val research = researchDeferred.await()
+                                                visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                                 val evidence = research.toVisibleEvidence()
                                                 val mediaNote = if (contentBytes != null) "\n\nNote: Gemini/API connected nahi hai, is liye attached media ka direct visual/audio analysis available nahi. Written instruction, local library aur public research se madad ki gayi." else ""
                                                 val combinedAnswer = localAnswer + (if (evidence.isBlank()) "" else "\n\n" + evidence) + mediaNote
@@ -1119,6 +1162,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     scope.launch {
                                         try {
                                             val research = researchDeferred.await()
+                                                visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                             val evidence = research.toVisibleEvidence()
                                             reply = ChatAnswerSanitizer.clean(
                                                 "Local library mein relevant passage retrieve nahi ho saka." +
@@ -1133,6 +1177,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     scope.launch {
                                         try {
                                             val research = researchDeferred.await()
+                                                visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                             val evidence = research.toVisibleEvidence()
                                             error = if (evidence.isBlank()) "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
                                                 else "Tool adapter unavailable. Retrieved evidence:\n$evidence"
@@ -1144,6 +1189,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 scope.launch {
                                     try {
                                         val research = researchDeferred.await()
+                                                visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val generated = GeminiClient.ask(
                                             vault.get(keyName) ?: "",
