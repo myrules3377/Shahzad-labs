@@ -28,6 +28,18 @@ object AppBuilderIntent {
         return hasAction
     }
 
+    fun requirementsComplete(purpose: String, platform: String, features: String): Boolean =
+        purpose.trim().length >= 10 && platform.trim().isNotBlank() && features.trim().length >= 5
+
+    fun approvedPlanJson(request: String, purpose: String, platform: String, features: String): JSONObject =
+        JSONObject()
+            .put("request", request.trim())
+            .put("purpose", purpose.trim())
+            .put("platform", platform.trim())
+            .put("features", features.trim())
+            .put("userConfirmed", true)
+            .put("executionStarted", false)
+
     fun responseForStatus(statusValue: String): String = when (statusValue.uppercase(Locale.ROOT)) {
         "ACTIVE" -> "App Builder ACTIVE hai. Pehle app ka maqsad, target platform aur zaroori features batayein. Koi repository change ya deployment aapki plan review aur explicit confirmation se pehle start nahi hoga."
         "INACTIVE" -> "App Builder ko Admin ne filhal INACTIVE rakha hua hai. Abhi app build start nahi ho sakta; Admin se feature enable karwane ke liye rabta karein."
