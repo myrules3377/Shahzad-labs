@@ -86,9 +86,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val vault = SecureVault(this)
-        // Fail closed until the authenticated Admin setting is fetched.
-        // The shared Admin setting may explicitly allow screenshots after config loads.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // Restore the last server-confirmed screenshot setting. Default is OFF so
+        // Admin can capture setup/debug screenshots before the first config fetch.
+        if (vault.get("global_screen_capture_lock") == "true") {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         notificationChatId = intent.getStringExtra(EXTRA_CHAT_ID)
         notificationSenderVipId = intent.getStringExtra(EXTRA_SENDER_VIP_ID)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
