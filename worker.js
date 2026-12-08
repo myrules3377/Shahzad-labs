@@ -615,6 +615,17 @@ async function handle(req,env) {
       db.prepare("DELETE FROM app_settings WHERE key=? OR key=?").bind("policy_acceptance:"+user.sub,"policy_rejection:"+user.sub),
       db.prepare("DELETE FROM users WHERE user_id=? AND display_name='Preview Disposable E2E'").bind(user.sub)
     );
+    // Only after the final disposable test account is removed, reset the
+    // CI runner's own IP counters so repeated Preview E2E runs do not inherit
+    // stale registration/login limits. This route is disabled outside Preview.
+    const remainingTestAccounts=await db.prepare("SELECT COUNT(*) AS total FROM users WHERE display_name='Preview Disposable E2E' AND user_id<>?").bind(user.sub).first();
+    if(Number(remainingTestAccounts?.total || 0)===0) {
+      const ip=req.headers.get("CF-Connecting-IP") || "unknown";
+      for(const key of ["register:"+ip,"login:"+ip]) {
+        const digest=await crypto.subtle.digest("SHA-256",utf8(key));
+        statements.push(db.prepare("DELETE FROM api_rate_limits WHERE rate_key=?").bind(b64u(digest)));
+      }
+    }
     await db.batch(statements);
     return json({cleaned:true,accountRemoved:true,groupsRemoved:(groups.results||[]).length,channelsRemoved:(channels.results||[]).length});
   }
