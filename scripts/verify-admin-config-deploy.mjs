@@ -162,6 +162,9 @@ assert.match(adminUi, /\.put\("enabled", draftEnabled\)/, "provider save must pr
 const vaultSource = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/SecureVault.kt", import.meta.url), "utf8");
 assert.match(vaultSource, /shahzad-labs-phase2-preview\.myrules3377\.workers\.dev/);
 assert.match(vaultSource, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW_BACKEND_URL/);
+const authSource = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AccountSecurity.kt", import.meta.url), "utf8");
+assert.match(authSource, /val serverUrl = remember \{ vault\.backendBaseUrl\(\) \}/, "Admin and user authentication must use the same fixed Preview Worker as authenticated API calls.");
+assert.doesNotMatch(authSource, /vault\.get\("hub_backend_url"\).*restless-star-1b06/, "Authentication must not issue Preview-bound app sessions from the Production Worker.");
 const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 assert.match(workerSource, /GOOGLE_REDIRECT_URI \|\| "https:\/\/shahzad-labs-phase2-preview\.myrules3377\.workers\.dev\/v1\/drive\/oauth\/callback"/,
   "Preview Google Drive OAuth must default to the isolated Preview Worker.");
