@@ -1,0 +1,33 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const worker = readFileSync("worker.js", "utf8");
+const policyUi = readFileSync("app/src/main/java/com/shahzad/intelligentai/AdvanceChatPolicyScreen.kt", "utf8");
+const adminUi = readFileSync("app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", "utf8");
+
+assert.match(worker, /app_builder:false/);
+assert.match(worker, /web_research:false/);
+assert.match(worker, /ziauddin_academic_research:false/);
+assert.match(worker, /self_awareness:false/);
+assert.match(worker, /toolsMasterEnabled:\(await setting\(db,"tools_master_enabled"\)\)==="true"/);
+
+assert.match(worker, /if\(path==="\/v1\/policy" && method==="GET"\)/);
+assert.match(worker, /if\(path==="\/v1\/policy\/accept" && method==="POST"\)/);
+assert.match(worker, /if\(path==="\/v1\/policy\/reject" && method==="POST"\)/);
+assert.match(worker, /if\(path==="\/v1\/admin\/policy" && method==="GET"\) \{\s*adminOnly\(\)/);
+assert.match(worker, /if\(path==="\/v1\/admin\/policy" && method==="PATCH"\) \{\s*adminOnly\(\)/);
+assert.match(worker, /if\(path==="\/v1\/admin\/policy" && method==="DELETE"\) \{\s*adminOnly\(\)/);
+assert.match(worker, /if\(path==="\/v1\/admin\/policy\/publish" && method==="POST"\) \{\s*adminOnly\(\)/);
+assert.match(worker, /policy_draft_updated/);
+assert.match(worker, /policy_published/);
+assert.match(worker, /policy_deleted/);
+assert.match(worker, /policy_acceptance:%/);
+assert.match(worker, /policy_rejection:%/);
+assert.match(worker, /securityAuditRetained:true/);
+assert.match(worker, /acceptedVersion!==version/);
+
+assert.match(policyUi, /Reject & Sign Out/);
+assert.match(policyUi, /HubApi\.rejectPublicPolicy/);
+assert.match(adminUi, /Delete Published Policy/);
+assert.match(adminUi, /HubApi\.deleteAdminPolicy/);
+console.log("Phase 7 security, policy consent/rejection, Admin authorization, audit, and purge source checks passed.");
