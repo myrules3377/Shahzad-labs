@@ -1,4 +1,4 @@
--- Shahzad Prime D1 migration. Existing encrypted envelopes are preserved as legacy version 1.
+-- Shahzad premium D1 migration. Existing encrypted envelopes are preserved as legacy version 1.
 CREATE TABLE IF NOT EXISTS safety_archive (
   archive_id TEXT PRIMARY KEY,
   entity_type TEXT NOT NULL,
