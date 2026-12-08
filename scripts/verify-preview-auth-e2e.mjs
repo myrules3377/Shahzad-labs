@@ -49,6 +49,29 @@ loginToken = login.data.accessToken;
 assert.ok(login.data.accessToken, "Login must issue an access token");
 assert.equal(login.data.user.userId, user.userId);
 
+// Per-account login limiter: the successful login above is request 1.
+// Seven wrong-password attempts (requests 2–8) remain authentication failures;
+// request 9 must be throttled. The per-IP limit of 10 is not reached.
+for (let attempt = 1; attempt <= 7; attempt++) {
+  const rejected = await request("/v1/auth/login", "POST", {
+    userId: user.userId,
+    password: "Definitely-Wrong-Preview-Password!"
+  });
+  assert.equal(rejected.status, 401, "Wrong password attempt " + attempt + " must remain 401");
+}
+const throttledLogin = await request("/v1/auth/login", "POST", {
+  userId: user.userId,
+  password: "Definitely-Wrong-Preview-Password!"
+});
+assert.equal(throttledLogin.status, 429, "Ninth account login attempt must be rate-limited");
+
+// Chat and channel features are deliberately OFF by default. Invalid payloads
+// ensure this test cannot create a resource if a flag is unexpectedly enabled.
+const channelsOff = await request("/v1/channels", "POST", { name: "", description: "" }, login.data.accessToken);
+assert.equal(channelsOff.status, 403, "Channels must stay disabled by default");
+const groupsOff = await request("/v1/chats", "POST", { memberIds: [], name: "" }, login.data.accessToken);
+assert.equal(groupsOff.status, 403, "Chat/group creation must stay disabled by default");
+
 const missingToken = await request("/v1/policy/status");
 assert.equal(missingToken.status, 401, "Protected endpoint must reject missing bearer token");
 
