@@ -1188,10 +1188,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 appBuilderPurpose, appBuilderPlatform, appBuilderFeatures
                             ),
                             onClick = {
-                                val plan = AppBuilderIntent.approvedPlanJson(
-                                    appBuilderOriginalRequest, appBuilderPurpose,
-                                    appBuilderPlatform, appBuilderFeatures
-                                )
+                                val plan = JSONObject()
+                                    .put("request", appBuilderOriginalRequest.trim())
+                                    .put("purpose", appBuilderPurpose.trim())
+                                    .put("platform", appBuilderPlatform.trim())
+                                    .put("features", appBuilderFeatures.trim())
+                                    .put("userConfirmed", true)
+                                    .put("executionStarted", false)
                                 scope.launch {
                                     busy = true
                                     try {
