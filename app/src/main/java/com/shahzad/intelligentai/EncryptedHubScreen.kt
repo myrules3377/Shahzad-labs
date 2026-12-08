@@ -1198,6 +1198,10 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 executeHubPendingAction(baseUrl, token, action)
                 removeHubPendingAction(vault, userId, action.id)
                 loadChats()
+                if (action.kind.startsWith("CHANNEL_")) {
+                    loadChannels()
+                    selectedChannel?.let { loadChannelPosts(it) }
+                }
             } catch (e: Exception) {
                 updateHubPendingActionError(vault, userId, action.id, e.message ?: "Waiting for connection/server confirmation.")
                 throw e
