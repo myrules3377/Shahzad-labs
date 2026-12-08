@@ -2264,8 +2264,10 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/audit" && method==="POST") {
     const b=await bodyJson(req);
-    await audit(db,user.sub,b.type,b.toolId,b.query,b.category);
-    return json({accepted:true},202);
+    // Audit records contain usage metadata only; never persist a user's raw prompt.
+    const promptLength=String(b.query || "").length;
+    await audit(db,user.sub,b.type,b.toolId,"[prompt content omitted; chars="+promptLength+"]",b.category);
+    return json({accepted:true,contentStored:false},202);
   }
   if(path==="/v1/app-issue" && method==="POST") {
     await requireFeature("app_issue");
