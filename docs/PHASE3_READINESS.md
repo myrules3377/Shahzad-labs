@@ -90,8 +90,8 @@
 - The App Builder execution connector is not yet wired into the Android runtime. Therefore the verified workflow flag is not set by this implementation; when enabled by Admin, the current status remains `NOT_READY`. No GitHub writes, APK build, or deployment is started from inferred intent.
 - The current Worker research adapter returns search-engine snippets and direct source links; it does not claim full-page extraction or publication-date verification. A future page-fetch stage must retain strict public-address, redirect-hop, byte, content-type, robots and time-budget controls.
 - The Android on-device reader and Worker search endpoint are separate paths; the app uses the Worker first when connected and falls back to its existing bounded public search reader if needed.
-- The Admin capability gate, search adapter, Android routing and existing app flows must pass fresh CI and Android unit/build checks before this checkpoint is treated as validated.
+- The Admin capability gate, search adapter, Android routing and existing app flows passed fresh CI and Android unit/build checks in run #220. The Phase 3 Worker runtime is deployed to isolated Preview as deployment `276a954e40854535ac9c81e06fbe01d5`; a public-only health/auth smoke check is now in CI.
 
 ### Current status
 
-Phase 3 runtime work is **IN PROGRESS**. The first runtime slice is intent detection + capability gate + bounded public search. No production resources or `main` branch have been changed.
+Phase 3 runtime work is **IN PROGRESS**. The first runtime slice (intent detection + capability gate + bounded public search) is implemented, CI-tested, and deployed to isolated Preview. No production resources or `main` branch have been changed.
