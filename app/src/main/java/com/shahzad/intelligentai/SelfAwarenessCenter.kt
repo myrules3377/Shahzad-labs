@@ -76,7 +76,7 @@ internal fun SelfAwarenessCenter(baseUrl: String, token: String) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Privacy & control", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Koi private chat, listening history, browsing history ya behavior automatically analyze nahi hota. Koi personality diagnosis ya sensitive trait infer nahi kiya jata. Sirf woh text use hota hai jo aap khud yahan likhte hain.",
+                    "Koi private chat, listening history, browsing history ya behavior automatically analyze nahi hota. Koi personality diagnosis ya sensitive trait infer nahi kiya jata. Sirf woh text use hota hai jo aap khud yahan likhte hain. Password, CNIC, phone number, address, health ya financial details yahan na likhein.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(notice, fontSize = 11.sp, color = if (enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
