@@ -36,11 +36,11 @@ export const STUDENT_SOURCE_CATALOG = Object.freeze({
 });
 
 const TOPIC_PATTERNS = [
-  ["cybersecurity", /\\b(cyber ?security|information security|application security|secure coding|owasp|digital safety|defensive security|ethical hacking)\\b/i],
-  ["networking", /\\b(networking|computer networks|tcp\\/?ip|dns|routing|switching|wireshark|network security)\\b/i],
-  ["ai_data", /\\b(artificial intelligence|machine learning|deep learning|data science|data analysis|neural network|pytorch|tensorflow|llm)\\b/i],
-  ["programming", /\\b(programming|coding|python|java|javascript|typescript|dart|flutter|kotlin|c\\+\\+|html|css|git|linux|database|sql|software development|computer science)\\b/i],
-  ["books_courses", /\\b(books?|textbooks?|ebooks?|open access|course materials|study resources|learning resources|tutorials?|courses?|lecture notes|documentation|syllabus)\\b/i]
+  ["cybersecurity", /\b(cyber ?security|information security|application security|secure coding|owasp|digital safety|defensive security|ethical hacking)\b/i],
+  ["networking", /\b(networking|computer networks|tcp\/?ip|dns|routing|switching|wireshark|network security)\b/i],
+  ["ai_data", /\b(artificial intelligence|machine learning|deep learning|data science|data analysis|neural network|pytorch|tensorflow|llm)\b/i],
+  ["programming", /\b(programming|coding|python|java|javascript|typescript|dart|flutter|kotlin|c\+\+|html|css|git|linux|database|sql|software development|computer science)\b/i],
+  ["books_courses", /\b(books?|textbooks?|ebooks?|open access|course materials|study resources|learning resources|tutorials?|courses?|lecture notes|documentation|syllabus)\b/i]
 ];
 
 export function classifyStudentResearchTopic(query) {
@@ -48,7 +48,7 @@ export function classifyStudentResearchTopic(query) {
   for (const [category, pattern] of TOPIC_PATTERNS) {
     if (pattern.test(value)) return category;
   }
-  if (/\\b(student|school|exam|homework|biology|mathematics|math|chemistry|physics|science|study)\\b/i.test(value)) return "general_student";
+  if (/\b(student|school|exam|homework|biology|mathematics|math|chemistry|physics|science|study)\b/i.test(value)) return "general_student";
   return "general";
 }
 
@@ -56,19 +56,19 @@ export function buildStudentSearchQuery(query) {
   const category = classifyStudentResearchTopic(query);
   const domains = STUDENT_SOURCE_CATALOG[category] || [];
   const siteFilter = domains.length
-    ? \` (\${domains.map(domain => \`site:\${domain}\`).join(" OR ")})\`
+    ? " (" + domains.map(domain => "site:" + domain).join(" OR ") + ")"
     : "";
   return {
     category,
     domains,
-    query: \`\${String(query || "").trim()}\${siteFilter}\`.slice(0, 500)
+    query: (String(query || "").trim() + siteFilter).slice(0, 500)
   };
 }
 
 export function isCatalogSource(url, domains) {
   try {
     const host = new URL(url).hostname.toLowerCase();
-    return (domains || []).some(domain => host === domain || host.endsWith(\`.\${domain}\`));
+    return (domains || []).some(domain => host === domain || host.endsWith("." + domain));
   } catch {
     return false;
   }
