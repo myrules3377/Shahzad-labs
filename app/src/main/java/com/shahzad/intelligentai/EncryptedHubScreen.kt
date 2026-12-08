@@ -990,7 +990,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         runCatching {
             HubApi.health(baseUrl)
             serverConnected = true
-            MessageCrypto.ensureKeyPair(vault, userId)
+            withContext(Dispatchers.Default) { MessageCrypto.ensureKeyPair(vault, userId) }
             coroutineScope {
                 val contactsJob = async {
                     val remoteContacts = HubApi.contacts(baseUrl, token)
@@ -1366,7 +1366,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 if (mime.startsWith("video/", true)) require(featureFlags.optBoolean("videos_send", true)) { "Admin ne Videos Send OFF kiya hua hai." }
                 if (mime.startsWith("audio/", true)) require(featureFlags.optBoolean("audio_voice_send", true)) { "Admin ne Audio / Voice Send OFF kiya hua hai." }
                 val keys = getRecipientKeys(chat.members)
-                val encryptedEnvelope = MessageCrypto.encryptBytes(bytes, keys)
+                val encryptedEnvelope = withContext(Dispatchers.Default) { MessageCrypto.encryptBytes(bytes, keys) }
                     .put("contentType", mime)
                     .put("originalName", fileName)
                 val localBackupDirectory = File(context.filesDir, "hub-backup").apply { mkdirs() }
@@ -1389,7 +1389,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     .put("fileName", fileName)
                     .put("mimeType", mime)
                     .put("displayText", "Attachment: $fileName")
-                val messageEnvelope = MessageCrypto.encryptText("@@SHAHZAD_FILE@@" + payload.toString(), keys)
+                val messageEnvelope = withContext(Dispatchers.Default) { MessageCrypto.encryptText("@@SHAHZAD_FILE@@" + payload.toString(), keys) }
                 val attachmentMessageType = when {
                     mime.startsWith("video/", true) -> "video"
                     mime.startsWith("audio/", true) -> "audio"
@@ -2237,7 +2237,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                     Button(onClick = {
                                                         runAction {
                                                             val keys = getRecipientKeys(selectedChat!!.members)
-                                                            val envelope = MessageCrypto.encryptText(editText, keys)
+                                                            val envelope = withContext(Dispatchers.Default) { MessageCrypto.encryptText(editText, keys) }
                                                             HubApi.editMessage(baseUrl, token, message.id, envelope)
                                                             editingMessage = null
                                                             loadMessages(selectedChat!!)
@@ -2478,11 +2478,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     val bytes = context.contentResolver.openInputStream(statusMediaUri!!)?.use { it.readBytes() }
                                         ?: throw IllegalStateException("Status media read nahi ho saki.")
                                     require(bytes.size <= 14 * 1024 * 1024) { "Status media maximum 14 MB honi chahiye." }
-                                    MessageCrypto.encryptBytes(bytes, keys)
+                                    withContext(Dispatchers.Default) { MessageCrypto.encryptBytes(bytes, keys) }
                                         .put("contentType", statusMediaMime)
                                         .put("originalName", statusMediaName)
-                                        .put("captionEnvelope", if (statusText.isNotBlank()) MessageCrypto.encryptText(statusText, keys) else JSONObject.NULL)
-                                } else MessageCrypto.encryptText(statusText, keys)
+                                        .put("captionEnvelope", if (statusText.isNotBlank()) withContext(Dispatchers.Default) { MessageCrypto.encryptText(statusText, keys) } else JSONObject.NULL)
+                                } else withContext(Dispatchers.Default) { MessageCrypto.encryptText(statusText, keys) }
                                 HubApi.publishStatus(baseUrl, token, envelope, statusVisibility, selected)
                                 ChatHistoryStore.append(vault, "hub_status", statusText.ifBlank { statusMediaName }, userId)
                                 statusText = ""; statusMediaUri = null; statusMediaName = ""; statusMediaMime = ""; showStatusComposer = false
