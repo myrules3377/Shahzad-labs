@@ -122,6 +122,9 @@ jobs:
       - verify-preview-auth-e2e
       - verify-android-artifact
     steps:
+      - name: Checkout repository for emulator smoke script
+        uses: actions/checkout@v7
+
       - name: Download the exact APK built by this run
         uses: actions/download-artifact@v8
         with:
