@@ -429,6 +429,8 @@ async function handle(req,env) {
     } else if(await setting(db,"admin_setup_completed_at")) {
       fail("Admin registration is permanently locked.",409);
     }
+    // Validate session signing before committing the one-time Admin setup.
+    const accessToken=await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env);
     const passwordHash=await hashPassword(password), codeHash=await hashPassword(code);
     const lockKey=legacyMigration ? "admin_credentials_migrated" : "admin_setup_completed_at";
     const statements=[
@@ -440,7 +442,6 @@ async function handle(req,env) {
     ];
     try { await db.batch(statements); }
     catch { fail("Admin registration is already locked or setup could not be committed atomically.",409); }
-    const accessToken=await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env);
     return json({accessToken,role:"ADMIN",adminEmail:email},201);
   }
   if(path==="/v1/admin/unlock" && method==="POST") {
@@ -458,9 +459,10 @@ async function handle(req,env) {
       }
       fail("Admin Code is incorrect.",401);
     }
+    const accessToken=await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env);
     await putSetting(db,"admin_login_failures","0");
     await putSetting(db,"admin_locked_until","0");
-    return json({accessToken:await issueToken({user_id:"admin",role:"ADMIN",display_name:"Administrator"},env),role:"ADMIN"});
+    return json({accessToken,role:"ADMIN"});
   }
   if(path==="/v1/auth/register" && method==="POST") {
     await enforceRateLimit(db,"register:"+String(req.headers.get("CF-Connecting-IP")||"unknown"),5,600);
