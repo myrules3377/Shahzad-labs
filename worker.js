@@ -462,7 +462,17 @@ async function handle(req,env) {
 
   if(path==="/v1/policy" && method==="GET") {
     let published={}; try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
-    return json({version:Number(published.version || 1),publishedAt:published.publishedAt || null,pages:Array.isArray(published.pages)?published.pages:[]});
+    const pages=Array.isArray(published.pages)?published.pages:[];
+    return json({version:Number(published.version || 0),publishedAt:published.publishedAt || null,pages});
+  }
+  if(path==="/v1/policy/status" && method==="GET") {
+    let published={},accepted={};
+    try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    try { accepted=JSON.parse((await setting(db,"policy_acceptance:"+user.sub)) || "{}"); } catch {}
+    const pages=Array.isArray(published.pages)?published.pages:[];
+    const version=Number(published.version || 0), acceptedVersion=Number(accepted.version || 0);
+    const hasPublishedPolicy=version>0 && pages.length>0;
+    return json({version,acceptedVersion,hasPublishedPolicy,requiresAcceptance:!hasPublishedPolicy || acceptedVersion!==version});
   }
 
   const ensureWallpaperTable = async () => {
@@ -745,8 +755,11 @@ async function handle(req,env) {
 
   if(path==="/v1/policy/accept" && method==="POST") {
     const b=await bodyJson(req), version=Number(b.version);
-    const published=JSON.parse((await setting(db,"policy_published")) || "{}");
-    if(!Number.isInteger(version) || version!==Number(published.version || 1)) fail("Policy version changed. Please review the latest policy.",409);
+    let published={}; try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    const pages=Array.isArray(published.pages)?published.pages:[];
+    const currentVersion=Number(published.version || 0);
+    if(currentVersion<1 || pages.length===0) fail("The administrator has not published a policy yet.",409);
+    if(!Number.isInteger(version) || version!==currentVersion) fail("Policy version changed. Please review the latest policy.",409);
     await putSetting(db,"policy_acceptance:"+user.sub,JSON.stringify({version,acceptedAt:new Date().toISOString()}));
     return json({accepted:true,version});
   }
