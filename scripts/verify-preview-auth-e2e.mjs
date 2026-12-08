@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
 
 const base = String(process.env.PREVIEW_BASE_URL || "").replace(/\/$/, "");
 assert.match(base, /^https:\/\/shahzad-labs-phase2-preview\.myrules3377\.workers\.dev$/, "E2E must target the isolated Preview Worker only");
@@ -23,7 +24,7 @@ assert.equal(health.data.ok, true);
 assert.equal(health.data.database, "D1");
 
 const user = {
-  userId: "9000001",
+  userId: String(randomInt(1000000, 9999999)),
   displayName: "Preview Disposable E2E",
   gender: "Prefer not to say",
   password: "Preview-E2E-Disposable-2026!",
@@ -31,14 +32,16 @@ const user = {
 };
 
 const registration = await request("/v1/auth/register", "POST", user);
-assert.ok([201, 409].includes(registration.status), "Synthetic account must be newly created or already exist from a prior interrupted E2E run");
-if (registration.status === 409) assert.match(String(registration.data.error || ""), /already registered/i);
+assert.equal(registration.status, 201, "Each E2E run must create a fresh synthetic account");
 
+let cleanupStatus = "NOT_RUN";
+try {
 const login = await request("/v1/auth/login", "POST", {
   userId: user.userId,
   password: user.password
 });
 assert.equal(login.status, 200, "Disposable Preview account login must succeed");
+const loginToken = login.data.accessToken;
 assert.ok(login.data.accessToken, "Login must issue an access token");
 assert.equal(login.data.user.userId, user.userId);
 
@@ -55,11 +58,20 @@ assert.ok(typeof authenticated.data.version === "number");
 const forbiddenAdmin = await request("/v1/admin/config", "GET", undefined, login.data.accessToken);
 assert.equal(forbiddenAdmin.status, 403, "Normal user token must not access Admin configuration");
 
+
+} finally {
+  const cleanup = await request("/v1/preview/e2e/cleanup", "POST", { userId: user.userId }, loginToken);
+  assert.equal(cleanup.status, 200, "Synthetic Preview account must be deleted after E2E");
+  assert.equal(cleanup.data.cleaned, true);
+  cleanupStatus = "PASS";
+}
+
 console.log(JSON.stringify({
   pass: true,
   target: "isolated Preview Worker",
-  syntheticAccountId: user.userId,
-  registration: registration.status === 201 ? "CREATED" : "REUSED_AFTER_PRIOR_RUN",
+  syntheticAccountId: "redacted",
+  registration: "CREATED",
+  cleanup: cleanupStatus,
   login: "PASS",
   missingTokenRejected: "PASS",
   malformedTokenRejected: "PASS",
