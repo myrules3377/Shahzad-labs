@@ -2709,10 +2709,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         }
                         Text("JPEG, PNG or WebP • maximum 512 KB", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                         Button(enabled = !busy && groupNameInput.isNotBlank(), onClick = {
-                            runAction {
-                                HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }, groupDescriptionInput.trim())
-                                val photoUri = groupPhotoUri
-                                if (photoUri != null) {
+                            val photoUri = groupPhotoUri
+                            val payload = JSONObject().put("name", groupNameInput.trim())
+                                .put("icon", groupIconInput.ifBlank { "👥" }).put("description", groupDescriptionInput.trim())
+                            if (photoUri == null) {
+                                queueGroupAction("GROUP_DETAILS", groupId, payload)
+                            } else {
+                                runAction {
+                                    HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }, groupDescriptionInput.trim())
                                     val bytes = context.contentResolver.openInputStream(photoUri)?.use { it.readBytes() }
                                         ?: throw IllegalStateException("Group photo could not be read.")
                                     require(bytes.size in 1..(512 * 1024)) { "Group photo must be 512 KB or smaller." }
@@ -2720,8 +2724,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                                     HubApi.uploadGroupPhoto(baseUrl, token, groupId, groupPhotoMime, encoded)
                                     groupPhotoUri = null
+                                    loadChats()
                                 }
-                                loadChats()
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Save group details and photo") }
                         HorizontalDivider()
