@@ -216,17 +216,17 @@ fun AdminBackendSettingsCard(
             Button(onClick = {
                 runCatching {
                     val uri = java.net.URI(endpoint.trim().trimEnd('/'))
-                    require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+                    require(uri.scheme.equals("https", true) &&
+                        uri.host?.equals("shahzad-labs-phase2-preview.myrules3377.workers.dev", true) == true &&
+                        (uri.port == -1 || uri.port == 443) &&
+                        (uri.path.isNullOrBlank() || uri.path == "/") &&
                         uri.userInfo == null && uri.query == null && uri.fragment == null) {
-                        "Valid HTTPS base URL enter karein."
+                        "Is Preview build mein sirf official Preview Worker URL allowed hai. Admin token kisi custom host ko nahi bheja jayega."
                     }
-                    require(!uri.host.equals("restless-star-1b06.myrules3377.workers.dev", true)) {
-                        "Production Worker is locked in this Preview build. Preview Worker URL use karein."
-                    }
-                    endpoint = uri.toString().trimEnd('/')
-                    savedEndpoint = endpoint
-                    vault.put("hub_backend_url", endpoint)
-                    onEndpointSaved(endpoint)
+                    endpoint = PREVIEW_BACKEND_URL
+                    savedEndpoint = PREVIEW_BACKEND_URL
+                    vault.put("hub_backend_url", PREVIEW_BACKEND_URL)
+                    onEndpointSaved(PREVIEW_BACKEND_URL)
                     refresh++
                     error = ""
                 }.onFailure { error = it.message ?: "Server URL invalid hai." }
