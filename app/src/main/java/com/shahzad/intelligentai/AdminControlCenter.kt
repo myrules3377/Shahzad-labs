@@ -466,6 +466,16 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 showTimestamps = sharedUi.optBoolean("showTimestamps", true)
                 showDeliveryStatus = sharedUi.optBoolean("showDeliveryStatus", true)
                 screenshotProtectionEnabled = sharedUi.optBoolean("screenshotProtectionEnabled", false)
+                vault.put("global_screen_capture_lock", screenshotProtectionEnabled.toString())
+                var hostContext = context
+                while (hostContext is ContextWrapper && hostContext !is Activity) hostContext = hostContext.baseContext
+                (hostContext as? Activity)?.window?.let { window ->
+                    if (screenshotProtectionEnabled) {
+                        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Admin settings load nahi huin."
