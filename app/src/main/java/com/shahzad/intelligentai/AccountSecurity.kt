@@ -493,10 +493,8 @@ fun AuthGatewayScreen(
                                                 val displayName = userName.ifBlank {
                                                     vault.get("account_" + userId + "_name").orEmpty().ifBlank { "User" }
                                                 }
-                                                centralToken = HubApi.register(serverUrl, userId, displayName, password, publicKey, gender)
                                                 val backup = MessageCrypto.createPasswordEncryptedBackup(vault, userId, password.toCharArray())
-                                                HubApi.saveKeyBackup(serverUrl, centralToken, backup)
-                                                if (registrationPolicyAccepted) HubApi.acceptPublicPolicy(serverUrl, centralToken, registrationPolicyVersion)
+                                                centralToken = HubApi.register(serverUrl, userId, displayName, password, publicKey, gender, registrationPolicyVersion, backup)
                                                 if (!hasLocalAccount) LocalAuthStore.register(vault, userId, userName, password.toCharArray(), photoUri, gender)
                                             } else {
                                                 val loginResponse = HubApi.loginAccount(serverUrl, userId, password)
