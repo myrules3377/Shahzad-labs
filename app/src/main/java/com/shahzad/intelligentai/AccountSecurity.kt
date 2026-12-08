@@ -450,7 +450,7 @@ fun AuthGatewayScreen(
                                             rows.optJSONObject(index)?.let { it.optString("title") to it.optString("content") }
                                         }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
                                         registrationPolicyPages = if (fetched.isNotEmpty()) fetched else listOf(
-                                            "Purpose and scope" to "This policy explains the main features and privacy practices of Advance Chat. It is an editable policy and should be reviewed before use.",
+                                            "Purpose and scope" to "This policy explains the main features and privacy practices of Chat & Community. It is an editable policy and should be reviewed before use.",
                                             "Account information" to "The service processes account ID, display name, profile settings and authentication records to provide account access.",
                                             "Contacts and groups" to "Contact and group membership information is used to route messages and manage conversation access.",
                                             "Messages and encryption" to "Messages are encrypted on the sender device and stored or relayed as encrypted envelopes. Authorized recipient devices decrypt them locally.",
