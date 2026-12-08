@@ -26,20 +26,5 @@ jobs:
       - name: Verify Phase 3 App Builder gate and public research runtime
         run: node scripts/verify-phase3-runtime.mjs
 
-      - name: Verify live preview Durable Object concurrency
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from "node:assert/strict";
-          const endpoint = "https://shahzad-labs-phase2-do-check.myrules3377.workers.dev/phase2-do-check/ustnjGdmk1RFk3Q2lwjivimjvNcLsgDGqG18yii4iVE";
-          const response = await fetch(endpoint, { method: "POST" });
-          const result = await response.json();
-          console.log(JSON.stringify(result));
-          assert.equal(response.status, 200, "preview DO concurrency harness must return HTTP 200");
-          assert.equal(result.pass, true, "preview DO atomic capacity test must pass");
-          assert.equal(result.concurrentRequests, 40);
-          assert.equal(result.capacity, 7);
-          assert.equal(result.accepted, 7);
-          assert.equal(result.rejectedCapacity, 33);
-          assert.equal(result.released, 7);
-          assert.equal(result.acceptedAfterRelease, 7);
-          NODE
+      - name: Verify quota coordinator concurrency and reservation invariants
+        run: node scripts/verify-phase2-quota.mjs
