@@ -127,6 +127,11 @@ assert.ok(
 );
 assert.match(statusRoute, /user\.sub/, "Policy status must be scoped to the authenticated user.");
 assert.match(statusRoute, /acceptedVersion!==version/, "A changed policy version must require renewed acceptance.");
+const authBlock = worker.slice(worker.indexOf("async function auth("), worker.indexOf("async function hashPassword("));
+assert.match(authBlock, /policy_acceptance:/, "Worker auth must verify the current accepted policy for existing sessions.");
+assert.match(authBlock, /policyExemptPaths/, "Policy status/accept/reject endpoints must remain reachable while acceptance is pending.");
+assert.match(authBlock, /428/, "Worker must reject protected API access when policy acceptance is missing or stale.");
+assert.match(mainActivity, /status\.optBoolean\("requiresAcceptance", false\)/, "Restored sessions must open the policy screen when the published version changes.");
 const acceptRoute = routeBlock('if(path==="/v1/policy/accept" && method==="POST")', 'if(path==="/v1/admin/policy"');
 assert.match(acceptRoute, /version!==currentVersion/, "Acceptance must reject stale policy versions.");
 assert.ok(acceptRoute.includes("b.consent!==true"), "Worker must require explicit policy confirmation.");
