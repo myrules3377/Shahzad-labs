@@ -114,6 +114,7 @@ assert.match(hubUi, /HubApi\.health\(baseUrl\)/);
 assert.match(hubUi, /activeBottomTab == "Pending" && selectedChat == null/);
 assert.match(hubUi, /executeHubPendingAction\(baseUrl, token, action\)/);
 assert.match(hubUi, /GROUP_ADD_MEMBERS/);
+assert.match(hubUi, /GROUP_REMOVE_MEMBER/);
 assert.match(hubUi, /GROUP_APPOINT_ADMIN/);
 assert.match(hubUi, /GROUP_REVOKE_INVITE/);
 assert.match(hubUi, /Will retry when connection is available/);
