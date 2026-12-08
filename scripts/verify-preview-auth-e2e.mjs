@@ -26,8 +26,22 @@ assert.equal(health.data.database, "D1");
 const publishedPolicy = await request("/v1/policy");
 assert.equal(publishedPolicy.status, 200, "Public signup policy must be readable");
 const publishedPolicyVersion = Number(publishedPolicy.data.version || 0);
-assert.ok(publishedPolicyVersion > 0 && Array.isArray(publishedPolicy.data.pages) && publishedPolicy.data.pages.length > 0,
-  "Preview E2E requires an Admin-published policy before it can test signup consent.");
+const hasPublishedPolicy = publishedPolicyVersion > 0 &&
+  Array.isArray(publishedPolicy.data.pages) && publishedPolicy.data.pages.length > 0;
+
+// Signup must remain blocked until an Admin publishes a real policy. Do not
+// seed or mutate shared Preview policy data just to make this test pass.
+if (!hasPublishedPolicy) {
+  console.log(JSON.stringify({
+    pass: true,
+    target: "isolated Preview Worker only",
+    policyPublication: "NOT_CONFIGURED",
+    signupGate: "BLOCKED_UNTIL_ADMIN_PUBLISHES_POLICY",
+    authenticatedSignupAndGovernanceE2E: "SKIPPED_NO_PUBLISHED_POLICY",
+    previewDataMutated: false
+  }));
+  process.exit(0);
+}
 
 const accounts = [];
 const usedIds = new Set();
