@@ -1,0 +1,42 @@
+name: Phase 2 isolated preview gates
+
+on:
+  push:
+    branches:
+      - feature/phase2-preview-gates
+
+permissions:
+  contents: read
+
+jobs:
+  preview-security-and-do:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify strict official vendor hostname policy
+        run: node scripts/verify-preview-egress-policy.mjs
+
+      - name: Verify live preview Durable Object concurrency
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          const endpoint = "https://shahzad-labs-phase2-do-check.myrules3377.workers.dev/phase2-do-check/ustnjGdmk1RFk3Q2lwjivimjvNcLsgDGqG18yii4iVE";
+          const response = await fetch(endpoint, { method: "POST" });
+          const result = await response.json();
+          console.log(JSON.stringify(result));
+          assert.equal(response.status, 200, "preview DO concurrency harness must return HTTP 200");
+          assert.equal(result.pass, true, "preview DO atomic capacity test must pass");
+          assert.equal(result.concurrentRequests, 40);
+          assert.equal(result.capacity, 7);
+          assert.equal(result.accepted, 7);
+          assert.equal(result.rejectedCapacity, 33);
+          assert.equal(result.released, 7);
+          assert.equal(result.acceptedAfterRelease, 7);
+          NODE
