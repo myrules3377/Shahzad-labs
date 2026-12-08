@@ -1410,6 +1410,24 @@ async function handle(req,env) {
     await audit(db,user.sub,"channel_member_visibility_changed",channelId,"Changed channel member-ID visibility to "+visibility,"channel-privacy");
     return json({saved:true,visibility,ownerMemberIdsRemainHidden:true});
   }
+  let channelLeaveMatch=path.match(/^\/v1\/channels\/([^/]+)\/leave$/);
+  if(channelLeaveMatch && method==="POST") {
+    const channelId=decodeURIComponent(channelLeaveMatch[1]);
+    const channel=await db.prepare("SELECT owner_id AS ownerId FROM channels WHERE channel_id=?").bind(channelId).first();
+    if(!channel) fail("Channel not found.",404);
+    if(channel.ownerId===user.sub) fail("Transfer channel ownership before leaving your own channel.",409);
+    const membership=await db.prepare("SELECT 1 AS yes FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub).first();
+    if(!membership) fail("Channel membership required.",403);
+    const leadership=await db.prepare("SELECT leadership_role AS role FROM channel_leadership WHERE channel_id=? AND user_id=? AND active=1").bind(channelId,user.sub).first();
+    if(leadership?.role==="LEADER") fail("The Owner must replace this Leader or reduce the active Leader configuration to two before this Leader can leave.",409);
+    await db.batch([
+      db.prepare("DELETE FROM channel_leadership WHERE channel_id=? AND user_id=?").bind(channelId,user.sub),
+      db.prepare("DELETE FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub),
+      db.prepare("INSERT INTO membership_leave_audit(audit_id,scope,resource_id,user_ref,event_type,expires_at) VALUES(?,'CHANNEL',?,?,'MEMBER_LEFT',datetime('now','+90 days'))").bind(randomId(),channelId,user.sub)
+    ]);
+    await audit(db,user.sub,"channel_member_left",channelId,"Removed active membership; minimal 90-day leave audit created","channel-governance");
+    return json({left:true,channelId});
+  }
   let channelMatch=path.match(/^\/v1\/channels\/([^/]+)\/(subscribe|posts)$/);
   if(channelMatch) {
     const channelId=decodeURIComponent(channelMatch[1]), action=channelMatch[2];
@@ -1535,6 +1553,25 @@ async function handle(req,env) {
         return json({revoked:true});
       }
     }
+  }
+  let groupLeaveMatch=path.match(/^\/v1\/groups\/([^/]+)\/leave$/);
+  if(groupLeaveMatch && method==="POST") {
+    const groupId=decodeURIComponent(groupLeaveMatch[1]);
+    const group=await db.prepare("SELECT c.chat_id AS chatId,COALESCE(meta.chat_type,'GROUP') AS chatType FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id WHERE c.chat_id=?").bind(groupId).first();
+    if(!group||group.chatType!=="GROUP") fail("Group not found.",404);
+    if(!(await isMember(db,groupId,user.sub))) fail("Group membership required.",403);
+    const admin=!!(await db.prepare("SELECT 1 AS yes FROM group_admins WHERE chat_id=? AND user_id=?").bind(groupId,user.sub).first());
+    if(admin) {
+      const count=await db.prepare("SELECT COUNT(*) AS total FROM group_admins WHERE chat_id=?").bind(groupId).first();
+      if(Number(count?.total||0)<=1) fail("Appoint another Group Admin before leaving this group.",409);
+    }
+    await db.batch([
+      db.prepare("DELETE FROM group_admins WHERE chat_id=? AND user_id=?").bind(groupId,user.sub),
+      db.prepare("DELETE FROM chat_members WHERE chat_id=? AND user_id=?").bind(groupId,user.sub),
+      db.prepare("INSERT INTO membership_leave_audit(audit_id,scope,resource_id,user_ref,event_type,expires_at) VALUES(?,'GROUP',?,?,'MEMBER_LEFT',datetime('now','+90 days'))").bind(randomId(),groupId,user.sub)
+    ]);
+    await audit(db,user.sub,"group_member_left",groupId,"Removed active membership; minimal 90-day leave audit created","group-governance");
+    return json({left:true,chatId:groupId});
   }
   if(path==="/v1/group-invites/accept" && method==="POST") {
     const b=await bodyJson(req), token=String(b.token||"");
@@ -2019,6 +2056,7 @@ export default {
       }
       if(storageReady) await db.prepare("DELETE FROM chats WHERE chat_id=?").bind(room.chatId).run();
     }
+    await db.prepare("DELETE FROM membership_leave_audit WHERE audit_id IN (SELECT audit_id FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 500)").run();
     const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const item of (expired.results || [])) {
       if(item.drive_file_id) { try { await driveDelete(db,env,item.drive_file_id); } catch(e) { console.error("archive_drive_purge_failed",item.entity_id,e.message); continue; } }
