@@ -28,7 +28,7 @@ data class HybridResearchResult(
         }
         if (onlineSources.isNotEmpty()) {
             appendLine("Online sources checked:")
-            onlineSources.take(4).forEach { appendLine("- ${it.title}: ${it.excerpt.take(500)} Source: ${it.location}") }
+            onlineSources.take(4).forEachIndexed { index, source -> appendLine("- [W${index + 1}] ${source.title}: ${source.excerpt.take(500)}") }
         }
         if (onlineBlockedForPrivacy) appendLine("Online search was skipped to protect private information.")
         warnings.forEach { appendLine("Note: $it") }
@@ -55,7 +55,7 @@ data class HybridResearchResult(
             appendLine("ONLINE SEARCH: no relevant source was successfully retrieved.")
         }
         warnings.forEach { appendLine("Research note: $it") }
-        appendLine("Synthesize matching evidence, identify conflicts, preserve source URLs, and do not invent unsupported details.")
+        appendLine("Synthesize matching evidence, identify conflicts, cite online sources using [W1], [W2] markers only, never print raw source URLs in the answer, and do not invent unsupported details. Source URLs are shown separately in the temporary in-app Sources panel while the answer is generating.")
     }
 }
 
