@@ -94,3 +94,150 @@ assert.equal(registry.size, 0, "all nine providers can be deleted");
   } finally { globalThis.fetch = previousFetch; }
 }
 console.log("Provider registry contract, 9-provider mock CRUD/connectivity, secret non-disclosure, and failover checks passed.");
+
+
+import worker from "../worker.js";
+import { createHmac } from "node:crypto";
+
+class RegistryD1Mock {
+  constructor() { this.providers = new Map(); this.health = new Map(); this.auditRows = []; }
+  prepare(sql) {
+    const db = this;
+    return {
+      values: [],
+      bind(...values) { this.values = values; return this; },
+      async first() {
+        const v = this.values;
+        if (sql.includes("FROM adaptive_provider_registry WHERE provider_id=?")) {
+          const p = db.providers.get(v[0]);
+          if (!p) return null;
+          if (sql.includes("encrypted_api_key AS encryptedApiKey")) return { encryptedApiKey: p.encrypted_api_key };
+          return {
+            providerId: p.provider_id, endpoint_url: p.endpoint_url, model_name: p.model_name,
+            protocol: p.protocol, encryptedApiKey: p.encrypted_api_key
+          };
+        }
+        return null;
+      },
+      async all() {
+        return { results: [...db.providers.values()].sort((a,b) => a.priority-b.priority).map(p => {
+          const h = db.health.get(p.provider_id) || {};
+          return {
+            providerId:p.provider_id, displayName:p.display_name, endpointUrl:p.endpoint_url,
+            modelName:p.model_name, protocol:p.protocol, dailyRequestCapacity:p.daily_request_capacity,
+            dailyTokenCapacity:p.daily_token_capacity, priority:p.priority, enabled:p.enabled,
+            keyConfigured:p.encrypted_api_key ? 1 : 0, healthStatus:h.status || "UNKNOWN",
+            consecutiveFailures:h.consecutive_failures || 0, lastLatencyMs:h.last_latency_ms ?? null,
+            lastErrorCode:h.last_error_code ?? null, lastCheckedAt:h.last_checked_at ?? null,
+            cooldownUntil:h.cooldown_until ?? null
+          };
+        }) };
+      },
+      async run() {
+        const v = this.values;
+        if (sql.startsWith("INSERT INTO adaptive_provider_registry")) {
+          db.providers.set(v[0], {
+            provider_id:v[0], display_name:v[1], endpoint_url:v[2], model_name:v[3],
+            protocol:v[4], encrypted_api_key:v[5], daily_request_capacity:v[6],
+            daily_token_capacity:v[7], priority:v[8], enabled:v[9]
+          });
+        } else if (sql.startsWith("DELETE FROM adaptive_provider_registry")) {
+          db.providers.delete(v[0]); db.health.delete(v[0]);
+        } else if (sql.startsWith("INSERT INTO adaptive_provider_health")) {
+          const id=v[0], prior=db.health.get(id) || {};
+          const healthy=sql.includes("VALUES(?,'HEALTHY'");
+          db.health.set(id, {
+            status:healthy ? "HEALTHY" : "UNAVAILABLE",
+            consecutive_failures:healthy ? 0 : (prior.consecutive_failures || 0)+1,
+            last_latency_ms:v[1], last_error_code:healthy ? null : v[2] || null,
+            last_checked_at:"mock-now", cooldown_until:null
+          });
+        } else if (sql.startsWith("INSERT INTO audit_events")) {
+          db.auditRows.push(v);
+        }
+        return { success:true, meta:{ changes:1 } };
+      }
+    };
+  }
+}
+function jwtFor(role, sub) {
+  const encode = value => Buffer.from(value).toString("base64url");
+  const head = encode(JSON.stringify({ alg:"HS256", typ:"JWT" }));
+  const body = encode(JSON.stringify({ sub, role, name:"CI Admin", iss:"shahzad-premium", exp:Math.floor(Date.now()/1000)+3600 }));
+  const secret = "ci-test-jwt-secret-must-be-at-least-32-bytes";
+  const signature = createHmac("sha256", secret).update(head + "." + body).digest("base64url");
+  return { token:head + "." + body + "." + signature, secret };
+}
+const adminAuth = jwtFor("ADMIN","admin");
+const dbMock = new RegistryD1Mock();
+const env = {
+  dp:dbMock, JWT_SECRET:adminAuth.secret,
+  AI_PROVIDER_ENCRYPTION_KEY:"11".repeat(32),
+  PROVIDER_HOST_ALLOWLIST:providers.slice(2).map(p => new URL(p.endpoint_url).hostname).join(",")
+};
+async function workerRequest(path, method, body, token) {
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const request = new Request("https://worker.test" + path, {
+    method, headers, body:body === undefined ? undefined : JSON.stringify(body)
+  });
+  const response = await worker.fetch(request, env, {});
+  return { status:response.status, body:await response.json() };
+}
+{
+  const unauth = await workerRequest("/v1/admin/ai/provider-registry","GET",undefined,null);
+  assert.equal(unauth.status,401,"registry reads require authentication");
+  const userAuth = jwtFor("USER","1234567");
+  const forbidden = await workerRequest("/v1/admin/ai/provider-registry","GET",undefined,userAuth.token);
+  assert.equal(forbidden.status,403,"registry reads require Admin role");
+}
+const ciphertexts = new Map();
+for (const p of providers) {
+  const body = {
+    providerId:p.provider_id, displayName:p.provider_id, endpointUrl:p.endpoint_url,
+    modelName:p.model_name, protocol:p.protocol, apiKey:p.key,
+    dailyRequestCapacity:1000, dailyTokenCapacity:100000, priority:20, enabled:false
+  };
+  const created = await workerRequest("/v1/admin/ai/provider-registry","POST",body,adminAuth.token);
+  assert.equal(created.status,200,p.provider_id + " add route succeeds");
+  const stored = dbMock.providers.get(p.provider_id);
+  assert.ok(stored.encrypted_api_key && !stored.encrypted_api_key.includes(p.key),"D1 mock stores ciphertext, not plaintext");
+  ciphertexts.set(p.provider_id,stored.encrypted_api_key);
+  const listed = await workerRequest("/v1/admin/ai/provider-registry","GET",undefined,adminAuth.token);
+  assert.equal(listed.status,200);
+  const listedProvider = listed.body.providers.find(x => x.providerId===p.provider_id);
+  assert.equal(listedProvider.keyConfigured,1,"read route returns key presence only");
+  assert.equal(JSON.stringify(listed.body).includes(p.key),false,"plaintext key is not returned");
+  assert.equal(JSON.stringify(listed.body).includes(stored.encrypted_api_key),false,"ciphertext is not returned");
+  const updated = await workerRequest("/v1/admin/ai/provider-registry","POST",{
+    ...body, modelName:p.model_name+"-updated", enabled:true, apiKey:""
+  },adminAuth.token);
+  assert.equal(updated.status,200,p.provider_id + " update route succeeds");
+  assert.equal(dbMock.providers.get(p.provider_id).model_name,p.model_name+"-updated");
+  assert.equal(dbMock.providers.get(p.provider_id).encrypted_api_key,ciphertexts.get(p.provider_id),
+    "blank update preserves existing encrypted credential");
+}
+const oldFetchForRoute = globalThis.fetch;
+globalThis.fetch = async url => {
+  const isGemini = String(url).includes("generativelanguage.googleapis.com");
+  return new Response(JSON.stringify(isGemini
+    ? { candidates:[{ content:{ parts:[{ text:"OK" }] } }] }
+    : { choices:[{ message:{ content:"OK" } }] }), { status:200 });
+};
+try {
+  for (const p of providers) {
+    const tested = await workerRequest("/v1/admin/ai/provider-registry/" + p.provider_id + "/test","POST",{},adminAuth.token);
+    assert.equal(tested.status,200,p.provider_id + " provider test route succeeds");
+    assert.equal(tested.body.status,"HEALTHY");
+    assert.equal(JSON.stringify(tested.body).includes(p.key),false,"test response never returns provider key");
+    assert.equal(dbMock.health.get(p.provider_id).status,"HEALTHY","successful test updates health row");
+  }
+} finally { globalThis.fetch = oldFetchForRoute; }
+for (const p of providers) {
+  const deleted = await workerRequest("/v1/admin/ai/provider-registry/" + p.provider_id,"DELETE",undefined,adminAuth.token);
+  assert.equal(deleted.status,200,p.provider_id + " delete route succeeds");
+  assert.equal(dbMock.providers.has(p.provider_id),false);
+}
+assert.equal(dbMock.providers.size,0,"all nine route-created providers were deleted");
+console.log("Worker route integration with D1 mock passed: Admin auth, 9-provider add/read/update/test/delete, ciphertext non-disclosure, and health writes.");
