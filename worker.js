@@ -1435,6 +1435,117 @@ async function handle(req,env) {
       return json({post:{postId,channelId,authorId:user.sub,envelope,createdAt:new Date().toISOString()}},201);
     }
   }
+  let groupAdminMatch=path.match(/^\/v1\/groups\/([^/]+)\/(admins|members|details|invite-link)$/);
+  let groupMessageMatch=path.match(/^\/v1\/groups\/([^/]+)\/messages\/([^/]+)$/);
+  const groupIdFromRoute=groupAdminMatch ? decodeURIComponent(groupAdminMatch[1]) : (groupMessageMatch ? decodeURIComponent(groupMessageMatch[1]) : "");
+  if(groupIdFromRoute) {
+    const group=await db.prepare("SELECT c.chat_id AS chatId,COALESCE(meta.chat_type,'GROUP') AS chatType FROM chats c LEFT JOIN chat_metadata meta ON meta.chat_id=c.chat_id WHERE c.chat_id=?").bind(groupIdFromRoute).first();
+    if(!group) fail("Group not found.",404);
+    if(group.chatType!=="GROUP") fail("This endpoint is only available for groups.",400);
+    if(!(await isMember(db,groupIdFromRoute,user.sub))) fail("Group membership required.",403);
+    const isGroupAdmin=!!(await db.prepare("SELECT 1 AS yes FROM group_admins WHERE chat_id=? AND user_id=?").bind(groupIdFromRoute,user.sub).first());
+    if(groupMessageMatch && method==="DELETE") {
+      if(!isGroupAdmin) fail("Group Admin permission required.",403);
+      const messageId=decodeURIComponent(groupMessageMatch[2]);
+      const target=await db.prepare("SELECT message_id AS messageId FROM messages WHERE message_id=? AND chat_id=? AND deleted_at IS NULL").bind(messageId,groupIdFromRoute).first();
+      if(!target) fail("Message not found.",404);
+      await db.prepare("UPDATE messages SET deleted_at=CURRENT_TIMESTAMP WHERE message_id=? AND chat_id=? AND deleted_at IS NULL").bind(messageId,groupIdFromRoute).run();
+      await audit(db,user.sub,"group_message_moderated",messageId,"Group Admin deleted a group message","group-moderation");
+      await emit(db,(await chatMembers(db,groupIdFromRoute)).filter(id=>id!==user.sub),{type:"message_deleted",chatId:groupIdFromRoute,messageId,moderatedBy:user.sub});
+      return json({deleted:true,messageId});
+    }
+    if(groupAdminMatch) {
+      const action=groupAdminMatch[2];
+      if(action==="admins" && method==="GET") {
+        const rows=await db.prepare("SELECT ga.user_id AS userId,ga.appointed_by AS appointedBy,ga.appointed_at AS appointedAt FROM group_admins ga WHERE ga.chat_id=? ORDER BY ga.appointed_at").bind(groupIdFromRoute).all();
+        return json({admins:rows.results||[]});
+      }
+      if(action==="admins" && (method==="POST" || method==="DELETE")) {
+        if(!isGroupAdmin) fail("Only a Group Admin can manage Group Admins.",403);
+        const b=await bodyJson(req), targetId=String(b.userId||"");
+        if(!validId(targetId)) fail("A valid 7-digit userId is required.",400);
+        if(!(await isMember(db,groupIdFromRoute,targetId))) fail("The selected user must already be a group member.",409);
+        if(method==="POST") {
+          await db.prepare("INSERT OR IGNORE INTO group_admins(chat_id,user_id,appointed_by) VALUES(?,?,?)").bind(groupIdFromRoute,targetId,user.sub).run();
+          await audit(db,user.sub,"group_admin_appointed",targetId,"Appointed a group member as Group Admin","group-governance");
+          return json({updated:true,userId:targetId,role:"Group Admin"});
+        }
+        const count=await db.prepare("SELECT COUNT(*) AS total FROM group_admins WHERE chat_id=?").bind(groupIdFromRoute).first();
+        if(Number(count?.total||0)<=1) fail("A group must keep at least one Group Admin.",409);
+        await db.prepare("DELETE FROM group_admins WHERE chat_id=? AND user_id=?").bind(groupIdFromRoute,targetId).run();
+        await audit(db,user.sub,"group_admin_removed",targetId,"Removed Group Admin role","group-governance");
+        return json({updated:true,userId:targetId,role:"Member"});
+      }
+      if(action==="members" && method==="POST") {
+        if(!isGroupAdmin) fail("Only a Group Admin can add group members.",403);
+        const b=await bodyJson(req), ids=[...new Set((Array.isArray(b.userIds)?b.userIds:[]).map(String))];
+        if(!ids.length||ids.length>20||ids.some(id=>!validId(id))) fail("Provide 1 to 20 valid 7-digit user IDs.",400);
+        const marks=ids.map(()=>"?").join(",");
+        const found=await db.prepare("SELECT user_id FROM users WHERE user_id IN ("+marks+")").bind(...ids).all();
+        if((found.results||[]).length!==ids.length) fail("One or more selected users were not found.",404);
+        await db.batch(ids.map(id=>db.prepare("INSERT OR IGNORE INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(groupIdFromRoute,id)));
+        await audit(db,user.sub,"group_members_added",groupIdFromRoute,"Added "+ids.length+" group member(s)","group-governance");
+        await emit(db,ids,{type:"group_added",chatId:groupIdFromRoute,addedBy:user.sub});
+        return json({added:true,userIds:ids});
+      }
+      if(action==="members" && method==="DELETE") {
+        if(!isGroupAdmin) fail("Only a Group Admin can remove group members.",403);
+        const b=await bodyJson(req), targetId=String(b.userId||"");
+        if(!validId(targetId)||targetId===user.sub) fail("Select a valid different group member.",400);
+        if(!(await isMember(db,groupIdFromRoute,targetId))) fail("Group member not found.",404);
+        const targetAdmin=!!(await db.prepare("SELECT 1 AS yes FROM group_admins WHERE chat_id=? AND user_id=?").bind(groupIdFromRoute,targetId).first());
+        if(targetAdmin) {
+          const count=await db.prepare("SELECT COUNT(*) AS total FROM group_admins WHERE chat_id=?").bind(groupIdFromRoute).first();
+          if(Number(count?.total||0)<=1) fail("A group must keep at least one Group Admin.",409);
+        }
+        await db.batch([
+          db.prepare("DELETE FROM group_admins WHERE chat_id=? AND user_id=?").bind(groupIdFromRoute,targetId),
+          db.prepare("DELETE FROM chat_members WHERE chat_id=? AND user_id=?").bind(groupIdFromRoute,targetId),
+          db.prepare("INSERT INTO membership_leave_audit(audit_id,scope,resource_id,user_ref,event_type,expires_at) VALUES(?,'GROUP',?,?,'MEMBER_REMOVED',datetime('now','+90 days'))").bind(randomId(),groupIdFromRoute,targetId)
+        ]);
+        await audit(db,user.sub,"group_member_removed",targetId,"Removed group member; minimal 90-day leave audit created","group-governance");
+        await emit(db,[targetId],{type:"group_removed",chatId:groupIdFromRoute,removedBy:user.sub});
+        return json({removed:true,userId:targetId});
+      }
+      if(action==="details" && method==="PATCH") {
+        if(!isGroupAdmin) fail("Only a Group Admin can edit group details.",403);
+        const b=await bodyJson(req), name=String(b.name||"").trim().slice(0,48), icon=String(b.icon||"").slice(0,12);
+        if(!name) fail("Group name is required.",400);
+        await db.prepare("UPDATE chat_metadata SET display_name=?,icon=? WHERE chat_id=? AND chat_type='GROUP'").bind(name,icon||"👥",groupIdFromRoute).run();
+        await audit(db,user.sub,"group_details_updated",groupIdFromRoute,"Updated group name or icon","group-governance");
+        await emit(db,(await chatMembers(db,groupIdFromRoute)).filter(id=>id!==user.sub),{type:"group_details_updated",chatId:groupIdFromRoute,name,icon:icon||"👥"});
+        return json({updated:true,name,icon:icon||"👥"});
+      }
+      if(action==="invite-link" && method==="POST") {
+        if(!isGroupAdmin) fail("Only a Group Admin can manage the invite link.",403);
+        const token=b64u(crypto.getRandomValues(new Uint8Array(32)));
+        const digest=await crypto.subtle.digest("SHA-256",utf8(token));
+        const tokenHash=b64u(digest), expiresAt=new Date(Date.now()+7*24*60*60*1000).toISOString();
+        await db.batch([
+          db.prepare("UPDATE group_invite_links SET revoked_at=CURRENT_TIMESTAMP WHERE chat_id=? AND revoked_at IS NULL").bind(groupIdFromRoute),
+          db.prepare("INSERT INTO group_invite_links(invite_id,chat_id,token_hash,created_by,expires_at) VALUES(?,?,?,?,?)").bind(randomId(),groupIdFromRoute,tokenHash,user.sub,expiresAt)
+        ]);
+        await audit(db,user.sub,"group_invite_created",groupIdFromRoute,"Created a seven-day expiring group invite link","group-governance");
+        return json({created:true,token,expiresAt,shareText:"Join my group using this one-time secret invite token: "+token});
+      }
+      if(action==="invite-link" && method==="DELETE") {
+        if(!isGroupAdmin) fail("Only a Group Admin can manage the invite link.",403);
+        await db.prepare("UPDATE group_invite_links SET revoked_at=CURRENT_TIMESTAMP WHERE chat_id=? AND revoked_at IS NULL").bind(groupIdFromRoute).run();
+        await audit(db,user.sub,"group_invite_revoked",groupIdFromRoute,"Revoked active group invite link","group-governance");
+        return json({revoked:true});
+      }
+    }
+  }
+  if(path==="/v1/group-invites/accept" && method==="POST") {
+    const b=await bodyJson(req), token=String(b.token||"");
+    if(token.length<32||token.length>128) fail("A valid group invite token is required.",400);
+    const digest=await crypto.subtle.digest("SHA-256",utf8(token)), tokenHash=b64u(digest);
+    const invite=await db.prepare("SELECT invite_id AS inviteId,chat_id AS chatId FROM group_invite_links WHERE token_hash=? AND revoked_at IS NULL AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(tokenHash).first();
+    if(!invite) fail("Group invite is invalid, expired, or revoked.",410);
+    await db.prepare("INSERT OR IGNORE INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(invite.chatId,user.sub).run();
+    await audit(db,user.sub,"group_invite_accepted",invite.chatId,"Joined group using a valid invite token","group-governance");
+    return json({joined:true,chatId:invite.chatId});
+  }
   if(path==="/v1/chat-settings" && method==="GET") {
     const chatId=String(url.searchParams.get("chatId") || "");
     if(!(await isMember(db,chatId,user.sub))) fail("Chat membership required.",403);
