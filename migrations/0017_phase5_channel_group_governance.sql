@@ -73,6 +73,21 @@ CREATE TABLE IF NOT EXISTS group_admins (
 );
 CREATE INDEX IF NOT EXISTS idx_group_admins_user ON group_admins(user_id,chat_id);
 
+
+CREATE TABLE IF NOT EXISTS group_invite_links (
+  invite_id TEXT PRIMARY KEY,
+  chat_id TEXT NOT NULL REFERENCES chats(chat_id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_by TEXT NOT NULL REFERENCES users(user_id),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_group_invite_one_active
+ON group_invite_links(chat_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_group_invite_expiry
+ON group_invite_links(expires_at,revoked_at);
+
 CREATE TABLE IF NOT EXISTS membership_leave_audit (
   audit_id TEXT PRIMARY KEY,
   scope TEXT NOT NULL CHECK(scope IN ('CHANNEL','GROUP')),
