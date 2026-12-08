@@ -111,3 +111,10 @@ assert.match(hubUi, /GROUP_APPOINT_ADMIN/);
 assert.match(hubUi, /GROUP_REVOKE_INVITE/);
 assert.match(hubUi, /Will retry when connection is available/);
 console.log("Encrypted durable group-management queue, reconnect retry and manual retry contracts passed.");
+
+assert.match(hubUi, /CHANNEL_VISIBILITY/);
+assert.match(hubUi, /CHANNEL_LEADERS/);
+assert.match(hubUi, /CHANNEL_MINI_LEADERS/);
+assert.match(hubUi, /GROUP_DETAILS/);
+assert.match(hubUi, /GROUP_ADD_MEMBERS/);
+console.log("Offline retry queue covers idempotent Group Admin and channel governance operations.");
