@@ -56,6 +56,7 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
     var status by remember { mutableStateOf("Loading policy draft…") }
     var publishedVersion by remember { mutableIntStateOf(0) }
     var pageToDelete by remember { mutableStateOf<String?>(null) }
+    var confirmDeletePolicy by remember { mutableStateOf(false) }
 
     LaunchedEffect(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) { status = "Admin session required."; return@LaunchedEffect }
@@ -131,6 +132,9 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                     saving = false
                 }
             }) { Text("Publish policy") }
+            OutlinedButton(enabled = loaded && !saving && publishedVersion > 0, onClick = { confirmDeletePolicy = true }) {
+                Text("Delete Published Policy")
+            }
         }
         pages.forEachIndexed { index, page ->
             Card(shape = RoundedCornerShape(12.dp)) {
@@ -147,6 +151,31 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp), label = { Text("Policy content") })
                 }
             }
+        }
+        if (confirmDeletePolicy) {
+            AlertDialog(
+                onDismissRequest = { confirmDeletePolicy = false },
+                title = { Text("Delete the published policy?") },
+                text = { Text("This removes the published policy and draft, and purges related user consent/rejection records. Security audit records remain. Users will be blocked from policy-gated access until a new policy is published.") },
+                confirmButton = {
+                    TextButton(enabled = !saving, onClick = {
+                        scope.launch {
+                            saving = true
+                            runCatching { HubApi.deleteAdminPolicy(baseUrl, token) }
+                                .onSuccess {
+                                    pages = starter
+                                    publishedVersion = 0
+                                    loaded = false
+                                    status = "Policy deleted; related user records purged."
+                                }
+                                .onFailure { status = "Policy delete failed: ${it.message ?: "unknown error"}" }
+                            saving = false
+                            confirmDeletePolicy = false
+                        }
+                    }) { Text("Delete policy") }
+                },
+                dismissButton = { TextButton(onClick = { confirmDeletePolicy = false }) { Text("Cancel") } }
+            )
         }
         if (pageToDelete != null) {
             AlertDialog(onDismissRequest = { pageToDelete = null },
