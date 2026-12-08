@@ -85,3 +85,17 @@ Phase 2's isolated foundation/security/concurrency/mock-test gates have passed. 
 
 - **PASS — fresh Phase 2 + Phase 3 CI:** run #21 passed the adapter policy, Phase 3 runtime tests, and deterministic quota reservation/concurrency regression. Android/Worker CI run #220 passed Worker syntax, quota/router tests, provider mocked lifecycle, Phase 3 runtime tests, disposable SQLite migrations, Android `assembleDebug`, and Android unit tests.
 - **PREVIEW PUBLIC SMOKE CHECK:** a new workflow step now checks the deployed Preview `/health` endpoint and confirms the App Builder and research routes require authentication. This public-only smoke check does not replace the still-pending authenticated Admin E2E.
+
+
+## Phase 3 security follow-up — 8 December 2026
+
+- App Builder requirements intake is now part of the Android chat flow: original request, app purpose, target platform, required features, and an explicit review checkbox are collected before a plan can be confirmed.
+- Confirmation requires a signed-in session and calls authenticated `POST /v1/app-builder/confirm`. Worker requires both `confirmed=true` and `userConfirmed=true`, validates field lengths, checks the Admin `app_builder` feature switch, and writes an audit event.
+- The confirmation response always states `executionStarted=false`. The plan receipt is stored encrypted in the Android SecureVault after server confirmation.
+- No GitHub write, commit, repository mutation, APK build, or deployment is wired to the approval endpoint. This is deliberate: the build executor remains **NOT CONFIGURED**. Approval records consent only and does not execute work.
+- App Builder master toggle remains default OFF.
+- Added separate Admin master toggles `web_research` and `ziauddin_academic_research`, both default OFF in the Worker feature defaults and Admin UI.
+- Worker `POST /v1/research` enforces `web_research`; Ziauddin Board mode additionally enforces `ziauddin_academic_research`. A 403 from either gate is not bypassed by an Android direct-search fallback.
+- Preview Worker latest deployment: `49aa08f11cf742708d1e449db0ea257a` (source commit `fc141e2b9bb957cdcae7005c627e884cc7551a4e`). Content-only upload preserved Preview D1 `8bc41d68-1f64-44cb-924e-5d3c5eef1f49`, DO namespace `170a44b6ea9540b3a2fa3c05a9e8d1cb`, and all four secret bindings.
+- CI run #42 passed the Phase 3 static/runtime contract, Preview health/auth smoke, adapter policy, and quota regression. Android/Worker CI run #241 has Worker verification PASS; Android `assembleDebug` is still in progress at this documentation checkpoint.
+- Authenticated Preview Admin plan-confirmation and toggled research route E2E remain unverified because no Preview Admin JWT/token has been supplied to CI. Do not claim those authenticated requests passed.
