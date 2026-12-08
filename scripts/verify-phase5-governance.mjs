@@ -29,7 +29,7 @@ assert.match(worker, /channelTransferMatch && method==="POST"/);
 assert.match(worker, /CASE WHEN c\.owner_id=\? THEN 'Owner'/);
 assert.match(worker, /AS displayRole/);
 assert.match(worker, /myRole:x\.myRole\|\|"Member"/);
-assert.match(worker, /groupAdminMatch && method==="GET"/);
+assert.match(worker, /action==="admins" && method==="GET"/);
 assert.match(worker, /groupMessageMatch && method==="DELETE"/);
 
 assert.match(worker, /!\[2,4\]\.includes\(ids\.length\)/);
