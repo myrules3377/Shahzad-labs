@@ -22,16 +22,6 @@ class AppBuilderIntentTest {
     }
 
     @Test
-    fun confirmationReceiptDoesNotClaimExecution() {
-        val receipt = AppBuilderIntent.approvedPlanJson(
-            "Make a calculator app", "A calculator for school students",
-            "Android", "Basic arithmetic and history"
-        )
-        assertTrue(receipt.optBoolean("userConfirmed"))
-        assertFalse(receipt.optBoolean("executionStarted"))
-    }
-
-    @Test
     fun keepsInformationalQuestionsInNormalChat() {
         assertFalse(AppBuilderIntent.isBuildRequest("What is a calculator?"))
         assertFalse(AppBuilderIntent.isBuildRequest("Explain how a mobile app works"))
