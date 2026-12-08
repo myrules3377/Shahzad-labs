@@ -39,12 +39,26 @@ jobs:
       # Opt-in only on this feature branch. The E2E refuses a pre-existing profile
       # and never changes global policy or any other Preview user data.
       - name: Run guarded authenticated Preview Self-Awareness E2E (executed only with marker)
+        id: authenticated_preview_e2e
         if: contains(github.event.head_commit.message, '[run-authenticated-preview-e2e]')
         env:
           PREVIEW_ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
           PREVIEW_TEST_USER_TOKEN: ${{ secrets.PREVIEW_TEST_USER_TOKEN }}
           PREVIEW_TEST_USER_ID: ${{ vars.PREVIEW_TEST_USER_ID }}
         run: node scripts/verify-preview-authenticated-self-awareness.mjs
+
+      - name: Report authenticated Preview E2E execution status
+        if: always()
+        run: |
+          echo "## Authenticated Preview Self-Awareness E2E" >> "$GITHUB_STEP_SUMMARY"
+          echo "Step outcome: **${{ steps.authenticated_preview_e2e.outcome }}**" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.authenticated_preview_e2e.outcome }}" == "skipped" ]]; then
+            echo "The commit marker was absent; authenticated E2E did not run." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "${{ steps.authenticated_preview_e2e.outcome }}" == "success" ]]; then
+            echo "Authenticated E2E executed and passed. See step logs for individual assertions and cleanup." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Authenticated E2E executed but did not pass; inspect the step logs and cleanup result." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Verify quota coordinator concurrency and reservation invariants
         run: node scripts/verify-phase2-quota.mjs
