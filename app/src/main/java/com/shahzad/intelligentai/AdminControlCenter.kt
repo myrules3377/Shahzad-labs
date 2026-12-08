@@ -283,7 +283,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var newProviderName by remember { mutableStateOf("") }
     var newProviderModel by remember { mutableStateOf("") }
     var newProviderEndpoint by remember { mutableStateOf("") }
-    var newProviderProtocol by remember { mutableStateOf("OPENAI_COMPATIBLE") }
+    var newProviderProtocol by remember { mutableStateOf("GEMINI") }
     var newProviderApiKey by remember { mutableStateOf("") }
     var newProviderPriority by remember { mutableStateOf("100") }
     var newProviderRequestCapacity by remember { mutableStateOf("1000") }
@@ -663,6 +663,12 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             }
                         }) { Text("Refresh") }
                     }
+                    if (providerRegistry.length() == 0) {
+                        Text(
+                            "No AI provider is configured on this backend yet. Add a Gemini provider, enter its API key, Save, Test, then enable it. Without a provider, managed AI chat cannot generate model answers.",
+                            fontSize = 10.sp, color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     if (providerRegistryNotice.isNotBlank()) Text(providerRegistryNotice, fontSize = 10.sp,
                         color = if (providerRegistryNotice.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
                     for (index in 0 until providerRegistry.length()) {
@@ -772,7 +778,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         OutlinedTextField(newProviderName, { newProviderName = it.take(80) }, Modifier.width(165.dp), label = { Text("Name") }, singleLine = true)
                         OutlinedTextField(newProviderModel, { newProviderModel = it.take(160) }, Modifier.width(190.dp), label = { Text("Model") }, singleLine = true)
                         OutlinedTextField(newProviderEndpoint, { newProviderEndpoint = it.take(500) }, Modifier.width(260.dp), label = { Text("HTTPS endpoint") }, singleLine = true)
-                        OutlinedTextField(newProviderProtocol, { newProviderProtocol = it.uppercase().take(32) }, Modifier.width(170.dp), label = { Text("Protocol") }, singleLine = true)
+                        OutlinedTextField(newProviderProtocol, { newProviderProtocol = it.uppercase().take(32) }, Modifier.width(190.dp), label = { Text("Protocol: GEMINI / GROQ / OPENAI_COMPATIBLE") }, singleLine = true)
                     }
                     OutlinedTextField(newProviderApiKey, { newProviderApiKey = it.take(512) }, Modifier.fillMaxWidth(),
                         label = { Text("API key (masked while entering)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
