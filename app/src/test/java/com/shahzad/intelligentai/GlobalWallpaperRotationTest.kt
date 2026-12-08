@@ -31,7 +31,7 @@ class GlobalWallpaperRotationTest {
                 recent = listOf("shared_admin_default"),
                 seed = 1L,
                 preferredId = "shared_admin_default",
-                preferredPercent = 70
+                preferredPercent = 100
             )
         )
         assertEquals(
@@ -41,7 +41,7 @@ class GlobalWallpaperRotationTest {
                 recent = listOf("shared_admin_default", "ocean"),
                 seed = 99L,
                 preferredId = "shared_admin_default",
-                preferredPercent = 70
+                preferredPercent = 0
             )
         )
     }
