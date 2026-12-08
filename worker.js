@@ -465,16 +465,6 @@ async function handle(req,env) {
     const pages=Array.isArray(published.pages)?published.pages:[];
     return json({version:Number(published.version || 0),publishedAt:published.publishedAt || null,pages});
   }
-  if(path==="/v1/policy/status" && method==="GET") {
-    let published={},accepted={};
-    try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
-    try { accepted=JSON.parse((await setting(db,"policy_acceptance:"+user.sub)) || "{}"); } catch {}
-    const pages=Array.isArray(published.pages)?published.pages:[];
-    const version=Number(published.version || 0), acceptedVersion=Number(accepted.version || 0);
-    const hasPublishedPolicy=version>0 && pages.length>0;
-    return json({version,acceptedVersion,hasPublishedPolicy,requiresAcceptance:!hasPublishedPolicy || acceptedVersion!==version});
-  }
-
   const ensureWallpaperTable = async () => {
     await db.prepare("CREATE TABLE IF NOT EXISTS vip_wallpapers (wallpaper_id TEXT PRIMARY KEY,title TEXT NOT NULL,mime_type TEXT NOT NULL,image BLOB NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
   };
@@ -499,6 +489,16 @@ async function handle(req,env) {
     await db.prepare("INSERT INTO adaptive_daily_users(day_key,user_id,display_name_snapshot,first_seen_at,last_seen_at) VALUES(?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(day_key,user_id) DO UPDATE SET display_name_snapshot=excluded.display_name_snapshot,last_seen_at=CURRENT_TIMESTAMP").bind(dayKey,user.sub,String(user.name || "").slice(0,120)).run();
   }
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
+
+  if(path==="/v1/policy/status" && method==="GET") {
+    let published={},accepted={};
+    try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    try { accepted=JSON.parse((await setting(db,"policy_acceptance:"+user.sub)) || "{}"); } catch {}
+    const pages=Array.isArray(published.pages)?published.pages:[];
+    const version=Number(published.version || 0), acceptedVersion=Number(accepted.version || 0);
+    const hasPublishedPolicy=version>0 && pages.length>0;
+    return json({version,acceptedVersion,hasPublishedPolicy,requiresAcceptance:!hasPublishedPolicy || acceptedVersion!==version});
+  }
 
   if(path==="/v1/admin/ai/providers" && method==="GET") {
     adminOnly();
