@@ -197,24 +197,19 @@ private fun loadHubPending(vault: SecureVault, userId: String, chatId: String): 
 private fun saveHubPending(vault: SecureVault, userId: String, chatId: String, rows: List<HubPendingMessage>) {
     val json = JSONArray()
     rows.forEach { json.put(JSONObject().put("id", it.id).put("text", it.text).put("createdAt", it.createdAt).put("status", it.status).put("error", it.error)) }
-    vault.put(hubPendingKey(userId, chatId), json.toString())
+    check(vault.putSync(hubPendingKey(userId, chatId), json.toString())) {
+        "Secure offline message queue could not be saved. The message was not sent."
+    }
 }
 
-private data class HubPendingAction(
-    val id: String, val chatId: String, val kind: String, val payload: String,
-    val createdAt: String, val error: String = ""
-)
 private fun hubPendingActionsKey(userId: String) = "hub_pending_actions_$userId"
-private fun loadHubPendingActions(vault: SecureVault, userId: String): List<HubPendingAction> {
-    val rows = runCatching { JSONArray(vault.get(hubPendingActionsKey(userId)) ?: "[]") }.getOrElse { JSONArray() }
-    return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row ->
-        HubPendingAction(row.optString("id"), row.optString("chatId"), row.optString("kind"), row.optString("payload"), row.optString("createdAt"), row.optString("error"))
-    } }.filter { it.id.isNotBlank() && it.chatId.isNotBlank() && it.kind.isNotBlank() }
-}
+private fun loadHubPendingActions(vault: SecureVault, userId: String): List<HubPendingAction> =
+    HubPendingActionCodec.decode(vault.get(hubPendingActionsKey(userId)))
+
 private fun saveHubPendingActions(vault: SecureVault, userId: String, rows: List<HubPendingAction>) {
-    val json = JSONArray()
-    rows.forEach { json.put(JSONObject().put("id", it.id).put("chatId", it.chatId).put("kind", it.kind).put("payload", it.payload).put("createdAt", it.createdAt).put("error", it.error)) }
-    vault.put(hubPendingActionsKey(userId), json.toString())
+    check(vault.putSync(hubPendingActionsKey(userId), HubPendingActionCodec.encode(rows))) {
+        "Secure management queue could not be saved. The action was not sent."
+    }
 }
 private fun removeHubPendingAction(vault: SecureVault, userId: String, actionId: String) {
     saveHubPendingActions(vault, userId, loadHubPendingActions(vault, userId).filterNot { it.id == actionId })
@@ -588,8 +583,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         groupPhotos = photos
     }
 
-    LaunchedEffect(userId, baseUrl, token) {
-        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+    LaunchedEffect(userId, baseUrl, token, serverConnected) {
+        if (baseUrl.isBlank() || token.isBlank() || !serverConnected) return@LaunchedEffect
         val queued = loadHubPendingActions(vault, userId)
         for (action in queued) {
             try {
@@ -1027,7 +1022,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(30_000)
-            runCatching { uiConfig = HubApi.publicUiConfig(baseUrl, token) }
+            try {
+                HubApi.health(baseUrl)
+                serverConnected = true
+                runCatching { uiConfig = HubApi.publicUiConfig(baseUrl, token) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                serverConnected = false
+            }
         }
     }
 
@@ -1629,7 +1632,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             ) {
 
 
-        if (activeBottomTab == "Pending" && selectedChat == null && serverConnected) {
+        if (activeBottomTab == "Pending" && selectedChat == null) {
             val pendingItems = chats.flatMap { chat -> loadHubPending(vault, userId, chat.id).map { row -> chat to row } }
             val pendingActions = loadHubPendingActions(vault, userId)
             Text("Pending delivery and management • ${pendingItems.size + pendingActions.size}", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
@@ -1639,13 +1642,13 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         Text(action.kind.replace('_', ' '), color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.SemiBold)
                         Text("Group: ${action.chatId} • saved ${action.createdAt}", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                         Text(action.error.ifBlank { "Saved securely. Will retry when connection is available." }, color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp)
-                        TextButton(enabled = !busy, onClick = {
+                        TextButton(enabled = !busy && serverConnected, onClick = {
                             runAction {
                                 executeHubPendingAction(baseUrl, token, action)
                                 removeHubPendingAction(vault, userId, action.id)
                                 loadChats()
                             }
-                        }) { Text("Retry", color = AdvanceChatTheme.Gold) }
+                        }) { Text(if (serverConnected) "Retry" else "Waiting for connection", color = AdvanceChatTheme.Gold) }
                     }
                 }
             }
