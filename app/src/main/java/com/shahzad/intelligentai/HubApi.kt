@@ -392,6 +392,9 @@ object HubApi {
     suspend fun publicPolicy(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/policy")
 
+    suspend fun policyStatus(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/policy/status")
+
     suspend fun acceptPublicPolicy(baseUrl: String, token: String, version: Int): JSONObject =
         request(baseUrl, token, "POST", "/v1/policy/accept", JSONObject().put("version", version))
 
