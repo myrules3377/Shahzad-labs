@@ -108,6 +108,7 @@ class RegistryD1Mock {
       bind(...values) { this.values = values; return this; },
       async first() {
         const v = this.values;
+        if (sql.startsWith("INSERT INTO api_rate_limits")) return { request_count: 1 };
         if (sql.includes("FROM adaptive_provider_registry WHERE provider_id=?")) {
           const p = db.providers.get(v[0]);
           if (!p) return null;
