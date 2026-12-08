@@ -156,7 +156,7 @@ private fun isHubTransientFailure(error: Throwable): Boolean = when (error) {
     else -> false
 }
 
-private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0)
+private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0, val role: String = "Member")
 private data class HubUiMessage(
     val id: String,
     val authorId: String,
@@ -653,7 +653,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 item.optString("createdAt"), item.optString("chatType", "DIRECT"),
                 item.optString("name"), vault.get("hub_chat_icon_" + chatId).orEmpty().ifBlank { item.optString("icon", "👥") },
                 item.optBoolean("pinned", false), item.optString("mutedUntil").takeIf { it.isNotBlank() && it != "null" },
-                item.optBoolean("locked", false), item.optInt("disappearingSeconds", 0))
+                item.optBoolean("locked", false), item.optInt("disappearingSeconds", 0), item.optString("myRole", "Member"))
         }
     }
 
@@ -1577,7 +1577,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                 if (!group.mutedUntil.isNullOrBlank()) Text("🔕", fontSize = 11.sp, color = AdvanceChatTheme.White)
                                                 if (group.locked) Icon(Icons.Default.Lock, contentDescription = "Locked chat", tint = AdvanceChatTheme.Gold, modifier = Modifier.size(13.dp))
                                             }
-                                            Text("${group.members.size} members", fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
+                                            Text("${group.members.size} members • ${group.role}", fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
                                         Text("Open", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                                     }
@@ -1650,7 +1650,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             Text(channel.optString("name"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                             Text(channel.optString("description"), fontSize = 10.sp, color = AdvanceChatTheme.SecondaryText)
                                         }
-                                        Text(channel.optString("role"), fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
+                                        Text(channel.optString("displayRole", "Member"), fontSize = 10.sp, color = AdvanceChatTheme.GoldHighlight)
                                     }
                                 }
                             }
