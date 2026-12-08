@@ -32,6 +32,8 @@ const expectedToolNumbers = Array.from({length:104},(_,i)=>i+1);
 const uniqueRegistryNumbers = new Set(registryNumbers);
 const definedSections = new Set([...registry.matchAll(/ToolSection\("([^"]+)"/g)].map(m => m[1]));
 const toolSections = registryMatches.map(m => m[2]);
+const algorithmToolNumbers = [86,87,88,89,90,92,93,94,95,96,97,98,99,100,101,102,103,104];
+const sectionByNumber = new Map(registryMatches.map(m => [Number(m[1]), m[2]]));
 check("2/8 — all 104 tools registered and routed",
   registryNumbers.length === 104 &&
   uniqueRegistryNumbers.size === 104 &&
