@@ -1137,7 +1137,6 @@ async function handle(req,env) {
   const adminReplyMatch=path.match(/^\/v1\/admin\/chats\/([^/]+)\/messages$/);
   if(adminReplyMatch && method==="POST") {
     adminOnly();
-    if((await setting(db,"feature_enabled_chat_messages"))!=="true") fail("Chat Messages feature is disabled by Admin.",403);
     const chatId=decodeURIComponent(adminReplyMatch[1]);
     const chat=await db.prepare("SELECT chat_id AS chatId FROM chats WHERE chat_id=?").bind(chatId).first();
     if(!chat) fail("VIP chat not found.",404);
