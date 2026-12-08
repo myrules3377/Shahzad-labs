@@ -464,7 +464,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "files_attachments" to "Files / Attachments",
         "statuses" to "Statuses",
         "app_issue" to "App Issue Reports",
-        "wallpapers" to "VIP Wallpapers"
+        "wallpapers" to "VIP Wallpapers",
+        "app_builder" to "App Builder (Intent Gate)"
     )
 
     Card(shape = RoundedCornerShape(20.dp)) {
