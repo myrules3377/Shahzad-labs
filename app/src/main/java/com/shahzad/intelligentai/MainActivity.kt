@@ -1588,6 +1588,39 @@ private fun VaultScreen(vault: SecureVault) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
         }
         item {
+            val adminTiles = listOf(
+                "1. Admin Control Center", "2. AI & Text API", "3. Media & Generation APIs",
+                "4. GitHub & Build", "5. Drive & Knowledge Storage",
+                "6. Language & Chat Preferences", "7. Monitoring & Feedback",
+                "8. Security & VIP Visual Assets"
+            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                adminTiles.forEach { title ->
+                    val selected = expandedSection == title
+                    Surface(
+                        modifier = Modifier.widthIn(min = 142.dp).clickable { expandedSection = title },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, if (selected) Accent else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Column(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(title.substringBefore(".") + ".", fontSize = 10.sp, color = Accent, fontWeight = FontWeight.Bold)
+                            Text(title.substringAfter(". "), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface)
+                            Text(if (selected) "SELECTED" else "OPEN SECTION", fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        if (expandedSection == "1. Admin Control Center") {
+        item {
             AdminSectionCard("1. Admin Control Center", expandedSection == "1. Admin Control Center",
                 { expandedSection = if (expandedSection == "1. Admin Control Center") "" else "1. Admin Control Center" }) {
                 AdminControlCenterCard(
@@ -1617,12 +1650,16 @@ private fun VaultScreen(vault: SecureVault) {
                 }
             }
         }
+        }
+        if (expandedSection == "2. AI & Text API") {
         item {
             AdminSectionCard("2. AI & Text API", expandedSection == "2. AI & Text API",
                 { expandedSection = if (expandedSection == "2. AI & Text API") "" else "2. AI & Text API" }) {
                 sections.take(4).forEach { section -> VaultCard(section, vault, showSecrets) { refresh++ } }
             }
         }
+        }
+        if (expandedSection == "3. Media & Generation APIs") {
         item {
             AdminSectionCard("3. Media & Generation APIs", expandedSection == "3. Media & Generation APIs",
                 { expandedSection = if (expandedSection == "3. Media & Generation APIs") "" else "3. Media & Generation APIs" }) {
@@ -1632,6 +1669,8 @@ private fun VaultScreen(vault: SecureVault) {
                 AdvancedPremiumApiCard(vault)
             }
         }
+        }
+        if (expandedSection == "4. GitHub & Build") {
         item {
             AdminSectionCard("4. GitHub & Build", expandedSection == "4. GitHub & Build",
                 { expandedSection = if (expandedSection == "4. GitHub & Build") "" else "4. GitHub & Build" }) {
@@ -1641,6 +1680,8 @@ private fun VaultScreen(vault: SecureVault) {
                 GitHubConnectCard(vault)
             }
         }
+        }
+        if (expandedSection == "5. Drive & Knowledge Storage") {
         item {
             AdminSectionCard("5. Drive & Knowledge Storage", expandedSection == "5. Drive & Knowledge Storage",
                 { expandedSection = if (expandedSection == "5. Drive & Knowledge Storage") "" else "5. Drive & Knowledge Storage" }) {
@@ -1648,6 +1689,8 @@ private fun VaultScreen(vault: SecureVault) {
                 PrivateArchiveCard(vault, "admin")
             }
         }
+        }
+        if (expandedSection == "6. Language & Chat Preferences") {
         item {
             AdminSectionCard("6. Language & Chat Preferences", expandedSection == "6. Language & Chat Preferences",
                 { expandedSection = if (expandedSection == "6. Language & Chat Preferences") "" else "6. Language & Chat Preferences" }) {
@@ -1656,6 +1699,8 @@ private fun VaultScreen(vault: SecureVault) {
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        }
+        if (expandedSection == "7. Monitoring & Feedback") {
         item {
             AdminSectionCard("7. Monitoring & Feedback", expandedSection == "7. Monitoring & Feedback",
                 { expandedSection = if (expandedSection == "7. Monitoring & Feedback") "" else "7. Monitoring & Feedback" }) {
@@ -1663,6 +1708,8 @@ private fun VaultScreen(vault: SecureVault) {
                     vault.get("session_admin_token").orEmpty())
             }
         }
+        }
+        if (expandedSection == "8. Security & VIP Visual Assets") {
         item {
             AdminSectionCard("8. Security & VIP Visual Assets", expandedSection == "8. Security & VIP Visual Assets",
                 { expandedSection = if (expandedSection == "8. Security & VIP Visual Assets") "" else "8. Security & VIP Visual Assets" }) {
@@ -1758,6 +1805,7 @@ private fun VaultScreen(vault: SecureVault) {
                 }
                 AdminIconsCard(vault)
             }
+        }
         }
         item { Text("Key status means saved locally; provider validity is checked when that service is called.",
             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
