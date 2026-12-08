@@ -26,7 +26,7 @@ check("1/7 — 13 Admin sections", expectedSections.every(x => actualSections.in
 
 const registryMatches = [...registry.matchAll(/tool\((\d+),\s*"([^"]+)"/g)];
 const registryNumbers = registryMatches.map(m => Number(m[1]));
-const routeNumbers = new Set([...router.matchAll(/(\\d+) to listOf\\(/g)].map(m => Number(m[1])));
+const routeNumbers = new Set([...router.matchAll(/(\d+) to listOf\(/g)].map(m => Number(m[1])));
 const expectedToolNumbers = Array.from({length:104},(_,i)=>i+1);
 const uniqueRegistryNumbers = new Set(registryNumbers);
 const definedSections = new Set([...registry.matchAll(/ToolSection\("([^"]+)"/g)].map(m => m[1]));
