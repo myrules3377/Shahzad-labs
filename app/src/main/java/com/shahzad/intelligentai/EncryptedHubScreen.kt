@@ -252,7 +252,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = HubBackgroundScope.scope
-    val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+    val baseUrl = vault.backendBaseUrl()
     val token = accessToken?.takeIf { it.isNotBlank() }
         ?: vault.get("account_${userId}_access_token").orEmpty()
         .ifBlank { vault.get("session_access_token").orEmpty() }
