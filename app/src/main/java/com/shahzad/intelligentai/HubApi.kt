@@ -396,7 +396,7 @@ object HubApi {
         request(baseUrl, token, "GET", "/v1/policy/status")
 
     suspend fun acceptPublicPolicy(baseUrl: String, token: String, version: Int): JSONObject =
-        request(baseUrl, token, "POST", "/v1/policy/accept", JSONObject().put("version", version))
+        request(baseUrl, token, "POST", "/v1/policy/accept", JSONObject().put("version", version).put("consent", true))
 
     suspend fun publicUiConfig(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/ui-config").optJSONObject("uiConfig") ?: JSONObject()
