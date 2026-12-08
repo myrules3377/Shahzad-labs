@@ -405,7 +405,7 @@ async function handle(req,env) {
     if(expected.length<32 || !safeEqual(supplied,expected)) fail("Restricted security audit access is not authorized.",403);
     const b=await bodyJson(req);
     const scope=String(b.scope || ""), resourceId=String(b.resourceId || ""), purpose=String(b.purpose || ""), requestId=String(b.requestId || "");
-    if(!["CHANNEL","GROUP"].includes(scope) || !validId(resourceId) || !["abuse_investigation","membership_dispute","security_incident"].includes(purpose) || !/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) fail("A valid scope, resource, approved purpose and request ID are required.",400);
+    if(!["CHANNEL","GROUP"].includes(scope) || !/^[A-Za-z0-9_-]{8,100}$/.test(resourceId) || !["abuse_investigation","membership_dispute","security_incident"].includes(purpose) || !/^[A-Za-z0-9_-]{12,80}$/.test(requestId)) fail("A valid scope, resource, approved purpose and request ID are required.",400);
     const rows=await db.prepare("SELECT user_ref AS userId,event_type AS eventType,occurred_at AS occurredAt,expires_at AS expiresAt FROM membership_leave_audit WHERE scope=? AND resource_id=? AND expires_at>CURRENT_TIMESTAMP ORDER BY occurred_at DESC LIMIT 100").bind(scope,resourceId).all();
     await db.prepare("INSERT INTO security_audit_access(access_id,actor_id,purpose,resource_scope,resource_id,request_id) VALUES(?,?,?,?,?,?)").bind(randomId(),"security-service",purpose,scope,resourceId,requestId).run();
     return json({records:rows.results || [],count:(rows.results || []).length,accessLogged:true});
