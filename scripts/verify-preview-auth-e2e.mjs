@@ -35,13 +35,14 @@ const registration = await request("/v1/auth/register", "POST", user);
 assert.equal(registration.status, 201, "Each E2E run must create a fresh synthetic account");
 
 let cleanupStatus = "NOT_RUN";
+let loginToken = "";
 try {
 const login = await request("/v1/auth/login", "POST", {
   userId: user.userId,
   password: user.password
 });
 assert.equal(login.status, 200, "Disposable Preview account login must succeed");
-const loginToken = login.data.accessToken;
+loginToken = login.data.accessToken;
 assert.ok(login.data.accessToken, "Login must issue an access token");
 assert.equal(login.data.user.userId, user.userId);
 
@@ -60,10 +61,12 @@ assert.equal(forbiddenAdmin.status, 403, "Normal user token must not access Admi
 
 
 } finally {
-  const cleanup = await request("/v1/preview/e2e/cleanup", "POST", { userId: user.userId }, loginToken);
-  assert.equal(cleanup.status, 200, "Synthetic Preview account must be deleted after E2E");
-  assert.equal(cleanup.data.cleaned, true);
-  cleanupStatus = "PASS";
+  if (loginToken) {
+    const cleanup = await request("/v1/preview/e2e/cleanup", "POST", { userId: user.userId }, loginToken);
+    assert.equal(cleanup.status, 200, "Synthetic Preview account must be deleted after E2E");
+    assert.equal(cleanup.data.cleaned, true);
+    cleanupStatus = "PASS";
+  }
 }
 
 console.log(JSON.stringify({
