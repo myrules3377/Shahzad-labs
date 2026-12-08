@@ -585,14 +585,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
 
     LaunchedEffect(userId, baseUrl, token, serverConnected) {
         if (baseUrl.isBlank() || token.isBlank() || !serverConnected) return@LaunchedEffect
-        val queued = loadHubPendingActions(vault, userId)
+        val queued = withContext(Dispatchers.IO) { loadHubPendingActions(vault, userId) }
         for (action in queued) {
             try {
                 executeHubPendingAction(baseUrl, token, action)
-                removeHubPendingAction(vault, userId, action.id)
+                withContext(Dispatchers.IO) { removeHubPendingAction(vault, userId, action.id) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                updateHubPendingActionError(vault, userId, action.id, e.message ?: "Waiting for connection/server confirmation.")
+                withContext(Dispatchers.IO) {
+                    updateHubPendingActionError(vault, userId, action.id, e.message ?: "Waiting for connection/server confirmation.")
+                }
                 break
             }
         }
@@ -1195,18 +1197,22 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             payload = payload.toString(),
             createdAt = java.time.Instant.now().toString()
         )
-        saveHubPendingActions(vault, userId, loadHubPendingActions(vault, userId) + action)
         runAction {
+            withContext(Dispatchers.IO) {
+                saveHubPendingActions(vault, userId, loadHubPendingActions(vault, userId) + action)
+            }
             try {
                 executeHubPendingAction(baseUrl, token, action)
-                removeHubPendingAction(vault, userId, action.id)
+                withContext(Dispatchers.IO) { removeHubPendingAction(vault, userId, action.id) }
                 loadChats()
                 if (action.kind.startsWith("CHANNEL_")) {
                     loadChannels()
                     selectedChannel?.let { loadChannelPosts(it) }
                 }
             } catch (e: Exception) {
-                updateHubPendingActionError(vault, userId, action.id, e.message ?: "Waiting for connection/server confirmation.")
+                withContext(Dispatchers.IO) {
+                    updateHubPendingActionError(vault, userId, action.id, e.message ?: "Waiting for connection/server confirmation.")
+                }
                 throw e
             }
         }
@@ -1252,12 +1258,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val temporaryId = java.util.UUID.randomUUID().toString()
         val createdAt = java.time.Instant.now().toString()
         val pendingRow = HubPendingMessage(temporaryId, messagePayload, createdAt, "Pending")
-        saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id) + pendingRow)
-        forceScrollToLatest = true
-        messages = (messages + HubUiMessage(temporaryId, userId, messagePayload, createdAt, deliveryStatus = "Pending")).distinctBy { it.id }
-        messageText = ""
-        replyTarget = null
         runAction {
+            withContext(Dispatchers.IO) {
+                saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id) + pendingRow)
+            }
+            withContext(Dispatchers.Main.immediate) {
+                forceScrollToLatest = true
+                messages = (messages + HubUiMessage(temporaryId, userId, messagePayload, createdAt, deliveryStatus = "Pending")).distinctBy { it.id }
+                messageText = ""
+                replyTarget = null
+            }
             try {
                 if (riskSignals > 0) {
                     val risk = HubApi.reportLinkRisk(baseUrl, token, if (riskSignals >= 3) "HIGH" else "SUSPICIOUS", riskSignals)
