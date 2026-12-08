@@ -521,12 +521,62 @@ async function handle(req,env) {
     if(targetId!==user.sub) fail("A test account may only clean up its own account.",403);
     const profile=await db.prepare("SELECT display_name AS displayName FROM users WHERE user_id=?").bind(user.sub).first();
     if(profile?.displayName!=="Preview Disposable E2E") fail("Only explicitly marked disposable Preview E2E accounts can be removed.",403);
-    await db.batch([
+
+    // Remove only resources created by this explicitly disposable Preview account.
+    // This keeps multi-user governance E2E runs self-cleaning without touching
+    // unrelated Preview users, groups, channels, or production data.
+    const groups=await db.prepare("SELECT c.chat_id AS chatId FROM chats c JOIN chat_metadata m ON m.chat_id=c.chat_id WHERE c.created_by=? AND m.chat_type='GROUP'").bind(user.sub).all();
+    const channels=await db.prepare("SELECT channel_id AS channelId FROM channels WHERE owner_id=?").bind(user.sub).all();
+    const statements=[];
+    for(const row of (groups.results||[])) {
+      const id=row.chatId;
+      statements.push(
+        db.prepare("DELETE FROM message_user_states WHERE message_id IN (SELECT message_id FROM messages WHERE chat_id=?)").bind(id),
+        db.prepare("DELETE FROM message_reactions WHERE message_id IN (SELECT message_id FROM messages WHERE chat_id=?)").bind(id),
+        db.prepare("DELETE FROM attachments WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM messages WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM group_photos WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM group_invite_links WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM group_admins WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM chat_members WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM chat_user_settings WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM chat_presence WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM chat_sync_jobs WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM chat_reports WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM chat_metadata WHERE chat_id=?").bind(id),
+        db.prepare("DELETE FROM chats WHERE chat_id=? AND created_by=?").bind(id,user.sub)
+      );
+    }
+    for(const row of (channels.results||[])) {
+      const id=row.channelId;
+      statements.push(
+        db.prepare("DELETE FROM channel_posts WHERE channel_id=?").bind(id),
+        db.prepare("DELETE FROM channel_leadership WHERE channel_id=?").bind(id),
+        db.prepare("DELETE FROM channel_settings WHERE channel_id=?").bind(id),
+        db.prepare("DELETE FROM channel_members WHERE channel_id=?").bind(id),
+        db.prepare("DELETE FROM channels WHERE channel_id=? AND owner_id=?").bind(id,user.sub)
+      );
+    }
+    statements.push(
       db.prepare("DELETE FROM adaptive_daily_users WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM adaptive_user_usage WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM adaptive_user_overrides WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM adaptive_algorithm_events WHERE user_id=?").bind(user.sub),
       db.prepare("DELETE FROM audit_events WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM security_audit_access WHERE actor_id=?").bind(user.sub),
+      db.prepare("DELETE FROM realtime_events WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM feedback WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM push_devices WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM statuses WHERE owner_id=?").bind(user.sub),
+      db.prepare("DELETE FROM user_security_settings WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM user_restrictions WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM user_contacts WHERE owner_id=? OR contact_id=?").bind(user.sub,user.sub),
+      db.prepare("DELETE FROM blocked_users WHERE blocker_id=? OR blocked_user_id=?").bind(user.sub,user.sub),
+      db.prepare("DELETE FROM app_settings WHERE key=?").bind("self_awareness_profile:"+user.sub),
       db.prepare("DELETE FROM users WHERE user_id=? AND display_name='Preview Disposable E2E'").bind(user.sub)
-    ]);
-    return json({cleaned:true,accountRemoved:true});
+    );
+    await db.batch(statements);
+    return json({cleaned:true,accountRemoved:true,groupsRemoved:(groups.results||[]).length,channelsRemoved:(channels.results||[]).length});
   }
   if(env.ADAPTIVE_QUOTA_ENABLED==="true" && user.role!=="ADMIN") {
     const dayKey=karachiDayKey();
