@@ -79,6 +79,8 @@ console.log("Phase 5 governance source checks passed. These are static contract 
 // Regression checks for verified Preview governance and retry defects.
 
 assert.match(worker, /A Leader cannot take over another Leader's Mini Leaders/);
+assert.doesNotMatch(worker, /SELECT c\.channel_id AS channelId,c\.owner_id AS ownerId/);
+assert.match(worker, /INSERT INTO channels\(channel_id,owner_id,name,description,icon\)/);
 assert.match(worker, /Channel ownership changed before this transfer completed/);
 assert.match(worker, /const transferResults=await db\.batch\(\[/);
 assert.match(worker, /const publicChannel=\{channelId:channel\.channelId/);
