@@ -240,7 +240,8 @@ private fun ShahzadApp(
                             val historyKey = "global_wallpaper_history_${active.userId}"
                             val history = runCatching { JSONArray(vault.get(historyKey) ?: "[]") }.getOrElse { JSONArray() }
                             val recent = (0 until history.length()).map { history.optString(it) }
-                            val selected = GlobalWallpaperRotation.chooseCandidate(candidates, recent, System.currentTimeMillis())
+                            val preferredId = catalog.optString("defaultWallpaperId").takeIf { it.startsWith("shared_") }
+                            val selected = GlobalWallpaperRotation.chooseCandidate(candidates, recent, System.currentTimeMillis(), preferredId = preferredId)
                             if (selected != null) {
                                 wallpaperId = selected
                                 vault.put(selectedKey, selected)
