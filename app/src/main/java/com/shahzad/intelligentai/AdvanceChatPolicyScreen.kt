@@ -118,6 +118,22 @@ internal fun PolicyConsentScreen(
                     enabled = !loading && !saving && checked && version > 0 && pages.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (saving) "Submitting…" else "Confirm & Continue") }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            saving = true
+                            runCatching { HubApi.rejectPublicPolicy(baseUrl, token, version) }
+                                .onSuccess { response ->
+                                    if (response.optBoolean("rejected", false) && response.optBoolean("signOutRequired", false)) onBack()
+                                    else error = "Policy rejection was not confirmed by the server."
+                                }
+                                .onFailure { error = it.message ?: "Policy rejection failed." }
+                            saving = false
+                        }
+                    },
+                    enabled = !loading && !saving && version > 0 && pages.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (saving) "Submitting…" else "Reject & Sign Out") }
             } else if (!loading && pages.isEmpty()) {
                 Spacer(Modifier.weight(1f))
                 Text("Please contact the administrator. No policy text is available to review yet.",
