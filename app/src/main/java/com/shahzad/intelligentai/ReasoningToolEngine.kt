@@ -69,8 +69,47 @@ object ReasoningToolEngine {
     private fun truthLiar(raw: String) =
         "TRUTH-TELLER / LIAR ANALYSIS\nPuzzle: $raw\n\nMethod:\n1. Write each person's possible type (truth-teller or liar).\n2. Assume one assignment at a time.\n3. A truth-teller's statement must be true; a liar's statement must be false.\n4. Reject assignments that contradict any statement.\n5. Keep only assignments consistent with every clue.\n\nA unique answer requires the exact statements and rules."
 
-    private fun sequence(raw: String) =
-        "NUMBER & PATTERN REASONING\nSequence: $raw\n\nCheck in this order:\n• Differences between adjacent terms.\n• Ratios or multiplication/division.\n• Alternating subsequences.\n• Squares, cubes or familiar number families.\n• Position-based or repeating rules.\n\nGive the simplest rule that fits all terms. A short sequence can support multiple possible patterns, so uniqueness may not be guaranteed."
+    private fun sequence(raw: String): String {
+        val values = Regex("[-+]?(?:\\d+\\.?\\d*|\\.\\d+)")
+            .findAll(raw)
+            .mapNotNull { it.value.toDoubleOrNull() }
+            .toList()
+        if (values.size < 4) {
+            return "NUMBER & PATTERN REASONING\nSequence: $raw\n\nAt least four numeric terms are needed for this automatic pattern check. A shorter sequence can fit many different rules, so I will not guess the next term."
+        }
+        fun same(items: List<Double>): Boolean =
+            items.isNotEmpty() && items.all { kotlin.math.abs(it - items.first()) < 1e-9 }
+        val differences = values.zipWithNext { a, b -> b - a }
+        val ratios = values.zipWithNext { a, b -> if (kotlin.math.abs(a) < 1e-9) Double.NaN else b / a }
+        val secondDifferences = differences.zipWithNext { a, b -> b - a }
+        val next = when {
+            same(differences) -> values.last() + differences.last()
+            ratios.all { it.isFinite() } && same(ratios) -> values.last() * ratios.last()
+            secondDifferences.size >= 2 && same(secondDifferences) ->
+                values.last() + differences.last() + secondDifferences.last()
+            else -> null
+        }
+        fun format(value: Double): String =
+            if (kotlin.math.abs(value - value.toLong()) < 1e-9) value.toLong().toString()
+            else "%.6f".format(java.util.Locale.ROOT, value).trimEnd('0').trimEnd('.')
+        return buildString {
+            append("NUMBER & PATTERN REASONING\nTerms: ")
+            append(values.joinToString(", ") { format(it) })
+            if (next == null) {
+                append("\n\nNo simple constant-difference, constant-ratio or constant-second-difference rule was confirmed.")
+                append("\nThe sequence may use an alternating or custom rule; more context is needed.")
+            } else {
+                val rule = when {
+                    same(differences) -> "constant difference of \${format(differences.first())}"
+                    ratios.all { it.isFinite() } && same(ratios) -> "constant ratio of \${format(ratios.first())}"
+                    else -> "constant second difference of \${format(secondDifferences.first())}"
+                }
+                append("\n\nDetected rule: ").append(rule)
+                append("\nNext term under this rule: ").append(format(next))
+                append("\n\nCaution: other rules can fit a finite sequence; this is the simplest detected pattern, not a mathematical proof of uniqueness.")
+            }
+        }
+    }
 
     private fun constraintPlanner(raw: String) =
         "CONSTRAINT PUZZLE PLANNER\nPuzzle: $raw\n\nENTITIES: List people, objects, days or locations.\nSLOTS: List positions or categories to fill.\nFIXED CLUES: Record direct assignments.\nEXCLUSIONS: Record what cannot be true.\nRELATIONSHIPS: Record before/after, next to, or matching rules.\nCHECK: Test every proposed arrangement against every clue.\n\nNo arrangement is asserted until all clues are supplied and checked."
