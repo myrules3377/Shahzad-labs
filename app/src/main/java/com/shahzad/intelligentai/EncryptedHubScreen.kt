@@ -355,6 +355,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var translationErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var translatingMessageId by remember { mutableStateOf<String?>(null) }
     var showRenameContactDialog by remember { mutableStateOf(false) }
+    var showGroupManagementDialog by remember { mutableStateOf(false) }
+    var groupMemberIdInput by remember { mutableStateOf("") }
+    var groupAdminIdInput by remember { mutableStateOf("") }
+    var groupNameInput by remember { mutableStateOf("") }
+    var groupIconInput by remember { mutableStateOf("👥") }
     var renameContactName by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("All") }
     var activeBottomTab by remember { mutableStateOf("Chat") }
@@ -1391,6 +1396,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 ?: directoryUsers.firstOrNull { it.id == vip }?.name.orEmpty()
                             showRenameContactDialog = vip.isNotBlank()
                         })
+                        if (selectedChat!!.type == "GROUP") {
+                            if (selectedChat!!.role == "Group Admin") {
+                                DropdownMenuItem(text = { Text("Manage Group", color = AdvanceChatTheme.White) }, onClick = {
+                                    showChatMenu = false
+                                    groupNameInput = selectedChat!!.name
+                                    groupIconInput = selectedChat!!.icon
+                                    showGroupManagementDialog = true
+                                })
+                            }
+                            DropdownMenuItem(text = { Text("Leave Group", color = AdvanceChatTheme.White) }, onClick = {
+                                showChatMenu = false
+                                runAction {
+                                    HubApi.leaveGroup(baseUrl, token, selectedChat!!.id)
+                                    selectedChat = null
+                                    loadChats()
+                                }
+                            })
+                        }
                         DropdownMenuItem(text = { Text("Summarize Chat", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Translate Messages", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Mute Notifications", color = AdvanceChatTheme.White) }, onClick = { showChatMenu = false; showAdvancedFeatures = true })
@@ -2462,6 +2485,65 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 dismissButton = {
                     TextButton(onClick = { showRenameContactDialog = false }) { Text("Cancel") }
                 }
+            )
+        }
+
+        if (showGroupManagementDialog && selectedChat?.type == "GROUP") {
+            val groupId = selectedChat!!.id
+            AlertDialog(
+                onDismissRequest = { showGroupManagementDialog = false },
+                title = { Text("Group Admin Controls", color = AdvanceChatTheme.Gold) },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Server checks Group Admin permission for every action.", color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp)
+                        OutlinedTextField(groupNameInput, { groupNameInput = it.take(48) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group name") })
+                        OutlinedTextField(groupIconInput, { groupIconInput = it.take(12) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group icon") })
+                        Button(enabled = !busy && groupNameInput.isNotBlank(), onClick = {
+                            runAction { HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }); loadChats() }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Save group details") }
+                        HorizontalDivider()
+                        OutlinedTextField(groupMemberIdInput, { groupMemberIdInput = it.filter(Char::isDigit).take(7) }, modifier = Modifier.fillMaxWidth(), label = { Text("Member VIP ID") })
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(enabled = !busy && groupMemberIdInput.length == 7, onClick = {
+                                runAction { HubApi.addGroupMembers(baseUrl, token, groupId, listOf(groupMemberIdInput)); groupMemberIdInput = ""; loadChats() }
+                            }, modifier = Modifier.weight(1f)) { Text("Add member") }
+                            OutlinedButton(enabled = !busy && groupMemberIdInput.length == 7, onClick = {
+                                runAction { HubApi.removeGroupMember(baseUrl, token, groupId, groupMemberIdInput); groupMemberIdInput = ""; loadChats() }
+                            }, modifier = Modifier.weight(1f)) { Text("Remove member") }
+                        }
+                        HorizontalDivider()
+                        OutlinedTextField(groupAdminIdInput, { groupAdminIdInput = it.filter(Char::isDigit).take(7) }, modifier = Modifier.fillMaxWidth(), label = { Text("Existing member VIP ID") })
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(enabled = !busy && groupAdminIdInput.length == 7, onClick = {
+                                runAction { HubApi.updateGroupAdmin(baseUrl, token, groupId, groupAdminIdInput, true); groupAdminIdInput = ""; loadChats() }
+                            }, modifier = Modifier.weight(1f)) { Text("Appoint Admin") }
+                            OutlinedButton(enabled = !busy && groupAdminIdInput.length == 7, onClick = {
+                                runAction { HubApi.updateGroupAdmin(baseUrl, token, groupId, groupAdminIdInput, false); groupAdminIdInput = ""; loadChats() }
+                            }, modifier = Modifier.weight(1f)) { Text("Remove Admin") }
+                        }
+                        HorizontalDivider()
+                        Button(enabled = !busy, onClick = {
+                            runAction {
+                                val invite = HubApi.createGroupInvite(baseUrl, token, groupId)
+                                val shareText = invite.optString("shareText")
+                                if (shareText.isNotBlank()) {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(shareText))
+                                    Toast.makeText(context, "Seven-day invite token copied.", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Create / Replace Invite Link") }
+                        OutlinedButton(enabled = !busy, onClick = {
+                            runAction { HubApi.revokeGroupInvite(baseUrl, token, groupId); Toast.makeText(context, "Invite link revoked.", Toast.LENGTH_SHORT).show() }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Revoke Invite Link") }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showGroupManagementDialog = false }) { Text("Done", color = AdvanceChatTheme.Gold) } },
+                containerColor = AdvanceChatTheme.BackgroundBottom,
+                titleContentColor = AdvanceChatTheme.Gold,
+                textContentColor = AdvanceChatTheme.White
             )
         }
 
