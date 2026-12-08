@@ -31,8 +31,12 @@ import kotlinx.coroutines.delay
 private data class PolicyEditorPage(val id: String, val title: String, val content: String)
 
 @Composable
-private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier = Modifier) {
+private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String, onTokenRefreshed: (String) -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
+    var activeToken by remember(baseUrl, token) { mutableStateOf(token) }
+    var showReauth by remember { mutableStateOf(false) }
+    var adminCode by remember { mutableStateOf("") }
+    var reauthBusy by remember { mutableStateOf(false) }
     val starter = remember {
         listOf(
             "Purpose and scope" to "This policy explains how Shahzad premium and its enabled services are intended to work. This is an editable starter draft, not legal advice. Admin must review it against the actual deployed service before publishing.",
@@ -60,9 +64,9 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
     var pageToDelete by remember { mutableStateOf<String?>(null) }
     var confirmDeletePolicy by remember { mutableStateOf(false) }
 
-    LaunchedEffect(baseUrl, token) {
+    LaunchedEffect(baseUrl, activeToken) {
         if (baseUrl.isBlank() || token.isBlank()) { status = "Admin session required."; return@LaunchedEffect }
-        runCatching { HubApi.adminPolicy(baseUrl, token) }
+        runCatching { HubApi.adminPolicy(baseUrl, activeToken) }
             .onSuccess { response ->
                 val draft = response.optJSONObject("draft") ?: JSONObject()
                 val published = response.optJSONObject("published") ?: JSONObject()
@@ -83,18 +87,24 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                 }
                 loaded = true
             }
-            .onFailure { status = "Policy load failed: ${it.message ?: "unknown error"}" }
+            .onFailure { failure ->
+                status = "Policy load failed: ${failure.message ?: "unknown error"}"
+                if ((failure as? HubApiException)?.statusCode == 401) showReauth = true
+            }
     }
 
-    LaunchedEffect(pages, loaded) {
+    LaunchedEffect(pages, loaded, activeToken) {
         if (!loaded) return@LaunchedEffect
         kotlinx.coroutines.delay(800)
         saving = true
         val json = JSONArray()
         pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
-        runCatching { HubApi.saveAdminPolicyDraft(baseUrl, token, json) }
+        runCatching { HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json) }
             .onSuccess { status = "Draft automatically saved • ${pages.size} pages" }
-            .onFailure { status = "Autosave failed: ${it.message ?: "check connection"}" }
+            .onFailure { failure ->
+                status = "Autosave failed: ${failure.message ?: "check connection"}"
+                if ((failure as? HubApiException)?.statusCode == 401) showReauth = true
+            }
         saving = false
     }
 
@@ -102,10 +112,10 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
         Text("PRIVACY POLICY EDITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Text("Editable policy text for the whole app and its services. Draft changes autosave to Worker/D1; users see the published version after you publish it. Review every statement before publishing.",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Published version: ${if (publishedVersion > 0) publishedVersion else "Not published"} • ${if (saving) "Saving…" else status}",
+        Text("Published version: ${if (!loaded && status.contains("failed", true)) "Unknown (load failed)" else if (publishedVersion > 0) publishedVersion else if (loaded) "Not published" else "Loading…"} • ${if (saving) "Saving…" else status}",
             fontSize = 10.sp, color = if (status.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
+            OutlinedButton(enabled = loaded && !saving, onClick = {
                 pages = pages + PolicyEditorPage("policy-page-${System.currentTimeMillis()}", "New policy page", "Write the policy content here.")
             }) { Text("Add page") }
             OutlinedButton(enabled = loaded && !saving && pages.isNotEmpty(), onClick = {
@@ -113,7 +123,7 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                     saving = true
                     val json = JSONArray()
                     pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
-                    runCatching { HubApi.saveAdminPolicyDraft(baseUrl, token, json) }
+                    runCatching { HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json) }
                         .onSuccess { status = "Draft saved • ${pages.size} pages" }
                         .onFailure { status = "Draft save failed: ${it.message ?: "unknown error"}" }
                     saving = false
@@ -125,8 +135,8 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                     runCatching {
                         val json = JSONArray()
                         pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
-                        HubApi.saveAdminPolicyDraft(baseUrl, token, json)
-                        HubApi.publishAdminPolicy(baseUrl, token)
+                        HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json)
+                        HubApi.publishAdminPolicy(baseUrl, activeToken)
                     }.onSuccess { response ->
                         publishedVersion = response.optJSONObject("policy")?.optInt("version", publishedVersion + 1) ?: publishedVersion + 1
                         status = "Published version ${publishedVersion}"
@@ -163,7 +173,7 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                     TextButton(enabled = !saving, onClick = {
                         scope.launch {
                             saving = true
-                            runCatching { HubApi.deleteAdminPolicy(baseUrl, token) }
+                            runCatching { HubApi.deleteAdminPolicy(baseUrl, activeToken) }
                                 .onSuccess {
                                     pages = starter
                                     publishedVersion = 0
@@ -179,6 +189,16 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                 dismissButton = { TextButton(onClick = { confirmDeletePolicy = false }) { Text("Cancel") } }
             )
         }
+        if (!loaded && status.contains("failed", true)) {
+            OutlinedButton(onClick = { scope.launch { runCatching { HubApi.adminPolicy(baseUrl, activeToken) }.onSuccess { response ->
+                val draft = response.optJSONObject("draft") ?: JSONObject()
+                val published = response.optJSONObject("published") ?: JSONObject()
+                val rows = draft.optJSONArray("pages") ?: published.optJSONArray("pages")
+                if (rows != null && rows.length() > 0) pages = (0 until rows.length()).mapNotNull { index -> rows.optJSONObject(index)?.let { PolicyEditorPage(it.optString("id"), it.optString("title"), it.optString("content")) } }.ifEmpty { starter }
+                else pages = starter
+                publishedVersion = published.optInt("version", 0); loaded = true; status = "Policy loaded from server"
+            }.onFailure { failure -> status = "Policy load failed: ${failure.message ?: "unknown error"}"; if ((failure as? HubApiException)?.statusCode == 401) showReauth = true } } }, enabled = !saving) { Text("Retry policy load") }
+        }
         if (pageToDelete != null) {
             AlertDialog(onDismissRequest = { pageToDelete = null },
                 title = { Text("Delete policy page?") },
@@ -188,6 +208,29 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
                     pageToDelete = null
                 }) { Text("Delete") } },
                 dismissButton = { TextButton(onClick = { pageToDelete = null }) { Text("Cancel") } })
+        }
+        if (showReauth) {
+            AlertDialog(onDismissRequest = { if (!reauthBusy) { showReauth = false; adminCode = "" } },
+                title = { Text("Re-unlock Administrator") },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Admin session expire ya invalid hai. Apna existing Admin Code enter karein. Code save nahi hoga.")
+                    OutlinedTextField(value = adminCode, onValueChange = { adminCode = it.filter(Char::isLetterOrDigit).take(12) },
+                        label = { Text("Admin Code") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                } },
+                confirmButton = { TextButton(enabled = !reauthBusy && adminCode.isNotBlank(), onClick = {
+                    scope.launch {
+                        reauthBusy = true
+                        try {
+                            val freshToken = HubApi.adminUnlock(baseUrl, adminCode)
+                            LocalAuthStore.startAdminSession(vault, freshToken, baseUrl)
+                            activeToken = freshToken
+                            onTokenRefreshed(freshToken)
+                            showReauth = false; adminCode = ""; status = "Admin session renewed."
+                        } catch (failure: Throwable) { status = "Admin re-unlock failed: ${failure.message ?: "verification failed"}" }
+                        finally { adminCode = ""; reauthBusy = false }
+                    }
+                }) { Text(if (reauthBusy) "Verifying…" else "Re-unlock") } },
+                dismissButton = { TextButton(enabled = !reauthBusy, onClick = { adminCode = ""; showReauth = false }) { Text("Cancel") } })
         }
     }
 }
@@ -241,6 +284,7 @@ private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vau
 
 @Composable
 internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: String) {
+    var adminAccessToken by remember(baseUrl, adminAccessToken) { mutableStateOf(adminAccessToken) }
     val scope = rememberCoroutineScope()
     val adminScrollState = rememberScrollState()
     val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
@@ -353,11 +397,11 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         scope.launch {
             loading = true
             try {
-                val loadedConfig = HubApi.adminConfig(baseUrl, token)
+                val loadedConfig = HubApi.adminConfig(baseUrl, adminAccessToken)
                 config = loadedConfig
                 hasUndeployedChanges = loadedConfig.optBoolean("hasUndeployedChanges", false)
                 configDraftDirty = false
-                runCatching { HubApi.adminSelfAwarenessPolicy(baseUrl, token) }
+                runCatching { HubApi.adminSelfAwarenessPolicy(baseUrl, adminAccessToken) }
                     .onSuccess { response ->
                         val policy = response.optJSONObject("policy") ?: JSONObject()
                         val fields = policy.optJSONArray("allowedFields") ?: JSONArray()
@@ -372,14 +416,14 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         }
                     }
                     .onFailure { selfAwarenessPolicyNotice = "Policy load failed: " + (it.message ?: "unknown error") }
-                users = HubApi.adminUsers(baseUrl, token)
-                analytics = HubApi.adminAnalytics(baseUrl, token)
-                restrictions = HubApi.adminRestrictions(baseUrl, token)
-                driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, token) }
+                users = HubApi.adminUsers(baseUrl, adminAccessToken)
+                analytics = HubApi.adminAnalytics(baseUrl, adminAccessToken)
+                restrictions = HubApi.adminRestrictions(baseUrl, adminAccessToken)
+                driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, adminAccessToken) }
                     .getOrElse { JSONObject().put("error", it.message ?: "Drive status unavailable") }
-                aiProviderStatus = runCatching { HubApi.adminAiProviders(baseUrl, token) }
+                aiProviderStatus = runCatching { HubApi.adminAiProviders(baseUrl, adminAccessToken) }
                     .getOrElse { JSONObject().put("error", it.message ?: "AI provider status unavailable") }
-                providerRegistry = runCatching { HubApi.adminAiProviderRegistry(baseUrl, token) }.getOrElse {
+                providerRegistry = runCatching { HubApi.adminAiProviderRegistry(baseUrl, adminAccessToken) }.getOrElse {
                     providerRegistryNotice = "Provider registry load failed: " + (it.message ?: "unknown error")
                     JSONArray()
                 }
@@ -390,7 +434,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 geminiModelInput = providerRows.optJSONObject("gemini")?.optString("model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
                 groqModelInput = providerRows.optJSONObject("groq")?.optString("model", "openai/gpt-oss-120b") ?: "openai/gpt-oss-120b"
                 cloudflareModelInput = providerRows.optJSONObject("cloudflare")?.optString("model", "@cf/meta/llama-3.3-70b-instruct-fp8-fast") ?: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-                val sharedUi = HubApi.adminUiConfig(baseUrl, token)
+                val sharedUi = HubApi.adminUiConfig(baseUrl, adminAccessToken)
                 uiPreset = sharedUi.optString("preset", "royal_emerald")
                 val genderDefaults = sharedUi.optJSONObject("genderPresets") ?: JSONObject()
                 malePreset = genderDefaults.optString("Male", "royal_emerald")
@@ -410,33 +454,33 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             } finally { loading = false }
         }
     }
-    LaunchedEffect(baseUrl, token) {
-        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+    LaunchedEffect(baseUrl, adminAccessToken) {
+        if (baseUrl.isNotBlank() && adminAccessToken.isNotBlank()) {
             while (true) {
                 kotlinx.coroutines.delay(60_000L)
-                runCatching { HubApi.adminUsers(baseUrl, token) }
+                runCatching { HubApi.adminUsers(baseUrl, adminAccessToken) }
                     .onSuccess { users = it }
                     .onFailure { error = "Admin-only New Joiners feed refresh failed: " + (it.message ?: "connection error") }
             }
         }
     }
-    LaunchedEffect(adminChatSearch, baseUrl, token) {
-        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+    LaunchedEffect(adminChatSearch, baseUrl, adminAccessToken) {
+        if (baseUrl.isNotBlank() && adminAccessToken.isNotBlank()) {
             kotlinx.coroutines.delay(250)
-            runCatching { HubApi.adminChats(baseUrl, token, adminChatSearch) }
+            runCatching { HubApi.adminChats(baseUrl, adminAccessToken, adminChatSearch) }
                 .onSuccess { adminChatList = it }
                 .onFailure { error = it.message ?: "VIP chat search load nahi hui." }
         }
     }
 
-    LaunchedEffect(baseUrl, token, vault) {
+    LaunchedEffect(baseUrl, adminAccessToken, vault) {
         refresh()
-        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+        if (baseUrl.isNotBlank() && adminAccessToken.isNotBlank()) {
             runCatching {
                 val publicKey = withContext(Dispatchers.Default) { MessageCrypto.ensureAdminKeyPair(vault) }
-                HubApi.adminRegisterChatPublicKey(baseUrl, token, publicKey)
+                HubApi.adminRegisterChatPublicKey(baseUrl, adminAccessToken, publicKey)
                 adminChatLoading = true
-                val rows = HubApi.adminChatMessages(baseUrl, token)
+                val rows = HubApi.adminChatMessages(baseUrl, adminAccessToken)
                 val decoded = mutableListOf<Pair<String, String>>()
                 for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
@@ -452,7 +496,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
                         runCatching {
                             val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
-                            val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
+                            val encrypted = HubApi.downloadFile(baseUrl, adminAccessToken, pointer.getString("fileId"))
                             val media = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8))) }
                             "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
                         }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
@@ -467,11 +511,11 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         }
     }
 
-    LaunchedEffect(baseUrl, token, vault) {
-        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+    LaunchedEffect(baseUrl, adminAccessToken, vault) {
+        if (baseUrl.isBlank() || adminAccessToken.isBlank()) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(20_000)
-            runCatching { fetchAdminReviewMessages(baseUrl, token, vault) }
+            runCatching { fetchAdminReviewMessages(baseUrl, adminAccessToken, vault) }
                 .onSuccess { adminChatMessages = it }
                 .onFailure { error = it.message ?: "Admin message refresh failed." }
         }
@@ -514,8 +558,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     .put("toolsMasterEnabled", config.optBoolean("toolsMasterEnabled", false))
                     .put("features", JSONObject(features.toString()))
                     .put("tools", JSONObject(tools.toString()))
-                HubApi.updateAdminConfig(baseUrl, token, payload)
-                val updated = HubApi.adminConfig(baseUrl, token)
+                HubApi.updateAdminConfig(baseUrl, adminAccessToken, payload)
+                val updated = HubApi.adminConfig(baseUrl, adminAccessToken)
                 config = updated
                 hasUndeployedChanges = updated.optBoolean("hasUndeployedChanges", false)
                 configDraftDirty = false
@@ -535,8 +579,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         scope.launch {
             saving = true
             try {
-                HubApi.deployAdminConfig(baseUrl, token)
-                val updated = HubApi.adminConfig(baseUrl, token)
+                HubApi.deployAdminConfig(baseUrl, adminAccessToken)
+                val updated = HubApi.adminConfig(baseUrl, adminAccessToken)
                 config = updated
                 hasUndeployedChanges = updated.optBoolean("hasUndeployedChanges", false)
                 configDraftDirty = false
@@ -552,7 +596,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         scope.launch {
             saving = true
             try {
-                val result = HubApi.updateAdminUiConfig(baseUrl, token,
+                val result = HubApi.updateAdminUiConfig(baseUrl, adminAccessToken,
                     JSONObject().put("preset", uiPreset)
                         .put("genderPresets", JSONObject()
                             .put("Male", malePreset)
@@ -574,8 +618,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         scope.launch {
             saving = true
             try {
-                HubApi.adminModeration(baseUrl, token, action, moderationVipId, moderationReason, 24)
-                restrictions = HubApi.adminRestrictions(baseUrl, token)
+                HubApi.adminModeration(baseUrl, adminAccessToken, action, moderationVipId, moderationReason, 24)
+                restrictions = HubApi.adminRestrictions(baseUrl, adminAccessToken)
                 moderationNotice = when (action) {
                     "warn" -> "Warning record saved."
                     "ban" -> "VIP messaging 24 hours ke liye blocked."
@@ -634,7 +678,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     }
                 }
             }
-            AdminPolicyEditor(baseUrl, token, Modifier.onGloballyPositioned { sectionOffsets["policy"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value })
+            AdminPolicyEditor(vault, baseUrl, adminAccessToken, onTokenRefreshed = { adminAccessToken = it }, modifier = Modifier.onGloballyPositioned { sectionOffsets["policy"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value })
             HorizontalDivider()
             Text("ADMIN CONTROL CENTER", Modifier.onGloballyPositioned {
                 sectionOffsets["overview"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value
@@ -667,7 +711,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 scope.launch {
                                     saving = true
                                     try {
-                                        val authorizationUrl = HubApi.adminDriveConnect(baseUrl, token)
+                                        val authorizationUrl = HubApi.adminDriveConnect(baseUrl, adminAccessToken)
                                         uriHandler.openUri(authorizationUrl)
                                         notice = "Google authorization browser mein open ho gaya. Consent complete kar ke yahan Refresh status dabayein."
                                         error = ""
@@ -681,7 +725,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             enabled = !saving,
                             onClick = {
                                 scope.launch {
-                                    driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, token) }
+                                    driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, adminAccessToken) }
                                         .getOrElse { JSONObject().put("error", it.message ?: "Drive status unavailable") }
                                 }
                             }
@@ -698,7 +742,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         Text("Configured providers: " + providerRegistry.length(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         TextButton(enabled = !saving, onClick = {
                             scope.launch {
-                                runCatching { HubApi.adminAiProviderRegistry(baseUrl, token) }
+                                runCatching { HubApi.adminAiProviderRegistry(baseUrl, adminAccessToken) }
                                     .onSuccess { rows ->
                                         providerRegistry = rows
                                         providerDrafts = (0 until rows.length()).mapNotNull { n ->
@@ -775,8 +819,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                                 .put("dailyTokenCapacity", draft.optLong("dailyTokenCapacity", 1000000L))
                                                 .put("enabled", draftEnabled)
                                             if (keyInput.isNotBlank()) body.put("apiKey", keyInput.trim())
-                                            HubApi.saveAdminAiProvider(baseUrl, token, body)
-                                            providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                            HubApi.saveAdminAiProvider(baseUrl, adminAccessToken, body)
+                                            providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, adminAccessToken)
                                             providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
                                                 providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
                                             }.toMap()
@@ -789,10 +833,10 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 OutlinedButton(enabled = !saving, onClick = {
                                     scope.launch {
                                         saving = true
-                                        runCatching { HubApi.testAdminAiProvider(baseUrl, token, id) }
+                                        runCatching { HubApi.testAdminAiProvider(baseUrl, adminAccessToken, id) }
                                             .onSuccess { result ->
                                                 providerRegistryNotice = id + " test: " + result.optString("status") + " • " + result.optString("latencyMs") + " ms"
-                                                providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                                providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, adminAccessToken)
                                                 providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
                                                     providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
                                                 }.toMap()
@@ -803,9 +847,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 TextButton(enabled = !saving, onClick = {
                                     scope.launch {
                                         saving = true
-                                        runCatching { HubApi.deleteAdminAiProvider(baseUrl, token, id) }
+                                        runCatching { HubApi.deleteAdminAiProvider(baseUrl, adminAccessToken, id) }
                                             .onSuccess {
-                                                providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                                providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, adminAccessToken)
                                                 providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
                                                     providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
                                                 }.toMap()
@@ -839,7 +883,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             scope.launch {
                                 saving = true
                                 runCatching {
-                                    HubApi.saveAdminAiProvider(baseUrl, token, JSONObject()
+                                    HubApi.saveAdminAiProvider(baseUrl, adminAccessToken, JSONObject()
                                         .put("providerId", newProviderId).put("displayName", newProviderName)
                                         .put("modelName", newProviderModel).put("endpointUrl", newProviderEndpoint)
                                         .put("protocol", newProviderProtocol).put("apiKey", newProviderApiKey)
@@ -847,7 +891,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                         .put("dailyRequestCapacity", newProviderRequestCapacity.toIntOrNull() ?: 1000)
                                         .put("dailyTokenCapacity", newProviderTokenCapacity.toLongOrNull() ?: 1000000L)
                                         .put("enabled", false))
-                                    providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                    providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, adminAccessToken)
                                     providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
                                         providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
                                     }.toMap()
@@ -938,11 +982,11 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         saving = true
                         runCatching {
                             HubApi.updateAdminSelfAwarenessPolicy(
-                                baseUrl, token, features.optBoolean("self_awareness", false),
+                                baseUrl, adminAccessToken, features.optBoolean("self_awareness", false),
                                 JSONArray(selfAwarenessOptions.map { it.first }.filter { it in selfAwarenessAllowedFields })
                             )
                         }.onSuccess { result ->
-                            val updated = HubApi.adminConfig(baseUrl, token)
+                            val updated = HubApi.adminConfig(baseUrl, adminAccessToken)
                             config = updated
                             hasUndeployedChanges = updated.optBoolean("hasUndeployedChanges", false)
                             configDraftDirty = false
@@ -993,8 +1037,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         adminChatLoading = true
                         try {
                             val publicKey = withContext(Dispatchers.Default) { MessageCrypto.ensureAdminKeyPair(vault) }
-                            HubApi.adminRegisterChatPublicKey(baseUrl, token, publicKey)
-                            val rows = HubApi.adminChatMessages(baseUrl, token)
+                            HubApi.adminRegisterChatPublicKey(baseUrl, adminAccessToken, publicKey)
+                            val rows = HubApi.adminChatMessages(baseUrl, adminAccessToken)
                             val decoded = mutableListOf<Pair<String, String>>()
                             for (i in 0 until rows.length()) {
                                 val row = rows.optJSONObject(i) ?: continue
@@ -1007,7 +1051,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
                                     runCatching {
                                         val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
-                                        val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
+                                        val encrypted = HubApi.downloadFile(baseUrl, adminAccessToken, pointer.getString("fileId"))
                                         val media = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8))) }
                                         "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
                                     }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
@@ -1070,17 +1114,17 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                     val adminPublicKey = withContext(Dispatchers.Default) {
                                         MessageCrypto.ensureAdminKeyPair(vault)
                                     }
-                                    HubApi.adminRegisterChatPublicKey(baseUrl, token, adminPublicKey)
-                                    val recipientKeys = HubApi.publicKeys(baseUrl, token, memberIds)
+                                    HubApi.adminRegisterChatPublicKey(baseUrl, adminAccessToken, adminPublicKey)
+                                    val recipientKeys = HubApi.publicKeys(baseUrl, adminAccessToken, memberIds)
                                     val missing = memberIds.filter { recipientKeys[it].isNullOrBlank() }
                                     require(missing.isEmpty()) { "In VIP users ki encryption key missing hai: ${missing.joinToString()}" }
                                     val allKeys = recipientKeys + ("admin" to adminPublicKey)
                                     val envelope = withContext(Dispatchers.Default) {
                                         MessageCrypto.encryptText(outgoing, allKeys)
                                     }
-                                    HubApi.adminSendChatMessage(baseUrl, token, chatId, envelope)
+                                    HubApi.adminSendChatMessage(baseUrl, adminAccessToken, chatId, envelope)
                                     adminReplyDraft = ""
-                                    adminChatMessages = fetchAdminReviewMessages(baseUrl, token, vault)
+                                    adminChatMessages = fetchAdminReviewMessages(baseUrl, adminAccessToken, vault)
                                     error = ""
                                     notice = "Reply sent as Administrator."
                                 } catch (e: Exception) {
@@ -1249,7 +1293,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     scope.launch {
                         saving = true
                         try {
-                            val export = HubApi.adminExport(baseUrl, token)
+                            val export = HubApi.adminExport(baseUrl, adminAccessToken)
                             pendingExport = export.toString(2)
                             exportLauncher.launch("Shahzad-premium-users-metadata-${System.currentTimeMillis()}.json")
                             error = ""
@@ -1266,7 +1310,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     scope.launch {
                         saving = true
                         try {
-                            val result = HubApi.adminExportToDrive(baseUrl, token)
+                            val result = HubApi.adminExportToDrive(baseUrl, adminAccessToken)
                             notice = if (result.optBoolean("saved")) "Encrypted metadata backup Google Drive mein save ho gaya." else "Drive backup confirm nahi hua."
                             error = ""
                         } catch (e: Exception) {
@@ -1319,9 +1363,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             scope.launch {
                                 // Load account activity and message envelopes independently. A failure
                                 // in the metadata endpoint must never prevent chat history from loading.
-                                val activityResult = runCatching { HubApi.adminUserActivity(baseUrl, token, id) }
-                                val messagesResult = runCatching { fetchAdminReviewMessages(baseUrl, token, vault, id) }
-                                val selfAwarenessResult = runCatching { HubApi.adminUserSelfAwareness(baseUrl, token, id) }
+                                val activityResult = runCatching { HubApi.adminUserActivity(baseUrl, adminAccessToken, id) }
+                                val messagesResult = runCatching { fetchAdminReviewMessages(baseUrl, adminAccessToken, vault, id) }
+                                val selfAwarenessResult = runCatching { HubApi.adminUserSelfAwareness(baseUrl, adminAccessToken, id) }
                                 activity = activityResult.getOrNull() ?: JSONObject()
                                 selectedUserSelfAwareness = selfAwarenessResult.getOrNull()
                                 selectedUserMessages = messagesResult.getOrDefault(emptyList())
