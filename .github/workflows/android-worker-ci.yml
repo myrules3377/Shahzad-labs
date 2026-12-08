@@ -153,7 +153,9 @@ jobs:
             SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager -print -quit)"
           fi
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null
+          # sdkmanager exits normally after accepting licenses; yes may receive SIGPIPE.
+          # Keep the SDK manager exit status authoritative instead of failing on yes's expected pipe close.
+          yes | "$SDKMANAGER" --licenses >/dev/null || [[ "${PIPESTATUS[1]}" -eq 0 ]]
           INSTALLED=false
           for attempt in 1 2 3 4; do
             echo "Android Emulator SDK install attempt $attempt/4"
