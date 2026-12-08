@@ -565,8 +565,9 @@ object HubApi {
         return request(baseUrl, token, "POST", "/v1/ai/tool", body)
     }
 
-    suspend fun aiSummarize(baseUrl: String, token: String, prompt: String): JSONObject =
-        request(baseUrl, token, "POST", "/v1/ai/summarize", JSONObject().put("prompt", prompt))
+    suspend fun aiSummarize(baseUrl: String, token: String, prompt: String, toolNumber: Int = 3): JSONObject =
+        request(baseUrl, token, "POST", "/v1/ai/summarize",
+            JSONObject().put("prompt", prompt).put("toolNumber", toolNumber))
 
     suspend fun aiAttachment(baseUrl: String, token: String, prompt: String, mimeType: String, bytes: ByteArray, toolNumber: Int? = null): JSONObject {
         require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) { "AI attachment maximum 15 MB hai." }
