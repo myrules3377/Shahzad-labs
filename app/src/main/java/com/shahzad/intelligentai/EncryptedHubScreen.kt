@@ -236,6 +236,16 @@ private suspend fun executeHubPendingAction(baseUrl: String, token: String, acti
         "GROUP_APPOINT_ADMIN" -> HubApi.updateGroupAdmin(baseUrl, token, action.chatId, payload.optString("userId"), true)
         "GROUP_REMOVE_ADMIN" -> HubApi.updateGroupAdmin(baseUrl, token, action.chatId, payload.optString("userId"), false)
         "GROUP_REVOKE_INVITE" -> HubApi.revokeGroupInvite(baseUrl, token, action.chatId)
+        "CHANNEL_VISIBILITY" -> HubApi.updateChannelMemberVisibility(baseUrl, token, action.chatId, payload.optString("visibility"))
+        "CHANNEL_LEADERS" -> {
+            val ids = payload.optJSONArray("leaderIds") ?: JSONArray()
+            HubApi.updateChannelLeaders(baseUrl, token, action.chatId, (0 until ids.length()).map { ids.getString(it) })
+        }
+        "CHANNEL_MINI_LEADERS" -> {
+            val ids = payload.optJSONArray("userIds") ?: JSONArray()
+            val parentId = payload.optString("parentId").takeIf { it.isNotBlank() }
+            HubApi.updateChannelMiniLeaders(baseUrl, token, action.chatId, parentId, (0 until ids.length()).map { ids.getString(it) })
+        }
         else -> throw IllegalArgumentException("Unsupported pending management action.")
     }
 }
