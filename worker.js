@@ -974,8 +974,9 @@ async function handle(req,env) {
     const enabled=await featureEnabled("self_awareness");
     const policy=await getSelfAwarenessPolicy();
     if(!enabled) return json({enabled:false,consentRequired:true,policy,profile:null});
-    const profile=parseSelfAwarenessProfile(await setting(db,"self_awareness_profile:"+user.sub));
-    return json({enabled:true,consentRequired:!profile,policy,profile:profile ? {consented:true,consentedAt:profile.consentedAt,updatedAt:profile.updatedAt,fields:profile.fields,summary:profile.summary} : null});
+    const storedProfile=parseSelfAwarenessProfile(await setting(db,"self_awareness_profile:"+user.sub));
+    const profile=storedProfile ? Object.fromEntries(Object.entries(storedProfile.fields).filter(([key])=>policy.allowedFields.includes(key))) : null;
+    return json({enabled:true,consentRequired:!storedProfile,policy,profile:storedProfile ? {consented:true,consentedAt:storedProfile.consentedAt,updatedAt:storedProfile.updatedAt,fields:profile,summary:profile} : null});
   }
   if(path==="/v1/self-awareness" && method==="PUT") {
     await requireFeature("self_awareness");
@@ -1010,6 +1011,16 @@ async function handle(req,env) {
     if(requested.some(x=>!selfAwarenessFields.includes(x)) || requested.length===0 || new Set(requested).size!==requested.length) fail("Policy fields are invalid.",400);
     const policy={version:1,allowedFields:requested,updatedAt:new Date().toISOString(),updatedBy:user.sub};
     await putSetting(db,"self_awareness_policy",JSON.stringify(policy));
+    // Apply policy edits immediately to all stored profiles: disallowed fields are purged,
+    // not merely hidden, so they cannot reappear if Admin later re-enables a category.
+    const existingProfiles=await db.prepare("SELECT key,value FROM app_settings WHERE key LIKE 'self_awareness_profile:%'").all();
+    for(const row of existingProfiles.results || []) {
+      const profile=parseSelfAwarenessProfile(row.value);
+      if(!profile) continue;
+      const filtered={};
+      for(const key of requested) if(typeof profile.fields?.[key]==="string") filtered[key]=profile.fields[key];
+      await putSetting(db,row.key,JSON.stringify({...profile,fields:filtered,summary:filtered}));
+    }
     await putSetting(db,"feature_enabled_self_awareness",String(b.enabled));
     await audit(db,user.sub,"self_awareness_policy_updated",null,"Admin updated self-awareness master switch and allowed self-reported fields.","admin-self-awareness");
     return json({saved:true,enabled:b.enabled,policy:await getSelfAwarenessPolicy(),appliesImmediately:true});
@@ -1021,9 +1032,11 @@ async function handle(req,env) {
     const account=await db.prepare("SELECT user_id AS userId,display_name AS displayName,gender,created_at AS createdAt,last_seen AS lastSeen,role FROM users WHERE user_id=?").bind(target).first();
     if(!account) fail("User not found.",404);
     const enabled=await featureEnabled("self_awareness");
-    const profile=enabled ? parseSelfAwarenessProfile(await setting(db,"self_awareness_profile:"+target)) : null;
+    const storedProfile=enabled ? parseSelfAwarenessProfile(await setting(db,"self_awareness_profile:"+target)) : null;
+    const policy=await getSelfAwarenessPolicy();
+    const fields=storedProfile ? Object.fromEntries(Object.entries(storedProfile.fields).filter(([key])=>policy.allowedFields.includes(key))) : null;
     await audit(db,user.sub,"admin_self_awareness_profile_viewed",target,"Admin viewed a consented self-written preference summary.","admin-self-awareness");
-    return json({enabled,account,consented:!!profile,profile:profile ? {consentedAt:profile.consentedAt,updatedAt:profile.updatedAt,fields:profile.fields,summary:profile.summary} : null});
+    return json({enabled,account,consented:!!storedProfile,profile:storedProfile ? {consentedAt:storedProfile.consentedAt,updatedAt:storedProfile.updatedAt,fields,summary:fields} : null});
   }
 
   if(path==="/v1/safety/link-event" && method==="POST") {
