@@ -221,7 +221,8 @@ private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vau
             }.getOrElse { "[Media unavailable: encrypted attachment could not be decrypted with the Admin key.]" }
         } else plain
         val deletedLabel = row.optString("deletedAt").takeIf { it.isNotBlank() && it != "null" }?.let { " • Deleted: $it" }.orEmpty()
-        val metadata = "Chat ID: " + row.optString("chatId") + " • Sender VIP ID: " + row.optString("senderVipId") +
+        val senderLabel = if (row.optString("senderVipId") == "admin") "Administrator" else "VIP ID: " + row.optString("senderVipId")
+        val metadata = "Chat ID: " + row.optString("chatId") + " • Sender: " + senderLabel +
             " • Receiver VIP ID: " + receiverText + " • " + time + deletedLabel
         decoded += metadata to display
         }
@@ -292,6 +293,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var adminChatSearch by remember { mutableStateOf("") }
     var adminChatList by remember { mutableStateOf(JSONArray()) }
     var selectedAdminChatId by remember { mutableStateOf("") }
+    var adminReplyDraft by remember { mutableStateOf("") }
+    var adminReplySending by remember { mutableStateOf(false) }
     var uiPreset by remember { mutableStateOf("royal_emerald") }
     var malePreset by remember { mutableStateOf("royal_emerald") }
     var femalePreset by remember { mutableStateOf("royal_emerald") }
@@ -1018,6 +1021,63 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             Text(content, fontSize = 12.sp)
                         }
                     }
+                }
+            }
+            if (selectedAdminChatId.isNotBlank()) {
+                val selectedChatRow = (0 until adminChatList.length())
+                    .mapNotNull { adminChatList.optJSONObject(it) }
+                    .firstOrNull { it.optString("chatId") == selectedAdminChatId }
+                if (selectedChatRow != null) {
+                    Text("REPLY AS ADMINISTRATOR", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Replies are visibly labelled Administrator, encrypted for every participant and the Admin device, and access-audited.",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(
+                        value = adminReplyDraft,
+                        onValueChange = { adminReplyDraft = it.take(4000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Write a reply to this VIP chat") },
+                        minLines = 2,
+                        maxLines = 5
+                    )
+                    Button(
+                        enabled = adminReplyDraft.isNotBlank() && !adminReplySending && !adminChatLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val outgoing = adminReplyDraft.trim()
+                            val chatId = selectedAdminChatId
+                            val members = selectedChatRow.optJSONArray("members") ?: JSONArray()
+                            val memberIds = (0 until members.length())
+                                .mapNotNull { members.optJSONObject(it)?.optString("userId") }
+                                .filter { it.matches(Regex("\\d{7}")) }
+                                .distinct()
+                            scope.launch {
+                                adminReplySending = true
+                                try {
+                                    require(memberIds.isNotEmpty()) { "Is chat mein valid VIP recipients nahi mile." }
+                                    val adminPublicKey = withContext(Dispatchers.Default) {
+                                        MessageCrypto.ensureAdminKeyPair(vault)
+                                    }
+                                    HubApi.adminRegisterChatPublicKey(baseUrl, token, adminPublicKey)
+                                    val recipientKeys = HubApi.publicKeys(baseUrl, token, memberIds)
+                                    val missing = memberIds.filter { recipientKeys[it].isNullOrBlank() }
+                                    require(missing.isEmpty()) { "In VIP users ki encryption key missing hai: ${missing.joinToString()}" }
+                                    val allKeys = recipientKeys + ("admin" to adminPublicKey)
+                                    val envelope = withContext(Dispatchers.Default) {
+                                        MessageCrypto.encryptText(outgoing, allKeys)
+                                    }
+                                    HubApi.adminSendChatMessage(baseUrl, token, chatId, envelope)
+                                    adminReplyDraft = ""
+                                    adminChatMessages = fetchAdminReviewMessages(baseUrl, token, vault)
+                                    error = ""
+                                    notice = "Reply sent as Administrator."
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Admin reply send nahi ho saka."
+                                } finally {
+                                    adminReplySending = false
+                                }
+                            }
+                        }
+                    ) { Text(if (adminReplySending) "Sending…" else "Send as Administrator") }
                 }
             }
             HorizontalDivider()
