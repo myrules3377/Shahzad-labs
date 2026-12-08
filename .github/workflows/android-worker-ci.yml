@@ -23,6 +23,8 @@ jobs:
         run: node --check worker.js
       - name: Run adaptive quota, rotation and endpoint security tests
         run: node --experimental-default-type=module scripts/verify-phase2-quota.mjs
+      - name: Run provider registry, secret safety, connectivity and failover tests
+        run: node --experimental-default-type=module scripts/verify-provider-registry.mjs
 
   build-android:
     runs-on: ubuntu-latest
