@@ -449,23 +449,11 @@ fun AuthGatewayScreen(
                                         val fetched = (0 until rows.length()).mapNotNull { index ->
                                             rows.optJSONObject(index)?.let { it.optString("title") to it.optString("content") }
                                         }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
-                                        registrationPolicyPages = if (fetched.isNotEmpty()) fetched else listOf(
-                                            "Purpose and scope" to "This policy explains the main features and privacy practices of Chat & Community. It is an editable policy and should be reviewed before use.",
-                                            "Account information" to "The service processes account ID, display name, profile settings and authentication records to provide account access.",
-                                            "Contacts and groups" to "Contact and group membership information is used to route messages and manage conversation access.",
-                                            "Messages and encryption" to "Messages are encrypted on the sender device and stored or relayed as encrypted envelopes. Authorized recipient devices decrypt them locally.",
-                                            "Admin access" to "The registered Admin review key may decrypt eligible messages on an authorized Admin device. Admin access is not described as inaccessible to the service and should be audited.",
-                                            "Media and attachments" to "Attachments may be stored encrypted with associated file metadata. Confirm the recipient before sharing.",
-                                            "Status visibility" to "Statuses are shown according to the selected audience. Recipients may capture or copy visible information.",
-                                            "Red Room" to "Red Rooms are temporary chats with server-enforced expiry. After expiry, the server rejects room access and message operations.",
-                                            "Security" to "Use a unique password, protect your device and keep the app updated. No software can guarantee absolute security.",
-                                            "Moderation" to "Reports and safety signals may be processed to investigate abuse and enforce platform rules.",
-                                            "Google Drive" to "If connected, Google Drive may store encrypted attachments. Google authorization is managed through the configured OAuth flow.",
-                                            "Data retention" to "Some information may remain for service operation, security, backups or legal obligations. Actual retention periods must be confirmed before publishing.",
-                                            "Third-party services" to "The service may use Cloudflare, Google Drive and configured AI providers, each subject to its own terms and privacy notices.",
-                                            "Your responsibilities" to "Do not share passwords, verification codes or highly sensitive information. Check audience settings before sending.",
-                                            "Updates and contact" to "Policy updates may be published as new versions. Add verified support contact and applicable legal information before publishing."
-                                        )
+                                        registrationPolicyPages = fetched
+                                        if (fetched.isEmpty()) {
+                                            registrationPolicyAccepted = false
+                                            error = "Admin ne abhi published policy available nahi karwai. Admin se policy publish karwayein; sample policy ko asli policy ke taur par accept nahi kiya jayega."
+                                        }
                                     }
                                     .onFailure { error = "Privacy policy load nahi hui: ${it.message ?: "connection error"}" }
                                 registrationPolicyLoading = false
