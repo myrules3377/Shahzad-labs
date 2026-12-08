@@ -68,7 +68,8 @@ assert.match(worker, /web_research:true/, "General public web research must be e
 assert.match(adminUi, /screenshotProtectionEnabled by remember \{ mutableStateOf\(false\) \}/, "Admin screenshot protection must default OFF so screenshots are allowed.");
 assert.match(mainActivity, /screenshotProtectionEnabled", false/, "Client screenshot protection must default OFF until Admin enables it.");
 assert.match(mainActivity, /Screenshot protection \(Admin managed\)/, "Screenshot permission must be controlled globally by Admin, not overridden by individual users.");
-assert.match(mainActivity, /window\.setFlags\(WindowManager\.LayoutParams\.FLAG_SECURE, WindowManager\.LayoutParams\.FLAG_SECURE\)/, "Screenshot protection must fail closed until authenticated Admin config is loaded.");
+assert.match(mainActivity, /vault\.get\("global_screen_capture_lock"\) == "true"/, "Screenshot protection must restore the last server-confirmed setting and default to OFF.");
+assert.match(mainActivity, /window\.clearFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/, "Screenshots must be allowed by default when Admin has not enabled protection.");
 assert.match(secureVault, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW_BACKEND_URL/, "Preview builds must not forward session tokens to arbitrary saved backend hosts.");
 assert.ok(researchSource.includes("phone(?:\\s+number)?|mobile"), "Server-side research must block phone/mobile data before public search.");
 assert.ok(researchSource.includes("home\\s+address"), "Server-side research must block home-address data before public search.");
