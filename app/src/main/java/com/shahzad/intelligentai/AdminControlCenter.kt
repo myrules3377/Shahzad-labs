@@ -949,7 +949,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
-                    checked = config.optBoolean("toolsMasterEnabled", true),
+                    checked = config.optBoolean("toolsMasterEnabled", false),
                     enabled = !saving && !loading,
                     onCheckedChange = { save(JSONObject().put("toolsMasterEnabled", it)) }
                 )
