@@ -92,10 +92,10 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "hub_messages",
-                "Advance Chat Messages",
+                "Chat & Community Messages",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "New messages from Advance Chat"
+                description = "New messages from Chat & Community"
                 enableVibration(true)
                 setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
@@ -456,7 +456,7 @@ private fun TopBar(
                     onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; home() })
-                DropdownMenuItem(text = { Text("Advance Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
+                DropdownMenuItem(text = { Text("Chat & Community") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; onHub() })
                 DropdownMenuItem(text = { Text("Language Style") }, leadingIcon = { Icon(Icons.Default.TextFields, null) },
                     onClick = { menuExpanded = false; onLanguageChanged("Language Style") })
