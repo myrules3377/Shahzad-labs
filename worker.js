@@ -1609,14 +1609,15 @@ async function handle(req,env) {
       return json({chatId:canonical.chatId,memberIds:[user.sub,otherId],chatType:"DIRECT",name:"",icon,reused:!created},created?201:200);
     }
     const chatId=randomId();
-    await db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub).run();
-    for(const id of [user.sub,...ids]) await db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,id).run();
-    await db.prepare("INSERT INTO chat_metadata(chat_id,chat_type,display_name,icon) VALUES(?,?,?,?)")
-      .bind(chatId,chatType,displayName,icon).run();
-    if(chatType==="GROUP") {
-      await db.prepare("INSERT INTO group_admins(chat_id,user_id,appointed_by) VALUES(?,?,?)")
-        .bind(chatId,user.sub,user.sub).run();
-    }
+    const createStatements=[
+      db.prepare("INSERT INTO chats(chat_id,created_by) VALUES(?,?)").bind(chatId,user.sub),
+      ...[user.sub,...ids].map(id=>db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,id)),
+      db.prepare("INSERT INTO chat_metadata(chat_id,chat_type,display_name,icon) VALUES(?,?,?,?)").bind(chatId,chatType,displayName,icon)
+    ];
+    if(chatType==="GROUP") createStatements.push(
+      db.prepare("INSERT INTO group_admins(chat_id,user_id,appointed_by) VALUES(?,?,?)").bind(chatId,user.sub,user.sub)
+    );
+    await db.batch(createStatements);
     await emit(db,[user.sub,...ids],{type:"chat_created",chatId,createdBy:user.sub,chatType,name:displayName,icon});
     return json({chatId,memberIds:[user.sub,...ids],chatType,name:displayName,icon},201);
   }
