@@ -22,7 +22,7 @@ function check(label, condition, detail) {
 console.log("Shahzad premium — eight source-integrity verification passes");
 const expectedSections = ["overview","media","agent","features","chat","ui","moderation","integrations","analytics","safety","export","users","history"];
 const actualSections = [...admin.matchAll(/"([a-z]+)" to "(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|User Directory|User Chat History)"/g)].map(m => m[1]);
-check("1/7 — 13 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
+check("1/8 — 13 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
   "Expected all 13 horizontal navigation destinations.");
 
 const registryMatches = [...registry.matchAll(/tool\((\d+),\s*"([^"]+)"/g)];
@@ -32,13 +32,14 @@ const expectedToolNumbers = Array.from({length:104},(_,i)=>i+1);
 const uniqueRegistryNumbers = new Set(registryNumbers);
 const definedSections = new Set([...registry.matchAll(/ToolSection\("([^"]+)"/g)].map(m => m[1]));
 const toolSections = registryMatches.map(m => m[2]);
-check("2/7 — all 104 tools registered and routed",
+check("2/8 — all 104 tools registered and routed",
   registryNumbers.length === 104 &&
   uniqueRegistryNumbers.size === 104 &&
   expectedToolNumbers.every(n=>uniqueRegistryNumbers.has(n)&&routeNumbers.has(n)),
   "Every unique tool number 1–104 must exist in ToolRegistry and SmartToolRouter.");
 check("3/8 — every tool belongs to a defined section",
-  toolSections.length === 104 && toolSections.every(section => definedSections.has(section)) && definedSections.has("algorithms"),
+  toolSections.length === 104 && toolSections.every(section => definedSections.has(section)) && definedSections.has("algorithms") &&
+  algorithmToolNumbers.every(number => sectionByNumber.get(number) === "algorithms") && sectionByNumber.get(91) === "study",
   "Every tool must reference one of the eight registered sections, including Algorithms & Logic.");
 
 check("4/8 — global Admin search and per-user chat view",
