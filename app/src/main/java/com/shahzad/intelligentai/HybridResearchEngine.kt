@@ -69,7 +69,10 @@ object PublicResearchIntent {
     private val explicitResearch = Regex(
         "(?i)\\b(web search|search (?:the )?web|search online|look up online|research (?:this|it|about)|deep research|find sources|with sources|source links|citations|verify online|check online)\\b"
     )
-    private val studentResourceIntent = Regex(\n        "(?i)\\\\b(find|recommend|best|free|open|download|list|search|need|show me)\\\\b.{0,60}\\\\b(it books?|cyber ?security|programming books?|textbooks?|ebooks?|courses?|tutorials?|study resources|learning resources|documentation|lecture notes|computer science|networking|linux|python|flutter|ethical hacking)\\\\b|\\\\b(it books?|cyber ?security|programming books?|textbooks?|ebooks?|courses?|tutorials?|study resources|learning resources|documentation|lecture notes)\\\\b"\n    )\n    private val timeSensitive = Regex(
+    private val studentResourceIntent = Regex(
+        "(?i)\\b(find|recommend|best|free|open|download|list|search|need|show me)\\b.{0,60}\\b(it books?|cyber ?security|programming books?|textbooks?|ebooks?|courses?|tutorials?|study resources|learning resources|documentation|lecture notes|computer science|networking|linux|python|flutter|ethical hacking)\\b|\\b(it books?|cyber ?security|programming books?|textbooks?|ebooks?|courses?|tutorials?|study resources|learning resources|documentation|lecture notes)\\b"
+    )
+    private val timeSensitive = Regex(
         "(?i)\\b(latest|current|currently|today|yesterday|this week|this month|recent|newest|updated|price|prices|exchange rate|weather|news|schedule|score|results|release date|new version|admission deadline|election|market rate|availability|live status)\\b"
     )
 
