@@ -95,3 +95,32 @@
 ### Current status
 
 Phase 3 runtime work is **IN PROGRESS**. The first runtime slice (intent detection + capability gate + bounded public search) is implemented, CI-tested, and deployed to isolated Preview. No production resources or `main` branch have been changed.
+
+
+## 7. App Builder approval + research master gates — 8 December 2026
+
+### App Builder intake and confirmation
+
+- Android chat now opens a requirements dialog for detected build requests, with purpose, target platform, and feature requirements.
+- The explicit checkbox plus valid requirements enables confirmation.
+- Confirmation requires an authenticated session and calls Worker `POST /v1/app-builder/confirm`.
+- Worker verifies Admin `app_builder` is ON, validates both explicit confirmation flags and the requirements payload, then records an audit event.
+- Android stores the receipt encrypted in SecureVault only after server confirmation.
+- **Critical boundary:** confirmation records approval only. The endpoint returns `executionStarted=false`; no GitHub write, commit, build, or deployment is wired. App Builder execution connector is still **NOT CONFIGURED**.
+
+### Separate Admin research controls
+
+- `Web Research Engine (Master)`: default OFF.
+- `Ziauddin Board Academic Research (Master)`: default OFF.
+- Web requests require the Web Research switch. Ziauddin Board requests require both switches ON.
+- Worker enforces the flags server-side. Android no longer falls back to direct public web search after an Admin 403, preventing a UI bypass.
+- Local/on-device library lookup remains separate and does not activate public web research.
+
+### CI and Preview
+
+- Phase 2 isolated Preview gates run #42: PASS (adapter host policy, Phase 3 runtime contract, quota regression, deployed Preview health/auth smoke).
+- Android/Worker run #241: Worker tests PASS; Android debug build was still running when this document was updated.
+- Preview Worker deployment `49aa08f11cf742708d1e449db0ea257a` uses source `fc141e2b9bb957cdcae7005c627e884cc7551a4e`. Binding and secret-name readback verified.
+- Authenticated Admin confirmation endpoint and Admin-enabled research requests have not yet been exercised end-to-end; no Preview Admin token is configured in Actions.
+
+Phase 3 remains **IN PROGRESS**. Production Worker, production D1, and `main` remain untouched.
