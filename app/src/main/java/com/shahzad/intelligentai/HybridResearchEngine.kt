@@ -64,7 +64,8 @@ object HybridResearchEngine {
         question: String,
         vault: SecureVault,
         serverUrl: String = "",
-        accessToken: String? = null
+        accessToken: String? = null,
+        researchMode: String = if (Regex("(?i)\\b(ziauddin|zauddin)\\b").containsMatchIn(question)) "ziauddin_board" else "web"
     ): HybridResearchResult = withContext(Dispatchers.IO) {
         val cleanQuestion = QuestionText.extract(question).trim().take(1000)
         val local = searchLocalLibrary(vault, cleanQuestion)
@@ -75,48 +76,27 @@ object HybridResearchEngine {
             return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, true, warnings)
         }
 
-        var attempted = true
+        var attempted = false
         var online = emptyList<ResearchSource>()
-        if (serverUrl.isNotBlank() && !accessToken.isNullOrBlank()) {
+        if (serverUrl.isBlank() || accessToken.isNullOrBlank()) {
+            warnings += "Online research is unavailable until an authenticated, Admin-enabled research service is connected."
+        } else {
+            attempted = true
             try {
-                val response = HubApi.request(
-                    serverUrl,
-                    accessToken,
-                    "POST",
-                    "/v1/research",
-                    JSONObject().put("query", cleanQuestion)
-                )
+                val response = HubApi.request(serverUrl, accessToken, "POST", "/v1/research",
+                    JSONObject().put("query", cleanQuestion).put("mode", researchMode))
                 if (response.optBoolean("blockedForPrivacy")) {
                     warnings += "Connected research server blocked this query for privacy; no public-search fallback was attempted."
                     return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), true, true, warnings)
                 }
                 online = parseServerResults(response.optJSONArray("results"))
                 if (online.isEmpty()) warnings += "The connected public research crawler returned no relevant pages."
+            } catch (e: HubApiException) {
+                warnings += if (e.statusCode == 403) {
+                    if (researchMode == "ziauddin_board") "Admin ne Web Research ya Ziauddin Board Academic Research OFF ki hui hai." else "Admin ne Web Research Engine OFF kiya hua hai."
+                } else "Connected research service unavailable (" + e.statusCode + ")."
             } catch (e: Exception) {
-                warnings += "Connected research server failed: ${e.message ?: "network error"}"
-            }
-        }
-        if (online.isEmpty()) {
-            online = runCatching { PublicHtmlSearch.search(cleanQuestion, 5) }
-                .getOrDefault(emptyList())
-                .map { page ->
-                    ResearchSource(
-                        title = page.title,
-                        location = page.url,
-                        excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(2600),
-                        sourceType = "public-search"
-                    )
-                }
-            if (online.isEmpty()) {
-                val fallback = runCatching { PublicWebClient.answer(cleanQuestion, false, "Roman Urdu") }.getOrNull()
-                if (!fallback.isNullOrBlank()) {
-                    online = listOf(ResearchSource(
-                        title = "Local knowledge fallback",
-                        location = "On-device knowledge",
-                        excerpt = fallback.take(2400),
-                        sourceType = "local-fallback"
-                    ))
-                }
+                warnings += "Connected research service unavailable: " + (e.message ?: "network error")
             }
         }
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
