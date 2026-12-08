@@ -109,3 +109,17 @@ These CI results do not replace the missing billing verification or the need for
 ## Phase 4 disposition
 
 **BLOCKED / INVESTIGATION IN PROGRESS.** No k6 traffic was generated. No D1 writes were performed in this audit. No billing settings were changed. Production remains untouched.
+
+
+## Owner direction update — 2026-12-08
+
+The project owner directed the team to stop pursuing Billing API access for this phase and cancel load-test stages that had not started. Accordingly:
+
+- No further Billing API permission request or billing-read attempt is part of the Phase 4 execution path.
+- No 10-minute steady load or staged 10→5,000 VU ramp will be started. These unstarted high-load tests are **WAIVED by owner direction**, not passed.
+- No high-load performance certification is claimed. The measured p95/p99/error thresholds remain unverified.
+- Existing read-only Preview audit, quota inspection, endpoint classification, and CI verification remain valid.
+- This is a scope closure, not a performance-test pass. Any future load campaign requires a separately approved test scope and safety review.
+- No Cloudflare token scopes, account billing settings, spend policies, Production Worker, Production D1, or Production data were modified or revoked by this update.
+
+**Phase 4 disposition under revised scope: CLOSED — AUDIT COMPLETE; UNSTARTED LOAD TESTS WAIVED.** The original high-concurrency performance objective is explicitly not certified.
