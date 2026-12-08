@@ -832,7 +832,10 @@ async function handle(req,env) {
     for(const provider of order) {
       const model=await setting(db,"ai_model_"+provider) || (provider==="gemini" ? "gemini-3.5-flash-lite" : provider==="groq" ? "openai/gpt-oss-120b" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
       let key="";
-      if(provider==="gemini" || provider==="groq") key=await getAiProviderKey(provider);
+      if(provider==="gemini" || provider==="groq") {
+        try { key=await getAiProviderKey(provider); }
+        catch { failures.push(provider+"_key_unavailable"); continue; }
+      }
       if(provider==="gemini" && !key) { failures.push("gemini_not_configured"); continue; }
       if(provider==="groq" && !key) { failures.push("groq_not_configured"); continue; }
       if(provider==="cloudflare" && typeof env.AI?.run!=="function") { failures.push("cloudflare_ai_binding_missing"); continue; }
@@ -1175,10 +1178,12 @@ async function handle(req,env) {
       return json({results:[],blockedForPrivacy:false,errorCode:safeCode,searchProvider:"DuckDuckGo",researchMode:mode},503);
     }
   }
-  const getAiProviderKey = async provider => {
+  // Function declaration is hoisted because Admin provider routes call this
+  // helper before the later research/AI route section is reached.
+  async function getAiProviderKey(provider) {
     const packed=await setting(db,"ai_key_"+provider+"_enc");
     return packed ? await decryptSecret(packed,env) : "";
-  };
+  }
   async function requireFeature(name) {
     if(!(await featureEnabled(name))) {
       const label=({web_research:"Web Research Engine",ziauddin_academic_research:"Ziauddin Board Academic Research",self_awareness:"Self-Awareness",app_builder:"App Builder"})[name] || name.replace(/_/g," ");
