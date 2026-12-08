@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feature/phase2-preview-gates
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
