@@ -3,13 +3,13 @@ const MAX_QUERY_LENGTH = 500;
 const MAX_RESPONSE_BYTES = 1_000_000;
 
 export function sanitizeResearchQuery(raw) {
-  const query = String(raw || "").replace(/\\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH);
+  const query = String(raw || "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH);
   if (!query) return { query: "", blocked: false };
   const sensitive = [
-    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i,
-    /\\b(password|passcode|pin|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|authorization)\\b\\s*(?:is|=|:|：)\\s*\\S+/i,
-    /\\b(cnic|national\\s+id|passport(?:\\s+number)?|account\\s+number|card\\s+number)\\b\\s*(?:is|=|:|#)?\\s*[A-Z0-9-]{6,}/i,
-    /\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9_-]{20,})/
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
+    /\b(password|passcode|pin|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|authorization)\b\s*(?:is|=|:|：)\s*\S+/i,
+    /\b(cnic|national\s+id|passport(?:\s+number)?|account\s+number|card\s+number)\b\s*(?:is|=|:|#)?\s*[A-Z0-9-]{6,}/i,
+    /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9_-]{20,})/
   ];
   return { query, blocked: sensitive.some(pattern => pattern.test(query)) };
 }
@@ -18,13 +18,13 @@ function decodeEntities(value) {
   return String(value || "")
     .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
 }
 
 function cleanText(value, limit) {
   return decodeEntities(String(value || "").replace(/<[^>]*>/g, " "))
-    .replace(/\\s+/g, " ").trim().slice(0, limit);
+    .replace(/\s+/g, " ").trim().slice(0, limit);
 }
 
 function safeSourceUrl(raw) {
@@ -35,12 +35,12 @@ function safeSourceUrl(raw) {
       if (!target) return null;
       url = new URL(target);
     }
-    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443" ||
         host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
         host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") ||
         host.endsWith(".example") || host.endsWith(".lan") || host.endsWith(".home") ||
-        host.includes(":") || /^\\d+(?:\\.\\d+){0,3}$/.test(host) ||
+        host.includes(":") || /^\d+(?:\.\d+){0,3}$/.test(host) ||
         !host.includes(".") || host.startsWith(".") || host.endsWith(".")) return null;
     url.hash = "";
     return url.toString();
@@ -77,20 +77,20 @@ async function readBoundedText(response, maxBytes) {
 
 function extractResultCards(html, maxResults) {
   const anchors = [];
-  const anchorPattern = /<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/gi;
+  const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
   while ((match = anchorPattern.exec(html)) !== null) {
     const attrs = match[1];
-    const cls = attrs.match(/\\bclass\\s*=\\s*["']([^"']*)["']/i)?.[1] || "";
-    if (!/(?:^|\\s)result__a(?:\\s|$)/.test(cls)) continue;
-    const href = attrs.match(/\\bhref\\s*=\\s*["']([^"']+)["']/i)?.[1] || "";
+    const cls = attrs.match(/\bclass\s*=\s*["']([^"']*)["']/i)?.[1] || "";
+    if (!/(?:^|\s)result__a(?:\s|$)/.test(cls)) continue;
+    const href = attrs.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1] || "";
     const url = safeSourceUrl(decodeEntities(href));
     const title = cleanText(match[2], 180);
     if (url && title) anchors.push({ url, title });
   }
 
   const snippets = [];
-  const snippetPattern = /<([a-z][a-z0-9]*)\\b(?=[^>]*\\bclass\\s*=\\s*["'][^"']*\\bresult__snippet\\b[^"']*["'])[^>]*>([\\s\\S]*?)<\\/\\1>/gi;
+  const snippetPattern = /<([a-z][a-z0-9]*)\b(?=[^>]*\bclass\s*=\s*["'][^"']*\bresult__snippet\b[^"']*["'])[^>]*>([\s\S]*?)<\/\1>/gi;
   while ((match = snippetPattern.exec(html)) !== null) {
     const snippet = cleanText(match[2], 600);
     if (snippet) snippets.push(snippet);
