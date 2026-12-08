@@ -84,7 +84,7 @@ val vipWallpapers = listOf(
 @Composable
 fun VipWallpaperBackground(modifier: Modifier = Modifier, wallpaperId: String = "ocean", vault: SecureVault? = null) {
     if (wallpaperId.startsWith("shared_") && vault != null) {
-        val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }.trimEnd('/')
+        val baseUrl = vault.backendBaseUrl().trimEnd('/')
         AsyncImage(model = "$baseUrl/v1/wallpapers/$wallpaperId", contentDescription = "Shared VIP wallpaper",
             modifier = modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         return
@@ -152,7 +152,7 @@ fun VipWallpaperPickerScreen(
     var sharedWallpapers by remember { mutableStateOf(JSONArray()) }
     var globalDefaultWallpaperId by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
-    val baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+    val baseUrl = vault.backendBaseUrl()
     LaunchedEffect(baseUrl, token, refresh, personalOverride) {
         runCatching { HubApi.wallpaperCatalog(baseUrl, token) }
             .onSuccess {
@@ -195,7 +195,7 @@ fun VipWallpaperPickerScreen(
                         scope.launch {
                             runCatching {
                                 HubApi.updateAdminConfig(
-                                    vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                                    vault.backendBaseUrl(),
                                     token,
                                     JSONObject().put("features", JSONObject().put("wallpapers", next))
                                 )
