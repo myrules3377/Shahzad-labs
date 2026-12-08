@@ -28,3 +28,5 @@ jobs:
 
       - name: Verify quota coordinator concurrency and reservation invariants
         run: node scripts/verify-phase2-quota.mjs
+      - name: Smoke-test deployed Preview Worker health and auth gates
+        run: node scripts/verify-preview-public-smoke.mjs
