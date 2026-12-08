@@ -1400,13 +1400,15 @@ async function handle(req,env) {
     const b=await bodyJson(req), name=String(b.name || "").trim(), description=String(b.description || "").trim().slice(0,500), icon=String(b.icon || "📢").slice(0,12);
     if(name.length<2 || name.length>48) fail("Channel name must be 2–48 characters.",400);
     const channelId=randomId();
-    await db.prepare("INSERT INTO channels(channel_id,owner_id,name,description,icon) VALUES(?,?,?,?,?)").bind(channelId,user.sub,name,description,icon).run();
-    await db.prepare("INSERT INTO channel_members(channel_id,user_id,role) VALUES(?,?,'OWNER')").bind(channelId,user.sub).run();
-    return json({channel:{channelId,ownerId:user.sub,name,description,icon,role:"OWNER",createdAt:new Date().toISOString()}},201);
+    await db.batch([
+      db.prepare("INSERT INTO channels(channel_id,owner_id,name,description,icon) VALUES(?,?,?,?,?)").bind(channelId,user.sub,name,description,icon),
+      db.prepare("INSERT INTO channel_members(channel_id,user_id,role) VALUES(?,?,'OWNER')").bind(channelId,user.sub)
+    ]);
+    return json({channel:{channelId,name,description,icon,role:"OWNER",createdAt:new Date().toISOString()}},201);
   }
   if(path==="/v1/channels" && method==="GET") {
     await requireFeature("channels");
-    const rows=await db.prepare("SELECT c.channel_id AS channelId,c.owner_id AS ownerId,c.name,c.description,c.icon,c.created_at AS createdAt,cm.role,CASE WHEN c.owner_id=? THEN 'Owner' WHEN EXISTS(SELECT 1 FROM channel_leadership cl WHERE cl.channel_id=c.channel_id AND cl.user_id=? AND cl.leadership_role='LEADER' AND cl.active=1) THEN 'Leader' WHEN EXISTS(SELECT 1 FROM channel_leadership cl WHERE cl.channel_id=c.channel_id AND cl.user_id=? AND cl.leadership_role='MINI_LEADER' AND cl.active=1) THEN 'Mini Leader' ELSE 'Member' END AS displayRole,(SELECT COUNT(*) FROM channel_members countm WHERE countm.channel_id=c.channel_id) AS memberCount,COALESCE((SELECT cs.member_ids_visibility FROM channel_settings cs WHERE cs.channel_id=c.channel_id),'HIDDEN') AS memberIdsVisibility FROM channels c JOIN channel_members cm ON cm.channel_id=c.channel_id WHERE cm.user_id=? ORDER BY c.created_at DESC").bind(user.sub,user.sub,user.sub,user.sub).all();
+    const rows=await db.prepare("SELECT c.channel_id AS channelId,c.name,c.description,c.icon,c.created_at AS createdAt,cm.role,CASE WHEN c.owner_id=? THEN 'Owner' WHEN EXISTS(SELECT 1 FROM channel_leadership cl WHERE cl.channel_id=c.channel_id AND cl.user_id=? AND cl.leadership_role='LEADER' AND cl.active=1) THEN 'Leader' WHEN EXISTS(SELECT 1 FROM channel_leadership cl WHERE cl.channel_id=c.channel_id AND cl.user_id=? AND cl.leadership_role='MINI_LEADER' AND cl.active=1) THEN 'Mini Leader' ELSE 'Member' END AS displayRole,(SELECT COUNT(*) FROM channel_members countm WHERE countm.channel_id=c.channel_id) AS memberCount,COALESCE((SELECT cs.member_ids_visibility FROM channel_settings cs WHERE cs.channel_id=c.channel_id),'HIDDEN') AS memberIdsVisibility FROM channels c JOIN channel_members cm ON cm.channel_id=c.channel_id WHERE cm.user_id=? ORDER BY c.created_at DESC").bind(user.sub,user.sub,user.sub,user.sub).all();
     return json({channels:rows.results || []});
   }
   let channelRecipientKeysMatch=path.match(/^\/v1\/channels\/([^/]+)\/recipient-keys$/);
@@ -1472,7 +1474,11 @@ async function handle(req,env) {
       if(ids.length>2||ids.some(id=>!validId(id)||id===channel.ownerId||id===parentId)) fail("A Leader may have at most two distinct Mini Leaders.",400);
       if(ids.length) {
         const marks=ids.map(()=>"?").join(",");
-        const found=await db.prepare("SELECT user_id FROM channel_members WHERE channel_id=? AND user_id IN ("+marks+")").bind(governanceChannelId,...ids).all();
+        if(!owner) {
+           const foreignMiniLeaders=await db.prepare("SELECT COUNT(*) AS total FROM channel_leadership WHERE channel_id=? AND user_id IN ("+marks+") AND leadership_role='MINI_LEADER' AND active=1 AND parent_leader_id<>?").bind(governanceChannelId,...ids,parentId).first();
+           if(Number(foreignMiniLeaders?.total||0)>0) fail("A Leader cannot take over another Leader's Mini Leaders.",403);
+         }
+         const found=await db.prepare("SELECT user_id FROM channel_members WHERE channel_id=? AND user_id IN ("+marks+")").bind(governanceChannelId,...ids).all();
         if((found.results||[]).length!==ids.length) fail("Every Mini Leader must already be a channel member.",409);
         const alreadyLeader=await db.prepare("SELECT COUNT(*) AS total FROM channel_leadership WHERE channel_id=? AND user_id IN ("+marks+") AND leadership_role='LEADER' AND active=1").bind(governanceChannelId,...ids).first();
         if(Number(alreadyLeader?.total||0)>0) fail("An active Leader cannot also be a Mini Leader.",409);
@@ -1491,11 +1497,12 @@ async function handle(req,env) {
       if(!validId(newOwnerId)||newOwnerId===user.sub) fail("Select a different valid channel member.",400);
       if(!(await db.prepare("SELECT 1 AS yes FROM channel_members WHERE channel_id=? AND user_id=?").bind(governanceChannelId,newOwnerId).first())) fail("New Owner must already be a channel member.",409);
       if(await db.prepare("SELECT 1 AS yes FROM channel_leadership WHERE channel_id=? AND user_id=? AND active=1").bind(governanceChannelId,newOwnerId).first()) fail("Remove the selected member from channel leadership before transferring ownership.",409);
-      await db.batch([
+      const transferResults=await db.batch([
         db.prepare("UPDATE channels SET owner_id=?,updated_at=CURRENT_TIMESTAMP WHERE channel_id=? AND owner_id=?").bind(newOwnerId,governanceChannelId,user.sub),
-        db.prepare("UPDATE channel_members SET role='SUBSCRIBER' WHERE channel_id=? AND user_id=?").bind(governanceChannelId,user.sub),
-        db.prepare("UPDATE channel_members SET role='OWNER' WHERE channel_id=? AND user_id=?").bind(governanceChannelId,newOwnerId)
+        db.prepare("UPDATE channel_members SET role='SUBSCRIBER' WHERE channel_id=? AND user_id=? AND EXISTS(SELECT 1 FROM channels WHERE channel_id=? AND owner_id=?)").bind(governanceChannelId,user.sub,governanceChannelId,newOwnerId),
+        db.prepare("UPDATE channel_members SET role='OWNER' WHERE channel_id=? AND user_id=? AND EXISTS(SELECT 1 FROM channels WHERE channel_id=? AND owner_id=?)").bind(governanceChannelId,newOwnerId,governanceChannelId,newOwnerId)
       ]);
+      if(Number(transferResults?.[0]?.meta?.changes||0)!==1) fail("Channel ownership changed before this transfer completed. Refresh and try again.",409);
       await audit(db,user.sub,"channel_ownership_transferred",governanceChannelId,"Transferred ownership; former Owner demoted to ordinary member","channel-governance");
       return json({transferred:true,formerOwnerRole:"Member",newOwnerRole:"Owner"});
     }
@@ -1546,7 +1553,8 @@ async function handle(req,env) {
       const visibility=await db.prepare("SELECT member_ids_visibility AS visibility FROM channel_settings WHERE channel_id=?").bind(channelId).first();
       const showAuthorIds=channel.ownerId!==user.sub && visibility?.visibility==="SHOW";
       const rows=await db.prepare("SELECT post_id AS postId,author_id AS authorId,envelope_json AS envelopeJson,created_at AS createdAt FROM channel_posts WHERE channel_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(channelId).all();
-      return json({channel,posts:(rows.results || []).reverse().map(x=>({postId:x.postId,...(showAuthorIds?{authorId:x.authorId}:{}),envelope:JSON.parse(x.envelopeJson),createdAt:x.createdAt}))});
+      const publicChannel={channelId:channel.channelId,name:channel.name,description:channel.description,icon:channel.icon,createdAt:channel.createdAt};
+       return json({channel:publicChannel,posts:(rows.results || []).reverse().map(x=>({postId:x.postId,...(showAuthorIds?{authorId:x.authorId}:{}),envelope:JSON.parse(x.envelopeJson),createdAt:x.createdAt}))});
     }
     if(action==="posts" && method==="POST") {
       if(!["OWNER","ADMIN"].includes(membership.role)) fail("Only channel owners and admins can publish.",403);
@@ -1940,7 +1948,14 @@ async function handle(req,env) {
     const expiry=await db.prepare("SELECT disappearing_seconds FROM chats WHERE chat_id=?").bind(chatId).first();
     const seconds=Number(expiry?.disappearing_seconds || 0);
     const expiresAt=seconds>0 ? new Date(Date.now()+seconds*1000).toISOString() : null;
-    await db.prepare("INSERT OR IGNORE INTO messages(message_id,chat_id,author_id,envelope_json,message_type,expires_at) VALUES(?,?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type,expiresAt).run();
+    const inserted=await db.prepare("INSERT OR IGNORE INTO messages(message_id,chat_id,author_id,envelope_json,message_type,expires_at) VALUES(?,?,?,?,?,?)").bind(id,chatId,user.sub,JSON.stringify(envelope),type,expiresAt).run();
+    if(Number(inserted.meta?.changes||0)!==1) {
+      const concurrent=await db.prepare("SELECT message_id AS messageId,chat_id AS chatId,author_id AS authorId,created_at AS createdAt FROM messages WHERE message_id=?").bind(id).first();
+      if(concurrent && concurrent.chatId===chatId && concurrent.authorId===user.sub) {
+        return json({message:{messageId:id,chatId,authorId:user.sub,messageType:type,createdAt:concurrent.createdAt,duplicate:true}},200);
+      }
+      fail("Message could not be saved because its identifier is already in use.",409);
+    }
     const message={messageId:id,chatId,authorId:user.sub,driveFileId:null,envelope,messageType:type,createdAt:new Date().toISOString()};
     await emit(db,await chatMembers(db,chatId),{type:"message_created",chatId,message});
     return json({message},201);
