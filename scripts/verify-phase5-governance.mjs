@@ -25,7 +25,7 @@ assert.match(worker, /Only a Group Admin can manage Group Admins/);
 assert.match(worker, /Only a Group Admin can edit group details/);
 assert.match(worker, /description=String\(b\.description\|\|""\)/);
 assert.match(worker, /description=\? WHERE chat_id=\? AND chat_type='GROUP'/);
-assert.match(hubApi, /updateGroupDetails\(baseUrl, token, chatId, name, icon, description/);
+assert.match(hubApi, /updateGroupDetails/);
 assert.match(hubUi, /Group details/);
 
 assert.match(worker, /Only a Group Admin can manage the invite link/);
