@@ -228,7 +228,7 @@ globalThis.fetch = async url => {
 try {
   for (const p of providers) {
     const tested = await workerRequest("/v1/admin/ai/provider-registry/" + p.provider_id + "/test","POST",{},adminAuth.token);
-    assert.equal(tested.status,200,p.provider_id + " provider test route succeeds");
+    assert.equal(tested.status,200,p.provider_id + " provider test route succeeds: " + JSON.stringify(tested.body));
     assert.equal(tested.body.status,"HEALTHY");
     assert.equal(JSON.stringify(tested.body).includes(p.key),false,"test response never returns provider key");
     assert.equal(dbMock.health.get(p.provider_id).status,"HEALTHY","successful test updates health row");
