@@ -25,6 +25,8 @@ jobs:
         run: node --experimental-default-type=module scripts/verify-phase2-quota.mjs
       - name: Run provider registry, secret safety, connectivity and failover tests
         run: node --experimental-default-type=module scripts/verify-provider-registry.mjs
+      - name: Verify migrations against disposable SQLite database
+        run: python3 scripts/verify-disposable-migrations.py
 
   build-android:
     runs-on: ubuntu-latest
