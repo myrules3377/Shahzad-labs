@@ -83,6 +83,13 @@ const hybridSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt", import.meta.url), "utf8"
 );
 assert.doesNotMatch(hybridSource, /PublicHtmlSearch\.search/);
+assert.match(hybridSource, /not a reason to refuse a stable general-knowledge question/);
+assert.match(hybridSource, /Still answer stable general-knowledge questions from model knowledge/);
+const answerPipelineSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/AnswerPipeline.kt", import.meta.url), "utf8"
+);
+assert.match(answerPipelineSource, /Research is supplemental/);
+assert.match(answerPipelineSource, /still answer stable general-knowledge questions directly/);
 const appBuilderSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
