@@ -573,6 +573,31 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_provider_registry_saved",providerId,"Saved provider metadata; secret value was encrypted and not logged","admin-ai");
     return json({saved:true,providerId,keyConfigured:true});
   }
+  const providerTestMatch=path.match(/^\/v1\/admin\/ai\/provider-registry\/([a-z0-9][a-z0-9_-]{1,63})\/test$/);
+  if(providerTestMatch && method==="POST") {
+    adminOnly();
+    const provider=await db.prepare("SELECT provider_id AS providerId,endpoint_url AS endpoint_url,model_name AS model_name,protocol,encrypted_api_key AS encryptedApiKey FROM adaptive_provider_registry WHERE provider_id=?").bind(providerTestMatch[1]).first();
+    if(!provider) fail("Provider not found.",404);
+    if(!provider.encryptedApiKey) fail("Provider API key is not configured.",409);
+    const allowlist=String(env.PROVIDER_HOST_ALLOWLIST || "").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+    const started=Date.now();
+    try {
+      validateProviderEndpoint(provider.endpoint_url,provider.protocol,allowlist);
+      const apiKey=await decryptProviderSecret(provider.encryptedApiKey,env);
+      await callDynamicProvider(provider,apiKey,"Reply with exactly: OK",allowlist,null);
+      const latency=Math.max(0,Date.now()-started);
+      await db.prepare("INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?,'HEALTHY',0,?,NULL,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status='HEALTHY',consecutive_failures=0,last_latency_ms=excluded.last_latency_ms,last_error_code=NULL,last_checked_at=CURRENT_TIMESTAMP,cooldown_until=NULL,updated_at=CURRENT_TIMESTAMP").bind(provider.providerId,latency).run();
+      await audit(db,user.sub,"admin_provider_connectivity_test",provider.providerId,"Provider connectivity test succeeded; secret value was not returned or logged","admin-ai");
+      return json({tested:true,providerId:provider.providerId,status:"HEALTHY",latencyMs:latency,model:provider.model_name});
+    } catch(e) {
+      const latency=Math.max(0,Date.now()-started);
+      const rawCode=String(e?.message || "PROVIDER_TEST_FAILED");
+      const safeCode=/^PROVIDER_[A-Z0-9_]+$/.test(rawCode) ? rawCode : "PROVIDER_TEST_FAILED";
+      await db.prepare("INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?,'UNAVAILABLE',1,?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status='UNAVAILABLE',consecutive_failures=adaptive_provider_health.consecutive_failures+1,last_latency_ms=excluded.last_latency_ms,last_error_code=excluded.last_error_code,last_checked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP").bind(provider.providerId,latency,safeCode).run();
+      await audit(db,user.sub,"admin_provider_connectivity_test_failed",provider.providerId,"Provider connectivity test failed with a sanitized error code; secret value was not returned or logged","admin-ai");
+      return json({tested:true,providerId:provider.providerId,status:"UNAVAILABLE",latencyMs:latency,errorCode:safeCode},502);
+    }
+  }
   const providerDeleteMatch=path.match(/^\/v1\/admin\/ai\/provider-registry\/([a-z0-9][a-z0-9_-]{1,63})$/);
   if(providerDeleteMatch && method==="DELETE") {
     adminOnly();
