@@ -1,4 +1,4 @@
-# Shahzad Prime — Cloudflare security and backend contract
+# Shahzad premium — Cloudflare security and backend contract
 
 ## Active architecture
 
