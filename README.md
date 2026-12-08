@@ -37,3 +37,17 @@
 - Link safety checks inspect message drafts locally. Only a risk level and count are sent to the Worker; the URL and message text are not uploaded. Three separate suspicious-link events within 15 minutes trigger a 24-hour messaging restriction.
 - The app currently has Android device TextToSpeech and realtime polling notifications. FCM delivery is not verified: Firebase project configuration and sender credentials are not present in this repository.
 - WebRTC call interfaces are placeholders. Live calling requires a signaling service and verified STUN/TURN configuration. Automatic translation and decoy-PIN behavior remain optional/unverified modules.
+
+
+## Phase 2 AI provider adapter compatibility
+
+The dynamic provider router currently supports these request protocols:
+
+- **Gemini** — native Gemini `generateContent` requests to `generativelanguage.googleapis.com`.
+- **Groq** — OpenAI-compatible chat-completions requests to `api.groq.com`.
+- **OpenAI-compatible providers** — chat-completions requests to `api.openai.com` and explicitly approved compatible endpoints.
+- **Cloudflare AI** — OpenAI-compatible chat-completions through `gateway.ai.cloudflare.com` (AI Gateway endpoint configured for the OpenAI-compatible interface).
+
+The endpoint allowlist is intentionally limited to those hosts. Native Anthropic Messages API endpoints and Cloudflare REST API endpoints are not supported by the current adapter and must not be configured as provider endpoints. Anthropic models may only be used through an explicitly configured Cloudflare AI Gateway OpenAI-compatible route when the Gateway account supports that model and route. This does not constitute native Anthropic adapter support.
+
+A host being allowlisted does not guarantee model availability, credentials, account entitlements, or upstream connectivity. Those must be tested independently from protocol validation.
