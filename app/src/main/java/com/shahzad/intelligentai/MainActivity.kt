@@ -610,7 +610,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             chatHistory = recent.filter { sessionStartedAt == 0L || it.createdAt >= sessionStartedAt }
             lastSavedReply = reply
         }
-        if (reply.isNotBlank() && reply != lastQuizReply && lastSubmittedPrompt.isNotBlank()) {
+        val quizRequested = Regex("(?i)\\b(quiz|mcq|multiple choice|practice questions?|test me|test my knowledge|generate questions|make questions|10 questions)\\b").containsMatchIn(lastSubmittedPrompt)
+        if (reply.isNotBlank() && reply != lastQuizReply && lastSubmittedPrompt.isNotBlank() && quizRequested) {
             lastQuizReply = reply
             showQuickTest = true
             quizQuestions = emptyList()
@@ -1112,7 +1113,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 }
                             } else {
                             val researchDeferred = scope.async {
-                                HybridResearchEngine.research(submittedPrompt, vault, serverUrl, chatAccessToken)
+                                HybridResearchEngine.research(
+                                    submittedPrompt, vault, serverUrl, chatAccessToken,
+                                    allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt)
+                                )
                             }
                             AdminAuditStore.log(vault, userId, "tool_use", tool.id, "[prompt content omitted; chars=${submittedPrompt.length}]")
                             if (serverUrl.isNotBlank() && !chatAccessToken.isNullOrBlank()) {
