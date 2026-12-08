@@ -64,7 +64,7 @@ object GeminiClient {
                         gatewayBaseUrl, gatewayToken, preparedPrompt,
                         attachmentMimeType ?: "application/octet-stream", attachmentBytes, toolNumber
                     )
-                    toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt)
+                    toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
                     toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
                     else -> HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
                 }
