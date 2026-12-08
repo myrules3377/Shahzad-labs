@@ -72,6 +72,11 @@ jobs:
           retention-days: 7
 
   verify-preview-auth-e2e:
+    # This E2E shares Preview D1 with the separate Phase 2 gate workflow.
+    # Use the same concurrency group so tests cannot race against Preview gates.
+    concurrency:
+      group: phase2-preview-gates-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     needs: verify-worker
     steps:
