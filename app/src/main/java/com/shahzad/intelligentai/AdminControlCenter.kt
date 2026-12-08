@@ -222,6 +222,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var users by remember { mutableStateOf(JSONArray()) }
     var analytics by remember { mutableStateOf(JSONObject()) }
     var selectedUser by remember { mutableStateOf("") }
+    var selectedUserSelfAwareness by remember { mutableStateOf<JSONObject?>(null) }
+    var selfAwarenessAllowedFields by remember { mutableStateOf(setOf("likes","listensTo","dislikes","communicationPreferences","learningPreferences","interests","selfDescription")) }
+    var selfAwarenessPolicyNotice by remember { mutableStateOf("Policy not loaded yet.") }
     var activity by remember { mutableStateOf<JSONObject?>(null) }
     var selectedUserMessages by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var selectedUserLoading by remember { mutableStateOf(false) }
@@ -294,6 +297,14 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             loading = true
             try {
                 config = HubApi.adminConfig(baseUrl, token)
+                runCatching { HubApi.adminSelfAwarenessPolicy(baseUrl, token) }
+                    .onSuccess { response ->
+                        val policy = response.optJSONObject("policy") ?: JSONObject()
+                        val fields = policy.optJSONArray("allowedFields") ?: JSONArray()
+                        selfAwarenessAllowedFields = (0 until fields.length()).map { fields.optString(it) }.toSet()
+                        selfAwarenessPolicyNotice = if (response.optBoolean("enabled", false)) "Master switch: ON • policy active" else "Master switch: OFF • user summaries hidden"
+                    }
+                    .onFailure { selfAwarenessPolicyNotice = "Policy load failed: ${it.message ?: \"unknown error\"}" }
                 users = HubApi.adminUsers(baseUrl, token)
                 analytics = HubApi.adminAnalytics(baseUrl, token)
                 restrictions = HubApi.adminRestrictions(baseUrl, token)
@@ -467,7 +478,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "wallpapers" to "VIP Wallpapers",
         "app_builder" to "App Builder (Intent Gate)",
         "web_research" to "Web Research Engine (Master)",
-        "ziauddin_academic_research" to "Ziauddin Board Academic Research (Master)"
+        "ziauddin_academic_research" to "Ziauddin Board Academic Research (Master)",
+        "self_awareness" to "User Self-Awareness (Master)"
     )
 
     Card(shape = RoundedCornerShape(20.dp)) {
@@ -721,12 +733,53 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), fontSize = 13.sp)
                     Switch(
-                        checked = features.optBoolean(key, key !in setOf("app_builder", "web_research", "ziauddin_academic_research")),
+                        checked = features.optBoolean(key, key !in setOf("app_builder", "web_research", "ziauddin_academic_research", "self_awareness")),
                         enabled = !saving && !loading,
                         onCheckedChange = { save(JSONObject().put("features", JSONObject().put(key, it))) }
                     )
                 }
             }
+            HorizontalDivider()
+            Text("SELF-AWARENESS POLICY ENGINE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Sirf user ke khud likhe huay preferences. Private chats, listening history ya behavior ko scan/infer nahi kiya jata. Consent user ke control mein rahega; Admin policy consent ko bypass nahi kar sakti.",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(selfAwarenessPolicyNotice, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+            val selfAwarenessOptions = listOf(
+                "likes" to "Things user likes",
+                "listensTo" to "Music / audio preferences",
+                "dislikes" to "Things user avoids",
+                "communicationPreferences" to "Communication preferences",
+                "learningPreferences" to "Learning preferences",
+                "interests" to "Interests",
+                "selfDescription" to "User-written self-description"
+            )
+            selfAwarenessOptions.forEach { (key, label) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), fontSize = 11.sp)
+                    Checkbox(checked = key in selfAwarenessAllowedFields, onCheckedChange = { checked ->
+                        selfAwarenessAllowedFields = if (checked) selfAwarenessAllowedFields + key else selfAwarenessAllowedFields - key
+                    })
+                }
+            }
+            Button(
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        runCatching {
+                            HubApi.updateAdminSelfAwarenessPolicy(
+                                baseUrl, token, features.optBoolean("self_awareness", false),
+                                JSONArray(selfAwarenessOptions.map { it.first }.filter { it in selfAwarenessAllowedFields })
+                            )
+                        }.onSuccess { result ->
+                            selfAwarenessPolicyNotice = if (result.optBoolean("appliesImmediately")) "Policy saved • server enforcement applies immediately." else "Policy saved."
+                            error = ""
+                        }.onFailure { error = it.message ?: "Self-awareness policy save nahi hui." }
+                        saving = false
+                    }
+                },
+                enabled = !saving && selfAwarenessAllowedFields.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Save Self-Awareness Policy") }
             HorizontalDivider()
             Text("Individual tool controls are hidden here to keep the Admin panel focused.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1006,6 +1059,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         modifier = Modifier.fillMaxWidth().clickable {
                             selectedUser = id
                             activity = null
+                            selectedUserSelfAwareness = null
                             selectedUserMessages = emptyList()
                             selectedUserLoading = true
                             selectedUserLoadError = ""
@@ -1014,7 +1068,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 // in the metadata endpoint must never prevent chat history from loading.
                                 val activityResult = runCatching { HubApi.adminUserActivity(baseUrl, token, id) }
                                 val messagesResult = runCatching { fetchAdminReviewMessages(baseUrl, token, vault, id) }
+                                val selfAwarenessResult = runCatching { HubApi.adminUserSelfAwareness(baseUrl, token, id) }
                                 activity = activityResult.getOrNull() ?: JSONObject()
+                                selectedUserSelfAwareness = selfAwarenessResult.getOrNull()
                                 selectedUserMessages = messagesResult.getOrDefault(emptyList())
                                 selectedUserLoadError = messagesResult.exceptionOrNull()?.message
                                     ?: activityResult.exceptionOrNull()?.message.orEmpty()
@@ -1037,6 +1093,39 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 Text("SELECTED USER CHAT HISTORY", Modifier.onGloballyPositioned { sectionOffsets["history"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 HorizontalDivider()
                 Text("Selected user: $selectedUser", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                selectedUserSelfAwareness?.let { insight ->
+                    Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("USER SELF-AWARENESS • CONSENT-BASED SUMMARY", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            val account = insight.optJSONObject("account") ?: JSONObject()
+                            Text("${account.optString("displayName", "User")} • VIP ID ${account.optString("userId", selectedUser)} • Role ${account.optString("role", "USER")}",
+                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!insight.optBoolean("enabled", false)) {
+                                Text("Master switch OFF — profile summary is not available.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                            } else if (!insight.optBoolean("consented", false)) {
+                                Text("User ne abhi sharing consent nahi diya. Koi profile summary Admin ko visible nahi.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                val profile = insight.optJSONObject("profile") ?: JSONObject()
+                                val fields = profile.optJSONObject("fields") ?: JSONObject()
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    selfAwarenessOptions.forEach { (key, label) ->
+                                        val value = fields.optString(key)
+                                        if (value.isNotBlank()) {
+                                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                                Column(Modifier.widthIn(min = 150.dp, max = 220.dp).padding(9.dp)) {
+                                                    Text(label, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
+                                                    Text(value, fontSize = 10.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text("User-entered only • Updated: ${profile.optString("updatedAt")} • No private-chat analysis or personality inference.",
+                                    fontSize = 9.sp, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                    }
+                } ?: Text("Self-awareness summary is not loaded for this user.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val chats = data.optJSONArray("chats") ?: JSONArray()
                 val messages = data.optJSONArray("messages") ?: JSONArray()
                 val attachments = data.optJSONArray("attachments") ?: JSONArray()
