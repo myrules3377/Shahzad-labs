@@ -174,9 +174,9 @@ object HubApi {
         request(baseUrl, token, "DELETE", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/members",
             JSONObject().put("userId", userId))
 
-    suspend fun updateGroupDetails(baseUrl: String, token: String, chatId: String, name: String, icon: String): JSONObject =
+    suspend fun updateGroupDetails(baseUrl: String, token: String, chatId: String, name: String, icon: String, description: String = ""): JSONObject =
         request(baseUrl, token, "PATCH", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/details",
-            JSONObject().put("name", name).put("icon", icon))
+            JSONObject().put("name", name).put("icon", icon).put("description", description))
 
     suspend fun createGroupInvite(baseUrl: String, token: String, chatId: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/invite-link", JSONObject())
