@@ -21,6 +21,7 @@ class MockStatement {
       const value = this.db.settings.get(String(this.values[0]));
       return value === undefined ? null : { value };
     }
+    if (this.sql.startsWith("INSERT INTO api_rate_limits")) return { request_count: 1 };
     return null;
   }
   async all() { return { results: [] }; }
