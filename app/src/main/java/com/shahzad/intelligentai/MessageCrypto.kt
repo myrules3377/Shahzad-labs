@@ -61,6 +61,18 @@ object MessageCrypto {
     fun encryptText(plainText: String, recipients: Map<String, String>): JSONObject =
         encryptBytes(plainText.toByteArray(Charsets.UTF_8), recipients).put("contentType", "text/plain; charset=utf-8")
 
+    /**
+     * Channel-safe envelope format: wrap the content key by public-key fingerprint,
+     * so the sender does not need a list of channel member IDs.
+     */
+    fun encryptTextForPublicKeys(plainText: String, publicKeys: List<String>): JSONObject {
+        val recipients = publicKeys.distinct().associateBy(
+            keySelector = { fingerprint(it) },
+            valueTransform = { it }
+        )
+        return encryptText(plainText, recipients).put("wrappedKeyMode", "PUBLIC_KEY_FINGERPRINT_V1")
+    }
+
     fun encryptBytes(bytes: ByteArray, recipients: Map<String, String>): JSONObject {
         require(recipients.isNotEmpty()) { "At least one recipient public key is required." }
         require(bytes.size <= 25 * 1024 * 1024) { "Attachments are limited to 25 MB in this app build." }
@@ -172,7 +184,10 @@ object MessageCrypto {
     fun decryptBytes(vault: SecureVault, userId: String, envelope: JSONObject): ByteArray {
         val wrapped = envelope.optJSONObject("wrappedKeys")
             ?: throw IllegalArgumentException("Encrypted key envelope missing.")
-        val wrappedKey = wrapped.optString(userId)
+        val legacyWrappedKey = wrapped.optString(userId)
+        val ownPublicKey = vault.get(PUBLIC_KEY + userId).orEmpty()
+        val fingerprintWrappedKey = if (ownPublicKey.isNotBlank()) wrapped.optString(fingerprint(ownPublicKey)) else ""
+        val wrappedKey = legacyWrappedKey.ifBlank { fingerprintWrappedKey }
         require(wrappedKey.isNotBlank()) { "This message was not encrypted for this account." }
         val privateEncoded = vault.get(PRIVATE_KEY + userId)
             ?: throw IllegalStateException("This device's private chat key is missing.")
