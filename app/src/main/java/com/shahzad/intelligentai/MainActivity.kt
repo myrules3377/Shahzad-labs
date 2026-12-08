@@ -194,7 +194,8 @@ private fun ShahzadApp(
                 .onSuccess { uiConfig ->
                     val globalScreenshotEnabled = uiConfig.optBoolean("screenshotProtectionEnabled", false)
                     vault.put("global_screen_capture_lock", globalScreenshotEnabled.toString())
-                    val effectiveScreenshotProtection = globalScreenshotEnabled || vault.get("screen_capture_lock") == "true"
+                    val effectiveScreenshotProtection = globalScreenshotEnabled
+                    if (!globalScreenshotEnabled) vault.put("screen_capture_lock", "false")
                     activity?.window?.let { window ->
                         if (effectiveScreenshotProtection) {
                             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -1578,7 +1579,6 @@ private fun VaultScreen(vault: SecureVault) {
     var decoyWorkspaceStyle by remember { mutableStateOf(vault.get("decoy_workspace_style") ?: "sample") }
     var showSecrets by remember { mutableStateOf(false) }
     var privacyEnabled by remember { mutableStateOf(PrivacyFilter.enabled(vault)) }
-    var screenCaptureLocked by remember { mutableStateOf(vault.get("screen_capture_lock") == "true") }
     var expandedSection by remember { mutableStateOf("1. Admin Control Center") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -1736,19 +1736,14 @@ private fun VaultScreen(vault: SecureVault) {
                                 else { vault.setLockEnabled(it); securityRefresh++ }
                             })
                         }
+                        val adminScreenshotProtection = vault.get("global_screen_capture_lock") == "true"
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Anti-screenshot lock (FLAG_SECURE)", Modifier.weight(1f))
-                            Switch(checked = screenCaptureLocked, onCheckedChange = { enabled ->
-                                screenCaptureLocked = enabled
-                                vault.put("screen_capture_lock", enabled.toString())
-                                val window = (context as? Activity)?.window
-                                val globalEnabled = vault.get("global_screen_capture_lock") != "false"
-                                if (enabled || globalEnabled) window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-                                else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                            })
+                            Text("Screenshot protection (Admin managed)", Modifier.weight(1f))
+                            Switch(checked = adminScreenshotProtection, onCheckedChange = {}, enabled = false)
                         }
                         Text(
-                            "Admin global protection: " + if (vault.get("global_screen_capture_lock") != "false") "ON • this device cannot turn it off" else "OFF • your personal lock setting still applies",
+                            if (adminScreenshotProtection) "Admin protection ON • screenshots are blocked app-wide"
+                            else "Admin protection OFF • screenshots and screen recording are allowed for all users",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text("ON hone par Android screenshots aur non-secure screen recording ko block karne ki koshish karta hai. External camera capture ko prevent nahi karta.",
