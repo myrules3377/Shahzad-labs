@@ -9,17 +9,31 @@ Production disposition: **NO-GO**. No merge to `main`, Production Worker deploym
 
 | Gate | Current evidence | Status |
 |---|---|---|
-| Android build and unit tests | GitHub Actions for the latest branch head still running at the time of this document | Pending |
-| Worker syntax and source tests | Latest completed CI runs before current changes passed; re-run required for current head | Pending |
-| Migration compatibility | Disposable SQLite checks cover migrations 0015–0017; latest migration edit requires a fresh CI pass | Pending |
-| Security/privacy audit | Phase 7 source checks and retired-label scan added; current run pending | Pending |
-| Authenticated smoke tests | Earlier Phase 3 Preview auth E2E passed; new Phase 5 routes are not yet deployed to Preview or runtime-tested | Partial |
-| Preview health | Previously verified for the existing Preview deployment; current branch changes not deployed | Stale |
+| Android build and unit tests | GitHub Actions run #400 for commit `b0cb7c213530f30144ad3748aa4819b57def4bb3` — build, unit tests, and APK artifact upload passed | PASS |
+| Worker syntax and source tests | Run #400 — Worker syntax, Phase 3 tests, Admin policy tests, disposable migration tests, Phase 5 contracts, retired-label scan, and Phase 7 checks passed | PASS |
+| Migration compatibility | Disposable SQLite tests passed for migrations 0015–0017; Preview D1 migration 0017 applied and migration ledger verified | PASS (schema) |
+| Security/privacy audit | Phase 7 source checks and repository retired-label scan passed in run #400 | PASS (static/source) |
+| Authenticated smoke tests | Preview health, registration/login, valid token, invalid token, and normal-user Admin denial passed in run #400 after Preview Worker deployment | PASS (auth smoke only) |
+| Preview health | Preview Worker version 10 deployed at 100% traffic; authenticated E2E health check returned PASS | PASS |
+| Phase 5/6 new-route runtime tests | New channel leadership, Group Admin, privacy, and policy-rejection routes have not yet had a dedicated full synthetic runtime matrix | Pending |
+| Rollback instructions | This document | Prepared, not rehearsed |
+| Backup/restore strategy | Not verified; no restore rehearsal evidence | Blocked |
+| 5,000-VU performance certification | Owner waived unstarted load tests under revised Phase 4 scope | Not certified |
 | Rollback instructions | This document | Prepared, not rehearsed |
 | Backup/restore strategy | Not verified; no restore rehearsal evidence | Blocked |
 | 5,000-VU performance certification | Owner waived unstarted load tests under revised Phase 4 scope | Not certified |
 
 Any critical pending or failed gate means NO-GO.
+
+## Latest Preview deployment evidence
+
+- Preview Worker: `shahzad-labs-phase2-preview`
+- Version: `00a462e1-f1f2-44c8-9038-81e6ae0acc23` (version 10)
+- Deployment: `269cf005-a942-42b6-b2a0-3f99f45982a8`, 100% traffic to version 10
+- Source commit annotation: `b0cb7c213530f30144ad3748aa4819b57def4bb3`
+- Preview D1: migration `0017_phase5_channel_group_governance.sql` is recorded in `d1_migrations`; all six governance tables and the two Mini Leader limit triggers were verified.
+- Preview scheduled cleanup: daily at 03:00 UTC, to process expired membership leave audit records and existing expiry cleanup.
+- Existing Preview users/chats/channels were not bulk-reset. The authenticated E2E disposable account was removed after the smoke test.
 
 ## Migration 0017 impact
 
