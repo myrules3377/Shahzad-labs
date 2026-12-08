@@ -446,7 +446,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
                         }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
                     } else plain
-                    decoded += ("Chat ID: " + row.optString("chatId") + " • Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
+                    val senderLabel = if (row.optString("senderVipId") == "admin") "Administrator" else "VIP ID: " + row.optString("senderVipId")
+                    decoded += ("Chat ID: " + row.optString("chatId") + " • Sender: " + senderLabel + " • Receiver VIP ID: " + receiverText + " • " + time to display)
                 }
                 adminChatMessages = decoded
                 error = ""
@@ -1000,7 +1001,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                         "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
                                     }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
                                 } else plain
-                                decoded += ("Sender VIP ID: " + row.optString("senderVipId") + " • Receiver VIP ID: " + receiverText + " • " + time to display)
+                                val senderLabel = if (row.optString("senderVipId") == "admin") "Administrator" else "VIP ID: " + row.optString("senderVipId")
+                                decoded += ("Sender: " + senderLabel + " • Receiver VIP ID: " + receiverText + " • " + time to display)
                             }
                             adminChatMessages = decoded
                             error = ""
