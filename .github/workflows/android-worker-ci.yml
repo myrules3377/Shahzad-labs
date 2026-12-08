@@ -102,7 +102,37 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           # Run the complete smoke in one Bash process so shell variables and loops persist.
-          script: bash -euo pipefail -c 'APK="$(find "$GITHUB_WORKSPACE/apk" -type f -name "*.apk" -print -quit)"; echo "APK candidate: ${APK:-NOT_FOUND}"; test -n "$APK"; adb install "$APK"; for round in $(seq 1 10); do echo "Cold-start stability pass $round/10"; adb shell am force-stop com.shahzad.intelligentai || true; adb logcat -c; adb shell am start -W -n com.shahzad.intelligentai/.MainActivity; PID=""; for attempt in $(seq 1 15); do PID="$(adb shell pidof com.shahzad.intelligentai | tr -d "\r")"; test -n "$PID" && break; sleep 1; done; test -n "$PID"; sleep 2; LOG="$(adb logcat -d -t 5000)"; if printf "%s" "$LOG" | grep -E "FATAL EXCEPTION|ANR in com.shahzad.intelligentai"; then echo "Android emulator startup crash/ANR detected on pass $round."; exit 1; fi; done; adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"; echo "APK installed and survived ten cold-start passes; no startup crash/ANR found in emulator smoke."'
+          script: |
+            set -euo pipefail
+            APK="$(find "$GITHUB_WORKSPACE/apk" -type f -name '*.apk' -print -quit)"
+            echo "APK candidate: ${APK:-NOT_FOUND}"
+            test -n "$APK"
+            adb install "$APK"
+
+            for round in $(seq 1 10); do
+              echo "Cold-start stability pass $round/10"
+              adb shell am force-stop com.shahzad.intelligentai || true
+              adb logcat -c
+              adb shell am start -W -n com.shahzad.intelligentai/.MainActivity
+
+              PID=""
+              for attempt in $(seq 1 15); do
+                PID="$(adb shell pidof com.shahzad.intelligentai | tr -d '\r')"
+                test -n "$PID" && break
+                sleep 1
+              done
+              test -n "$PID"
+              sleep 2
+
+              LOG="$(adb logcat -d -t 5000)"
+              if printf "%s" "$LOG" | grep -E "FATAL EXCEPTION|ANR in com.shahzad.intelligentai"; then
+                echo "Android emulator startup crash/ANR detected on pass $round."
+                exit 1
+              fi
+            done
+
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"
+            echo "APK installed and survived ten cold-start passes; no startup crash/ANR found in emulator smoke."
 
   verify-preview-auth-e2e:
     # This E2E shares Preview D1 with the separate Phase 2 gate workflow.
