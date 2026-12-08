@@ -693,7 +693,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     }
                 }
             }
-            AdminPolicyEditor(vault, baseUrl, adminAccessToken, onTokenRefreshed = { adminAccessToken = it }, modifier = Modifier.onGloballyPositioned { sectionOffsets["policy"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value })
+            AdminPolicyEditor(vault, baseUrl, adminAccessToken, onTokenRefreshed = { adminAccessToken = it; refresh() }, modifier = Modifier.onGloballyPositioned { sectionOffsets["policy"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value })
             HorizontalDivider()
             Text("ADMIN CONTROL CENTER", Modifier.onGloballyPositioned {
                 sectionOffsets["overview"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value
