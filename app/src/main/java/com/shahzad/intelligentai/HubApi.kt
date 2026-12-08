@@ -76,9 +76,12 @@ object HubApi {
         } finally { connection.disconnect() }
     }
 
-    suspend fun register(baseUrl: String, userId: String, name: String, password: String, publicKey: String, gender: String): String {
+    suspend fun register(baseUrl: String, userId: String, name: String, password: String, publicKey: String, gender: String, policyVersion: Int, privateKeyBackup: JSONObject): String {
         val response = request(baseUrl, "", "POST", "/v1/auth/register",
-            JSONObject().put("userId", userId).put("displayName", name).put("password", password).put("publicKey", publicKey).put("gender", gender))
+            JSONObject().put("userId", userId).put("displayName", name).put("password", password)
+                .put("publicKey", publicKey).put("gender", gender)
+                .put("policyVersion", policyVersion).put("policyConsent", true)
+                .put("privateKeyBackup", privateKeyBackup))
         return response.getString("accessToken")
     }
 
