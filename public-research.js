@@ -1,6 +1,6 @@
 const SEARCH_ENDPOINT = "https://html.duckduckgo.com/html/";
 const MAX_QUERY_LENGTH = 500;
-const MAX_RESPONSE_BYTES = 1_000_000;
+const MAX_RESPONSE_BYTES = 1_000_000;\nimport { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
 
 export function sanitizeResearchQuery(raw) {
   const query = String(raw || "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH);
@@ -76,7 +76,7 @@ async function readBoundedText(response, maxBytes) {
   return new TextDecoder("utf-8", { fatal: false }).decode(joined);
 }
 
-function extractResultCards(html, maxResults) {
+function extractResultCards(html, maxResults, allowedDomains = []) {
   const anchors = [];
   const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
@@ -87,7 +87,7 @@ function extractResultCards(html, maxResults) {
     const href = attrs.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1] || "";
     const url = safeSourceUrl(decodeEntities(href));
     const title = cleanText(match[2], 180);
-    if (url && title) anchors.push({ url, title });
+    if (url && title && (!allowedDomains.length || isCatalogSource(url, allowedDomains))) anchors.push({ url, title });
   }
 
   const snippets = [];
@@ -123,7 +123,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   const timer = setTimeout(() => controller.abort("research_timeout"), timeoutMs);
   try {
     const endpoint = new URL(SEARCH_ENDPOINT);
-    endpoint.searchParams.set("q", safe.query);
+    endpoint.searchParams.set("q", researchPlan.query);
     const fetchImpl = options.fetchImpl || fetch;
     const response = await fetchImpl(endpoint.toString(), {
       method: "GET",
@@ -136,7 +136,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
       throw new Error("RESEARCH_CONTENT_TYPE_UNSUPPORTED");
     }
     const html = await readBoundedText(response, Math.min(MAX_RESPONSE_BYTES, Number(options.maxBytes) || MAX_RESPONSE_BYTES));
-    const results = extractResultCards(html, Math.min(5, Math.max(1, Number(options.maxResults) || 5)));
+    const results = extractResultCards(html, Math.min(8, Math.max(1, Number(options.maxResults) || 8)), researchPlan.domains);
     return {
       results,
       blockedForPrivacy: false,
