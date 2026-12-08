@@ -1049,7 +1049,8 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/self-awareness/policy" && method==="GET") {
     adminOnly();
-    return json({enabled:await featureEnabled("self_awareness"),policy:await getSelfAwarenessPolicy()});
+    const configState=await readAdminConfigState();
+    return json({enabled:await featureEnabled("self_awareness"),draftEnabled:configState.draft.features.self_awareness,requiresDeploy:configState.hasUndeployedChanges,policy:await getSelfAwarenessPolicy()});
   }
   if(path==="/v1/admin/self-awareness/policy" && method==="PATCH") {
     adminOnly();
