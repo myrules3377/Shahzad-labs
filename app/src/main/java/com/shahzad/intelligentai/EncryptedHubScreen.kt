@@ -1353,12 +1353,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (uri != null && selectedChat != null) {
             runAction {
                 val chat = selectedChat!!
-                val originalBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val originalBytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
                     ?: throw IllegalStateException("Selected file read nahi ho saki.")
                 require(originalBytes.size <= 25 * 1024 * 1024) { "Is version mein har audio/video/file ki maximum size 25 MB hai." }
                 val originalName = displayFileName(context, uri)
                 val originalMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                val bytes = if (originalMime.startsWith("image/", true)) compressHubImage(context, uri) else originalBytes
+                val bytes = if (originalMime.startsWith("image/", true)) withContext(Dispatchers.Default) { compressHubImage(context, uri) } else originalBytes
                 val mime = if (originalMime.startsWith("image/", true)) "image/jpeg" else originalMime
                 val fileName = if (mime == "image/jpeg" && !originalName.endsWith(".jpg", true) && !originalName.endsWith(".jpeg", true))
                     originalName.substringBeforeLast('.', originalName) + ".jpg" else originalName
@@ -1371,8 +1371,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     .put("originalName", fileName)
                 val localBackupDirectory = File(context.filesDir, "hub-backup").apply { mkdirs() }
                 val localBackupName = "sent_${System.currentTimeMillis()}_${fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.spenc"
-                File(localBackupDirectory, localBackupName)
-                    .writeBytes(encryptedEnvelope.toString().toByteArray(Charsets.UTF_8))
+                withContext(Dispatchers.IO) { File(localBackupDirectory, localBackupName).writeBytes(encryptedEnvelope.toString().toByteArray(Charsets.UTF_8)) }
                 uploadingFileName = fileName
                 uploadProgress = 0f
                 val stored = try {
@@ -1401,7 +1400,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 if ((mime.startsWith("image/") || mime.startsWith("video/")) && sentMessageId.isNotBlank()) {
                     val extension = mime.substringAfter("/", "bin").substringBefore(";").take(8)
                     val localPreview = File(context.cacheDir, "hub_preview_$sentMessageId.$extension")
-                    localPreview.writeBytes(bytes)
+                    withContext(Dispatchers.IO) { localPreview.writeBytes(bytes) }
                     attachmentPreviews = attachmentPreviews + (sentMessageId to localPreview.absolutePath)
                 }
                 ChatHistoryStore.append(vault, "hub_file", fileName, userId)
@@ -2035,7 +2034,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         val channelId = selectedChannel!!.optString("channelId")
                                         val publicKeys = HubApi.channelRecipientPublicKeys(baseUrl, token, channelId)
                                         require(publicKeys.isNotEmpty()) { "Channel recipient public keys available nahi hain." }
-                                        val envelope = MessageCrypto.encryptTextForPublicKeys(channelPostText, publicKeys)
+                                        val envelope = withContext(Dispatchers.Default) { MessageCrypto.encryptTextForPublicKeys(channelPostText, publicKeys) }
                                         HubApi.publishChannelPost(baseUrl, token, channelId, envelope)
                                         channelPostText = ""
                                         loadChannelPosts(selectedChannel!!)
@@ -2132,7 +2131,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         runAction {
                                                             val raw = HubApi.downloadFile(baseUrl, token, message.fileId!!)
                                                             val envelope = JSONObject(String(raw, Charsets.UTF_8))
-                                                            val decrypted = MessageCrypto.decryptBytes(vault, userId, envelope)
+                                                            val decrypted = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, userId, envelope) }
                                                             val extension = message.mimeType.substringAfter("/", "bin").substringBefore(";").take(8)
                                                             val preview = File(context.cacheDir, "hub_preview_${message.id}.$extension")
                                                             preview.writeBytes(decrypted)
@@ -2218,12 +2217,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                                         val backupDirectory = File(context.filesDir, "hub-backup").apply { mkdirs() }
                                                         val safeName = (message.fileName ?: "received-file.bin").replace(Regex("[^A-Za-z0-9._-]"), "_")
                                                         val encryptedBackup = File(backupDirectory, "${message.id}_${safeName}.spenc")
-                                                        encryptedBackup.writeBytes(raw)
+                                                        withContext(Dispatchers.IO) { encryptedBackup.writeBytes(raw) }
                                                         val decrypted = MessageCrypto.decryptBytes(vault, userId, envelope)
                                                         val exportDirectory = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "Shahzad premium")
                                                         exportDirectory.mkdirs()
                                                         val output = File(exportDirectory, safeName)
-                                                        output.writeBytes(decrypted)
+                                                        withContext(Dispatchers.IO) { output.writeBytes(decrypted) }
                                                         Toast.makeText(context,
                                                             "Encrypted local backup saved. Decrypted copy exported: ${output.name}",
                                                             Toast.LENGTH_LONG).show()
@@ -2475,7 +2474,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }
                                 val keys = getRecipientKeys(selected, enforceVerifiedContacts = statusVisibility != "ALL")
                                 val envelope = if (statusMediaUri != null) {
-                                    val bytes = context.contentResolver.openInputStream(statusMediaUri!!)?.use { it.readBytes() }
+                                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(statusMediaUri!!)?.use { it.readBytes() } }
                                         ?: throw IllegalStateException("Status media read nahi ho saki.")
                                     require(bytes.size <= 14 * 1024 * 1024) { "Status media maximum 14 MB honi chahiye." }
                                     withContext(Dispatchers.Default) { MessageCrypto.encryptBytes(bytes, keys) }
@@ -2736,7 +2735,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             } else {
                                 runAction {
                                     HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }, groupDescriptionInput.trim())
-                                    val bytes = context.contentResolver.openInputStream(photoUri)?.use { it.readBytes() }
+                                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(photoUri)?.use { it.readBytes() } }
                                         ?: throw IllegalStateException("Group photo could not be read.")
                                     require(bytes.size in 1..(512 * 1024)) { "Group photo must be 512 KB or smaller." }
                                     require(groupPhotoMime in setOf("image/jpeg", "image/png", "image/webp")) { "Unsupported group photo format." }
@@ -2968,7 +2967,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         runAction {
                             val chat = selectedChat ?: throw IllegalStateException("Open a conversation first.")
                             val keys = getRecipientKeys(chat.members)
-                            val encryptedComment = MessageCrypto.encryptText(reactionComment, keys)
+                            val encryptedComment = withContext(Dispatchers.Default) { MessageCrypto.encryptText(reactionComment, keys) }
                             HubApi.react(baseUrl, token, id, "comment", encryptedComment)
                             reactionTarget = null
                             reactionComment = ""
