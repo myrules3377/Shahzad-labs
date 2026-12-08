@@ -464,9 +464,43 @@ async function handle(req,env) {
     if(validId(id)) await enforceRateLimit(db,"register-account:"+id,3,3600);
     const allowedGenders=new Set(["Male","Female","Other / Non-binary","Prefer not to say"]);
     if(!validId(id) || id==="0000000" || name.length<2 || name.length>80 || !allowedGenders.has(gender) || typeof b.password!=="string" || b.password.length<8 || b.password.length>128 || typeof b.publicKey!=="string" || b.publicKey.length<100 || b.publicKey.length>4096) fail("Valid 7-digit ID, name, gender, password and encryption public key are required.",400);
+
+    // Signup consent is enforced here, not only by the Android UI. The user must
+    // accept the exact currently published version before an account is created.
+    let publishedPolicy={}; try { publishedPolicy=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    const policyPages=Array.isArray(publishedPolicy.pages)?publishedPolicy.pages:[];
+    const currentPolicyVersion=Number(publishedPolicy.version || 0);
+    const requestedPolicyVersion=Number(b.policyVersion);
+    if(currentPolicyVersion<1 || policyPages.length===0) fail("The administrator has not published a policy yet.",409);
+    if(b.policyConsent!==true) fail("Explicit policy confirmation is required before account creation.",400);
+    if(!Number.isInteger(requestedPolicyVersion) || requestedPolicyVersion!==currentPolicyVersion) fail("Policy version changed. Please review the latest policy and submit again.",409);
+
+    // Store the encrypted private-key backup and consent in the same D1 batch
+    // as the account row. A partial signup can therefore never strand an account.
+    const backup=b.privateKeyBackup;
+    if(!backup || typeof backup!=="object" || backup.version!==1 ||
+       backup.kdf!=="PBKDF2WithHmacSHA256" || !Number.isInteger(Number(backup.iterations)) ||
+       Number(backup.iterations)<100000 || Number(backup.iterations)>1000000 ||
+       backup.publicKey!==b.publicKey || typeof backup.salt!=="string" ||
+       typeof backup.iv!=="string" || typeof backup.ciphertext!=="string") {
+      fail("A valid password-encrypted chat-key backup is required for signup.",400);
+    }
+    const serializedBackup=JSON.stringify(backup);
+    if(serializedBackup.length>20000) fail("Key backup payload is too large.",413);
+
     const hash=await hashPassword(b.password);
-    try { await db.prepare("INSERT INTO users(user_id,display_name,password_hash,public_key,gender) VALUES(?,?,?,?,?)").bind(id,name,hash,b.publicKey,gender).run(); }
-    catch(e) { if(String(e.message).includes("UNIQUE") || String(e.message).includes("constraint")) fail("This user ID is already registered on the server.",409); throw e; }
+    const acceptedAt=new Date().toISOString();
+    try {
+      await db.batch([
+        db.prepare("INSERT INTO users(user_id,display_name,password_hash,public_key,gender,private_key_backup) VALUES(?,?,?,?,?,?)")
+          .bind(id,name,hash,b.publicKey,gender,serializedBackup),
+        db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP")
+          .bind("policy_acceptance:"+id,JSON.stringify({version:currentPolicyVersion,acceptedAt}))
+      ]);
+    } catch(e) {
+      if(String(e.message).includes("UNIQUE") || String(e.message).includes("constraint")) fail("This user ID is already registered on the server.",409);
+      throw e;
+    }
     const accessToken=await issueToken({user_id:id,role:"USER",display_name:name},env);
     return json({accessToken,user:{userId:id,displayName:name,publicKey:b.publicKey,gender}},201);
   }
