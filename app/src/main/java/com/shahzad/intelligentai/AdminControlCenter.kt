@@ -33,7 +33,7 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
     val scope = rememberCoroutineScope()
     val starter = remember {
         listOf(
-            "Purpose and scope" to "This policy explains how Shahzad premium's Advance Chat features are intended to work. This is an editable starter draft, not legal advice. Admin must review it for the actual deployed service before publishing.",
+            "Purpose and scope" to "This policy explains how Shahzad premium and its enabled services are intended to work. This is an editable starter draft, not legal advice. Admin must review it against the actual deployed service before publishing.",
             "Information we collect" to "The service may process account identifiers, display names, profile settings, contacts, message envelopes, media metadata, device/session information and security events needed to operate the service.",
             "Account security" to "Users are responsible for protecting their password and device. Use a unique password, keep the app updated and report suspected account compromise.",
             "Messages and encryption" to "Messages are encrypted on the sending device and stored or relayed as encrypted envelopes. Authorized recipient devices decrypt messages locally. The Admin review key may decrypt eligible messages on an authorized Admin device; therefore this service must not be described as Admin-inaccessible end-to-end encryption.",
@@ -89,7 +89,7 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("PRIVACY POLICY EDITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text("15-page editable starter policy. Draft changes autosave to Worker/D1. Review every statement and add verified contact/legal details before publishing.",
+        Text("Editable policy text for the whole app and its services. Draft changes autosave to Worker/D1; users see the published version after you publish it. Review every statement before publishing.",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Published version: ${if (publishedVersion > 0) publishedVersion else "Not published"} • ${if (saving) "Saving…" else status}",
             fontSize = 10.sp, color = if (status.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
@@ -97,7 +97,18 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
             OutlinedButton(onClick = {
                 pages = pages + PolicyEditorPage("policy-page-${System.currentTimeMillis()}", "New policy page", "Write the policy content here.")
             }) { Text("Add page") }
-            Button(enabled = loaded && !saving && pages.isNotEmpty(), onClick = {
+            OutlinedButton(enabled = loaded && !saving && pages.isNotEmpty(), onClick = {
+                scope.launch {
+                    saving = true
+                    val json = JSONArray()
+                    pages.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
+                    runCatching { HubApi.saveAdminPolicyDraft(baseUrl, token, json) }
+                        .onSuccess { status = "Draft saved • ${pages.size} pages" }
+                        .onFailure { status = "Draft save failed: ${it.message ?: "unknown error"}" }
+                    saving = false
+                }
+            }) { Text("Save Draft") }
+            Button(enabled = loaded && !saving && pages.size >= 15, onClick = {
                 scope.launch {
                     saving = true
                     runCatching {
@@ -209,7 +220,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "export" to "Backup / Export",
         "users" to "User Directory",
         "history" to "User Chat History",
-        "policy" to "Privacy Policy"
+        "policy" to "Add Policy"
     )
     fun jumpToAdminSection(id: String) {
         activeAdminSection = id
