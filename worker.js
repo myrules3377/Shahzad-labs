@@ -767,6 +767,19 @@ async function handle(req,env) {
     await putSetting(db,"policy_acceptance:"+user.sub,JSON.stringify({version,acceptedAt:new Date().toISOString()}));
     return json({accepted:true,version});
   }
+  if(path==="/v1/policy/reject" && method==="POST") {
+    const b=await bodyJson(req), version=Number(b.version);
+    let published={}; try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    const pages=Array.isArray(published.pages)?published.pages:[];
+    const currentVersion=Number(published.version || 0);
+    if(currentVersion<1 || pages.length===0) fail("The administrator has not published a policy yet.",409);
+    if(!Number.isInteger(version) || version!==currentVersion) fail("Policy version changed. Please review the latest policy.",409);
+    await db.batch([
+      db.prepare("DELETE FROM app_settings WHERE key=?").bind("policy_acceptance:"+user.sub),
+      db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind("policy_rejection:"+user.sub,JSON.stringify({version,rejectedAt:new Date().toISOString()}))
+    ]);
+    return json({rejected:true,version,signOutRequired:true});
+  }
   if(path==="/v1/admin/policy" && method==="GET") {
     adminOnly();
     let draft={},published={};
@@ -788,7 +801,17 @@ async function handle(req,env) {
     if(total>250000) fail("Policy draft is too large (maximum 250,000 characters).",413);
     const draft={pages:clean,updatedAt:new Date().toISOString(),updatedBy:user.sub};
     await putSetting(db,"policy_draft",JSON.stringify(draft));
+    await audit(db,user.sub,"policy_draft_updated",null,"Created or edited policy draft with "+clean.length+" pages; page IDs: "+clean.map(p=>p.id).join(","),"admin-policy");
     return json({saved:true,draft});
+  }
+  if(path==="/v1/admin/policy" && method==="DELETE") {
+    adminOnly();
+    await db.batch([
+      db.prepare("DELETE FROM app_settings WHERE key IN ('policy_draft','policy_published')"),
+      db.prepare("DELETE FROM app_settings WHERE key LIKE 'policy_acceptance:%' OR key LIKE 'policy_rejection:%'")
+    ]);
+    await audit(db,user.sub,"policy_deleted",null,"Deleted policy draft and published policy; purged associated user consent/rejection records while retaining security audit events","admin-policy");
+    return json({deleted:true,userPolicyRecordsPurged:true,securityAuditRetained:true});
   }
   if(path==="/v1/admin/policy/publish" && method==="POST") {
     adminOnly();
