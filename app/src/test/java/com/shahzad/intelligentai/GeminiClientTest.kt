@@ -40,6 +40,14 @@ class GeminiClientTest {
     }
 
     @Test
+    fun publicLookupPrivacyFilterBlocksSensitiveTranslationInputs() {
+        assertFalse(PublicWebClient.canSearchPublicly("Translate my phone number is 03001234567"))
+        assertFalse(PublicWebClient.canSearchPublicly("Translate my home address is 12 Example Street"))
+        assertFalse(PublicWebClient.canSearchPublicly("Translate my API key is secret-value"))
+        assertTrue(PublicWebClient.canSearchPublicly("Translate what is photosynthesis into Roman Urdu"))
+    }
+
+    @Test
     fun makerQuestionAlwaysReturnsOwnerAnswerWithoutApiKey() = runBlocking {
         assertEquals("Owner Shahzad hain.", GeminiClient.ask("", "", "who is your maker", "Roman Urdu"))
     }
