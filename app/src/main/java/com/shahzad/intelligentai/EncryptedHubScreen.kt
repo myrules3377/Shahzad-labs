@@ -156,7 +156,7 @@ private fun isHubTransientFailure(error: Throwable): Boolean = when (error) {
     else -> false
 }
 
-private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0, val role: String = "Member")
+private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0, val role: String = "Member", val description: String = "")
 private data class HubUiMessage(
     val id: String,
     val authorId: String,
@@ -360,6 +360,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var groupAdminIdInput by remember { mutableStateOf("") }
     var groupNameInput by remember { mutableStateOf("") }
     var groupIconInput by remember { mutableStateOf("👥") }
+    var groupDescriptionInput by remember { mutableStateOf("") }
     var renameContactName by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("All") }
     var activeBottomTab by remember { mutableStateOf("Chat") }
@@ -663,7 +664,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 item.optString("createdAt"), item.optString("chatType", "DIRECT"),
                 item.optString("name"), vault.get("hub_chat_icon_" + chatId).orEmpty().ifBlank { item.optString("icon", "👥") },
                 item.optBoolean("pinned", false), item.optString("mutedUntil").takeIf { it.isNotBlank() && it != "null" },
-                item.optBoolean("locked", false), item.optInt("disappearingSeconds", 0), item.optString("myRole", "Member"))
+                item.optBoolean("locked", false), item.optInt("disappearingSeconds", 0), item.optString("myRole", "Member"), item.optString("description"))
         }
     }
 
@@ -1402,6 +1403,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     showChatMenu = false
                                     groupNameInput = selectedChat!!.name
                                     groupIconInput = selectedChat!!.icon
+                                    groupDescriptionInput = selectedChat!!.description
                                     showGroupManagementDialog = true
                                 })
                             }
@@ -2501,8 +2503,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         Text("Server checks Group Admin permission for every action.", color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp)
                         OutlinedTextField(groupNameInput, { groupNameInput = it.take(48) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group name") })
                         OutlinedTextField(groupIconInput, { groupIconInput = it.take(12) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group icon") })
+                        OutlinedTextField(groupDescriptionInput, { groupDescriptionInput = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Group details") }, minLines = 2, maxLines = 4)
                         Button(enabled = !busy && groupNameInput.isNotBlank(), onClick = {
-                            runAction { HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }); loadChats() }
+                            runAction { HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }, groupDescriptionInput.trim()); loadChats() }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Save group details") }
                         HorizontalDivider()
                         OutlinedTextField(groupMemberIdInput, { groupMemberIdInput = it.filter(Char::isDigit).take(7) }, modifier = Modifier.fillMaxWidth(), label = { Text("Member VIP ID") })
