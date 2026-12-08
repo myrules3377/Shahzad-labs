@@ -2238,8 +2238,8 @@ export default {
       }
       if(storageReady) await db.prepare("DELETE FROM chats WHERE chat_id=?").bind(room.chatId).run();
     }
-    await db.prepare("DELETE FROM membership_leave_audit WHERE audit_id IN (SELECT audit_id FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 500)").run();
-    await db.prepare("DELETE FROM api_rate_limits WHERE rate_key IN (SELECT rate_key FROM api_rate_limits WHERE updated_at<=datetime('now','-1 day') LIMIT 500)").run();
+    await db.prepare("DELETE FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTAMP").run();
+    await db.prepare("DELETE FROM api_rate_limits WHERE updated_at<=datetime('now','-1 day')").run();
     const expired=await db.prepare("SELECT archive_id,entity_type,entity_id,drive_file_id FROM safety_archive WHERE expires_at<=CURRENT_TIMESTAMP LIMIT 100").all();
     for(const item of (expired.results || [])) {
       if(item.drive_file_id) { try { await driveDelete(db,env,item.drive_file_id); } catch(e) { console.error("archive_drive_purge_failed",item.entity_id,e.message); continue; } }
