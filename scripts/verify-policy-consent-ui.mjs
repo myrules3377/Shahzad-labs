@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [worker, adminUi, consentUi, mainActivity, hubApi] = await Promise.all([
+const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi] = await Promise.all([
   read("worker.js"),
   read("app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/AdvanceChatPolicyScreen.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/MainActivity.kt"),
-  read("app/src/main/java/com/shahzad/intelligentai/HubApi.kt")
+  read("app/src/main/java/com/shahzad/intelligentai/HubApi.kt"),
+  read("app/src/main/java/com/shahzad/intelligentai/AccountSecurity.kt")
 ]);
 
 function routeBlock(start, end) {
@@ -42,16 +43,22 @@ assert.match(adminUi, /HubApi\.deleteAdminPolicy/, "Admin policy deletion must c
 assert.match(consentUi, /pages\.forEachIndexed/, "The complete published policy pages must be rendered.");
 assert.doesNotMatch(consentUi, retiredLabel, "Retired module label must not appear in the policy form.");
 
-assert.match(mainActivity, /HubApi\.policyStatus/, "Hub navigation must check current policy acceptance.");
-assert.ok(mainActivity.includes("active.role == AppRole.USER"), "Normal users must be gated before entering the app.");
-assert.ok(mainActivity.includes('"HubPolicy", "PolicyChecking"'), "Policy gate screens must not expose navigation around the gate.");
-assert.match(mainActivity, /PolicyConsentScreen\(/, "Hub navigation must use the dynamic policy consent screen.");
-assert.match(mainActivity, /Fail closed/, "Policy status errors must block Hub entry.");
+assert.match(mainActivity, /HubApi\.policyStatus/, "Restored sessions must be validated against the server.");
+assert.match(mainActivity, /statusCode == 401/, "Only an expired/invalid session must be cleared; transient network failures must not log users out.");
+assert.match(mainActivity, /page = "Hub"/, "Returning users must enter Hub without a second policy prompt.");
+assert.doesNotMatch(mainActivity, /requiresAcceptance\(true\).*HubPolicy/s, "Returning users must not be gated by a second policy consent screen.");
+assert.match(signupUi, /HubApi\.publicPolicy/, "New-user signup must load the latest Admin-published policy.");
+assert.match(signupUi, /HubApi\.acceptPublicPolicy/, "New-user signup must record policy acceptance once.");
+assert.match(signupUi, /registrationPolicyPages = fetched/, "Signup must display the actual published policy, not a hardcoded sample.");
+assert.match(signupUi, /published policy available nahi karwai/, "Signup must block if Admin has not published a policy.");
 assert.doesNotMatch(mainActivity, /hasCurrentAdvanceChatConsent|ADVANCE_CHAT_POLICY_CONSENT_VERSION/, "Old local-only consent bypass must be removed.");
 
 assert.match(hubApi, /suspend fun policyStatus/, "HubApi must expose policy status.");
 assert.match(hubApi, /suspend fun acceptPublicPolicy/, "HubApi must expose policy acceptance.");
 assert.ok(hubApi.includes('put("consent", true)'), "HubApi must send explicit consent after checkbox confirmation.");
+assert.match(worker, /web_research:true/, "General public web research must be enabled by default.");
+assert.match(adminUi, /screenshotProtectionEnabled by remember \{ mutableStateOf\(false\) \}/, "Admin screenshot protection must default OFF so screenshots are allowed.");
+assert.match(mainActivity, /screenshotProtectionEnabled", false/, "Client screenshot protection must default OFF until Admin enables it.");
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
