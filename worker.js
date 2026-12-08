@@ -86,6 +86,20 @@ async function auth(req, env, admin) {
   const user=await verifyToken(token,env);
   if(admin && user.role!=="ADMIN") fail("Administrator access required.",403);
   const db=env.dp || env.DB;
+  // Enforce the current published policy at the API boundary. The status,
+  // accept and reject endpoints remain reachable so users can review/respond.
+  const path=new URL(req.url).pathname;
+  const policyExemptPaths=new Set(["/v1/policy/status","/v1/policy/accept","/v1/policy/reject"]);
+  if(user.role!=="ADMIN" && !policyExemptPaths.has(path)) {
+    let published={},accepted={};
+    try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
+    try { accepted=JSON.parse((await setting(db,"policy_acceptance:"+user.sub)) || "{}"); } catch {}
+    const currentVersion=Number(published.version || 0);
+    const pages=Array.isArray(published.pages)?published.pages:[];
+    if(currentVersion<1 || pages.length===0 || Number(accepted.version || 0)!==currentVersion) {
+      fail("Please review and accept the current Shahzad premium policy before using this service.",428);
+    }
+  }
   const ip=req.headers.get("CF-Connecting-IP") || "unknown";
   await enforceRateLimit(db,"authenticated:"+user.sub+":"+ip,user.role==="ADMIN"?240:120,60);
   return user;
