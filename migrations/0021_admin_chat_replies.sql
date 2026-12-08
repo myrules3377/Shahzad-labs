@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS admin_chat_replies (
   envelope_json TEXT NOT NULL,
   message_type TEXT NOT NULL DEFAULT 'text',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  deleted_at TEXT
+  deleted_at TEXT,
+  expires_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_admin_chat_replies_chat_time
   ON admin_chat_replies(chat_id, created_at DESC);
