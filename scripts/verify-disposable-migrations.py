@@ -7,9 +7,18 @@ db.execute("PRAGMA foreign_keys = ON")
 db.executescript("""
 CREATE TABLE users (user_id TEXT PRIMARY KEY);
 CREATE TABLE d1_migrations (name TEXT PRIMARY KEY);
-INSERT INTO users(user_id) VALUES ('1234567');
+CREATE TABLE channels (channel_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(user_id));
+CREATE TABLE chats (chat_id TEXT PRIMARY KEY);
+INSERT INTO users(user_id) VALUES
+ ('1234567'),('1234568'),('1234569'),('1234570'),('1234571');
+INSERT INTO channels(channel_id,owner_id) VALUES ('channel-a','1234567');
+INSERT INTO chats(chat_id) VALUES ('group-a');
 """)
-for name in ("0015_adaptive_quota_foundation.sql", "0016_adaptive_quota_policy_controls.sql"):
+for name in (
+    "0015_adaptive_quota_foundation.sql",
+    "0016_adaptive_quota_policy_controls.sql",
+    "0017_phase5_channel_group_governance.sql",
+):
     sql = (root / "migrations" / name).read_text(encoding="utf-8")
     db.executescript(sql)
 
@@ -17,7 +26,8 @@ tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE typ
 required = {
     "adaptive_provider_registry", "adaptive_provider_health", "adaptive_provider_usage",
     "adaptive_feature_policies", "adaptive_user_overrides", "adaptive_daily_users",
-    "adaptive_user_usage", "adaptive_algorithm_events"
+    "adaptive_user_usage", "adaptive_algorithm_events", "channel_leadership",
+    "channel_settings", "group_admins", "membership_leave_audit", "security_audit_access"
 }
 missing = required - tables
 assert not missing, f"Missing migrated tables: {sorted(missing)}"
@@ -46,7 +56,52 @@ except sqlite3.IntegrityError:
 
 db.execute("DELETE FROM adaptive_provider_registry WHERE provider_id='test-provider'")
 assert db.execute("SELECT COUNT(*) FROM adaptive_provider_health").fetchone()[0] == 0, "health row must cascade on provider deletion"
+
+db.execute("""
+INSERT INTO channel_leadership(channel_id,user_id,leadership_role,appointed_by)
+VALUES ('channel-a','1234568','LEADER','1234567'),
+       ('channel-a','1234569','LEADER','1234567')
+""")
+db.execute("""
+INSERT INTO channel_leadership(channel_id,user_id,leadership_role,parent_leader_id,appointed_by)
+VALUES ('channel-a','1234570','MINI_LEADER','1234568','1234568'),
+       ('channel-a','1234571','MINI_LEADER','1234568','1234568')
+""")
+try:
+    db.execute("""
+    INSERT INTO channel_leadership(channel_id,user_id,leadership_role,parent_leader_id,appointed_by)
+    VALUES ('channel-a','1234567','MINI_LEADER','1234568','1234568')
+    """)
+    raise AssertionError("Mini Leader max-two trigger did not reject third assignment")
+except sqlite3.IntegrityError:
+    pass
+
+try:
+    db.execute("""
+    INSERT INTO channel_leadership(channel_id,user_id,leadership_role,parent_leader_id,appointed_by)
+    VALUES ('channel-a','1234567','MINI_LEADER','1234570','1234570')
+    """)
+    raise AssertionError("Invalid Mini Leader parent was accepted")
+except sqlite3.IntegrityError:
+    pass
+
+db.execute("INSERT INTO channel_settings(channel_id) VALUES ('channel-a')")
+assert db.execute("SELECT member_ids_visibility FROM channel_settings WHERE channel_id='channel-a'").fetchone() == ("HIDDEN",)
+db.execute("INSERT INTO group_admins(chat_id,user_id,appointed_by) VALUES ('group-a','1234567','1234567')")
+assert db.execute("SELECT COUNT(*) FROM group_admins WHERE chat_id='group-a'").fetchone()[0] == 1
+
+db.execute("""
+INSERT INTO membership_leave_audit(audit_id,scope,resource_id,user_ref,event_type,expires_at)
+VALUES ('audit-1','GROUP','group-a','1234568','MEMBER_LEFT',datetime('now','+90 days'))
+""")
+assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='audit-1'").fetchone()[0] == 1
+
 applied = {row[0] for row in db.execute("SELECT name FROM d1_migrations")}
-assert "0015_adaptive_quota_foundation.sql" in applied
-assert "0016_adaptive_quota_policy_controls.sql" in applied
-print("Disposable SQLite migration checks passed for 0015 and 0016; provider constraints and cascade verified.")
+for migration in (
+    "0015_adaptive_quota_foundation.sql",
+    "0016_adaptive_quota_policy_controls.sql",
+    "0017_phase5_channel_group_governance.sql",
+):
+    assert migration in applied, f"Migration tracking missing {migration}"
+
+print("Disposable SQLite migration checks passed for 0015–0017; provider constraints, governance constraints, visibility defaults, group admin, and audit retention verified.")
