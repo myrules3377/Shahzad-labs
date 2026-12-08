@@ -1100,6 +1100,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             val account = insight.optJSONObject("account") ?: JSONObject()
                             Text("${account.optString("displayName", "User")} • VIP ID ${account.optString("userId", selectedUser)} • Role ${account.optString("role", "USER")}",
                                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Gender: ${account.optString("gender", "Not set")} • Created: ${account.optString("createdAt", "Unknown")} • Last seen: ${account.optString("lastSeen", "Unknown")}",
+                                fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (!insight.optBoolean("enabled", false)) {
                                 Text("Master switch OFF — profile summary is not available.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
                             } else if (!insight.optBoolean("consented", false)) {
