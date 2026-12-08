@@ -1190,7 +1190,7 @@ async function handle(req,env) {
     await requireFeature("web_research");
     if(mode==="ziauddin_board") await requireFeature("ziauddin_academic_research");
     try {
-      const result=await searchPublicWeb(query,{maxResults:5,timeoutMs:6000,maxBytes:1000000});
+      const result=await searchPublicWeb(query,{maxResults:8,timeoutMs:5000,maxBytes:1000000});
       await audit(db,user.sub,mode==="ziauddin_board"?"ziauddin_academic_research":"public_web_research",null,"Public research request","research");
       return json({...result,researchMode:mode});
     } catch(error) {
