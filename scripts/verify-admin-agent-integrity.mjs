@@ -100,7 +100,14 @@ check("10/11 — Admin replies are separate, encrypted, authorized and visible",
   adminRepliesMigration.includes("CREATE TABLE IF NOT EXISTS admin_chat_replies") &&
   !adminRepliesMigration.includes("REFERENCES users"),
   "Admin must reply through a separate encrypted table, without creating or exposing a VIP user ID.");
-check("11/11 — student IT research coverage and bounded latency",
+check("11/12 — Admin identity never appears as a VIP ID",
+  chat.includes('senderId == "admin"') &&
+  chat.includes(".setContentText(senderLabel)") &&
+  chat.includes('message.authorId == "admin") "ADMINISTRATOR"') &&
+  chat.includes('message.authorId == "admin") "Administrator"') &&
+  admin.includes('row.optString("senderVipId") == "admin") "Administrator"'),
+  "User chat bubbles, notification text, reply previews, local history and Admin review must label the system identity as Administrator, never as a VIP ID.");
+check("12/12 — student IT research coverage and bounded latency",
   sourceCatalog.includes("owasp.org") && sourceCatalog.includes("cisa.gov") && sourceCatalog.includes("nist.gov") &&
   sourceCatalog.includes("docs.python.org") && sourceCatalog.includes("developer.mozilla.org") &&
   sourceCatalog.includes("openstax.org") && sourceCatalog.includes("ocw.mit.edu") &&
@@ -109,4 +116,4 @@ check("11/11 — student IT research coverage and bounded latency",
   researchEngine.includes("studentResourceIntent") && researchEngine.includes("if (!allowOnlineSearch)"),
   "Trusted student domains must cover defensive cybersecurity, programming and open books; general chat must continue to skip public search.");
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All ten source-integrity checks passed.");
+console.log("All twelve source-integrity checks passed.");
