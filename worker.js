@@ -191,13 +191,17 @@ async function driveAccessToken(db,env) {
 }
 async function driveFolder(db,env,token) {
   let id=await setting(db,"drive_folder_id"); if(id) return id;
-  const q=encodeURIComponent("mimeType='application/vnd.google-apps.folder' and name='Shahzad Prime encrypted' and trashed=false");
-  const list=await fetch("https://www.googleapis.com/drive/v3/files?q="+q+"&fields=files(id,name)&pageSize=10",{headers:{Authorization:"Bearer "+token}});
-  const data=await list.json().catch(()=>({}));
-  if(!list.ok) fail("Google Drive folder lookup failed.",502);
-  id=data.files && data.files[0] && data.files[0].id;
+  // Prefer the current brand name, but reuse the previous folder to avoid duplicate archives.
+  for (const folderName of ["Shahzad premium encrypted","Shahzad Prime encrypted"]) {
+    const q=encodeURIComponent("mimeType='application/vnd.google-apps.folder' and name='"+folderName+"' and trashed=false");
+    const list=await fetch("https://www.googleapis.com/drive/v3/files?q="+q+"&fields=files(id,name)&pageSize=10",{headers:{Authorization:"Bearer "+token}});
+    const data=await list.json().catch(()=>({}));
+    if(!list.ok) fail("Google Drive folder lookup failed.",502);
+    id=data.files && data.files[0] && data.files[0].id;
+    if(id) break;
+  }
   if(!id) {
-    const create=await fetch("https://www.googleapis.com/drive/v3/files?fields=id",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name:"Shahzad Prime encrypted",mimeType:"application/vnd.google-apps.folder"})});
+    const create=await fetch("https://www.googleapis.com/drive/v3/files?fields=id",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name:"Shahzad premium encrypted",mimeType:"application/vnd.google-apps.folder"})});
     const made=await create.json().catch(()=>({}));
     if(!create.ok || !made.id) fail("Google Drive folder could not be created.",502);
     id=made.id;
@@ -398,7 +402,7 @@ async function handle(req,env) {
   if(!db) fail("Cloudflare D1 binding dp is missing (legacy DB fallback is supported).",503);
   if(path==="/health" && method==="GET") {
     const row=await db.prepare("SELECT 1 AS ok").first();
-    return json({ok:!!row,service:"Shahzad Prime hub",database:"D1",time:new Date().toISOString()});
+    return json({ok:!!row,service:"Shahzad premium hub",database:"D1",time:new Date().toISOString()});
   }
   if(path==="/v1/admin/setup/status" && method==="GET") {
     const email=await setting(db,"admin_email");
@@ -2291,7 +2295,7 @@ async function handle(req,env) {
 
 async function driveCallback(req,env,db) {
   const url=new URL(req.url), state=url.searchParams.get("state") || "", code=url.searchParams.get("code") || "";
-  if(!state || !code) return new Response("Google Drive authorization could not be verified. Return to Shahzad Prime and retry.",{status:400,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+  if(!state || !code) return new Response("Google Drive authorization could not be verified. Return to Shahzad premium and retry.",{status:400,headers:{"Content-Type":"text/plain; charset=utf-8"}});
   const row=await db.prepare("SELECT admin_user,expires_at FROM drive_oauth_states WHERE state=?").bind(state).first();
   if(!row || new Date(row.expires_at)<=new Date()) {
     await db.prepare("DELETE FROM drive_oauth_states WHERE state=?").bind(state).run();
@@ -2312,7 +2316,7 @@ async function driveCallback(req,env,db) {
     if(!existing) return new Response("Google granted temporary access but did not issue offline access. Remove this app's existing access from your Google Account, then reconnect and approve offline access.",{status:400,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
   }
   await putSetting(db,"drive_connected_at",new Date().toISOString());
-  return new Response("<!doctype html><html><meta name='viewport' content='width=device-width'><body style='font-family:system-ui;padding:24px;background:#062532;color:#eaffff'><h2>Google Drive connected</h2><p>Return to Shahzad Prime and refresh connection status.</p></body></html>",{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+  return new Response("<!doctype html><html><meta name='viewport' content='width=device-width'><body style='font-family:system-ui;padding:24px;background:#062532;color:#eaffff'><h2>Google Drive connected</h2><p>Return to Shahzad premium and refresh connection status.</p></body></html>",{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
 }
 
 export default {
