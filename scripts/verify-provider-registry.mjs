@@ -111,7 +111,7 @@ class RegistryD1Mock {
         if (sql.includes("FROM adaptive_provider_registry WHERE provider_id=?")) {
           const p = db.providers.get(v[0]);
           if (!p) return null;
-          if (sql.includes("encrypted_api_key AS encryptedApiKey")) return { encryptedApiKey: p.encrypted_api_key };
+          if (sql.startsWith("SELECT encrypted_api_key AS encryptedApiKey")) return { encryptedApiKey: p.encrypted_api_key };
           return {
             providerId: p.provider_id, endpoint_url: p.endpoint_url, model_name: p.model_name,
             protocol: p.protocol, encryptedApiKey: p.encrypted_api_key
