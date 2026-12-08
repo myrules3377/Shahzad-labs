@@ -238,7 +238,7 @@ private fun ShahzadApp(
                 session = authenticated
                 showWalkthrough = !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
                 unlocked = true
-                page = if (authenticated.role == AppRole.USER || !notificationChatId.isNullOrBlank()) "PolicyChecking" else "Home"
+                page = if (!notificationChatId.isNullOrBlank()) "Hub" else "Home"
             }
             showWalkthrough -> VipWalkthroughScreen {
                 session?.let { LocalAuthStore.completeWalkthrough(vault, it.userId) }
