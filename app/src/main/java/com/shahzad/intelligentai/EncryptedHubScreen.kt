@@ -662,7 +662,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         channelPosts = (0 until posts.length()).mapNotNull { index ->
             val item = posts.optJSONObject(index) ?: return@mapNotNull null
             val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
-            val author = item.optString("authorId")
+            val author = item.optString("authorId").ifBlank { "Channel member" }
             val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
                 .getOrElse { "[Encrypted channel post could not be opened on this device.]" }
             author to text
@@ -1738,7 +1738,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(9.dp)) {
-                                        Text("VIP ID " + post.first, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                        Text("Posted by " + post.first, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                                             color = AdvanceChatTheme.Gold)
                                         Text(post.second, fontSize = 12.sp, color = AdvanceChatTheme.White)
                                     }
@@ -1750,11 +1750,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 Button(enabled = channelPostText.isNotBlank() && !busy, onClick = {
                                     runAction {
                                         val channelId = selectedChannel!!.optString("channelId")
-                                        val memberRows = HubApi.channelMembers(baseUrl, token, channelId)
-                                        val memberIds = (0 until memberRows.length()).mapNotNull { memberRows.optJSONObject(it)?.optString("userId") }
-                                        val keys = getRecipientKeys(memberIds, enforceVerifiedContacts = true)
-                                        require(memberIds.all { keys.containsKey(it) }) { "Channel member encryption key missing hai." }
-                                        val envelope = MessageCrypto.encryptText(channelPostText, keys)
+                                        val publicKeys = HubApi.channelRecipientPublicKeys(baseUrl, token, channelId)
+                                        require(publicKeys.isNotEmpty()) { "Channel recipient public keys available nahi hain." }
+                                        val envelope = MessageCrypto.encryptTextForPublicKeys(channelPostText, publicKeys)
                                         HubApi.publishChannelPost(baseUrl, token, channelId, envelope)
                                         channelPostText = ""
                                         loadChannelPosts(selectedChannel!!)
