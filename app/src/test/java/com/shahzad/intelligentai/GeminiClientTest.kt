@@ -83,6 +83,14 @@ class GeminiClientTest {
     }
 
     @Test
+    fun publicResearchRunsOnlyForExplicitOrTimeSensitiveQuestions() {
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("what is police"))
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("explain photosynthesis"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("find the latest Gemini models with sources"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("check today's exchange rate"))
+    }
+
+    @Test
     fun appGuideReflectsAllRegisteredSectionsAndTools() {
         val guide = InternetAssistant.appGuide()
         assertTrue(guide.contains("${ToolRegistry.sections.size} sections"))
