@@ -1610,7 +1610,7 @@ async function handle(req,env) {
       return json({post:{postId,channelId,authorId:user.sub,envelope,createdAt:new Date().toISOString()}},201);
     }
   }
-  let groupAdminMatch=path.match(/^\/v1\/groups\/([^/]+)\/(admins|members|details|invite-link)$/);
+  let groupAdminMatch=path.match(/^\/v1\/groups\/([^/]+)\/(admins|members|details|invite-link|photo)$/);
   let groupMessageMatch=path.match(/^\/v1\/groups\/([^/]+)\/messages\/([^/]+)$/);
   const groupIdFromRoute=groupAdminMatch ? decodeURIComponent(groupAdminMatch[1]) : (groupMessageMatch ? decodeURIComponent(groupMessageMatch[1]) : "");
   if(groupIdFromRoute) {
@@ -1681,6 +1681,23 @@ async function handle(req,env) {
         await audit(db,user.sub,"group_member_removed",targetId,"Removed group member; minimal 90-day leave audit created","group-governance");
         await emit(db,[targetId],{type:"group_removed",chatId:groupIdFromRoute,removedBy:user.sub});
         return json({removed:true,userId:targetId});
+      }
+      if(action==="photo" && method==="GET") {
+        const photo=await db.prepare("SELECT mime_type AS mimeType,image_data AS imageData,updated_at AS updatedAt FROM group_photos WHERE chat_id=?").bind(groupIdFromRoute).first();
+        return json({photo:photo || null});
+      }
+      if(action==="photo" && method==="PUT") {
+        if(!isGroupAdmin) fail("Only a Group Admin can change the group photo.",403);
+        const b=await bodyJson(req), mimeType=String(b.mimeType || "").toLowerCase(), imageData=String(b.imageData || "");
+        if(!["image/jpeg","image/png","image/webp"].includes(mimeType)) fail("Group photo must be JPEG, PNG or WebP.",400);
+        let validated;
+        try { validated=validateAiAttachment(mimeType,imageData,512*1024); }
+        catch(e) { fail("Group photo is invalid or exceeds the 512 KB limit.",400); }
+        await db.prepare("INSERT INTO group_photos(chat_id,mime_type,image_data,updated_by,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(chat_id) DO UPDATE SET mime_type=excluded.mime_type,image_data=excluded.image_data,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP")
+          .bind(groupIdFromRoute,validated.mimeType,validated.data,user.sub).run();
+        await audit(db,user.sub,"group_photo_updated",groupIdFromRoute,"Updated validated group profile photo","group-governance");
+        await emit(db,(await chatMembers(db,groupIdFromRoute)).filter(id=>id!==user.sub),{type:"group_photo_updated",chatId:groupIdFromRoute});
+        return json({updated:true,mimeType:validated.mimeType,maximumBytes:512*1024});
       }
       if(action==="details" && method==="PATCH") {
         if(!isGroupAdmin) fail("Only a Group Admin can edit group details.",403);
