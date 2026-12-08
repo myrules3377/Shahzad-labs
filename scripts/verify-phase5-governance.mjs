@@ -87,3 +87,8 @@ assert.match(worker, /const publicChannel=\{channelId:channel\.channelId/);
 assert.match(worker, /Number\(inserted\.meta\?\.changes\|\|0\)!==1/);
 assert.match(hubUi, /filter \{ it\.status == "Pending" \}/);
 assert.doesNotMatch(hubUi, /filter \{ it\.status == "Pending" \|\| it\.status == "Failed" \}/);
+
+assert.match(hubUi, /listOf\("Chat", "Groups", "Channels", "Leadership", "Pending"\)/);
+assert.match(hubUi, /Pending delivery/);
+assert.match(hubUi, /loadHubPending\(vault, userId, chat.id\)/);
+console.log("Community navigation and persisted pending-delivery view contracts passed.");
