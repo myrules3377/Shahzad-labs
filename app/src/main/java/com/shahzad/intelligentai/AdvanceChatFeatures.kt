@@ -179,7 +179,7 @@ internal fun AdvanceChatFeaturesPanel(
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("ADVANCE CHAT • VIP CONTROLS", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                Text("CHAT & COMMUNITY • VIP CONTROLS", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
                 TextButton(onClick = onClose) { Text("Close") }
             }
             Text("Privacy controls", fontWeight = FontWeight.Bold)
