@@ -541,7 +541,6 @@ async function handle(req,env) {
         db.prepare("DELETE FROM chat_members WHERE chat_id=?").bind(id),
         db.prepare("DELETE FROM chat_user_settings WHERE chat_id=?").bind(id),
         db.prepare("DELETE FROM chat_presence WHERE chat_id=?").bind(id),
-        db.prepare("DELETE FROM chat_sync_jobs WHERE chat_id=?").bind(id),
         db.prepare("DELETE FROM chat_reports WHERE chat_id=?").bind(id),
         db.prepare("DELETE FROM chat_metadata WHERE chat_id=?").bind(id),
         db.prepare("DELETE FROM chats WHERE chat_id=? AND created_by=?").bind(id,user.sub)
@@ -558,6 +557,8 @@ async function handle(req,env) {
       );
     }
     statements.push(
+      db.prepare("DELETE FROM chat_sync_jobs WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM membership_leave_audit WHERE user_ref=?").bind(user.sub),
       db.prepare("DELETE FROM adaptive_daily_users WHERE user_id=?").bind(user.sub),
       db.prepare("DELETE FROM adaptive_user_usage WHERE user_id=?").bind(user.sub),
       db.prepare("DELETE FROM adaptive_user_overrides WHERE user_id=?").bind(user.sub),
