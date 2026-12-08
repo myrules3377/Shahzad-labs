@@ -30,9 +30,9 @@ function check(label, condition, detail) {
 
 console.log("Shahzad premium — fourteen source-integrity verification passes");
 const expectedSections = ["overview","media","agent","features","chat","ui","moderation","integrations","analytics","safety","export","new_members","users","history"];
-const actualSections = [...admin.matchAll(/"([a-z]+)" to "(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|New Joiners|User Directory|User Chat History)"/g)].map(m => m[1]);
+const actualSections = [...admin.matchAll(/"([a-z_]+)"/ to "(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|New Joiners|User Directory|User Chat History)"/g)].map(m => m[1]);
 check("1/14 — 14 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
-  "Expected all 13 horizontal navigation destinations.");
+  "Expected all 14 horizontal navigation destinations.");
 
 const registryMatches = [...registry.matchAll(/tool\((\d+),\s*"([^"]+)"/g)];
 const registryNumbers = registryMatches.map(m => Number(m[1]));
