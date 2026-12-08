@@ -85,8 +85,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val vault = SecureVault(this)
-        // Start secure by default; the shared Admin setting may relax it after authenticated config loads.
-        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Fail closed until the authenticated Admin setting is fetched.
+        // The shared Admin setting may explicitly allow screenshots after config loads.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         notificationChatId = intent.getStringExtra(EXTRA_CHAT_ID)
         notificationSenderVipId = intent.getStringExtra(EXTRA_SENDER_VIP_ID)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1087,12 +1088,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val researchDeferred = scope.async {
                                 HybridResearchEngine.research(submittedPrompt, vault, serverUrl, chatAccessToken)
                             }
-                            AdminAuditStore.log(vault, userId, "tool_use", tool.id, submittedPrompt)
+                            AdminAuditStore.log(vault, userId, "tool_use", tool.id, "[prompt content omitted; chars=\${submittedPrompt.length}]")
                             if (serverUrl.isNotBlank() && !chatAccessToken.isNullOrBlank()) {
                                 scope.launch {
                                     runCatching {
                                         HubApi.sendAudit(serverUrl, chatAccessToken, userId,
-                                            "tool_use", tool.id, submittedPrompt, "tool")
+                                            "tool_use", tool.id, "[prompt content omitted; chars=\${submittedPrompt.length}]", "tool")
                                     }
                                 }
                             }
