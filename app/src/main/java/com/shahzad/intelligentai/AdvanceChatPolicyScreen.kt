@@ -2,77 +2,130 @@ package com.shahzad.intelligentai
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+
+private data class PublishedPolicyPage(val title: String, val content: String)
 
 @Composable
-internal fun AdvanceChatPolicyScreen(onBack: () -> Unit, onAgree: () -> Unit) {
-    var readingFull by remember { mutableStateOf(false) }
-    var policyAcknowledged by remember { mutableStateOf(false) }
-    var page by remember { mutableIntStateOf(1) }
-    val pages = listOf(
-        "Purpose and scope\nAdvance Chat provides private conversations, groups, channels, status updates and media sharing. Use it only for lawful communication.",
-        "Account and identity\nYour VIP ID and profile details identify your account. Keep your sign-in credentials private and report suspected account misuse.",
-        "Acceptable use\nDo not use the platform for threats, harassment, fraud, impersonation, illegal content or unauthorized access to another person's account.",
-        "Contacts and groups\nContact names may be saved in your account. Group members can see content shared in that group. Check the audience before sending.",
-        "Status audience\nAll Viewers is limited to contacts saved by the status owner. Only Me is visible only to the owner. Few is limited to the selected saved contacts.",
-        "Status duration and visibility\nStatuses may expire automatically. Recipients may still capture or copy information while it is visible. Do not post sensitive information.",
-        "Messages and media\nMessages are encrypted on the sender device with AES-256-GCM. The message key is wrapped for each intended recipient and the disclosed Admin public key. The Worker stores and relays encrypted envelopes; plaintext decryption happens on an authorized recipient device. The Admin private key remains in the Admin device SecureVault. Admin review is locally decrypted and audited; this is not an Admin-inaccessible service.",
-        "Security controls\nUse a strong unique password, protect your device, install app updates and sign out on shared devices. No software can promise absolute security.",
-        "Moderation and reports\nThe platform may review reported content and account activity to investigate abuse, protect users and enforce these terms. Eligible messages may also be locally decrypted on the authorized Admin device as described in the explicit Admin-recipient disclosure.",
-        "Data storage\nAccount data, message records, media metadata and operational logs may be stored on platform infrastructure and service providers used to operate the app.",
-        "Admin permissions\nAuthorized administrators can manage platform settings, user accounts and operational records. For messages sent after Admin key registration, the Admin device is an explicitly disclosed encrypted recipient and may decrypt content locally for safety and moderation; access is audited. The Worker does not receive the Admin private key or plaintext message content.",
-        "Legal compliance\nInformation may be retained or disclosed when required by applicable law, valid legal process or an urgent safety obligation.",
-        "Backups and deletion\nBackups and safety archives may remain for a limited period after deletion where needed for reliability, dispute handling, security or legal compliance.",
-        "Your choices and responsibility\nReview the recipient and audience before sharing. Stop using Advance Chat if you do not accept these terms. Contact the platform administrator for policy questions.",
-        "IMPORTANT DATA ACCESS DISCLOSURE\nSecure Server-Managed Chat with Admin Review\nMessages device par AES-256-GCM se encrypt hote hain. Har message ki encryption key intended recipients aur registered Admin public key ke liye alag wrap hoti hai. Worker ko plaintext ya Admin private key nahi milti. Authorized Admin apne registered device par private key se eligible messages locally decrypt kar sakta hai. Admin user safety, moderation aur security ke liye eligible messages, shared content, account records aur app activity/security logs review kar sakta hai. Admin message access aur actions audit hote hain. Purane messages jo Admin key ke liye wrap nahi hue thay, decrypt nahi honge. Yeh Admin-inaccessible end-to-end encrypted service nahi hai. I Agree dabane se aap is data access ko samajh kar accept karte hain."
-    )
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF07151B)) {
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = if (readingFull) { { readingFull = false } } else onBack) {
-                    Text(if (readingFull) "Back to Consent" else "Back", color = Color(0xFFFFD58A))
+internal fun PolicyConsentScreen(
+    baseUrl: String,
+    token: String,
+    onBack: () -> Unit,
+    onAgree: (Int) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var pages by remember { mutableStateOf<List<PublishedPolicyPage>>(emptyList()) }
+    var version by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Loading the latest published policy…") }
+
+    suspend fun loadPolicy() {
+        loading = true
+        error = ""
+        checked = false
+        runCatching { HubApi.publicPolicy(baseUrl, token) }
+            .onSuccess { response ->
+                version = response.optInt("version", 0)
+                val rows = response.optJSONArray("pages")
+                pages = if (rows == null) emptyList() else (0 until rows.length()).mapNotNull { index ->
+                    rows.optJSONObject(index)?.let {
+                        PublishedPolicyPage(it.optString("title"), it.optString("content"))
+                    }
+                }.filter { it.title.isNotBlank() && it.content.isNotBlank() }
+                status = if (version > 0 && pages.isNotEmpty()) {
+                    "Please read the complete policy below. Your confirmation will be saved against version $version."
+                } else {
+                    "The administrator has not published a policy yet. You cannot continue until one is published."
                 }
-                Spacer(Modifier.weight(1f))
-                Text("ADVANCE CHAT POLICY", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
-            if (!readingFull) {
-                Text("Consent & Privacy Notice", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp)
-                Text("Advance Chat kholne se pehle policy parhna aur samajhna zaroori hai.", color = Color(0xFFB9C9C4))
-                Text("Yeh Secure Server-Managed Chat hai. Messages aur data server par store ho sakte hain. Authorized Admin safety, moderation aur legal compliance ke liye chats aur messages access/review kar sakta hai. Isay End-to-End Encrypted ya Admin-inaccessible service na samjhein.",
-                    color = Color.White, fontSize = 14.sp)
-                OutlinedButton(onClick = { readingFull = true; page = 1 }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Read Full 15-Page Policy & Terms", color = Color(0xFFFFD58A))
+            .onFailure {
+                error = it.message ?: "Policy could not be loaded."
+                status = "Policy unavailable. Check your connection and retry."
+            }
+        loading = false
+    }
+
+    LaunchedEffect(baseUrl, token) { loadPolicy() }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack) { Text("Back") }
+                Spacer(Modifier.weight(1f))
+                Text("POLICY & CONSENT", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            Text("Read the administrator's current policy", fontWeight = FontWeight.Bold, fontSize = 21.sp)
+            Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (error.isNotBlank()) {
+                Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                OutlinedButton(onClick = { scope.launch { loadPolicy() } }, enabled = !loading) {
+                    Text("Retry loading policy")
+                }
+            }
+            if (!loading && pages.isNotEmpty()) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    pages.forEachIndexed { index, page ->
+                        Card(shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("${index + 1}. ${page.title}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(page.content, fontSize = 12.sp, lineHeight = 19.sp)
+                            }
+                        }
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = policyAcknowledged, onCheckedChange = { policyAcknowledged = it })
-                    Text("I have read and understood this policy, including Admin access to eligible messages and activity records.", color = Color.White, fontSize = 11.sp)
+                    Checkbox(checked = checked, onCheckedChange = { checked = it })
+                    Text(
+                        "I have read and understood the complete policy shown above, and I agree to the current version.",
+                        fontSize = 11.sp
+                    )
                 }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            saving = true
+                            runCatching { HubApi.acceptPublicPolicy(baseUrl, token, version) }
+                                .onSuccess { response ->
+                                    if (response.optBoolean("accepted", false)) onAgree(version)
+                                    else error = "Policy acceptance was not confirmed by the server."
+                                }
+                                .onFailure {
+                                    error = it.message ?: "Policy acceptance failed."
+                                    if (error.contains("409") || error.contains("changed", true)) loadPolicy()
+                                }
+                            saving = false
+                        }
+                    },
+                    enabled = !loading && !saving && checked && version > 0 && pages.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (saving) "Submitting…" else "Confirm & Continue") }
+            } else if (!loading && pages.isEmpty()) {
                 Spacer(Modifier.weight(1f))
-                Button(onClick = onAgree, enabled = policyAcknowledged, modifier = Modifier.fillMaxWidth()) {
-                    Text("I Agree & Continue")
-                }
-                Text("Aap agree na karein to Advance Chat open nahi hoga.", color = Color(0xFFB9C9C4), fontSize = 11.sp)
-            } else {
-                Text("Page $page of 15", color = Color(0xFFFFD58A), fontWeight = FontWeight.Bold)
-                Surface(Modifier.weight(1f).fillMaxWidth(), color = Color(0xFF10251F), shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-                        Text(pages[page - 1], color = Color.White, fontSize = 15.sp, lineHeight = 23.sp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { page = (page - 1).coerceAtLeast(1) }, enabled = page > 1, modifier = Modifier.weight(1f)) { Text("Previous") }
-                    Button(onClick = { if (page < 15) page++ else readingFull = false }, modifier = Modifier.weight(1f)) {
-                        Text(if (page == 15) "Back to Consent" else "Next Page")
-                    }
-                }
+                Text("Please contact the administrator. No policy text is available to review yet.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Spacer(Modifier.weight(1f))
+            }
+            if (error.isNotBlank() && pages.isNotEmpty()) {
+                Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             }
         }
     }
