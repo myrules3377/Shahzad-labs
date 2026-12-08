@@ -90,13 +90,10 @@ function extractResultCards(html, maxResults) {
   }
 
   const snippets = [];
-  const snippetPattern = /<(?:a|div|span|td|p)\\b([^>]*)>([\\s\\S]*?)<\\/(?:a|div|span|td|p)>/gi;
+  const snippetPattern = /<([a-z][a-z0-9]*)\\b(?=[^>]*\\bclass\\s*=\\s*["'][^"']*\\bresult__snippet\\b[^"']*["'])[^>]*>([\\s\\S]*?)<\\/\\1>/gi;
   while ((match = snippetPattern.exec(html)) !== null) {
-    const cls = match[1].match(/\\bclass\\s*=\\s*["']([^"']*)["']/i)?.[1] || "";
-    if (/(?:^|\\s)result__snippet(?:\\s|$)/.test(cls)) {
-      const snippet = cleanText(match[2], 600);
-      if (snippet) snippets.push(snippet);
-    }
+    const snippet = cleanText(match[2], 600);
+    if (snippet) snippets.push(snippet);
   }
 
   const seen = new Set();
