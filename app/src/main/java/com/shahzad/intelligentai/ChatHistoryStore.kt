@@ -15,6 +15,21 @@ object ChatHistoryStore {
     private fun legacyKey(userId: String) = "chat_history_v1_" + scope(userId)
     private fun messageKey(userId: String, id: String) = "chat_message_" + scope(userId) + "_" + id
 
+    fun loadRecent(vault: SecureVault, userId: String = "default", limit: Int = 40): List<ChatMessage> {
+        val safeLimit = limit.coerceIn(1, 200)
+        val ids = runCatching { JSONArray(vault.get(indexKey(userId)) ?: "[]") }.getOrNull()
+            ?: return migrateLegacy(vault, userId).takeLast(safeLimit)
+        val start = (ids.length() - safeLimit).coerceAtLeast(0)
+        return (start until ids.length()).mapNotNull { index ->
+            val id = ids.optString(index)
+            val raw = vault.get(messageKey(userId, id)) ?: return@mapNotNull null
+            runCatching {
+                val item = JSONObject(raw)
+                ChatMessage(id, item.optString("role"), item.optString("text"), item.optLong("createdAt"))
+            }.getOrNull()
+        }
+    }
+
     fun load(vault: SecureVault, userId: String = "default"): List<ChatMessage> {
         val ids = runCatching { JSONArray(vault.get(indexKey(userId)) ?: "[]") }.getOrNull()
         if (ids != null) {
