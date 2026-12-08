@@ -100,9 +100,9 @@ object ReasoningToolEngine {
                 append("\nThe sequence may use an alternating or custom rule; more context is needed.")
             } else {
                 val rule = when {
-                    same(differences) -> "constant difference of \${format(differences.first())}"
-                    ratios.all { it.isFinite() } && same(ratios) -> "constant ratio of \${format(ratios.first())}"
-                    else -> "constant second difference of \${format(secondDifferences.first())}"
+                    same(differences) -> "constant difference of ${format(differences.first())}"
+                    ratios.all { it.isFinite() } && same(ratios) -> "constant ratio of ${format(ratios.first())}"
+                    else -> "constant second difference of ${format(secondDifferences.first())}"
                 }
                 append("\n\nDetected rule: ").append(rule)
                 append("\nNext term under this rule: ").append(format(next))
