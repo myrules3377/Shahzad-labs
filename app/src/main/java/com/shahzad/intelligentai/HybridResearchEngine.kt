@@ -86,6 +86,10 @@ object HybridResearchEngine {
                     "/v1/research",
                     JSONObject().put("query", cleanQuestion)
                 )
+                if (response.optBoolean("blockedForPrivacy")) {
+                    warnings += "Connected research server blocked this query for privacy; no public-search fallback was attempted."
+                    return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), true, true, warnings)
+                }
                 online = parseServerResults(response.optJSONArray("results"))
                 if (online.isEmpty()) warnings += "The connected public research crawler returned no relevant pages."
             } catch (e: Exception) {
