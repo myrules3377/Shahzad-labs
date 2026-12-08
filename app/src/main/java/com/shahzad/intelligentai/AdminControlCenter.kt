@@ -576,7 +576,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                             Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(draft.optString("displayName", id) + " • " + id, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    Text(if (draft.optBoolean("keyConfigured", false)) "Set" else "Not Set",
+                                    Text(if ((draft.optBoolean("keyConfigured", false) || draft.optInt("keyConfigured", 0) == 1)) "Set" else "Not Set",
                                         color = if (draft.optBoolean("keyConfigured", false)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
@@ -595,7 +595,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                     visualTransformation = PasswordVisualTransformation())
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("Enabled", fontSize = 11.sp)
-                                    Switch(checked = draft.optBoolean("enabled", false), onCheckedChange = { field("enabled", it.toString()) }, enabled = !saving)
+                                    Switch(checked = (draft.optBoolean("enabled", false) || draft.optInt("enabled", 0) == 1), onCheckedChange = { field("enabled", it.toString()) }, enabled = !saving)
                                     Text("Health: " + draft.optString("healthStatus", "UNKNOWN") + " • Failures: " + draft.optInt("consecutiveFailures") +
                                         " • Latency: " + draft.optString("lastLatencyMs", "—") + " ms",
                                         Modifier.weight(1f), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
