@@ -27,7 +27,7 @@ required = {
     "adaptive_provider_registry", "adaptive_provider_health", "adaptive_provider_usage",
     "adaptive_feature_policies", "adaptive_user_overrides", "adaptive_daily_users",
     "adaptive_user_usage", "adaptive_algorithm_events", "channel_leadership",
-    "channel_settings", "group_admins", "membership_leave_audit", "security_audit_access"
+    "channel_settings", "group_admins", "group_invite_links", "membership_leave_audit", "security_audit_access"
 }
 missing = required - tables
 assert not missing, f"Missing migrated tables: {sorted(missing)}"
@@ -89,6 +89,25 @@ db.execute("INSERT INTO channel_settings(channel_id) VALUES ('channel-a')")
 assert db.execute("SELECT member_ids_visibility FROM channel_settings WHERE channel_id='channel-a'").fetchone() == ("HIDDEN",)
 db.execute("INSERT INTO group_admins(chat_id,user_id,appointed_by) VALUES ('group-a','1234567','1234567')")
 assert db.execute("SELECT COUNT(*) FROM group_admins WHERE chat_id='group-a'").fetchone()[0] == 1
+
+db.execute("""
+INSERT INTO group_invite_links(invite_id,chat_id,token_hash,created_by,expires_at)
+VALUES ('invite-1','group-a','sha256-hash','1234567',datetime('now','+7 days'))
+""")
+assert db.execute("SELECT COUNT(*) FROM group_invite_links WHERE chat_id='group-a' AND revoked_at IS NULL").fetchone()[0] == 1
+try:
+    db.execute("""
+    INSERT INTO group_invite_links(invite_id,chat_id,token_hash,created_by,expires_at)
+    VALUES ('invite-2','group-a','another-hash','1234567',datetime('now','+7 days'))
+    """)
+    raise AssertionError("Second active group invite link was accepted")
+except sqlite3.IntegrityError:
+    pass
+db.execute("UPDATE group_invite_links SET revoked_at=CURRENT_TIMESTAMP WHERE invite_id='invite-1'")
+db.execute("""
+INSERT INTO group_invite_links(invite_id,chat_id,token_hash,created_by,expires_at)
+VALUES ('invite-2','group-a','another-hash','1234567',datetime('now','+7 days'))
+""")
 
 db.execute("""
 INSERT INTO membership_leave_audit(audit_id,scope,resource_id,user_ref,event_type,expires_at)
