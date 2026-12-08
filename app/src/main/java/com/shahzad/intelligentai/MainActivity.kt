@@ -157,8 +157,7 @@ private fun ShahzadApp(
     fun openHub() {
         val active = session ?: return
         val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
-        val backendUrl = vault.get("hub_backend_url").orEmpty()
-            .ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+        val backendUrl = vault.backendBaseUrl()
         policyReturnPage = "Hub"
         page = "PolicyChecking"
         scope.launch {
@@ -178,8 +177,7 @@ private fun ShahzadApp(
         if (active.role == AppRole.USER) {
             policyReturnPage = if (notificationChatId.isNullOrBlank()) "Home" else "Hub"
             val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
-            val backendUrl = vault.get("hub_backend_url").orEmpty()
-                .ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+            val backendUrl = vault.backendBaseUrl()
             page = "PolicyChecking"
             runCatching { HubApi.policyStatus(backendUrl, token) }
                 .onSuccess { status ->
@@ -202,7 +200,7 @@ private fun ShahzadApp(
         val active = session
         val token = active?.accessToken ?: vault.get("session_access_token")
         if (active != null && !token.isNullOrBlank()) {
-            val backendUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+            val backendUrl = vault.backendBaseUrl()
             runCatching { HubApi.features(backendUrl, token) }
                 .onSuccess {
                     wallpapersEnabled = it.optJSONObject("features")?.optBoolean("wallpapers", true) ?: true
@@ -323,7 +321,7 @@ private fun ShahzadApp(
                                 "Admin" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("Admin")
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
                                 "Self Awareness" -> SelfAwarenessCenter(
-                                    vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                                    vault.backendBaseUrl(),
                                     current.accessToken ?: vault.get("session_access_token").orEmpty()
                                 )
                                 "Language Style" -> LanguageStyleScreen(vault) { languageStyle = it }
@@ -341,7 +339,7 @@ private fun ShahzadApp(
                                     CircularProgressIndicator()
                                 }
                                 "HubPolicy" -> PolicyConsentScreen(
-                                    baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                                    baseUrl = vault.backendBaseUrl(),
                                     token = current.accessToken ?: vault.get("session_access_token").orEmpty(),
                                     onBack = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
                                     onAgree = { page = policyReturnPage }
@@ -638,7 +636,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         ChatAnswerSanitizer.clean(reply),
                         count,
                         LanguagePreferencePolicy.effectiveLanguage(vault).ifBlank { "Roman Urdu" },
-                        gatewayBaseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                        gatewayBaseUrl = vault.backendBaseUrl(),
                         gatewayToken = quizGatewayToken
                     )
                 }.onSuccess { quizQuestions = it }
@@ -728,7 +726,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         } else Toast.makeText(context, "Text-to-Speech abhi ready nahi.", Toast.LENGTH_SHORT).show()
     }
     val clipboard = LocalClipboardManager.current
-    val serverUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+    val serverUrl = vault.backendBaseUrl()
     val chatAccessToken = accessToken?.takeIf { it.isNotBlank() }
         ?: vault.get("account_${userId}_access_token").orEmpty()
         .ifBlank { vault.get("session_access_token").orEmpty() }
@@ -1586,6 +1584,7 @@ private fun VaultScreen(vault: SecureVault) {
         VaultSection("5. GitHub & Build API", "github_token", listOf("Personal access token" to "github_token"), "Target: myrules3377/Shahzad-labs • branch: main"),
     )
     var refresh by remember { mutableIntStateOf(0) }
+    var backendUrl by remember { mutableStateOf(vault.backendBaseUrl()) }
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var decoyPin by remember { mutableStateOf("") }
@@ -1608,10 +1607,15 @@ private fun VaultScreen(vault: SecureVault) {
                 { expandedSection = if (expandedSection == "1. Admin Control Center") "" else "1. Admin Control Center" }) {
                 AdminControlCenterCard(
                     vault,
-                    vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                    backendUrl,
                     vault.get("session_admin_token").orEmpty()
                 )
-                AdminBackendSettingsCard(vault, vault.get("session_admin_token").orEmpty())
+                AdminBackendSettingsCard(
+                    vault,
+                    vault.get("session_admin_token").orEmpty(),
+                    initialEndpoint = backendUrl,
+                    onEndpointSaved = { backendUrl = it }
+                )
                 Card(shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("Privacy Filter", fontWeight = FontWeight.Bold, color = Accent)
@@ -1670,7 +1674,7 @@ private fun VaultScreen(vault: SecureVault) {
         item {
             AdminSectionCard("7. Monitoring & Feedback", expandedSection == "7. Monitoring & Feedback",
                 { expandedSection = if (expandedSection == "7. Monitoring & Feedback") "" else "7. Monitoring & Feedback" }) {
-                AdminMonitoringCard(vault, vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                AdminMonitoringCard(vault, vault.backendBaseUrl(),
                     vault.get("session_admin_token").orEmpty())
             }
         }
@@ -2192,7 +2196,7 @@ private fun AgentToolsInfoScreen() {
 
 @Composable
 private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, onManualSelection: (String, String) -> Unit) {
-    val serverUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+    val serverUrl = vault.backendBaseUrl()
     val chatAccessToken = vault.get("session_access_token")
     val sections = ToolRegistry.sections
     var selectedSection by remember(manualSectionId) { mutableIntStateOf(sections.indexOfFirst { it.id == manualSectionId }.takeIf { it >= 0 } ?: 0) }
