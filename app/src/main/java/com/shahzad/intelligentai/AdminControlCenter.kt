@@ -21,6 +21,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.delay
@@ -208,13 +210,13 @@ private suspend fun fetchAdminReviewMessages(baseUrl: String, token: String, vau
             java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault()))
         }.getOrDefault(row.optString("createdAt"))
-        val plain = runCatching { MessageCrypto.decryptText(vault, "admin", envelope) }
+        val plain = runCatching { withContext(Dispatchers.Default) { MessageCrypto.decryptText(vault, "admin", envelope) } }
             .getOrElse { "[Unavailable: message is not wrapped for the registered Admin key.]" }
         val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
             runCatching {
                 val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
                 val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
-                val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                val media = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8))) }
                 "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
             }.getOrElse { "[Media unavailable: encrypted attachment could not be decrypted with the Admin key.]" }
         } else plain
@@ -417,7 +419,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         refresh()
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
             runCatching {
-                val publicKey = MessageCrypto.ensureAdminKeyPair(vault)
+                val publicKey = withContext(Dispatchers.Default) { MessageCrypto.ensureAdminKeyPair(vault) }
                 HubApi.adminRegisterChatPublicKey(baseUrl, token, publicKey)
                 adminChatLoading = true
                 val rows = HubApi.adminChatMessages(baseUrl, token)
@@ -431,13 +433,13 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault())
                             .format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault()))
                     }.getOrDefault(row.optString("createdAt"))
-                    val plain = runCatching { MessageCrypto.decryptText(vault, "admin", envelope) }
+                    val plain = runCatching { withContext(Dispatchers.Default) { MessageCrypto.decryptText(vault, "admin", envelope) } }
                         .getOrElse { "[Unavailable: message predates Admin key registration or is not wrapped for Admin.]" }
                     val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
                         runCatching {
                             val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
                             val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
-                            val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                            val media = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8))) }
                             "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
                         }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
                     } else plain
@@ -975,7 +977,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     scope.launch {
                         adminChatLoading = true
                         try {
-                            val publicKey = MessageCrypto.ensureAdminKeyPair(vault)
+                            val publicKey = withContext(Dispatchers.Default) { MessageCrypto.ensureAdminKeyPair(vault) }
                             HubApi.adminRegisterChatPublicKey(baseUrl, token, publicKey)
                             val rows = HubApi.adminChatMessages(baseUrl, token)
                             val decoded = mutableListOf<Pair<String, String>>()
@@ -985,13 +987,13 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                                 val receiverIds = row.optJSONArray("receiverVipIds") ?: JSONArray()
                                 val receiverText = (0 until receiverIds.length()).map { receiverIds.optString(it) }.joinToString(", ")
                                 val time = runCatching { java.time.Instant.parse(row.optString("createdAt")).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault())) }.getOrDefault(row.optString("createdAt"))
-                                val plain = runCatching { MessageCrypto.decryptText(vault, "admin", envelope) }
+                                val plain = runCatching { withContext(Dispatchers.Default) { MessageCrypto.decryptText(vault, "admin", envelope) } }
                                     .getOrElse { "[Unavailable: message predates Admin key registration or is not wrapped for Admin.]" }
                                 val display = if (plain.startsWith("@@SHAHZAD_FILE@@")) {
                                     runCatching {
                                         val pointer = JSONObject(plain.removePrefix("@@SHAHZAD_FILE@@"))
                                         val encrypted = HubApi.downloadFile(baseUrl, token, pointer.getString("fileId"))
-                                        val media = MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8)))
+                                        val media = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, "admin", JSONObject(String(encrypted, Charsets.UTF_8))) }
                                         "MEDIA • " + pointer.optString("fileName") + " • " + pointer.optString("mimeType") + " • " + media.size + " bytes (decrypted locally)"
                                     }.getOrElse { "[Media unavailable: attachment predates Admin key registration or Admin key envelope is missing.]" }
                                 } else plain
