@@ -116,6 +116,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -146,6 +147,13 @@ private fun parseHubTimestampMillis(raw: String): Long {
 private fun formatHubTimestamp(raw: String): String {
     val date = Date(parseHubTimestampMillis(raw))
     return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(date)
+}
+
+private fun isHubTransientFailure(error: Throwable): Boolean = when (error) {
+    is IOException -> true
+    is HubApiException -> error.statusCode == 408 || error.statusCode == 425 ||
+        error.statusCode == 429 || error.statusCode >= 500
+    else -> false
 }
 
 private data class HubConversation(val id: String, val members: List<String>, val createdAt: String, val type: String = "DIRECT", val name: String = "", val icon: String = "👥", val pinned: Boolean = false, val mutedUntil: String? = null, val locked: Boolean = false, val disappearingSeconds: Int = 0)
@@ -1147,10 +1155,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 throw cancelled
             } catch (e: Exception) {
                 val exact = e.message ?: e.javaClass.simpleName
+                val pending = isHubTransientFailure(e)
                 val current = loadHubPending(vault, userId, chat.id)
-                saveHubPending(vault, userId, chat.id, current.map { if (it.id == temporaryId) it.copy(status = "Failed", error = exact) else it })
-                messages = messages.map { if (it.id == temporaryId) it.copy(deliveryStatus = "Failed", deliveryError = exact) else it }
-                error = exact
+                saveHubPending(vault, userId, chat.id, current.map {
+                    if (it.id == temporaryId) it.copy(status = if (pending) "Pending" else "Failed", error = exact) else it
+                })
+                messages = messages.map {
+                    if (it.id == temporaryId) it.copy(deliveryStatus = if (pending) "Pending" else "Failed", deliveryError = exact) else it
+                }
+                error = if (pending) "Server confirmation pending: $exact" else exact
             }
         }
     }
@@ -1176,11 +1189,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             throw cancelled
                         } catch (failure: Exception) {
                             val exact = failure.message ?: failure.javaClass.simpleName
+                            val pending = isHubTransientFailure(failure)
                             saveHubPending(vault, userId, chat.id, loadHubPending(vault, userId, chat.id).map {
-                                if (it.id == row.id) it.copy(status = "Failed", error = exact) else it
+                                if (it.id == row.id) it.copy(status = if (pending) "Pending" else "Failed", error = exact) else it
                             })
-                            messages = messages.map { if (it.id == row.id) it.copy(deliveryStatus = "Failed", deliveryError = exact) else it }
-                            error = exact
+                            messages = messages.map {
+                                if (it.id == row.id) it.copy(deliveryStatus = if (pending) "Pending" else "Failed", deliveryError = exact) else it
+                            }
+                            error = if (pending) "Server confirmation pending: $exact" else exact
                         }
                     }
                 }
