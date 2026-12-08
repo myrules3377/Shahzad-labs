@@ -228,6 +228,7 @@ private suspend fun executeHubPendingAction(baseUrl: String, token: String, acti
             val ids = payload.optJSONArray("userIds") ?: JSONArray()
             HubApi.addGroupMembers(baseUrl, token, action.chatId, (0 until ids.length()).map { ids.getString(it) })
         }
+        "GROUP_REMOVE_MEMBER" -> HubApi.removeGroupMember(baseUrl, token, action.chatId, payload.optString("userId"))
         "GROUP_APPOINT_ADMIN" -> HubApi.updateGroupAdmin(baseUrl, token, action.chatId, payload.optString("userId"), true)
         "GROUP_REMOVE_ADMIN" -> HubApi.updateGroupAdmin(baseUrl, token, action.chatId, payload.optString("userId"), false)
         "GROUP_REVOKE_INVITE" -> HubApi.revokeGroupInvite(baseUrl, token, action.chatId)
@@ -2754,7 +2755,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                  groupMemberIdInput = ""
                             }, modifier = Modifier.weight(1f)) { Text("Add member") }
                             OutlinedButton(enabled = !busy && groupMemberIdInput.length == 7, onClick = {
-                                runAction { HubApi.removeGroupMember(baseUrl, token, groupId, groupMemberIdInput); groupMemberIdInput = ""; loadChats() }
+                                queueGroupAction("GROUP_REMOVE_MEMBER", groupId, JSONObject().put("userId", groupMemberIdInput))
+                                groupMemberIdInput = ""
                             }, modifier = Modifier.weight(1f)) { Text("Remove member") }
                         }
                         HorizontalDivider()
