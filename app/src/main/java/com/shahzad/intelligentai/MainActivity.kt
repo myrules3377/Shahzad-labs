@@ -949,7 +949,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     TextButton(onClick = { contentName = ""; contentMime = ""; contentBytes = null; contentText = "" }) { Text("Remove") }
                 }
             }
-            AgentVoiceInput(value = prompt, onValueChange = { prompt = it })
+            AgentVoiceInput(value = prompt, onValueChange = { prompt = it }, vault = vault, userId = userId, accessToken = accessToken, sessionStartedAt = sessionStartedAt)
             if (grammarSuggestion != null) {
                 Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1372,17 +1372,43 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
 
 
 @Composable
-private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
+private fun AgentVoiceInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    vault: SecureVault,
+    userId: String,
+    accessToken: String?,
+    sessionStartedAt: Long
+) {
     val context = LocalContext.current
     var language by remember { mutableStateOf("ur-PK") }
     var languageMenu by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
+    var userCancelledThisSession by remember { mutableStateOf(false) }
+    val usage = remember(userId, sessionStartedAt) { AdaptiveVoiceWallpaper.loadUsage(vault, userId) }
+    var selectedWallpaper by remember(userId, sessionStartedAt) {
+        mutableStateOf(AdaptiveVoiceWallpaper.choose(usage, kotlin.random.Random.nextInt(100)))
+    }
+    var boysFavoriteRemoteId by remember(userId) { mutableStateOf("") }
+    val baseUrl = remember(vault) { vault.backendBaseUrl().trimEnd('/') }
+
+    LaunchedEffect(selectedWallpaper, accessToken, baseUrl) {
+        if (selectedWallpaper == AdaptiveVoiceWallpaper.BOYS_FAVORITE_ID && !accessToken.isNullOrBlank() && baseUrl.isNotBlank()) {
+            runCatching { HubApi.wallpaperCatalog(baseUrl, accessToken) }
+                .onSuccess { catalog ->
+                    val rows = catalog.optJSONArray("wallpapers") ?: JSONArray()
+                    boysFavoriteRemoteId = (0 until rows.length())
+                        .mapNotNull { rows.optJSONObject(it) }
+                        .firstOrNull { it.optString("title").trim().equals("Boys Favorite", ignoreCase = true) }
+                        ?.optString("id").orEmpty()
+                }
+        }
+    }
+
     val recognizer = remember(context) {
-        // Use Android's configured speech service; it can use on-device recognition or the
-        // installed network-backed provider when offline recognition is unavailable.
         if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
     }
-    DisposableEffect(recognizer) {
+    DisposableEffect(recognizer, userId) {
         recognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { listening = true }
             override fun onBeginningOfSpeech() {}
@@ -1391,13 +1417,17 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
             override fun onEndOfSpeech() { listening = false }
             override fun onError(errorCode: Int) {
                 listening = false
+                if (!userCancelledThisSession) AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = false)
                 if (errorCode != SpeechRecognizer.ERROR_NO_MATCH && errorCode != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                     Toast.makeText(context, "On-device speech recognition error ($errorCode).", Toast.LENGTH_SHORT).show()
             }
             override fun onResults(results: Bundle?) {
                 listening = false
-                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    ?.takeIf { it.isNotBlank() }?.let(onValueChange)
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) {
+                    AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = true)
+                    onValueChange(spoken)
+                }
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -1413,6 +1443,7 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
             Toast.makeText(context, "Speech recognition service available nahi. Google app / speech services update karein.", Toast.LENGTH_LONG).show()
             return
         }
+        userCancelledThisSession = false
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
@@ -1427,22 +1458,65 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
         if (granted) startListening()
         else Toast.makeText(context, "Voice input ke liye microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-        Box {
-            TextButton(onClick = { languageMenu = true }) { Text(when(language) { "ur-PK" -> "Urdu"; "hi-IN" -> "Hindi"; else -> "English" }) }
-            DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (tag,label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { language = tag; languageMenu = false })
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(18.dp))) {
+            when {
+                selectedWallpaper == AdaptiveVoiceWallpaper.PRIMARY_ID ->
+                    AsyncImage(model = R.drawable.profile_avatar, contentDescription = "Voice profile avatar",
+                        modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                boysFavoriteRemoteId.isNotBlank() ->
+                    AsyncImage(model = "$baseUrl/v1/wallpapers/$boysFavoriteRemoteId", contentDescription = "Boys Favorite voice wallpaper",
+                        modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else -> VipWallpaperBackground(Modifier.fillMaxSize(), "boys_favorite", vault)
+            }
+            Surface(
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                color = Color(0xCC06121B), shape = RoundedCornerShape(20.dp)
+            ) {
+                Text(
+                    if (selectedWallpaper == AdaptiveVoiceWallpaper.PRIMARY_ID) "Voice profile" else "Boys Favorite",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (selectedWallpaper == AdaptiveVoiceWallpaper.PRIMARY_ID) {
+                IconButton(onClick = {
+                    AdaptiveVoiceWallpaper.hidePrimary(vault, userId)
+                    selectedWallpaper = AdaptiveVoiceWallpaper.BOYS_FAVORITE_ID
+                }, modifier = Modifier.align(Alignment.TopEnd)) {
+                    Icon(Icons.Default.Close, contentDescription = "Hide voice profile image", tint = Color.White)
+                }
+            } else if (usage.primaryWallpaperDeleted) {
+                TextButton(onClick = {
+                    vault.put("voice_primary_hidden_$userId", "false")
+                    selectedWallpaper = AdaptiveVoiceWallpaper.PRIMARY_ID
+                }, modifier = Modifier.align(Alignment.TopEnd)) {
+                    Text("Restore", color = Color.White, fontSize = 10.sp)
                 }
             }
         }
-        IconButton(onClick = {
-            if (listening) { recognizer?.stopListening(); listening = false }
-            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
-            else permission.launch(Manifest.permission.RECORD_AUDIO)
-        }) {
-            Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Stop voice input" else "Start voice input",
-                tint = if (listening) MaterialTheme.colorScheme.error else Accent)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+            Box {
+                TextButton(onClick = { languageMenu = true }) { Text(when(language) { "ur-PK" -> "Urdu"; "hi-IN" -> "Hindi"; else -> "English" }) }
+                DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                    listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (tag,label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = { language = tag; languageMenu = false })
+                    }
+                }
+            }
+            IconButton(onClick = {
+                if (listening) {
+                    userCancelledThisSession = true
+                    AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = false)
+                    recognizer?.stopListening()
+                    listening = false
+                } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+                else permission.launch(Manifest.permission.RECORD_AUDIO)
+            }) {
+                Icon(if (listening) Icons.Default.Stop else Icons.Default.Mic, contentDescription = if (listening) "Stop voice input" else "Start voice input",
+                    tint = if (listening) MaterialTheme.colorScheme.error else Accent)
+            }
         }
     }
 }
