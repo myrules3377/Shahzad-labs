@@ -1,8 +1,8 @@
 # Phase 3 readiness — App Builder Intent + Web Research Engine
 
-**Branch:** `feature/adaptive-quota-foundation`  
-**Status:** design and integration preparation only; Phase 3 runtime implementation has not started.  
-**Production state:** no Worker deployment, no production D1 migration, no `main` merge.
+**Branch:** `feature/phase2-preview-gates`  
+**Status:** Phase 3 runtime implementation has started on the isolated feature branch.  
+**Production state:** no production Worker deployment, no production D1 migration, no `main` merge.
 
 ## 1. App Builder Intent and capability gate
 
@@ -70,3 +70,28 @@
 - Web research returns source-linked answers and clearly reports when evidence is weak or conflicting.
 - Malicious page instructions, redirect-to-private-host attempts, oversized responses and unsupported content types are rejected.
 - Existing login, chat, AI tools, Drive, Secret Rooms, Admin and Android builds pass regression tests.
+
+
+## 6. Phase 3 runtime implementation checkpoint — 8 December 2026
+
+### Implemented on the feature branch
+
+- Added `AppBuilderIntent` classification for creation requests such as “make me a calculator app”, “I want a school timetable app”, and “create a student portal”, without requiring GitHub vocabulary.
+- Added negative intent checks so informational questions such as “what is a calculator?” and “explain how a mobile app works” stay in normal Q&A.
+- Integrated App Builder intent into the chat send path. Manual tool selection remains higher priority; build intent routes through the capability gate and skips unrelated specialist-tool authorization.
+- Added authenticated `GET /v1/app-builder/status`. Status is `INACTIVE` when Admin has disabled the feature, `NOT_READY` when enabled but no verified build workflow is configured, and `ACTIVE` only when the workflow-verification setting is present. An API outage is shown to the user as `ERROR`.
+- Added the App Builder intent-gate toggle to the Admin User Features list. It defaults OFF. Enabling the intent gate does not falsely claim that a build workflow is available.
+- Added a bounded public research adapter at `POST /v1/research`. It calls only the fixed DuckDuckGo HTML search endpoint, enforces a 6-second timeout and 1 MB response cap, accepts HTML only, rejects redirects, limits output to five source links/snippets, and blocks obvious credentials/identifiers before public search.
+- Search-result destinations are returned as citations/links only; the Worker does not fetch arbitrary result-page URLs. This avoids turning the research endpoint into an arbitrary URL fetch proxy. Android's existing public-page reader remains separately bounded and applies public-address checks and robots handling.
+- Added Phase 3 runtime tests for privacy blocking, result parsing, HTTPS-only source links, response size/content-type limits, and the App Builder capability-gate contract. Added Android unit tests for build-intent versus informational-question routing.
+
+### Deliberate limitations / next runtime work
+
+- The App Builder execution connector is not yet wired into the Android runtime. Therefore the verified workflow flag is not set by this implementation; when enabled by Admin, the current status remains `NOT_READY`. No GitHub writes, APK build, or deployment is started from inferred intent.
+- The current Worker research adapter returns search-engine snippets and direct source links; it does not claim full-page extraction or publication-date verification. A future page-fetch stage must retain strict public-address, redirect-hop, byte, content-type, robots and time-budget controls.
+- The Android on-device reader and Worker search endpoint are separate paths; the app uses the Worker first when connected and falls back to its existing bounded public search reader if needed.
+- The Admin capability gate, search adapter, Android routing and existing app flows must pass fresh CI and Android unit/build checks before this checkpoint is treated as validated.
+
+### Current status
+
+Phase 3 runtime work is **IN PROGRESS**. The first runtime slice is intent detection + capability gate + bounded public search. No production resources or `main` branch have been changed.
