@@ -1519,6 +1519,28 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             ) {
 
 
+        if (activeBottomTab == "Pending" && selectedChat == null && serverConnected) {
+            val pendingItems = chats.flatMap { chat -> loadHubPending(vault, userId, chat.id).map { row -> chat to row } }
+            Text("Pending delivery • ${pendingItems.size}", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Bold)
+            if (pendingItems.isEmpty()) HubInfoCard("No pending messages", "Abhi koi message server confirmation ka wait nahi kar raha.")
+            pendingItems.forEach { (chat, row) ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        selectedChat = chat
+                        activeBottomTab = "Chat"
+                        activeFilter = "All"
+                        runAction { loadMessages(chat) }
+                    },
+                    color = AdvanceChatTheme.Card, shape = RoundedCornerShape(12.dp), border = AdvanceChatTheme.GoldBorder
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(chat.name.ifBlank { "Conversation" }, color = AdvanceChatTheme.GoldHighlight, fontWeight = FontWeight.SemiBold)
+                        Text(row.text.take(120), color = AdvanceChatTheme.White, fontSize = 12.sp, maxLines = 2)
+                        Text("Pending • tap to open", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
         when {
             baseUrl.isBlank() -> HubInfoCard("Server URL missing", "Login screen par apne shared HTTPS server ka URL save karein. Admin backend deploy aur configure kare.")
             token.isBlank() -> HubInfoCard("Online account sign-in required", "Apne 7-digit ID aur password se shared server par register/login karein. Device-local account se multi-user Hub activate nahi hota.")
@@ -2457,6 +2479,32 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         }
         }
 
+        if (selectedChat == null && !showIntro) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Chat", "Groups", "Channels", "Leadership", "Pending").forEach { tab ->
+                    val selected = activeBottomTab == tab
+                    TextButton(onClick = {
+                        activeBottomTab = tab
+                        activeFilter = when (tab) {
+                            "Groups" -> "Groups"
+                            "Channels", "Leadership" -> "Channels"
+                            "Pending" -> "Pending"
+                            else -> "All"
+                        }
+                    }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(tab, color = if (selected) AdvanceChatTheme.Gold else AdvanceChatTheme.SecondaryText,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp)
+                            if (selected) Spacer(Modifier.width(22.dp).height(2.dp).background(AdvanceChatTheme.Gold))
+                        }
+                    }
+                }
+            }
+        }
         if (showRenameContactDialog) {
             val renameVipId = selectedChat?.members?.firstOrNull { it != userId }.orEmpty()
             AlertDialog(
