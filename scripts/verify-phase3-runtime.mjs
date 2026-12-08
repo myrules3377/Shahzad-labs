@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { searchPublicWeb, sanitizeResearchQuery } from "../public-research.js";
+
+const privateCases = [
+  "My email is student@example.com, find this online",
+  "My API key: sk-123456789012345678901234",
+  "My CNIC is 12345-1234567-1"
+];
+for (const query of privateCases) assert.equal(sanitizeResearchQuery(query).blocked, true);
+
+const sample = `
+<div class="result">
+  <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Farticle">Example Research Page</a>
+  <a class="result__snippet">A useful public summary with facts and context.</a>
+</div>
+<div class="result">
+  <a class="result__a" href="https://docs.example.net/guide">Documentation Guide</a>
+  <a class="result__snippet">A second useful public summary.</a>
+</div>
+<div class="result">
+  <a class="result__a" href="http://insecure.example.net/page">Insecure result must be rejected</a>
+  <a class="result__snippet">This source uses plain HTTP.</a>
+</div>
+<div class="result">
+  <a class="result__a" href="https://127.0.0.1/private">Private IP must be rejected</a>
+  <a class="result__snippet">This source is not public.</a>
+</div>`;
+
+let calledUrl = "";
+const result = await searchPublicWeb("public research topic", {
+  fetchImpl: async (url, init) => {
+    calledUrl = url;
+    assert.equal(new URL(url).hostname, "html.duckduckgo.com");
+    assert.equal(init.redirect, "error");
+    return new Response(sample, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+});
+assert.equal(new URL(calledUrl).searchParams.get("q"), "public research topic");
+assert.equal(result.results.length, 2);
+assert.equal(result.results[0].url, "https://example.org/article");
+assert.equal(result.results[0].title, "Example Research Page");
+assert.match(result.results[0].snippet, /useful public summary/);
+
+const blocked = await searchPublicWeb("my password is secret123", {
+  fetchImpl: async () => { throw new Error("must not make network request"); }
+});
+assert.equal(blocked.blockedForPrivacy, true);
+assert.equal(blocked.results.length, 0);
+
+await assert.rejects(
+  searchPublicWeb("test", { fetchImpl: async () => new Response("too long", {
+    status: 200, headers: { "content-type": "text/html", "content-length": "8" }
+  }), maxBytes: 4 }),
+  /RESEARCH_RESPONSE_TOO_LARGE/
+);
+
+await assert.rejects(
+  searchPublicWeb("test", { fetchImpl: async () => new Response("{}", {
+    status: 200, headers: { "content-type": "application/json" }
+  }) }),
+  /RESEARCH_CONTENT_TYPE_UNSUPPORTED/
+);
+
+const workerSource = await (await import("node:fs/promises")).readFile(new URL("../worker.js", import.meta.url), "utf8");
+assert.match(workerSource, /path===\"\/v1\/research\" && method===\"POST\"/);
+assert.match(workerSource, /path===\"\/v1\/app-builder\/status\" && method===\"GET\"/);
+assert.match(workerSource, /app_builder_workflow_verified/);
+assert.match(workerSource, /name!==\"app_builder\"/);
+
+console.log(JSON.stringify({
+  pass: true,
+  privacyBlocked: privateCases.length + 1,
+  validSources: result.results.length,
+  blockedUnsafeSources: 2,
+  boundedResponseAndContentType: "PASS",
+  appBuilderCapabilityGate: "PASS"
+}));
