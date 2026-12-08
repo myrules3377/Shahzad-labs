@@ -140,7 +140,7 @@ private fun ShahzadApp(
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "PolicyChecking") }
+    var page by remember { mutableStateOf(if (session?.role == AppRole.USER || !notificationChatId.isNullOrBlank()) "PolicyChecking" else "Home") }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
@@ -171,8 +171,28 @@ private fun ShahzadApp(
         }
     }
 
-    LaunchedEffect(notificationChatId, session?.userId) {
-        if (!notificationChatId.isNullOrBlank() && session != null) openHub()
+    LaunchedEffect(session?.userId, session?.accessToken) {
+        val active = session ?: return@LaunchedEffect
+        if (active.role == AppRole.USER) {
+            val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
+            val backendUrl = vault.get("hub_backend_url").orEmpty()
+                .ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+            page = "PolicyChecking"
+            runCatching { HubApi.policyStatus(backendUrl, token) }
+                .onSuccess { status ->
+                    page = when {
+                        status.optBoolean("requiresAcceptance", true) -> "HubPolicy"
+                        !notificationChatId.isNullOrBlank() -> "Hub"
+                        else -> "Home"
+                    }
+                }
+                .onFailure {
+                    // Fail closed for new and returning users if current policy status cannot be verified.
+                    page = "HubPolicy"
+                }
+        } else if (!notificationChatId.isNullOrBlank()) {
+            openHub()
+        }
     }
     LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked, page) {
         if (decoyUnlocked) return@LaunchedEffect
@@ -257,7 +277,7 @@ private fun ShahzadApp(
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        if (page != "Hub") PremiumBottomNavigation(selectedPage = page, isAdmin = isAdmin, onSelect = { selected ->
+                        if (page !in setOf("Hub", "HubPolicy", "PolicyChecking")) PremiumBottomNavigation(selectedPage = page, isAdmin = isAdmin, onSelect = { selected ->
                             if (!isAdmin && selected in setOf("Explore", "More", "Tools")) {
                                 scope.launch { snackbarHostState.showSnackbar("This feature is available to the administrator only.") }
                             } else {
@@ -270,7 +290,7 @@ private fun ShahzadApp(
                     Box(Modifier.fillMaxSize().padding(padding)) {
                         VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId, vault)
                         Column(Modifier.fillMaxSize()) {
-                            if (page != "Hub") TopBar(
+                            if (page !in setOf("Hub", "HubPolicy", "PolicyChecking")) TopBar(
                                 vault = vault,
                                 dark = dark,
                                 toggleTheme = { dark = !dark },
@@ -320,8 +340,8 @@ private fun ShahzadApp(
                                 "HubPolicy" -> PolicyConsentScreen(
                                     baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
                                     token = current.accessToken ?: vault.get("session_access_token").orEmpty(),
-                                    onBack = { page = "Home" },
-                                    onAgree = { page = "Hub" }
+                                    onBack = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
+                                    onAgree = { page = if (notificationChatId.isNullOrBlank()) "Home" else "Hub" }
                                 )
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
