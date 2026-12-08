@@ -458,6 +458,10 @@ object HubApi {
     suspend fun deleteAdminAiProvider(baseUrl: String, token: String, providerId: String): JSONObject =
         request(baseUrl, token, "DELETE", "/v1/admin/ai/provider-registry/" + java.net.URLEncoder.encode(providerId, "UTF-8"))
 
+    suspend fun testAdminAiProvider(baseUrl: String, token: String, providerId: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/ai/provider-registry/" +
+            java.net.URLEncoder.encode(providerId, "UTF-8") + "/test", JSONObject())
+
     suspend fun adminAiQuotaPolicy(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/ai/quota-policy")
 
