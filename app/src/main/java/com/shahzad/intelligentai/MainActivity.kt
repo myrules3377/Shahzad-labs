@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val vault = SecureVault(this)
         // Start secure by default; the shared Admin setting may relax it after authenticated config loads.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         notificationChatId = intent.getStringExtra(EXTRA_CHAT_ID)
         notificationSenderVipId = intent.getStringExtra(EXTRA_SENDER_VIP_ID)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -140,7 +140,7 @@ private fun ShahzadApp(
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf(if (session?.role == AppRole.USER || !notificationChatId.isNullOrBlank()) "PolicyChecking" else "Home") }
+    var page by remember { mutableStateOf(if (!notificationChatId.isNullOrBlank()) "Hub" else "Home") }
     var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
@@ -155,45 +155,29 @@ private fun ShahzadApp(
     val activity = LocalContext.current as? Activity
 
     fun openHub() {
-        val active = session ?: return
-        val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
-        val backendUrl = vault.backendBaseUrl()
-        policyReturnPage = "Hub"
-        page = "PolicyChecking"
-        scope.launch {
-            runCatching { HubApi.policyStatus(backendUrl, token) }
-                .onSuccess { status ->
-                    page = if (status.optBoolean("requiresAcceptance", true)) "HubPolicy" else "Hub"
-                }
-                .onFailure {
-                    // Fail closed: if current policy status cannot be verified, do not open the Hub.
-                    page = "HubPolicy"
-                }
-        }
+        if (session == null) return
+        // Signup collects and records the current published policy once.
+        // Returning users must not be shown a second, separate policy gate.
+        page = "Hub"
     }
 
     LaunchedEffect(session?.userId, session?.accessToken) {
         val active = session ?: return@LaunchedEffect
-        if (active.role == AppRole.USER) {
-            policyReturnPage = if (notificationChatId.isNullOrBlank()) "Home" else "Hub"
-            val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
-            val backendUrl = vault.backendBaseUrl()
-            page = "PolicyChecking"
-            runCatching { HubApi.policyStatus(backendUrl, token) }
-                .onSuccess { status ->
-                    page = when {
-                        status.optBoolean("requiresAcceptance", true) -> "HubPolicy"
-                        !notificationChatId.isNullOrBlank() -> "Hub"
-                        else -> "Home"
+        val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
+        if (active.role == AppRole.USER && token.isNotBlank()) {
+            // Validate restored JWT without re-running policy consent. Only a confirmed 401
+            // clears the stale session; transient network failures keep local access intact.
+            runCatching { HubApi.policyStatus(vault.backendBaseUrl(), token) }
+                .onFailure { failure ->
+                    if ((failure as? HubApiException)?.statusCode == 401) {
+                        LocalAuthStore.logout(vault)
+                        session = null
+                        unlocked = true
+                        page = "Home"
                     }
                 }
-                .onFailure {
-                    // Fail closed for new and returning users if current policy status cannot be verified.
-                    page = "HubPolicy"
-                }
-        } else if (!notificationChatId.isNullOrBlank()) {
-            openHub()
         }
+        if (!notificationChatId.isNullOrBlank()) page = "Hub"
     }
     LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked, page) {
         if (decoyUnlocked) return@LaunchedEffect
@@ -208,7 +192,7 @@ private fun ShahzadApp(
                 }
             runCatching { HubApi.publicUiConfig(backendUrl, token) }
                 .onSuccess { uiConfig ->
-                    val globalScreenshotEnabled = uiConfig.optBoolean("screenshotProtectionEnabled", true)
+                    val globalScreenshotEnabled = uiConfig.optBoolean("screenshotProtectionEnabled", false)
                     vault.put("global_screen_capture_lock", globalScreenshotEnabled.toString())
                     val effectiveScreenshotProtection = globalScreenshotEnabled || vault.get("screen_capture_lock") == "true"
                     activity?.window?.let { window ->
