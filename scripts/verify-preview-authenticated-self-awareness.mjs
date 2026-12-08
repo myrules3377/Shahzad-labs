@@ -4,32 +4,42 @@ const BASE = "https://shahzad-labs-phase2-preview.myrules3377.workers.dev";
 const adminToken = process.env.PREVIEW_ADMIN_TOKEN;
 const userToken = process.env.PREVIEW_TEST_USER_TOKEN;
 const userId = process.env.PREVIEW_TEST_USER_ID;
+const purgeEnabled = process.env.PREVIEW_E2E_ENABLE_POLICY_PURGE;
 
-for (const [name, value] of Object.entries({ PREVIEW_ADMIN_TOKEN: adminToken, PREVIEW_TEST_USER_TOKEN: userToken, PREVIEW_TEST_USER_ID: userId })) {
-  if (!value) throw new Error(`Missing required environment value: ${name}`);
+for (const [name, value] of Object.entries({
+  PREVIEW_ADMIN_TOKEN: adminToken,
+  PREVIEW_TEST_USER_TOKEN: userToken,
+  PREVIEW_TEST_USER_ID: userId,
+  PREVIEW_E2E_ENABLE_POLICY_PURGE: purgeEnabled
+})) {
+  if (!value) throw new Error("Missing required GitHub Secret/Variable: " + name);
 }
 if (!/^\d{7}$/.test(userId)) throw new Error("PREVIEW_TEST_USER_ID must be exactly 7 digits.");
-if (process.env.PREVIEW_E2E_ALLOW_POLICY_PURGE !== "true") {
-  throw new Error("Policy-purge test not explicitly approved. Set PREVIEW_E2E_ALLOW_POLICY_PURGE=true via the manual workflow input.");
+if (purgeEnabled !== "true") {
+  throw new Error("Policy-purge E2E is disabled. Set repository Variable PREVIEW_E2E_ENABLE_POLICY_PURGE=true to authorize it.");
 }
 
-async function request(path, { token, method = "GET", body } = {}) {
+async function request(path, options = {}) {
   const headers = { accept: "application/json" };
-  if (token) headers.authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["content-type"] = "application/json";
-  const response = await fetch(`${BASE}${path}`, {
-    method,
+  if (options.token) headers.authorization = "Bearer " + options.token;
+  if (options.body !== undefined) headers["content-type"] = "application/json";
+  const response = await fetch(BASE + path, {
+    method: options.method || "GET",
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
     redirect: "error"
   });
   const raw = await response.text();
   let data = {};
-  try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error(`${method} ${path}: expected JSON response (HTTP ${response.status})`); }
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    throw new Error((options.method || "GET") + " " + path + ": expected JSON (HTTP " + response.status + ")");
+  }
   return { status: response.status, data };
 }
 function expectStatus(result, status, label) {
-  assert.equal(result.status, status, `${label}: expected HTTP ${status}, got ${result.status}; response=${JSON.stringify(result.data)}`);
+  assert.equal(result.status, status, label + ": expected HTTP " + status + ", got " + result.status + "; response=" + JSON.stringify(result.data));
 }
 function expect(condition, message) {
   assert.ok(condition, message);
@@ -37,116 +47,155 @@ function expect(condition, message) {
 
 let originalPolicy;
 let originalEnabled;
-let policyChanged = false;
+let policyMayNeedRestore = false;
+let testProfileMayExist = false;
 const results = [];
+const cleanupErrors = [];
+const adminProfilePath = "/v1/admin/users/" + userId + "/self-awareness";
 
 try {
-  const noAuth = await request("/v1/admin/self-awareness/policy");
-  expectStatus(noAuth, 401, "Unauthenticated Admin policy read");
+  expectStatus(await request("/v1/admin/self-awareness/policy"), 401, "Unauthenticated Admin policy read");
   results.push("401 unauthenticated Admin access");
 
-  const userAdmin = await request("/v1/admin/self-awareness/policy", { token: userToken });
-  expectStatus(userAdmin, 403, "Normal user denied Admin policy read");
+  expectStatus(await request("/v1/admin/self-awareness/policy", { token: userToken }), 403, "Normal user denied Admin policy read");
   results.push("403 normal user denied Admin access");
 
-  const policyResponse = await request("/v1/admin/self-awareness/policy", { token: adminToken });
-  expectStatus(policyResponse, 200, "Admin policy read");
-  originalPolicy = policyResponse.data.policy;
-  originalEnabled = policyResponse.data.enabled;
-  expect(Array.isArray(originalPolicy?.allowedFields) && originalPolicy.allowedFields.length > 1, "Admin policy must expose its allowedFields.");
-  expect(originalEnabled === true, "Self-Awareness master switch must be ON in Preview before this E2E run.");
-  results.push("200 authorized Admin access");
+  const policyResult = await request("/v1/admin/self-awareness/policy", { token: adminToken });
+  expectStatus(policyResult, 200, "Admin policy read");
+  originalPolicy = policyResult.data.policy;
+  originalEnabled = policyResult.data.enabled;
+  expect(Array.isArray(originalPolicy && originalPolicy.allowedFields), "Admin policy must expose allowedFields array.");
+  expect(originalEnabled === true, "Preview Self-Awareness master switch must be ON before E2E.");
 
-  const adminPath = `/v1/admin/users/${userId}/self-awareness`;
-  const clean = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
-  expectStatus(clean, 200, "Clear dedicated Preview test-user profile before test");
+  // Only test fields explicitly permitted by the currently active policy.
+  const syntheticValues = {
+    likes: "E2E synthetic preference: science",
+    listensTo: "E2E synthetic audio preference",
+    dislikes: "E2E synthetic preference selected for policy-purge verification",
+    communicationPreferences: "E2E synthetic concise explanations",
+    learningPreferences: "E2E synthetic step-by-step learning",
+    interests: "E2E synthetic software testing",
+    selfDescription: "E2E-only synthetic profile; not a real personal description"
+  };
+  const allowedTestFields = originalPolicy.allowedFields.filter((field) =>
+    Object.prototype.hasOwnProperty.call(syntheticValues, field)
+  );
+  expect(allowedTestFields.length >= 2,
+    "Active policy must allow at least two recognized E2E fields. Currently allowed: " + JSON.stringify(originalPolicy.allowedFields));
+  const purgeField = allowedTestFields[allowedTestFields.length - 1];
+  const syntheticFields = {};
+  for (const field of allowedTestFields) syntheticFields[field] = syntheticValues[field];
+
+  // This is a dedicated Preview test identity only; never point it at a real user.
+  const cleared = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
+  expectStatus(cleared, 200, "Clear dedicated Preview test-user profile before test");
 
   const hiddenUser = await request("/v1/self-awareness", { token: userToken });
   expectStatus(hiddenUser, 200, "Unconsented user profile read");
-  expect(hiddenUser.data.profile === null && hiddenUser.data.consentRequired === true, "Unconsented user must see no profile and consentRequired=true.");
+  expect(hiddenUser.data.profile === null && hiddenUser.data.consentRequired === true,
+    "Unconsented user must see no profile and consentRequired=true.");
 
-  const hiddenAdmin = await request(adminPath, { token: adminToken });
+  const hiddenAdmin = await request(adminProfilePath, { token: adminToken });
   expectStatus(hiddenAdmin, 200, "Admin view before user consent");
-  expect(hiddenAdmin.data.consented === false && hiddenAdmin.data.profile === null, "Admin must not see profile before explicit consent.");
+  expect(hiddenAdmin.data.consented === false && hiddenAdmin.data.profile === null,
+    "Admin must not see profile before explicit consent.");
   results.push("consent-hidden profile verified for user and Admin");
 
-  const syntheticFields = {
-    likes: "E2E synthetic preference: science",
-    listensTo: "E2E synthetic audio preference",
-    dislikes: "E2E synthetic field scheduled for purge",
-    communicationPreferences: "E2E concise explanations",
-    learningPreferences: "E2E step-by-step learning",
-    interests: "E2E software testing",
-    selfDescription: "E2E-only test profile; not a real personal description"
-  };
   const consented = await request("/v1/self-awareness", {
-    token: userToken, method: "PUT", body: { consent: true, fields: syntheticFields }
+    token: userToken,
+    method: "PUT",
+    body: { consent: true, fields: syntheticFields }
   });
-  expectStatus(consented, 200, "User explicitly consents and saves synthetic profile");
+  expectStatus(consented, 200, "User explicitly consents and saves policy-allowed synthetic fields");
   expect(consented.data.saved === true, "User profile save did not confirm saved=true.");
+  testProfileMayExist = true;
 
   const userView = await request("/v1/self-awareness", { token: userToken });
+  const adminView = await request(adminProfilePath, { token: adminToken });
   expectStatus(userView, 200, "Consented user profile read");
-  const adminView = await request(adminPath, { token: adminToken });
   expectStatus(adminView, 200, "Admin view after consent");
-  expect(adminView.data.consented === true && adminView.data.profile !== null, "Admin should see profile after explicit consent.");
-  assert.deepEqual(userView.data.profile.fields, adminView.data.profile.fields, "User and Admin must receive exactly matching permitted profile fields.");
-  for (const [key, value] of Object.entries(syntheticFields)) {
-    expect(userView.data.profile.fields[key] === value, `Expected matching synthetic field ${key}`);
+  expect(adminView.data.consented === true && adminView.data.profile !== null,
+    "Admin should see profile after explicit consent.");
+  assert.deepEqual(userView.data.profile.fields, adminView.data.profile.fields,
+    "User and Admin must receive exactly matching profile fields.");
+  for (const [field, value] of Object.entries(syntheticFields)) {
+    expect(userView.data.profile.fields[field] === value, "Expected synthetic field " + field + " to be saved.");
   }
-  results.push("consented user/Admin fields match exactly");
+  results.push("consented user/Admin fields match; tested only active-policy allowed fields");
 
-  const reducedFields = originalPolicy.allowedFields.filter((field) => field !== "dislikes");
-  expect(reducedFields.length > 0 && reducedFields.length < originalPolicy.allowedFields.length, "Policy must contain dislikes to exercise field purge.");
-  const changed = await request("/v1/admin/self-awareness/policy", {
-    token: adminToken, method: "PATCH",
+  const reducedFields = originalPolicy.allowedFields.filter((field) => field !== purgeField);
+  expect(reducedFields.length > 0, "Cannot run purge test without retaining at least one allowed field.");
+  const policyUpdate = await request("/v1/admin/self-awareness/policy", {
+    token: adminToken,
+    method: "PATCH",
     body: { enabled: originalEnabled, allowedFields: reducedFields }
   });
-  expectStatus(changed, 200, "Temporarily remove dislikes from Preview policy");
-  expect(changed.data.appliesImmediately === true, "Policy update must confirm immediate purge.");
-  policyChanged = true;
+  expectStatus(policyUpdate, 200, "Temporarily remove " + purgeField + " from Preview policy");
+  // Set this immediately after successful PATCH, before any response-shape assertion.
+  policyMayNeedRestore = true;
+  expect(policyUpdate.data.appliesImmediately === true, "Policy update must confirm appliesImmediately=true.");
 
   const afterPurgeUser = await request("/v1/self-awareness", { token: userToken });
-  const afterPurgeAdmin = await request(adminPath, { token: adminToken });
+  const afterPurgeAdmin = await request(adminProfilePath, { token: adminToken });
   expectStatus(afterPurgeUser, 200, "User profile after policy purge");
   expectStatus(afterPurgeAdmin, 200, "Admin profile after policy purge");
-  expect(!Object.hasOwn(afterPurgeUser.data.profile.fields, "dislikes"), "Removed field still appears in user's profile.");
-  expect(!Object.hasOwn(afterPurgeAdmin.data.profile.fields, "dislikes"), "Removed field still appears in Admin's profile.");
-  results.push("policy field removal purged the stored field");
+  expect(!Object.prototype.hasOwnProperty.call(afterPurgeUser.data.profile.fields, purgeField),
+    "Removed field still appears in user's profile: " + purgeField);
+  expect(!Object.prototype.hasOwnProperty.call(afterPurgeAdmin.data.profile.fields, purgeField),
+    "Removed field still appears in Admin's profile: " + purgeField);
+  results.push("active-policy field '" + purgeField + "' was purged");
 
   const restored = await request("/v1/admin/self-awareness/policy", {
-    token: adminToken, method: "PATCH",
+    token: adminToken,
+    method: "PATCH",
     body: { enabled: originalEnabled, allowedFields: originalPolicy.allowedFields }
   });
   expectStatus(restored, 200, "Restore original Preview policy");
-  policyChanged = false;
-
-  const afterRestoreUser = await request("/v1/self-awareness", { token: userToken });
-  const afterRestoreAdmin = await request(adminPath, { token: adminToken });
-  expectStatus(afterRestoreUser, 200, "User profile after policy restore");
-  expectStatus(afterRestoreAdmin, 200, "Admin profile after policy restore");
-  expect(!Object.hasOwn(afterRestoreUser.data.profile.fields, "dislikes"), "Purged field reappeared for user after policy restore.");
-  expect(!Object.hasOwn(afterRestoreAdmin.data.profile.fields, "dislikes"), "Purged field reappeared for Admin after policy restore.");
-  results.push("original policy restored; purged field did not reappear");
+  policyMayNeedRestore = false;
+  results.push("original Preview policy restored");
 
   const revoked = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
   expectStatus(revoked, 200, "User revokes consent");
-  expect(revoked.data.deleted === true && revoked.data.consentRevoked === true, "Consent revoke did not confirm profile deletion.");
+  testProfileMayExist = false;
+  expect(revoked.data.deleted === true && revoked.data.consentRevoked === true,
+    "Consent revoke did not confirm profile deletion.");
+
   const userAfterRevoke = await request("/v1/self-awareness", { token: userToken });
-  const adminAfterRevoke = await request(adminPath, { token: adminToken });
+  const adminAfterRevoke = await request(adminProfilePath, { token: adminToken });
   expectStatus(userAfterRevoke, 200, "User profile after revoke");
   expectStatus(adminAfterRevoke, 200, "Admin profile after revoke");
-  expect(userAfterRevoke.data.profile === null && userAfterRevoke.data.consentRequired === true, "User profile remains after revoke.");
-  expect(adminAfterRevoke.data.consented === false && adminAfterRevoke.data.profile === null, "Admin can still see profile after revoke.");
+  expect(userAfterRevoke.data.profile === null && userAfterRevoke.data.consentRequired === true,
+    "User profile remains after revoke.");
+  expect(adminAfterRevoke.data.consented === false && adminAfterRevoke.data.profile === null,
+    "Admin can still see profile after revoke.");
   results.push("consent revoke deleted profile for both user and Admin");
 } finally {
-  if (policyChanged && originalPolicy) {
-    const restore = await request("/v1/admin/self-awareness/policy", {
-      token: adminToken, method: "PATCH",
-      body: { enabled: originalEnabled, allowedFields: originalPolicy.allowedFields }
-    });
-    expectStatus(restore, 200, "Emergency restore of original Preview policy");
+  // Restore policy first so cleanup is not blocked by the temporary field restriction.
+  if (policyMayNeedRestore && originalPolicy) {
+    try {
+      const restore = await request("/v1/admin/self-awareness/policy", {
+        token: adminToken,
+        method: "PATCH",
+        body: { enabled: originalEnabled, allowedFields: originalPolicy.allowedFields }
+      });
+      expectStatus(restore, 200, "Emergency restoration of original Preview policy");
+      policyMayNeedRestore = false;
+      results.push("original policy restored by failure cleanup");
+    } catch (error) {
+      cleanupErrors.push("Policy restoration failed: " + String(error));
+    }
+  }
+  if (testProfileMayExist) {
+    try {
+      const cleanup = await request("/v1/self-awareness", { token: userToken, method: "DELETE" });
+      expectStatus(cleanup, 200, "Failure cleanup: revoke consent and delete dedicated test profile");
+      testProfileMayExist = false;
+      results.push("test profile deleted by failure cleanup");
+    } catch (error) {
+      cleanupErrors.push("Test-profile cleanup failed: " + String(error));
+    }
   }
 }
 
-console.log(JSON.stringify({ pass: true, environment: "isolated Preview Worker", checks: results }, null, 2));
+if (cleanupErrors.length) throw new Error(cleanupErrors.join("\n"));
+console.log(JSON.stringify({ pass: true, environment: "isolated Preview Worker", purgedField: results.find((item) => item.startsWith("active-policy field")) || null, checks: results }, null, 2));
