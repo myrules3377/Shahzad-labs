@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-const base = (process.env.PREVIEW_WORKER_URL || "https://shahzad-labs-phase2-preview.myrules3377.workers.dev").replace(/\\/$/, "");
+const base = (process.env.PREVIEW_WORKER_URL || "https://shahzad-labs-phase2-preview.myrules3377.workers.dev").replace(/\/$/, "");
 const health = await fetch(base + "/health", { redirect: "error" });
 assert.equal(health.status, 200, "isolated Preview Worker health route must be reachable");
 const healthBody = await health.json();
