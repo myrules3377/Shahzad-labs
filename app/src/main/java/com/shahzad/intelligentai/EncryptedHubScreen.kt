@@ -1956,24 +1956,17 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             val channelRole = selectedChannel!!.optString("displayRole", "Member")
                             if (channelRole == "Owner") {
                                 OutlinedButton(onClick = {
-                                    runAction {
-                                        val next = if (selectedChannel!!.optString("memberIdsVisibility", "HIDDEN") == "SHOW") "HIDDEN" else "SHOW"
-                                        HubApi.updateChannelMemberVisibility(baseUrl, token, selectedChannel!!.optString("channelId"), next)
-                                        selectedChannel = JSONObject(selectedChannel!!.toString()).put("memberIdsVisibility", next)
-                                        loadChannels()
-                                    }
+                                    val next = if (selectedChannel!!.optString("memberIdsVisibility", "HIDDEN") == "SHOW") "HIDDEN" else "SHOW"
+                                    queueGroupAction("CHANNEL_VISIBILITY", selectedChannel!!.optString("channelId"), JSONObject().put("visibility", next))
                                 }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Member IDs: ${selectedChannel!!.optString("memberIdsVisibility", "HIDDEN")} • Toggle visibility")
                                 }
                                 OutlinedTextField(leaderIdsInput, { leaderIdsInput = it }, modifier = Modifier.fillMaxWidth(),
                                     label = { Text("Leader IDs (exactly 2 or 4, comma separated)") })
                                 Button(enabled = !busy, onClick = {
-                                    runAction {
-                                        val ids = leaderIdsInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                                        HubApi.updateChannelLeaders(baseUrl, token, selectedChannel!!.optString("channelId"), ids)
-                                        leaderIdsInput = ""
-                                        loadChannelPosts(selectedChannel!!)
-                                    }
+                                    val ids = leaderIdsInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                    queueGroupAction("CHANNEL_LEADERS", selectedChannel!!.optString("channelId"), JSONObject().put("leaderIds", JSONArray(ids)))
+                                    leaderIdsInput = ""
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Save Leader roster") }
                                 OutlinedTextField(miniLeaderParentIdInput, { miniLeaderParentIdInput = it.filter(Char::isDigit).take(7) },
                                     modifier = Modifier.fillMaxWidth(), label = { Text("Leader ID for Mini Leader management") })
@@ -1982,13 +1975,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 OutlinedTextField(miniLeaderIdsInput, { miniLeaderIdsInput = it }, modifier = Modifier.fillMaxWidth(),
                                     label = { Text("Mini Leader IDs (maximum 2, comma separated; blank removes all)") })
                                 Button(enabled = !busy, onClick = {
-                                    runAction {
-                                        val ids = miniLeaderIdsInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                                        val parentId = if (channelRole == "Owner") miniLeaderParentIdInput else null
-                                        HubApi.updateChannelMiniLeaders(baseUrl, token, selectedChannel!!.optString("channelId"), parentId, ids)
-                                        miniLeaderIdsInput = ""
-                                        loadChannelPosts(selectedChannel!!)
-                                    }
+                                    val ids = miniLeaderIdsInput.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                    val parentId = if (channelRole == "Owner") miniLeaderParentIdInput else null
+                                    queueGroupAction("CHANNEL_MINI_LEADERS", selectedChannel!!.optString("channelId"),
+                                        JSONObject().put("parentId", parentId.orEmpty()).put("userIds", JSONArray(ids)))
+                                    miniLeaderIdsInput = ""
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Save Mini Leaders") }
                             }
                             if (channelRole == "Owner") {
