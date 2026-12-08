@@ -1683,7 +1683,9 @@ async function handle(req,env) {
     const digest=await crypto.subtle.digest("SHA-256",utf8(token)), tokenHash=b64u(digest);
     const invite=await db.prepare("SELECT invite_id AS inviteId,chat_id AS chatId FROM group_invite_links WHERE token_hash=? AND revoked_at IS NULL AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(tokenHash).first();
     if(!invite) fail("Group invite is invalid, expired, or revoked.",410);
-    await db.prepare("INSERT OR IGNORE INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(invite.chatId,user.sub).run();
+    if(await isMember(db,invite.chatId,user.sub)) return json({joined:true,alreadyMember:true,chatId:invite.chatId});
+    const joined=await db.prepare("INSERT OR IGNORE INTO chat_members(chat_id,user_id) SELECT chat_id,? FROM group_invite_links WHERE token_hash=? AND revoked_at IS NULL AND datetime(expires_at)>CURRENT_TIMESTAMP").bind(user.sub,tokenHash).run();
+    if(Number(joined.meta?.changes||0)!==1) fail("Group invite was revoked or expired before it could be accepted.",410);
     await audit(db,user.sub,"group_invite_accepted",invite.chatId,"Joined group using a valid invite token","group-governance");
     return json({joined:true,chatId:invite.chatId});
   }
