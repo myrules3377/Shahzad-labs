@@ -43,6 +43,7 @@ assert.doesNotMatch(mainActivity, /hasCurrentAdvanceChatConsent|ADVANCE_CHAT_POL
 
 assert.match(hubApi, /suspend fun policyStatus/, "HubApi must expose policy status.");
 assert.match(hubApi, /suspend fun acceptPublicPolicy/, "HubApi must expose policy acceptance.");
+assert.match(hubApi, /put\\("consent", true\\)/, "HubApi must send explicit consent after checkbox confirmation.");
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
@@ -56,6 +57,7 @@ assert.match(statusRoute, /user\.sub/, "Policy status must be scoped to the auth
 assert.match(statusRoute, /acceptedVersion!==version/, "A changed policy version must require renewed acceptance.");
 const acceptRoute = routeBlock('if(path==="/v1/policy/accept" && method==="POST")', 'if(path==="/v1/admin/policy"');
 assert.match(acceptRoute, /version!==currentVersion/, "Acceptance must reject stale policy versions.");
+assert.match(acceptRoute, /b\\.consent!==true/, "Worker must require explicit policy confirmation.");
 assert.match(acceptRoute, /pages\.length===0/, "Acceptance must be blocked until a policy is published.");
 
 console.log("Policy consent verification PASS: Admin-only editing, published policy rendering, explicit user consent, version re-acceptance, and legacy label exclusion.");
