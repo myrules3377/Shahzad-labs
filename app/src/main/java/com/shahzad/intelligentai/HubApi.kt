@@ -134,6 +134,30 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/posts",
             JSONObject().put("envelope", envelope))
 
+    suspend fun updateChannelMemberVisibility(baseUrl: String, token: String, channelId: String, visibility: String): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/member-visibility",
+            JSONObject().put("visibility", visibility))
+
+    suspend fun channelLeadership(baseUrl: String, token: String, channelId: String): JSONObject =
+        request(baseUrl, token, "GET", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/leadership")
+
+    suspend fun updateChannelLeaders(baseUrl: String, token: String, channelId: String, leaderIds: List<String>): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/leaders",
+            JSONObject().put("leaderIds", JSONArray(leaderIds)))
+
+    suspend fun updateChannelMiniLeaders(baseUrl: String, token: String, channelId: String, leaderId: String?, userIds: List<String>): JSONObject {
+        val body = JSONObject().put("userIds", JSONArray(userIds))
+        leaderId?.takeIf { it.isNotBlank() }?.let { body.put("leaderId", it) }
+        return request(baseUrl, token, "PATCH", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/mini-leaders", body)
+    }
+
+    suspend fun transferChannelOwnership(baseUrl: String, token: String, channelId: String, newOwnerId: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/transfer-ownership",
+            JSONObject().put("newOwnerId", newOwnerId))
+
+    suspend fun leaveChannel(baseUrl: String, token: String, channelId: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/leave", JSONObject())
+
     suspend fun updateChatSettings(
         baseUrl: String, token: String, chatId: String,
         pinned: Boolean? = null, mutedUntil: String? = null,
