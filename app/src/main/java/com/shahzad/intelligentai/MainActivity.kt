@@ -74,10 +74,6 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 
-private const val ADVANCE_CHAT_POLICY_CONSENT_VERSION = "4"
-private fun hasCurrentAdvanceChatConsent(vault: SecureVault, userId: String): Boolean =
-    vault.get("advance_chat_policy_version_$userId") == ADVANCE_CHAT_POLICY_CONSENT_VERSION
-
 private val Accent = Color(0xFFD9BD82) // champagne gold
 private val Teal = Color(0xFF43B889) // emerald green
 private val RoyalInk = Color(0xFF07151B)
@@ -144,8 +140,7 @@ private fun ShahzadApp(
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
     var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else if (session?.userId?.let { hasCurrentAdvanceChatConsent(vault, it) } == true) "Hub" else "HubPolicy") }
-    LaunchedEffect(notificationChatId, session?.userId) { if (!notificationChatId.isNullOrBlank()) page = if (session?.userId?.let { hasCurrentAdvanceChatConsent(vault, it) } == true) "Hub" else "HubPolicy" }
+    var page by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "PolicyChecking") }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpapersEnabled by remember { mutableStateOf(vault.get("vip_wallpapers_enabled") != "false") }
@@ -157,6 +152,28 @@ private fun ShahzadApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
+
+    fun openHub() {
+        val active = session ?: return
+        val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
+        val backendUrl = vault.get("hub_backend_url").orEmpty()
+            .ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" }
+        page = "PolicyChecking"
+        scope.launch {
+            runCatching { HubApi.policyStatus(backendUrl, token) }
+                .onSuccess { status ->
+                    page = if (status.optBoolean("requiresAcceptance", true)) "HubPolicy" else "Hub"
+                }
+                .onFailure {
+                    // Fail closed: if current policy status cannot be verified, do not open the Hub.
+                    page = "HubPolicy"
+                }
+        }
+    }
+
+    LaunchedEffect(notificationChatId, session?.userId) {
+        if (!notificationChatId.isNullOrBlank() && session != null) openHub()
+    }
     LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked, page) {
         if (decoyUnlocked) return@LaunchedEffect
         val active = session
@@ -216,8 +233,7 @@ private fun ShahzadApp(
                 session = authenticated
                 showWalkthrough = !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
                 unlocked = true
-                page = if (notificationChatId.isNullOrBlank()) "Home"
-                    else if (hasCurrentAdvanceChatConsent(vault, authenticated.userId)) "Hub" else "HubPolicy"
+                page = if (notificationChatId.isNullOrBlank()) "Home" else "PolicyChecking"
             }
             showWalkthrough -> VipWalkthroughScreen {
                 session?.let { LocalAuthStore.completeWalkthrough(vault, it.userId) }
@@ -272,7 +288,7 @@ private fun ShahzadApp(
                                 userId = current.userId,
                                 userPhotoUri = current.photoUri,
                                 isAdmin = isAdmin,
-                                onHub = { page = if (hasCurrentAdvanceChatConsent(vault, current.userId)) "Hub" else "HubPolicy" },
+                                onHub = { openHub() },
                                 wallpapers = { page = "Wallpapers" },
                                 onLogout = { LocalAuthStore.logout(vault); session = null; unlocked = true; page = "Home" },
                                 onLanguageChanged = {
@@ -298,9 +314,14 @@ private fun ShahzadApp(
                                     manualSectionId = null
                                     manualToolId = null
                                 }
-                                "HubPolicy" -> AdvanceChatPolicyScreen(
+                                "PolicyChecking" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                                "HubPolicy" -> PolicyConsentScreen(
+                                    baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                                    token = current.accessToken ?: vault.get("session_access_token").orEmpty(),
                                     onBack = { page = "Home" },
-                                    onAgree = { vault.put("advance_chat_policy_version_${current.userId}", ADVANCE_CHAT_POLICY_CONSENT_VERSION); page = "Hub" }
+                                    onAgree = { page = "Hub" }
                                 )
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId,
@@ -323,7 +344,7 @@ private fun ShahzadApp(
                                         if (isAdmin) page = "More"
                                         else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
                                     },
-                                    onExplore = { page = if (hasCurrentAdvanceChatConsent(vault, current.userId)) "Hub" else "HubPolicy" },
+                                    onExplore = { openHub() },
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
                                     onSettings = {
