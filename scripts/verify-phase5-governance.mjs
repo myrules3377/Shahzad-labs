@@ -18,6 +18,13 @@ assert.match(worker, /Only a Group Admin can remove group members/);
 assert.match(worker, /Only a Group Admin can manage Group Admins/);
 assert.match(worker, /Only a Group Admin can edit group details/);
 assert.match(worker, /Only a Group Admin can manage the invite link/);
+assert.match(worker, /Only the channel Owner can appoint or replace Leaders/);
+assert.match(worker, /!\[2,4\]\.includes\(ids\.length\)/);
+assert.match(worker, /Only a Leader can manage their own Mini Leaders/);
+assert.match(worker, /A Leader may have at most two distinct Mini Leaders/);
+assert.match(worker, /Only the current Owner can transfer channel ownership/);
+assert.match(worker, /former Owner demoted to ordinary member/);
+
 assert.match(worker, /group-invites\/accept/);
 assert.match(worker, /crypto\.subtle\.digest\("SHA-256",utf8\(token\)\)/);
 assert.match(worker, /datetime\('now','\+90 days'\)/);
