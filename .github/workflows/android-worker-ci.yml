@@ -108,8 +108,8 @@ jobs:
 
   verify-android-emulator-smoke:
     name: Install and launch APK on API ${{ matrix.api-level }} emulator
-    # Hold emulator execution until static checks are complete; enable after review.
-    if: github.event_name == 'workflow_dispatch'
+    # Run emulator smoke on explicit dispatch or pushes to this reviewed fix branch; PR events remain gated.
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/fix/admin-policy-wallpaper-capture') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
