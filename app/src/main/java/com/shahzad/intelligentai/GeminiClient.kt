@@ -160,8 +160,13 @@ Verified answer: $answer
         val input = QuestionText.extract(prompt).lowercase().trim()
             .replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ")
         val roman = responseLanguage.equals("Roman Urdu", true)
-        val identity = Regex(".*\\b(who are you|what are you|your name|who is your owner|who is your ower|who is your creator|who is your maker|who is maker|who owns you|who made you|who created you|tum kaun ho|aap kaun hain|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai|maker kaun hai)\\b.*")
-        if (identity.matches(input)) return "Owner Shahzad hain."
+        val identity = Regex(".*\\b(who are you|what are you|your name|tum kaun ho|aap kaun hain)\\b.*")
+        if (identity.matches(input)) {
+            return if (roman) "Main Shahzad premium hoon. Is app ke owner aur creator Shahzad hain."
+            else "I am Shahzad premium, the AI assistant. The app's owner and creator is Shahzad."
+        }
+        val ownership = Regex(".*\\b(who is your owner|who is your ower|who is your creator|who is your maker|who is maker|who owns you|who made you|who created you|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai|maker kaun hai)\\b.*")
+        if (ownership.matches(input)) return "Owner Shahzad hain."
         if (input in setOf("hi", "hello", "hey", "salam", "assalamualaikum", "good morning", "good afternoon", "good evening")) {
             return if (roman) "Assalam-o-alaikum! Main Shahzad premium hoon. Aap kis cheez mein madad chahte hain?"
             else "Hello! I am Shahzad premium. How can I help you?"
