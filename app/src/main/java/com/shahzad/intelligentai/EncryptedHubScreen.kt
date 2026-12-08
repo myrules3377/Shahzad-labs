@@ -200,6 +200,30 @@ private fun saveHubPending(vault: SecureVault, userId: String, chatId: String, r
     vault.put(hubPendingKey(userId, chatId), json.toString())
 }
 
+private data class HubPendingAction(
+    val id: String, val chatId: String, val kind: String, val payload: String,
+    val createdAt: String, val error: String = ""
+)
+private fun hubPendingActionsKey(userId: String) = "hub_pending_actions_$userId"
+private fun loadHubPendingActions(vault: SecureVault, userId: String): List<HubPendingAction> {
+    val rows = runCatching { JSONArray(vault.get(hubPendingActionsKey(userId)) ?: "[]") }.getOrElse { JSONArray() }
+    return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row ->
+        HubPendingAction(row.optString("id"), row.optString("chatId"), row.optString("kind"), row.optString("payload"), row.optString("createdAt"), row.optString("error"))
+    } }.filter { it.id.isNotBlank() && it.chatId.isNotBlank() && it.kind.isNotBlank() }
+}
+private fun saveHubPendingActions(vault: SecureVault, userId: String, rows: List<HubPendingAction>) {
+    val json = JSONArray()
+    rows.forEach { json.put(JSONObject().put("id", it.id).put("chatId", it.chatId).put("kind", it.kind).put("payload", it.payload).put("createdAt", it.createdAt).put("error", it.error)) }
+    vault.put(hubPendingActionsKey(userId), json.toString())
+}
+private fun removeHubPendingAction(vault: SecureVault, userId: String, actionId: String) {
+    saveHubPendingActions(vault, userId, loadHubPendingActions(vault, userId).filterNot { it.id == actionId })
+}
+private fun updateHubPendingActionError(vault: SecureVault, userId: String, actionId: String, message: String) {
+    saveHubPendingActions(vault, userId, loadHubPendingActions(vault, userId).map {
+        if (it.id == actionId) it.copy(error = message.take(180)) else it
+    })
+}
 
 private fun savedHubContacts(vault: SecureVault, userId: String): List<HubContact> {
     val json = runCatching { JSONArray(vault.get("hub_contacts_$userId") ?: "[]") }.getOrElse { JSONArray() }
