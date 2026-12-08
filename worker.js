@@ -1388,9 +1388,27 @@ async function handle(req,env) {
   let channelMembersMatch=path.match(/^\/v1\/channels\/([^/]+)\/members$/);
   if(channelMembersMatch && method==="GET") {
     const channelId=decodeURIComponent(channelMembersMatch[1]);
+    const channel=await db.prepare("SELECT owner_id AS ownerId FROM channels WHERE channel_id=?").bind(channelId).first();
+    if(!channel) fail("Channel not found.",404);
     if(!(await db.prepare("SELECT 1 AS yes FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub).first())) fail("Channel membership required.",403);
+    const setting=await db.prepare("SELECT member_ids_visibility AS visibility FROM channel_settings WHERE channel_id=?").bind(channelId).first();
+    const canSeeIds=channel.ownerId!==user.sub && setting?.visibility==="SHOW";
+    const count=await db.prepare("SELECT COUNT(*) AS total FROM channel_members WHERE channel_id=?").bind(channelId).first();
+    if(!canSeeIds) return json({members:[],memberCount:Number(count?.total||0),memberIdsHidden:true,visibility:setting?.visibility||"HIDDEN"});
     const rows=await db.prepare("SELECT cm.user_id AS userId,u.public_key AS publicKey,cm.role FROM channel_members cm JOIN users u ON u.user_id=cm.user_id WHERE cm.channel_id=? ORDER BY cm.joined_at").bind(channelId).all();
-    return json({members:rows.results || []});
+    return json({members:rows.results || [],memberCount:Number(count?.total||0),memberIdsHidden:false,visibility:"SHOW"});
+  }
+  let channelVisibilityMatch=path.match(/^\/v1\/channels\/([^/]+)\/member-visibility$/);
+  if(channelVisibilityMatch && method==="PATCH") {
+    const channelId=decodeURIComponent(channelVisibilityMatch[1]);
+    const channel=await db.prepare("SELECT owner_id AS ownerId FROM channels WHERE channel_id=?").bind(channelId).first();
+    if(!channel) fail("Channel not found.",404);
+    if(channel.ownerId!==user.sub) fail("Only this channel's Owner can change member visibility.",403);
+    const b=await bodyJson(req), visibility=String(b.visibility||"").toUpperCase();
+    if(!["SHOW","HIDDEN"].includes(visibility)) fail("Visibility must be SHOW or HIDDEN.",400);
+    await db.prepare("INSERT INTO channel_settings(channel_id,member_ids_visibility,updated_by,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(channel_id) DO UPDATE SET member_ids_visibility=excluded.member_ids_visibility,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(channelId,visibility,user.sub).run();
+    await audit(db,user.sub,"channel_member_visibility_changed",channelId,"Changed channel member-ID visibility to "+visibility,"channel-privacy");
+    return json({saved:true,visibility,ownerMemberIdsRemainHidden:true});
   }
   let channelMatch=path.match(/^\/v1\/channels\/([^/]+)\/(subscribe|posts)$/);
   if(channelMatch) {
@@ -1595,6 +1613,10 @@ async function handle(req,env) {
     for(const id of [user.sub,...ids]) await db.prepare("INSERT INTO chat_members(chat_id,user_id) VALUES(?,?)").bind(chatId,id).run();
     await db.prepare("INSERT INTO chat_metadata(chat_id,chat_type,display_name,icon) VALUES(?,?,?,?)")
       .bind(chatId,chatType,displayName,icon).run();
+    if(chatType==="GROUP") {
+      await db.prepare("INSERT INTO group_admins(chat_id,user_id,appointed_by) VALUES(?,?,?)")
+        .bind(chatId,user.sub,user.sub).run();
+    }
     await emit(db,[user.sub,...ids],{type:"chat_created",chatId,createdBy:user.sub,chatType,name:displayName,icon});
     return json({chatId,memberIds:[user.sub,...ids],chatType,name:displayName,icon},201);
   }
