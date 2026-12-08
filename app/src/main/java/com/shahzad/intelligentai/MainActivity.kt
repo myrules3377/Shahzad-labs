@@ -191,7 +191,7 @@ private fun ShahzadApp(
         }
         if (!notificationChatId.isNullOrBlank()) page = "Hub"
     }
-    LaunchedEffect(session?.userId, session?.accessToken) {
+    LaunchedEffect(session?.userId, session?.accessToken, wallpapersEnabled) {
         if (decoyUnlocked) return@LaunchedEffect
         val active = session
         val token = active?.accessToken ?: vault.get("session_access_token")
@@ -223,18 +223,34 @@ private fun ShahzadApp(
                 vault.get("vip_wallpaper_selected")?.takeIf { it.isNotBlank() }?.let { vault.put(selectedKey, it) }
                 vault.put("vip_wallpaper_user_override", "migrated")
             }
-            val savedSelection = vault.get(selectedKey)
-            wallpaperId = savedSelection?.takeIf { it.isNotBlank() } ?: "ocean"
-            if (vault.get(overrideKey) != "true") {
-                runCatching { HubApi.wallpaperCatalog(backendUrl, token) }
-                    .onSuccess { catalog ->
-                        val defaultId = catalog.optString("defaultWallpaperId")
-                        if (defaultId.startsWith("shared_")) {
-                            wallpaperId = defaultId
-                            vault.put(selectedKey, defaultId)
-                            vault.put("vip_wallpaper_selected", defaultId)
+            if (vault.get(overrideKey) != "true" && wallpapersEnabled) {
+                // The app background is shared by every screen. Refresh the shared
+                // catalog periodically so newly uploaded Admin wallpapers enter the
+                // non-AI rotation automatically for every user without a personal override.
+                while (true) {
+                    runCatching { HubApi.wallpaperCatalog(backendUrl, token) }
+                        .onSuccess { catalog ->
+                            val shared = catalog.optJSONArray("wallpapers") ?: JSONArray()
+                            val sharedIds = (0 until shared.length()).mapNotNull { index ->
+                                shared.optJSONObject(index)?.optString("id")?.takeIf { it.startsWith("shared_") }
+                            }
+                            val candidates = listOf("ocean") + vipWallpapers.map { it.id } + sharedIds
+                            val historyKey = "global_wallpaper_history_${active.userId}"
+                            val history = runCatching { JSONArray(vault.get(historyKey) ?: "[]") }.getOrElse { JSONArray() }
+                            val recent = (0 until history.length()).map { history.optString(it) }
+                            val selected = GlobalWallpaperRotation.chooseCandidate(candidates, recent, System.currentTimeMillis())
+                            if (selected != null) {
+                                wallpaperId = selected
+                                vault.put(selectedKey, selected)
+                                vault.put("vip_wallpaper_selected", selected)
+                                val nextHistory = JSONArray()
+                                (recent + selected).takeLast(4).forEach(nextHistory::put)
+                                vault.put(historyKey, nextHistory.toString())
+                            }
                         }
-                    }
+                    kotlinx.coroutines.delay(15L * 60L * 1000L)
+                    if (session?.userId != active.userId || vault.get(overrideKey) == "true") break
+                }
             }
         }
     }
