@@ -513,6 +513,19 @@ async function handle(req,env) {
   const noAuthRoutes=["/v1/admin/drive/connect"];
   const user=await auth(req,env,false);
   if(user.role==="ADMIN" && user.sub!=="admin") fail("Legacy admin session is no longer accepted. Unlock again.",401);
+  if(path==="/v1/preview/e2e/cleanup" && method==="POST") {
+    if(env.PREVIEW_E2E_CLEANUP_ENABLED!=="true") fail("Preview E2E cleanup is disabled.",404);
+    const b=await bodyJson(req), targetId=String(b.userId || "");
+    if(targetId!==user.sub) fail("A test account may only clean up its own account.",403);
+    const profile=await db.prepare("SELECT display_name AS displayName FROM users WHERE user_id=?").bind(user.sub).first();
+    if(profile?.displayName!=="Preview Disposable E2E") fail("Only explicitly marked disposable Preview E2E accounts can be removed.",403);
+    await db.batch([
+      db.prepare("DELETE FROM adaptive_daily_users WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM audit_events WHERE user_id=?").bind(user.sub),
+      db.prepare("DELETE FROM users WHERE user_id=? AND display_name='Preview Disposable E2E'").bind(user.sub)
+    ]);
+    return json({cleaned:true,accountRemoved:true});
+  }
   if(env.ADAPTIVE_QUOTA_ENABLED==="true" && user.role!=="ADMIN") {
     const dayKey=karachiDayKey();
     await db.prepare("INSERT INTO adaptive_daily_users(day_key,user_id,display_name_snapshot,first_seen_at,last_seen_at) VALUES(?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(day_key,user_id) DO UPDATE SET display_name_snapshot=excluded.display_name_snapshot,last_seen_at=CURRENT_TIMESTAMP").bind(dayKey,user.sub,String(user.name || "").slice(0,120)).run();
