@@ -12,7 +12,7 @@ import java.net.URL
 object GeminiClient {
     const val PUBLIC_WEB_PREFIX = "PUBLIC_WEB_FALLBACK:"
     private const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
-    private val BUILT_IN_BACKUPS = listOf("gemini-3.8-flash", "gemini-3.1-pro", "gemini-3.1-flash-lite")
+    internal val builtInBackupModels = listOf("gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite")
 
     /** Accepts a model ID or models/<id>; rejects endpoint URLs and malformed values. */
     internal fun normalizeModelName(raw: String?): String? {
@@ -70,7 +70,7 @@ object GeminiClient {
         }
         if (apiKey.isNotBlank()) {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
-                backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct()
+                backupModels.mapNotNull(::normalizeModelName) + builtInBackupModels).distinct()
             // Bound the total wait: one short attempt per model, then immediately use Brain fallback.
             val deadline = System.nanoTime() + 30_000_000_000L
             for (candidate in models) {
