@@ -1386,6 +1386,7 @@ private fun AgentVoiceInput(
     var listening by remember { mutableStateOf(false) }
     var userCancelledThisSession by remember { mutableStateOf(false) }
     val usage = remember(userId, sessionStartedAt) { AdaptiveVoiceWallpaper.loadUsage(vault, userId) }
+    var primaryHidden by remember(userId, sessionStartedAt) { mutableStateOf(usage.primaryWallpaperDeleted) }
     var selectedWallpaper by remember(userId, sessionStartedAt) {
         mutableStateOf(AdaptiveVoiceWallpaper.choose(usage, kotlin.random.Random.nextInt(100)))
     }
@@ -1483,13 +1484,15 @@ private fun AgentVoiceInput(
             if (selectedWallpaper == AdaptiveVoiceWallpaper.PRIMARY_ID) {
                 IconButton(onClick = {
                     AdaptiveVoiceWallpaper.hidePrimary(vault, userId)
+                    primaryHidden = true
                     selectedWallpaper = AdaptiveVoiceWallpaper.BOYS_FAVORITE_ID
                 }, modifier = Modifier.align(Alignment.TopEnd)) {
                     Icon(Icons.Default.Close, contentDescription = "Hide voice profile image", tint = Color.White)
                 }
-            } else if (usage.primaryWallpaperDeleted) {
+            } else if (primaryHidden) {
                 TextButton(onClick = {
                     vault.put("voice_primary_hidden_$userId", "false")
+                    primaryHidden = false
                     selectedWallpaper = AdaptiveVoiceWallpaper.PRIMARY_ID
                 }, modifier = Modifier.align(Alignment.TopEnd)) {
                     Text("Restore", color = Color.White, fontSize = 10.sp)
