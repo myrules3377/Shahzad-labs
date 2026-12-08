@@ -1121,7 +1121,7 @@ async function handle(req,env) {
       messages.push({messageId:row.messageId,chatId:row.chatId,senderVipId:row.senderVipId,receiverVipIds,messageType:row.messageType,createdAt:row.createdAt,deletedAt:row.deletedAt || null,envelope});
       auditRows.push(db.prepare("INSERT INTO admin_message_access_log(access_id,admin_id,message_id,resource_id,action) VALUES(?,?,?,?,'message_list_read')").bind(randomId(),user.sub,row.messageId,row.messageId));
     }
-    const adminReplies=await db.prepare("SELECT r.reply_id AS messageId,r.chat_id AS chatId,'admin' AS senderVipId,r.envelope_json AS envelopeJson,r.message_type AS messageType,r.created_at AS createdAt,r.deleted_at AS deletedAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=r.chat_id) AS receiverIdsJson FROM admin_chat_replies r WHERE (?='' OR r.chat_id LIKE ? OR EXISTS(SELECT 1 FROM chat_members x JOIN users u ON u.user_id=x.user_id WHERE x.chat_id=r.chat_id AND (u.user_id LIKE ? OR u.display_name LIKE ?))) AND (?='' OR r.created_at < ? OR (r.created_at = ? AND r.reply_id < ?)) ORDER BY r.created_at DESC,r.reply_id DESC LIMIT ?").bind(q,like,like,like,before,before,before,beforeId,limit).all();
+    const adminReplies=await db.prepare("SELECT r.reply_id AS messageId,r.chat_id AS chatId,'admin' AS senderVipId,r.envelope_json AS envelopeJson,r.message_type AS messageType,r.created_at AS createdAt,r.deleted_at AS deletedAt,r.expires_at AS expiresAt,(SELECT json_group_array(user_id) FROM chat_members cm WHERE cm.chat_id=r.chat_id) AS receiverIdsJson FROM admin_chat_replies r WHERE (r.expires_at IS NULL OR datetime(r.expires_at)>CURRENT_TIMESTAMP) AND (?='' OR r.chat_id LIKE ? OR EXISTS(SELECT 1 FROM chat_members x JOIN users u ON u.user_id=x.user_id WHERE x.chat_id=r.chat_id AND (u.user_id LIKE ? OR u.display_name LIKE ?))) AND (?='' OR r.created_at < ? OR (r.created_at = ? AND r.reply_id < ?)) ORDER BY r.created_at DESC,r.reply_id DESC LIMIT ?").bind(q,like,like,like,before,before,before,beforeId,limit).all();
     for(const row of (adminReplies.results || [])) {
       let envelope=null; try { envelope=row.envelopeJson ? JSON.parse(row.envelopeJson) : null; } catch {}
       if(!envelope || typeof envelope.ciphertext!=="string") continue;
@@ -1146,7 +1146,7 @@ async function handle(req,env) {
     if(room && Date.parse(room.expiresAt)<=Date.now()) fail("Red Room has expired.",410);
     const members=await db.prepare("SELECT cm.user_id AS userId,u.public_key AS publicKey FROM chat_members cm JOIN users u ON u.user_id=cm.user_id WHERE cm.chat_id=? ORDER BY cm.user_id").bind(chatId).all();
     const recipients=members.results || [];
-    if(!recipients.length || recipients.length>20) fail("This chat has no eligible recipients or exceeds the Admin reply limit.",409);
+    if(!recipients.length || recipients.length>21) fail("This chat has no eligible recipients or exceeds the Admin reply limit.",409);
     const adminKey=await db.prepare("SELECT public_key AS publicKey FROM admin_chat_keys WHERE key_id='admin'").first();
     if(!adminKey?.publicKey) fail("Register the Admin chat encryption key on this device first.",409);
     const b=await bodyJson(req), envelope=b.envelope;
@@ -1156,10 +1156,13 @@ async function handle(req,env) {
     const missing=recipients.filter(x=>!x.publicKey || typeof wrapped[x.userId]!=="string" || !wrapped[x.userId].length).map(x=>x.userId);
     if(missing.length || typeof wrapped.admin!=="string" || !wrapped.admin.length) fail("Reply must be encrypted for every chat participant and the Admin device.",400);
     const replyId=randomId();
-    await db.prepare("INSERT INTO admin_chat_replies(reply_id,chat_id,admin_id,envelope_json,message_type) VALUES(?,?,?,?,'text')").bind(replyId,chatId,user.sub,JSON.stringify(envelope)).run();
+    const chatExpiry=await db.prepare("SELECT disappearing_seconds AS disappearingSeconds FROM chats WHERE chat_id=?").bind(chatId).first();
+    const expirySeconds=Number(chatExpiry?.disappearingSeconds || 0);
+    const expiresAt=expirySeconds>0 ? new Date(Date.now()+expirySeconds*1000).toISOString() : null;
+    await db.prepare("INSERT INTO admin_chat_replies(reply_id,chat_id,admin_id,envelope_json,message_type,expires_at) VALUES(?,?,?,?,'text',?)").bind(replyId,chatId,user.sub,JSON.stringify(envelope),expiresAt).run();
     const createdAt=new Date().toISOString();
     const memberIds=recipients.map(x=>x.userId);
-    await emit(db,memberIds,{type:"message_created",chatId,message:{messageId:replyId,chatId,authorId:"admin",driveFileId:null,envelope,envelopeVersion:Number(envelope.version||1),messageType:"text",createdAt,editedAt:null,deletedAt:null,expiresAt:null}});
+    await emit(db,memberIds,{type:"message_created",chatId,message:{messageId:replyId,chatId,authorId:"admin",driveFileId:null,envelope,envelopeVersion:Number(envelope.version||1),messageType:"text",createdAt,editedAt:null,deletedAt:null,expiresAt}});
     await db.prepare("INSERT INTO admin_message_access_log(access_id,admin_id,message_id,resource_id,action) VALUES(?,?,NULL,?,'admin_reply_sent')").bind(randomId(),user.sub,replyId).run();
     await audit(db,user.sub,"admin_chat_reply_sent",replyId,"Encrypted Admin reply sent to an existing VIP conversation","admin-content-access");
     return json({message:{messageId:replyId,chatId,authorId:"admin",messageType:"text",createdAt}},201);
@@ -2155,7 +2158,7 @@ async function handle(req,env) {
       await emit(db,[authorId],{type:"messages_delivered",chatId,recipientId:user.sub,messageIds:newlyDelivered.filter(x=>x.authorId===authorId).map(x=>x.messageId)});
     }
     const rows=await db.prepare("SELECT m.message_id AS messageId,m.chat_id AS chatId,m.author_id AS authorId,m.envelope_json AS envelopeJson,m.drive_file_id AS driveFileId,m.message_type AS messageType,m.created_at AS createdAt,m.edited_at AS editedAt,m.deleted_at AS deletedAt,m.expires_at AS expiresAt,(SELECT COUNT(*) FROM message_user_states ds WHERE ds.message_id=m.message_id AND ds.delivered_at IS NOT NULL AND ds.user_id<>m.author_id) AS deliveredCount,(SELECT COUNT(*) FROM message_user_states rs WHERE rs.message_id=m.message_id AND rs.read_at IS NOT NULL AND rs.user_id<>m.author_id) AS readCount,(SELECT COUNT(*) FROM chat_members rc WHERE rc.chat_id=m.chat_id AND rc.user_id<>m.author_id) AS recipientCount,(SELECT starred FROM message_user_states ss WHERE ss.message_id=m.message_id AND ss.user_id=?) AS starred,(SELECT read_at FROM message_user_states mine WHERE mine.message_id=m.message_id AND mine.user_id=?) AS myReadAt FROM messages m WHERE m.chat_id=? AND (m.expires_at IS NULL OR datetime(m.expires_at)>CURRENT_TIMESTAMP) ORDER BY m.created_at DESC,m.rowid DESC LIMIT 200").bind(user.sub,user.sub,chatId).all();
-    const adminReplies=await db.prepare("SELECT reply_id AS messageId,chat_id AS chatId,'admin' AS authorId,envelope_json AS envelopeJson,NULL AS driveFileId,message_type AS messageType,created_at AS createdAt,NULL AS editedAt,deleted_at AS deletedAt,NULL AS expiresAt,0 AS deliveredCount,0 AS readCount,0 AS recipientCount,0 AS starred,NULL AS myReadAt FROM admin_chat_replies WHERE chat_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200").bind(chatId).all();
+    const adminReplies=await db.prepare("SELECT reply_id AS messageId,chat_id AS chatId,'admin' AS authorId,envelope_json AS envelopeJson,NULL AS driveFileId,message_type AS messageType,created_at AS createdAt,NULL AS editedAt,deleted_at AS deletedAt,NULL AS expiresAt,0 AS deliveredCount,0 AS readCount,0 AS recipientCount,0 AS starred,NULL AS myReadAt FROM admin_chat_replies WHERE chat_id=? AND deleted_at IS NULL AND (expires_at IS NULL OR datetime(expires_at)>CURRENT_TIMESTAMP) ORDER BY created_at DESC LIMIT 200").bind(chatId).all();
     const combinedRows=[...(rows.results || []),...(adminReplies.results || [])]
       .sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.messageId).localeCompare(String(b.messageId)))
       .slice(-200);
