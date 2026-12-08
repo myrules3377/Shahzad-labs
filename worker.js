@@ -538,7 +538,7 @@ async function handle(req,env) {
   }
   if(path==="/v1/admin/ai/provider-registry" && method==="GET") {
     adminOnly();
-    const rows=await db.prepare("SELECT provider_id AS providerId,display_name AS displayName,endpoint_url AS endpointUrl,model_name AS modelName,protocol,daily_request_capacity AS dailyRequestCapacity,daily_token_capacity AS dailyTokenCapacity,priority,enabled,CASE WHEN encrypted_api_key IS NULL THEN 0 ELSE 1 END AS keyConfigured,created_at AS createdAt,updated_at AS updatedAt FROM adaptive_provider_registry ORDER BY priority ASC,provider_id ASC").all();
+    const rows=await db.prepare("SELECT p.provider_id AS providerId,p.display_name AS displayName,p.endpoint_url AS endpointUrl,p.model_name AS modelName,p.protocol,p.daily_request_capacity AS dailyRequestCapacity,p.daily_token_capacity AS dailyTokenCapacity,p.priority,p.enabled,CASE WHEN p.encrypted_api_key IS NULL THEN 0 ELSE 1 END AS keyConfigured,COALESCE(h.status,'UNKNOWN') AS healthStatus,COALESCE(h.consecutive_failures,0) AS consecutiveFailures,h.last_latency_ms AS lastLatencyMs,h.last_error_code AS lastErrorCode,h.last_checked_at AS lastCheckedAt,h.cooldown_until AS cooldownUntil,p.created_at AS createdAt,p.updated_at AS updatedAt FROM adaptive_provider_registry p LEFT JOIN adaptive_provider_health h ON h.provider_id=p.provider_id ORDER BY p.priority ASC,p.provider_id ASC").all();
     return json({providers:rows.results || []});
   }
   if(path==="/v1/admin/ai/provider-registry" && method==="POST") {
