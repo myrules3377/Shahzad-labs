@@ -18,7 +18,7 @@ assert.match(worker, /Only a Group Admin can remove group members/);
 assert.match(worker, /Only a Group Admin can manage Group Admins/);
 assert.match(worker, /Only a Group Admin can edit group details/);
 assert.match(worker, /Only a Group Admin can manage the invite link/);
-assert.match(worker, /group_invites\/accept/);
+assert.match(worker, /group-invites\/accept/);
 assert.match(worker, /crypto\.subtle\.digest\("SHA-256",utf8\(token\)\)/);
 assert.match(worker, /datetime\('now','\+90 days'\)/);
 assert.match(worker, /channelLeaveMatch && method==="POST"/);
