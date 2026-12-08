@@ -1631,12 +1631,12 @@ async function handle(req,env) {
       }
       if(action==="details" && method==="PATCH") {
         if(!isGroupAdmin) fail("Only a Group Admin can edit group details.",403);
-        const b=await bodyJson(req), name=String(b.name||"").trim().slice(0,48), icon=String(b.icon||"").slice(0,12);
+        const b=await bodyJson(req), name=String(b.name||"").trim().slice(0,48), icon=String(b.icon||"").slice(0,12), description=String(b.description||"").trim().slice(0,500);
         if(!name) fail("Group name is required.",400);
-        await db.prepare("UPDATE chat_metadata SET display_name=?,icon=? WHERE chat_id=? AND chat_type='GROUP'").bind(name,icon||"👥",groupIdFromRoute).run();
-        await audit(db,user.sub,"group_details_updated",groupIdFromRoute,"Updated group name or icon","group-governance");
-        await emit(db,(await chatMembers(db,groupIdFromRoute)).filter(id=>id!==user.sub),{type:"group_details_updated",chatId:groupIdFromRoute,name,icon:icon||"👥"});
-        return json({updated:true,name,icon:icon||"👥"});
+        await db.prepare("UPDATE chat_metadata SET display_name=?,icon=?,description=? WHERE chat_id=? AND chat_type='GROUP'").bind(name,icon||"👥",description,groupIdFromRoute).run();
+        await audit(db,user.sub,"group_details_updated",groupIdFromRoute,"Updated group name, icon, or description","group-governance");
+        await emit(db,(await chatMembers(db,groupIdFromRoute)).filter(id=>id!==user.sub),{type:"group_details_updated",chatId:groupIdFromRoute,name,icon:icon||"👥",description});
+        return json({updated:true,name,icon:icon||"👥",description});
       }
       if(action==="invite-link" && method==="POST") {
         if(!isGroupAdmin) fail("Only a Group Admin can manage the invite link.",403);
@@ -1648,7 +1648,7 @@ async function handle(req,env) {
           db.prepare("INSERT INTO group_invite_links(invite_id,chat_id,token_hash,created_by,expires_at) VALUES(?,?,?,?,?)").bind(randomId(),groupIdFromRoute,tokenHash,user.sub,expiresAt)
         ]);
         await audit(db,user.sub,"group_invite_created",groupIdFromRoute,"Created a seven-day expiring group invite link","group-governance");
-        return json({created:true,token,expiresAt,shareText:"Join my group using this one-time secret invite token: "+token});
+        return json({created:true,token,expiresAt,shareText:"Join my group using this seven-day invite token: "+token});
       }
       if(action==="invite-link" && method==="DELETE") {
         if(!isGroupAdmin) fail("Only a Group Admin can manage the invite link.",403);
