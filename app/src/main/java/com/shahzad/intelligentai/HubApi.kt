@@ -514,6 +514,9 @@ object HubApi {
     suspend fun updateAdminConfig(baseUrl: String, token: String, changes: JSONObject): JSONObject =
         request(baseUrl, token, "PATCH", "/v1/admin/config", changes)
 
+    suspend fun deployAdminConfig(baseUrl: String, token: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/config/deploy", JSONObject())
+
     suspend fun adminExport(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/export").optJSONObject("export") ?: JSONObject()
 
