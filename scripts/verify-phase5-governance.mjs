@@ -20,6 +20,11 @@ assert.match(worker, /Only a Group Admin can manage the invite link/);
 assert.match(worker, /group_invites\/accept/);
 assert.match(worker, /crypto\.subtle\.digest\("SHA-256",utf8\(token\)\)/);
 assert.match(worker, /datetime\('now','\+90 days'\)/);
+assert.match(worker, /channelLeaveMatch && method==="POST"/);
+assert.match(worker, /groupLeaveMatch && method==="POST"/);
+assert.match(worker, /DELETE FROM membership_leave_audit WHERE audit_id IN/);
+assert.match(worker, /Appoint another Group Admin before leaving this group/);
+assert.match(worker, /Transfer channel ownership before leaving your own channel/);
 
 assert.match(migration, /leadership_role IN \('LEADER','MINI_LEADER'\)/);
 assert.match(migration, /A Leader may have at most two Mini Leaders/);
