@@ -31,6 +31,8 @@ jobs:
         run: node scripts/verify-phase3-runtime.mjs
       - name: Verify Admin policy editor and user consent flow
         run: node scripts/verify-policy-consent-ui.mjs
+      - name: Verify all 104 tools, routing and Admin source integrity
+        run: node scripts/verify-admin-agent-integrity.mjs
       - name: Verify migrations against disposable SQLite database
         run: python3 scripts/verify-disposable-migrations.py
       - name: Verify Phase 5 channel and group governance contracts
