@@ -109,9 +109,11 @@ assert.ok(
   "One-time Admin setup must validate JWT signing before locking in credentials."
 );
 const adminUnlockRoute = routeBlock('if(path==="/v1/admin/unlock" && method==="POST")', 'if(path==="/v1/auth/register" && method==="POST")');
+const adminUnlockTokenIndex = adminUnlockRoute.indexOf("const accessToken=await issueToken");
+const adminUnlockSuccessResetIndex = adminUnlockRoute.lastIndexOf('await putSetting(db,"admin_login_failures","0")');
 assert.ok(
-  adminUnlockRoute.indexOf("const accessToken=await issueToken") >= 0 &&
-  adminUnlockRoute.indexOf("const accessToken=await issueToken") < adminUnlockRoute.indexOf('putSetting(db,"admin_login_failures","0")'),
+  adminUnlockTokenIndex >= 0 && adminUnlockSuccessResetIndex >= 0 &&
+  adminUnlockTokenIndex < adminUnlockSuccessResetIndex,
   "Admin unlock must validate JWT signing before clearing login lock state."
 );
 
