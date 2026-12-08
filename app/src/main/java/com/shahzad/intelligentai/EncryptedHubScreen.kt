@@ -2732,7 +2732,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         OutlinedTextField(groupMemberIdInput, { groupMemberIdInput = it.filter(Char::isDigit).take(7) }, modifier = Modifier.fillMaxWidth(), label = { Text("Member VIP ID") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(enabled = !busy && groupMemberIdInput.length == 7, onClick = {
-                                runAction { HubApi.addGroupMembers(baseUrl, token, groupId, listOf(groupMemberIdInput)); groupMemberIdInput = ""; loadChats() }
+                                queueGroupAction("GROUP_ADD_MEMBERS", groupId, JSONObject().put("userIds", JSONArray().put(groupMemberIdInput)))
+                                 groupMemberIdInput = ""
                             }, modifier = Modifier.weight(1f)) { Text("Add member") }
                             OutlinedButton(enabled = !busy && groupMemberIdInput.length == 7, onClick = {
                                 runAction { HubApi.removeGroupMember(baseUrl, token, groupId, groupMemberIdInput); groupMemberIdInput = ""; loadChats() }
@@ -2742,10 +2743,12 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         OutlinedTextField(groupAdminIdInput, { groupAdminIdInput = it.filter(Char::isDigit).take(7) }, modifier = Modifier.fillMaxWidth(), label = { Text("Existing member VIP ID") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(enabled = !busy && groupAdminIdInput.length == 7, onClick = {
-                                runAction { HubApi.updateGroupAdmin(baseUrl, token, groupId, groupAdminIdInput, true); groupAdminIdInput = ""; loadChats() }
+                                queueGroupAction("GROUP_APPOINT_ADMIN", groupId, JSONObject().put("userId", groupAdminIdInput))
+                                 groupAdminIdInput = ""
                             }, modifier = Modifier.weight(1f)) { Text("Appoint Admin") }
                             OutlinedButton(enabled = !busy && groupAdminIdInput.length == 7, onClick = {
-                                runAction { HubApi.updateGroupAdmin(baseUrl, token, groupId, groupAdminIdInput, false); groupAdminIdInput = ""; loadChats() }
+                                queueGroupAction("GROUP_REMOVE_ADMIN", groupId, JSONObject().put("userId", groupAdminIdInput))
+                                 groupAdminIdInput = ""
                             }, modifier = Modifier.weight(1f)) { Text("Remove Admin") }
                         }
                         HorizontalDivider()
@@ -2760,7 +2763,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Create / Replace Invite Token") }
                         OutlinedButton(enabled = !busy, onClick = {
-                            runAction { HubApi.revokeGroupInvite(baseUrl, token, groupId); Toast.makeText(context, "Invite link revoked.", Toast.LENGTH_SHORT).show() }
+                            queueGroupAction("GROUP_REVOKE_INVITE", groupId, JSONObject())
+                             Toast.makeText(context, "Invite revocation queued.", Toast.LENGTH_SHORT).show()
                         }, modifier = Modifier.fillMaxWidth()) { Text("Revoke Invite Link") }
                     }
                 },
