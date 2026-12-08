@@ -10,7 +10,9 @@ const security = read("app/src/main/java/com/shahzad/intelligentai/AccountSecuri
 const chat = read("app/src/main/java/com/shahzad/intelligentai/EncryptedHubScreen.kt");
 const mainActivity = read("app/src/main/java/com/shahzad/intelligentai/MainActivity.kt");
 const chatHistoryStore = read("app/src/main/java/com/shahzad/intelligentai/ChatHistoryStore.kt");
-const researchEngine = read("app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");\nconst sourceCatalog = read("student-source-catalog.js");\nconst publicResearch = read("public-research.js");\nconst workerResearch = read("worker.js");
+const researchEngine = read("app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");
+const sourceCatalog = read("student-source-catalog.js");
+const publicResearch = read("public-research.js");
 
 function check(label, condition, detail) {
   if (!condition) {
@@ -84,5 +86,13 @@ check("9/9 — mobile performance safeguards",
   researchEngine.includes("if (!allowOnlineSearch)") &&
   chatHistoryStore.includes("fun loadRecent("),
   "Session config must not refetch on navigation; history IO stays off the UI thread; locked archives remain unloaded; ordinary questions skip public research and automatic quiz calls.");
+check("10/10 — student IT research coverage and bounded latency",
+  sourceCatalog.includes("owasp.org") && sourceCatalog.includes("cisa.gov") && sourceCatalog.includes("nist.gov") &&
+  sourceCatalog.includes("docs.python.org") && sourceCatalog.includes("developer.mozilla.org") &&
+  sourceCatalog.includes("openstax.org") && sourceCatalog.includes("ocw.mit.edu") &&
+  publicResearch.includes("buildStudentSearchQuery") && publicResearch.includes("isCatalogSource") &&
+  publicResearch.includes("Math.min(8") && publicResearch.includes("Math.min(5000") &&
+  researchEngine.includes("studentResourceIntent") && researchEngine.includes("if (!allowOnlineSearch)"),
+  "Trusted student domains must cover defensive cybersecurity, programming and open books; general chat must continue to skip public search.");
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All nine source-integrity checks passed.");
+console.log("All ten source-integrity checks passed.");
