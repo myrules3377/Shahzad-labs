@@ -1438,7 +1438,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     Text("←", color = AdvanceChatTheme.Gold, fontSize = 23.sp)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("ADVANCE CHAT", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.1.sp)
+                    Text("CHAT & COMMUNITY", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.1.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Lock, contentDescription = "Secure chat", tint = AdvanceChatTheme.Gold, modifier = Modifier.size(14.dp))
                         Text("VIP ID: $userId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
