@@ -1,6 +1,7 @@
 package com.shahzad.intelligentai
 
 import android.app.Activity
+import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -626,7 +627,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         .put("screenshotProtectionEnabled", screenshotProtectionEnabled))
                 if (!result.optBoolean("saved")) error("Server did not confirm the UI settings save.")
                 vault.put("global_screen_capture_lock", screenshotProtectionEnabled.toString())
-                (context as? Activity)?.window?.let { window ->
+                var hostContext = context
+                while (hostContext is ContextWrapper && hostContext !is Activity) hostContext = hostContext.baseContext
+                (hostContext as? Activity)?.window?.let { window ->
                     if (screenshotProtectionEnabled) {
                         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
                     } else {
