@@ -53,7 +53,7 @@ assert.match(worker, /crypto\.subtle\.digest\("SHA-256",utf8\(token\)\)/);
 assert.match(worker, /datetime\('now','\+90 days'\)/);
 assert.match(worker, /channelLeaveMatch && method==="POST"/);
 assert.match(worker, /groupLeaveMatch && method==="POST"/);
-assert.match(worker, /DELETE FROM membership_leave_audit WHERE audit_id IN/);
+assert.match(worker, /DELETE FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTAMP/);
 assert.match(worker, /Appoint another Group Admin before leaving this group/);
 assert.match(worker, /Transfer channel ownership before leaving your own channel/);
 
