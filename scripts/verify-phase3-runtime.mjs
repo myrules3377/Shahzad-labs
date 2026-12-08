@@ -90,6 +90,24 @@ assert.match(appBuilderSource, /Confirm plan \(no build action\)/);
 assert.match(appBuilderSource, /app_builder_approved_plan_/);
 assert.match(appBuilderSource, /GitHub write/i);
 
+const selfAwarenessSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/SelfAwarenessCenter.kt", import.meta.url), "utf8"
+);
+assert.match(workerSource, /self_awareness:false/);
+assert.match(workerSource, /path==="\/v1\/self-awareness" && method==="GET"/);
+assert.match(workerSource, /if\(b\.consent!==true\)/);
+assert.match(workerSource, /self_awareness_consent_revoked/);
+assert.match(workerSource, /path==="\/v1\/admin\/self-awareness\/policy" && method==="PATCH"/);
+assert.match(workerSource, /disallowed fields are purged/);
+assert.match(workerSource, /admin_self_awareness_profile_viewed/);
+assert.match(adminUi, /User Self-Awareness \(Master\)/);
+assert.match(adminUi, /SELF-AWARENESS POLICY ENGINE/);
+assert.match(adminUi, /USER SELF-AWARENESS • CONSENT-BASED SUMMARY/);
+assert.match(selfAwarenessSource, /explicit consent/);
+assert.match(selfAwarenessSource, /Revoke consent & delete my summary/);
+assert.match(selfAwarenessSource, /No private chat/);
+assert.match(appBuilderSource, /Self Awareness/);
+
 console.log(JSON.stringify({
   pass: true,
   privacyBlocked: privateCases.length + 1,
