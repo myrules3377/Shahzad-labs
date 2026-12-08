@@ -258,6 +258,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "analytics" to "Analytics",
         "safety" to "Safety",
         "export" to "Backup / Export",
+        "new_members" to "New Joiners",
         "users" to "User Directory",
         "history" to "User Chat History",
         "policy" to "Add Policy"
@@ -407,6 +408,16 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             } catch (e: Exception) {
                 error = e.message ?: "Admin settings load nahi huin."
             } finally { loading = false }
+        }
+    }
+    LaunchedEffect(baseUrl, token) {
+        if (baseUrl.isNotBlank() && token.isNotBlank()) {
+            while (true) {
+                kotlinx.coroutines.delay(60_000L)
+                runCatching { HubApi.adminUsers(baseUrl, token) }
+                    .onSuccess { users = it }
+                    .onFailure { error = "Admin-only New Joiners feed refresh failed: " + (it.message ?: "connection error") }
+            }
         }
     }
     LaunchedEffect(adminChatSearch, baseUrl, token) {
@@ -611,7 +622,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 adminSections.forEachIndexed { index, section ->
                     val sectionColors = listOf(0xFF176B87,0xFF8A4F00,0xFF176B45,0xFF5B4B9A,0xFF9A3F66,
-                        0xFF176A78,0xFF9B3D32,0xFF476A36,0xFF7652A3,0xFF8A5A24,0xFF3C647D,0xFF72503A,0xFF375F67,0xFF176B87)
+                        0xFF176A78,0xFF9B3D32,0xFF476A36,0xFF7652A3,0xFF8A5A24,0xFF3C647D,0xFF72503A,0xFF375F67,0xFF176B87,0xFF26745C)
                     Surface(
                         modifier = Modifier.clickable { jumpToAdminSection(section.first) },
                         shape = RoundedCornerShape(18.dp),
