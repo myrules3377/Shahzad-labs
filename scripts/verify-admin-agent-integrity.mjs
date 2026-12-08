@@ -28,7 +28,7 @@ function check(label, condition, detail) {
   }
 }
 
-console.log("Shahzad premium — fourteen source-integrity verification passes");
+console.log("Shahzad premium — sixteen source-integrity verification passes");
 const expectedSections = ["overview","media","agent","features","chat","ui","moderation","integrations","analytics","safety","export","new_members","users","history"];
 const actualSections = [...admin.matchAll(/"([a-z_]+)"\s+to\s+"(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|New Joiners|User Directory|User Chat History)"/g)].map(m => m[1]);
 check("1/14 — 14 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
@@ -141,9 +141,24 @@ check("14/14 — adaptive voice wallpaper and private New Joiners feed",
   admin.includes("PRIVATE ADMIN-ONLY NEW JOINERS FEED") &&
   admin.includes("delay(60_000L)") &&
   admin.includes('sectionOffsets["new_members"]') &&
-  admin.includes("HubApi.adminUsers(baseUrl, token)") &&
+  admin.includes("HubApi.adminUsers(baseUrl, adminAccessToken)") &&
   worker.includes('if(path==="/v1/admin/users" && method==="GET")') &&
   worker.includes("adminOnly();"),
   "Voice image rotation must be AI-free and usage-aware; new signups must automatically appear in a feed protected by the Admin-only endpoint.");
+check("15/16 — Admin policy recovery and confirmed serialized persistence",
+  admin.includes("HubApi.adminUnlock(baseUrl, adminCode)") &&
+  admin.includes("LocalAuthStore.startAdminSession(vault, freshToken, baseUrl)") &&
+  admin.includes("policySaveMutex.lock()") &&
+  admin.includes("response.optBoolean(\"saved\", false)") &&
+  admin.includes("Unknown (load failed)"),
+  "Expired Admin sessions must be re-unlocked without storing the Admin Code; policy saves must be serialized and server-confirmed.");
+check("16/16 — whole-app automatic shared wallpaper rotation",
+  mainActivity.includes("GlobalWallpaperRotation.chooseCandidate") &&
+  mainActivity.includes("wallpaperOverride") &&
+  mainActivity.includes("15L * 60L * 1000L") &&
+  vipWallpapers.includes('VipWallpaper("girls_favorite", "Girls Favorite"') &&
+  vipWallpapers.includes("object GlobalWallpaperRotation") &&
+  mainActivity.includes("HubApi.wallpaperCatalog(backendUrl, token)"),
+  "All shared Admin wallpapers, including newly uploaded images and Girls Favorite, must enter the non-AI whole-app rotation while respecting manual user overrides.");
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All fourteen source-integrity checks passed.");
+console.log("All sixteen source-integrity checks passed.");
