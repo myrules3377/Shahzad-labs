@@ -62,14 +62,22 @@ private fun AdminPolicyEditor(baseUrl: String, token: String, modifier: Modifier
         runCatching { HubApi.adminPolicy(baseUrl, token) }
             .onSuccess { response ->
                 val draft = response.optJSONObject("draft") ?: JSONObject()
-                val rows = draft.optJSONArray("pages")
+                val published = response.optJSONObject("published") ?: JSONObject()
+                val draftRows = draft.optJSONArray("pages")
+                val publishedRows = published.optJSONArray("pages")
+                val hasDraft = draftRows != null && draftRows.length() > 0
+                val rows = if (hasDraft) draftRows else publishedRows
                 if (rows != null && rows.length() > 0) {
                     pages = (0 until rows.length()).mapNotNull { index ->
                         rows.optJSONObject(index)?.let { PolicyEditorPage(it.optString("id"), it.optString("title"), it.optString("content")) }
                     }.ifEmpty { starter }
                 } else pages = starter
-                publishedVersion = response.optJSONObject("published")?.optInt("version", 0) ?: 0
-                status = if (rows == null || rows.length() == 0) "Starter draft loaded • review before publishing" else "Draft loaded"
+                publishedVersion = published.optInt("version", 0)
+                status = when {
+                    hasDraft -> "Draft loaded"
+                    publishedRows != null && publishedRows.length() > 0 -> "Published policy loaded for editing"
+                    else -> "Starter draft loaded • review before publishing"
+                }
                 loaded = true
             }
             .onFailure { status = "Policy load failed: ${it.message ?: "unknown error"}" }
