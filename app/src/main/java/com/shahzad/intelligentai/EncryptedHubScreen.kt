@@ -590,7 +590,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                         NotificationCompat.Builder(context, "hub_messages")
                                             .setContentIntent(pendingIntent)
                                             .setSmallIcon(android.R.drawable.sym_action_chat)
-                                            .setContentTitle("New Advance Chat message")
+                                            .setContentTitle("New Chat & Community message")
                                             .setContentText("VIP ID: $senderId")
                                             .setPriority(NotificationCompat.PRIORITY_HIGH)
                                             .setAutoCancel(true)
@@ -1447,9 +1447,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     }
                 }
                 Box {
-                    IconButton(onClick = { showHubMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Advance Chat menu", tint = AdvanceChatTheme.Gold) }
+                    IconButton(onClick = { showHubMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Chat & Community menu", tint = AdvanceChatTheme.Gold) }
                     DropdownMenu(expanded = showHubMenu, onDismissRequest = { showHubMenu = false }, modifier = Modifier.background(Color(0xFF132620))) {
-                        DropdownMenuItem(text = { Text("Advance Chat Features", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
+                        DropdownMenuItem(text = { Text("Chat & Community Features", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("AI Chat Settings", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Archived Chats", color = Color.White) }, onClick = {
                             showHubMenu = false
@@ -2927,7 +2927,7 @@ private fun AdvanceChatWelcomeScreen(onContinue: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("ADVANCE CHAT", color = AdvanceChatTheme.Gold, fontSize = 23.sp, fontWeight = FontWeight.Black)
+        Text("CHAT & COMMUNITY", color = AdvanceChatTheme.Gold, fontSize = 23.sp, fontWeight = FontWeight.Black)
         Text("20 VIP features • private conversations • connected workspace",
             color = AdvanceChatTheme.SecondaryText, fontSize = 12.sp)
         features.take(9).chunked(3).forEachIndexed { rowIndex, row ->
