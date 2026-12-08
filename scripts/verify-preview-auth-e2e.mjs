@@ -317,17 +317,37 @@ try {
     governanceAssertionsPassed = true;
   }
 } finally {
+  const cleanupFailures = [];
+  // Attempt every disposable-account cleanup even if one request fails.
+  // A transient error must not prevent later synthetic accounts from being removed.
   for (const account of accounts) {
-    const cleanup = await request("/v1/preview/e2e/cleanup", "POST", { userId: account.userId }, account.token);
-    assert.equal(cleanup.status, 200, "Synthetic Preview account and owned test resources must be cleaned");
-    assert.equal(cleanup.data.cleaned, true);
-    cleanupResults.push(cleanup.data);
+    try {
+      const cleanup = await request("/v1/preview/e2e/cleanup", "POST", { userId: account.userId }, account.token);
+      if (cleanup.status !== 200 || cleanup.data.cleaned !== true) {
+        cleanupFailures.push({
+          userId: account.userId,
+          status: cleanup.status,
+          cleaned: cleanup.data.cleaned === true
+        });
+      } else {
+        cleanupResults.push(cleanup.data);
+      }
+    } catch (error) {
+      cleanupFailures.push({ userId: account.userId, error: String(error) });
+    }
   }
-  if (governanceAssertionsPassed) {
-    assert.equal(cleanupResults[0].groupsRemoved, 1, "E2E cleanup must remove its disposable group");
-    assert.equal(cleanupResults[0].channelsRemoved, 2, "E2E cleanup must remove both disposable channels");
+  if (governanceAssertionsPassed && cleanupResults.length > 0) {
+    if (cleanupResults[0].groupsRemoved !== 1) {
+      cleanupFailures.push({ check: "disposable group cleanup", actual: cleanupResults[0].groupsRemoved });
+    }
+    if (cleanupResults[0].channelsRemoved !== 2) {
+      cleanupFailures.push({ check: "disposable channel cleanup", actual: cleanupResults[0].channelsRemoved });
+    }
   }
-  cleanupStatus = "PASS";
+  cleanupStatus = cleanupFailures.length === 0 ? "PASS" : "FAIL";
+  if (cleanupFailures.length > 0) {
+    throw new Error("Preview E2E cleanup failed after attempting every synthetic account: " + JSON.stringify(cleanupFailures));
+  }
 }
 
 console.log(JSON.stringify({
