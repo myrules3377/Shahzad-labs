@@ -647,6 +647,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             } else {
                                 val incoming = event.optJSONObject("message")
                                 val senderId = incoming?.optString("authorId").orEmpty()
+                                val senderLabel = if (senderId == "admin") "Administrator" else "VIP ID: $senderId"
                                 val messageId = incoming?.optString("messageId").orEmpty()
                                 val isBootstrapCandidate = !bootstrap || messageId == bootstrapMessageId
                                 val permissionGranted = Build.VERSION.SDK_INT < 33 ||
@@ -676,7 +677,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             .setContentIntent(pendingIntent)
                                             .setSmallIcon(android.R.drawable.sym_action_chat)
                                             .setContentTitle("New Chat & Community message")
-                                            .setContentText("VIP ID: $senderId")
+                                            .setContentText(senderLabel)
                                             .setPriority(NotificationCompat.PRIORITY_HIGH)
                                             .setAutoCancel(true)
                                             .build()
@@ -2336,7 +2337,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
-                                            Text("Replying to ${quoted.authorId}", color = AdvanceChatTheme.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("Replying to " + if (quoted.authorId == "admin") "Administrator" else "VIP ID: ${quoted.authorId}", color = AdvanceChatTheme.Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                             Text(quoted.text.take(120), color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp, maxLines = 2)
                                         }
                                         TextButton(onClick = { replyTarget = null }) { Text("Cancel") }
