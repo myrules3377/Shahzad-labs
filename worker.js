@@ -491,13 +491,14 @@ async function handle(req,env) {
   const adminOnly=()=>{ if(user.role!=="ADMIN" || user.sub!=="admin") fail("Administrator access required.",403); };
 
   if(path==="/v1/policy/status" && method==="GET") {
-    let published={},accepted={};
+    let published={},accepted={},rejection={};
     try { published=JSON.parse((await setting(db,"policy_published")) || "{}"); } catch {}
     try { accepted=JSON.parse((await setting(db,"policy_acceptance:"+user.sub)) || "{}"); } catch {}
+    try { rejection=JSON.parse((await setting(db,"policy_rejection:"+user.sub)) || "{}"); } catch {}
     const pages=Array.isArray(published.pages)?published.pages:[];
-    const version=Number(published.version || 0), acceptedVersion=Number(accepted.version || 0);
+    const version=Number(published.version || 0), acceptedVersion=Number(accepted.version || 0), rejectedVersion=Number(rejection.version || 0);
     const hasPublishedPolicy=version>0 && pages.length>0;
-    return json({version,acceptedVersion,hasPublishedPolicy,requiresAcceptance:!hasPublishedPolicy || acceptedVersion!==version});
+    return json({version,acceptedVersion,rejectedVersion,rejected:rejectedVersion===version && version>0,hasPublishedPolicy,requiresAcceptance:!hasPublishedPolicy || acceptedVersion!==version});
   }
 
   if(path==="/v1/admin/ai/providers" && method==="GET") {
