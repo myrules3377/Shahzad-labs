@@ -251,6 +251,18 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var screenshotProtectionEnabled by remember { mutableStateOf(true) }
     var driveStatus by remember { mutableStateOf(JSONObject()) }
     var aiProviderStatus by remember { mutableStateOf(JSONObject()) }
+    var providerRegistry by remember { mutableStateOf(JSONArray()) }
+    var providerDrafts by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
+    var providerRegistryNotice by remember { mutableStateOf("") }
+    var newProviderId by remember { mutableStateOf("") }
+    var newProviderName by remember { mutableStateOf("") }
+    var newProviderModel by remember { mutableStateOf("") }
+    var newProviderEndpoint by remember { mutableStateOf("") }
+    var newProviderProtocol by remember { mutableStateOf("OPENAI_COMPATIBLE") }
+    var newProviderApiKey by remember { mutableStateOf("") }
+    var newProviderPriority by remember { mutableStateOf("100") }
+    var newProviderRequestCapacity by remember { mutableStateOf("1000") }
+    var newProviderTokenCapacity by remember { mutableStateOf("1000000") }
     var geminiKeyInput by remember { mutableStateOf("") }
     var groqKeyInput by remember { mutableStateOf("") }
     var clearGeminiKey by remember { mutableStateOf(false) }
@@ -289,6 +301,13 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     .getOrElse { JSONObject().put("error", it.message ?: "Drive status unavailable") }
                 aiProviderStatus = runCatching { HubApi.adminAiProviders(baseUrl, token) }
                     .getOrElse { JSONObject().put("error", it.message ?: "AI provider status unavailable") }
+                providerRegistry = runCatching { HubApi.adminAiProviderRegistry(baseUrl, token) }.getOrElse {
+                    providerRegistryNotice = "Provider registry load failed: " + (it.message ?: "unknown error")
+                    JSONArray()
+                }
+                providerDrafts = (0 until providerRegistry.length()).mapNotNull { index ->
+                    providerRegistry.optJSONObject(index)?.let { row -> row.optString("providerId") to JSONObject(row.toString()) }
+                }.toMap()
                 val providerRows = aiProviderStatus.optJSONObject("providers") ?: JSONObject()
                 geminiModelInput = providerRows.optJSONObject("gemini")?.optString("model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
                 groqModelInput = providerRows.optJSONObject("groq")?.optString("model", "openai/gpt-oss-120b") ?: "openai/gpt-oss-120b"
@@ -523,65 +542,162 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
             }
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("AI PROVIDER MANAGEMENT", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Priority: Gemini → Groq → Cloudflare Workers AI. API keys server-side AES-GCM encrypted D1 mein save hoti hain; keys dobara display nahi hotin aur APK mein nahi bheji jatin.",
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("DYNAMIC MULTI-PROVIDER AI REGISTRY", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Har provider apni horizontal row mein. API key read-back kabhi nahi hoti; sirf Set / Not Set status dikhaya jata hai. Keys server-side encrypted rehti hain.",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val providerRows = aiProviderStatus.optJSONObject("providers") ?: JSONObject()
-                    val geminiReady = providerRows.optJSONObject("gemini")?.optBoolean("configured", false) == true
-                    val groqReady = providerRows.optJSONObject("groq")?.optBoolean("configured", false) == true
-                    val cloudflareReady = providerRows.optJSONObject("cloudflare")?.optBoolean("configured", false) == true
-                    Text("Gemini: " + if (geminiReady) "Configured" else "Not Set", fontSize = 11.sp,
-                        color = if (geminiReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
-                    OutlinedTextField(geminiKeyInput, { geminiKeyInput = it.take(512) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Gemini API key (leave blank to keep saved key)") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(geminiModelInput, { geminiModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Gemini model ID") }, singleLine = true)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = clearGeminiKey, onCheckedChange = { clearGeminiKey = it })
-                        Text("Remove saved Gemini key", fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Configured providers: " + providerRegistry.length(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        TextButton(enabled = !saving, onClick = {
+                            scope.launch {
+                                runCatching { HubApi.adminAiProviderRegistry(baseUrl, token) }
+                                    .onSuccess { rows ->
+                                        providerRegistry = rows
+                                        providerDrafts = (0 until rows.length()).mapNotNull { n ->
+                                            rows.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
+                                        }.toMap()
+                                        providerRegistryNotice = "Registry refreshed."
+                                    }.onFailure { providerRegistryNotice = "Refresh failed: " + (it.message ?: "unknown error") }
+                            }
+                        }) { Text("Refresh") }
                     }
-                    Text("Groq: " + if (groqReady) "Configured" else "Not Set", fontSize = 11.sp,
-                        color = if (groqReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
-                    OutlinedTextField(groqKeyInput, { groqKeyInput = it.take(512) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Groq API key (leave blank to keep saved key)") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(groqModelInput, { groqModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Groq model ID") }, singleLine = true)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = clearGroqKey, onCheckedChange = { clearGroqKey = it })
-                        Text("Remove saved Groq key", fontSize = 11.sp)
-                    }
-                    Text("Cloudflare Workers AI: " + if (cloudflareReady) "Binding Ready • runtime test pending" else "Not Set • AI binding missing",
-                        fontSize = 11.sp, color = if (cloudflareReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
-                    OutlinedTextField(cloudflareModelInput, { cloudflareModelInput = it.take(128) }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Cloudflare AI model ID") }, singleLine = true)
-                    if (aiProviderStatus.optString("error").isNotBlank()) Text(aiProviderStatus.optString("error"), color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
-                    Button(enabled = !saving && !loading, onClick = {
-                        scope.launch {
-                            saving = true
-                            try {
-                                val changes = JSONObject()
-                                    .put("geminiApiKey", geminiKeyInput.trim())
-                                    .put("groqApiKey", groqKeyInput.trim())
-                                    .put("clearGemini", clearGeminiKey)
-                                    .put("clearGroq", clearGroqKey)
-                                    .put("geminiModel", geminiModelInput.trim())
-                                    .put("groqModel", groqModelInput.trim())
-                                    .put("cloudflareModel", cloudflareModelInput.trim())
-                                HubApi.updateAdminAiProviders(baseUrl, token, changes)
-                                geminiKeyInput = ""
-                                groqKeyInput = ""
-                                clearGeminiKey = false
-                                clearGroqKey = false
-                                aiProviderStatus = HubApi.adminAiProviders(baseUrl, token)
-                                notice = "AI provider settings securely saved. Keys are not returned by the server."
-                                error = ""
-                            } catch (e: Exception) { error = e.message ?: "AI provider settings save nahi huin." }
-                            finally { saving = false }
+                    if (providerRegistryNotice.isNotBlank()) Text(providerRegistryNotice, fontSize = 10.sp,
+                        color = if (providerRegistryNotice.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
+                    for (index in 0 until providerRegistry.length()) {
+                        val row = providerRegistry.optJSONObject(index) ?: continue
+                        val id = row.optString("providerId")
+                        val draft = providerDrafts[id] ?: JSONObject(row.toString())
+                        fun field(name: String, value: String) {
+                            providerDrafts = providerDrafts.toMutableMap().also { map ->
+                                map[id] = JSONObject(draft.toString()).put(name, value)
+                            }
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Save AI Provider Settings") }
+                        Card(shape = RoundedCornerShape(10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(draft.optString("displayName", id) + " • " + id, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(if (draft.optBoolean("keyConfigured", false)) "Set" else "Not Set",
+                                        color = if (draft.optBoolean("keyConfigured", false)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    OutlinedTextField(draft.optString("displayName"), { field("displayName", it.take(80)) }, Modifier.width(165.dp), label = { Text("Provider name") }, singleLine = true)
+                                    OutlinedTextField(draft.optString("modelName"), { field("modelName", it.take(160)) }, Modifier.width(190.dp), label = { Text("Model") }, singleLine = true)
+                                    OutlinedTextField(draft.optString("endpointUrl"), { field("endpointUrl", it.take(500)) }, Modifier.width(260.dp), label = { Text("Endpoint URL") }, singleLine = true)
+                                    OutlinedTextField(draft.optString("protocol"), { field("protocol", it.uppercase().take(32)) }, Modifier.width(170.dp), label = { Text("Protocol") }, singleLine = true)
+                                    OutlinedTextField(draft.optInt("priority", 100).toString(), { field("priority", it.filter(Char::isDigit).take(6)) }, Modifier.width(105.dp), label = { Text("Priority") }, singleLine = true)
+                                    OutlinedTextField(draft.optInt("dailyRequestCapacity", 1000).toString(), { field("dailyRequestCapacity", it.filter(Char::isDigit).take(7)) }, Modifier.width(130.dp), label = { Text("Daily requests") }, singleLine = true)
+                                    OutlinedTextField(draft.optLong("dailyTokenCapacity", 1000000L).toString(), { field("dailyTokenCapacity", it.filter(Char::isDigit).take(10)) }, Modifier.width(140.dp), label = { Text("Daily tokens") }, singleLine = true)
+                                }
+                                var keyInput by remember(id) { mutableStateOf("") }
+                                OutlinedTextField(keyInput, { keyInput = it.take(512) }, Modifier.fillMaxWidth(),
+                                    label = { Text("New API key (blank keeps existing key)") }, singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation())
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Enabled", fontSize = 11.sp)
+                                    Switch(checked = draft.optBoolean("enabled", false), onCheckedChange = { field("enabled", it.toString()) }, enabled = !saving)
+                                    Text("Health: " + draft.optString("healthStatus", "UNKNOWN") + " • Failures: " + draft.optInt("consecutiveFailures") +
+                                        " • Latency: " + draft.optString("lastLatencyMs", "—") + " ms",
+                                        Modifier.weight(1f), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Button(enabled = !saving, onClick = {
+                                        scope.launch {
+                                            saving = true
+                                            runCatching {
+                                                val body = JSONObject().put("providerId", id)
+                                                    .put("displayName", draft.optString("displayName"))
+                                                    .put("modelName", draft.optString("modelName"))
+                                                    .put("endpointUrl", draft.optString("endpointUrl"))
+                                                    .put("protocol", draft.optString("protocol"))
+                                                    .put("priority", draft.optInt("priority", 100))
+                                                    .put("dailyRequestCapacity", draft.optInt("dailyRequestCapacity", 1000))
+                                                    .put("dailyTokenCapacity", draft.optLong("dailyTokenCapacity", 1000000L))
+                                                    .put("enabled", draft.optBoolean("enabled", false))
+                                                if (keyInput.isNotBlank()) body.put("apiKey", keyInput.trim())
+                                                HubApi.saveAdminAiProvider(baseUrl, token, body)
+                                                providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                                providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
+                                                    providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
+                                                }.toMap()
+                                                keyInput = ""
+                                                providerRegistryNotice = id + " saved. Secret read-back is disabled."
+                                            }.onFailure { providerRegistryNotice = "Save failed: " + (it.message ?: "unknown error") }
+                                            saving = false
+                                        }
+                                    }) { Text("Save") }
+                                    OutlinedButton(enabled = !saving, onClick = {
+                                        scope.launch {
+                                            saving = true
+                                            runCatching { HubApi.testAdminAiProvider(baseUrl, token, id) }
+                                                .onSuccess { result ->
+                                                    providerRegistryNotice = id + " test: " + result.optString("status") + " • " + result.optString("latencyMs") + " ms"
+                                                    providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                                    providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
+                                                        providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
+                                                    }.toMap()
+                                                }.onFailure { providerRegistryNotice = id + " test failed: " + (it.message ?: "unknown error") }
+                                            saving = false
+                                        }
+                                    }) { Text("Test") }
+                                    TextButton(enabled = !saving, onClick = {
+                                        scope.launch {
+                                            saving = true
+                                            runCatching { HubApi.deleteAdminAiProvider(baseUrl, token, id) }
+                                                .onSuccess {
+                                                    providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                                    providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
+                                                        providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
+                                                    }.toMap()
+                                                    providerRegistryNotice = id + " deleted."
+                                                }.onFailure { providerRegistryNotice = "Delete failed: " + (it.message ?: "unknown error") }
+                                            saving = false
+                                        }
+                                    }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("ADD PROVIDER", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        OutlinedTextField(newProviderId, { newProviderId = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '-' || c == '_' }.take(64) }, Modifier.width(150.dp), label = { Text("Provider ID") }, singleLine = true)
+                        OutlinedTextField(newProviderName, { newProviderName = it.take(80) }, Modifier.width(165.dp), label = { Text("Name") }, singleLine = true)
+                        OutlinedTextField(newProviderModel, { newProviderModel = it.take(160) }, Modifier.width(190.dp), label = { Text("Model") }, singleLine = true)
+                        OutlinedTextField(newProviderEndpoint, { newProviderEndpoint = it.take(500) }, Modifier.width(260.dp), label = { Text("HTTPS endpoint") }, singleLine = true)
+                        OutlinedTextField(newProviderProtocol, { newProviderProtocol = it.uppercase().take(32) }, Modifier.width(170.dp), label = { Text("Protocol") }, singleLine = true)
+                    }
+                    OutlinedTextField(newProviderApiKey, { newProviderApiKey = it.take(512) }, Modifier.fillMaxWidth(),
+                        label = { Text("API key (masked while entering)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        OutlinedTextField(newProviderPriority, { newProviderPriority = it.filter(Char::isDigit).take(6) }, Modifier.width(110.dp), label = { Text("Priority") }, singleLine = true)
+                        OutlinedTextField(newProviderRequestCapacity, { newProviderRequestCapacity = it.filter(Char::isDigit).take(7) }, Modifier.width(135.dp), label = { Text("Daily requests") }, singleLine = true)
+                        OutlinedTextField(newProviderTokenCapacity, { newProviderTokenCapacity = it.filter(Char::isDigit).take(10) }, Modifier.width(140.dp), label = { Text("Daily tokens") }, singleLine = true)
+                    }
+                    Button(enabled = !saving && newProviderId.length >= 2 && newProviderName.isNotBlank() &&
+                        newProviderModel.isNotBlank() && newProviderEndpoint.isNotBlank() && newProviderApiKey.length >= 12,
+                        onClick = {
+                            scope.launch {
+                                saving = true
+                                runCatching {
+                                    HubApi.saveAdminAiProvider(baseUrl, token, JSONObject()
+                                        .put("providerId", newProviderId).put("displayName", newProviderName)
+                                        .put("modelName", newProviderModel).put("endpointUrl", newProviderEndpoint)
+                                        .put("protocol", newProviderProtocol).put("apiKey", newProviderApiKey)
+                                        .put("priority", newProviderPriority.toIntOrNull() ?: 100)
+                                        .put("dailyRequestCapacity", newProviderRequestCapacity.toIntOrNull() ?: 1000)
+                                        .put("dailyTokenCapacity", newProviderTokenCapacity.toLongOrNull() ?: 1000000L)
+                                        .put("enabled", false))
+                                    providerRegistry = HubApi.adminAiProviderRegistry(baseUrl, token)
+                                    providerDrafts = (0 until providerRegistry.length()).mapNotNull { n ->
+                                        providerRegistry.optJSONObject(n)?.let { it.optString("providerId") to JSONObject(it.toString()) }
+                                    }.toMap()
+                                    newProviderId = ""; newProviderName = ""; newProviderModel = ""; newProviderEndpoint = ""; newProviderApiKey = ""
+                                    providerRegistryNotice = "Provider added. Key is encrypted and never read back."
+                                }.onFailure { providerRegistryNotice = "Add failed: " + (it.message ?: "unknown error") }
+                                saving = false
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Add Provider") }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
