@@ -88,7 +88,8 @@ class GeminiClientTest {
         assertTrue(guide.contains("${ToolRegistry.sections.size} sections"))
         assertTrue(guide.contains("${ToolRegistry.allTools.size} tool entries"))
         assertTrue(guide.contains("Language & Translation (81–85)"))
-        assertTrue(guide.contains("Library, Research & Deep Analysis"))
+        assertTrue(guide.contains("Library & Research"))
+        assertTrue(guide.contains("Algorithms & Logic"))
     }
 
     @Test
