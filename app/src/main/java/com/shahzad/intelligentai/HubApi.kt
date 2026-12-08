@@ -158,6 +158,41 @@ object HubApi {
     suspend fun leaveChannel(baseUrl: String, token: String, channelId: String): JSONObject =
         request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/leave", JSONObject())
 
+    suspend fun groupAdmins(baseUrl: String, token: String, chatId: String): JSONArray =
+        request(baseUrl, token, "GET", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/admins")
+            .optJSONArray("admins") ?: JSONArray()
+
+    suspend fun updateGroupAdmin(baseUrl: String, token: String, chatId: String, userId: String, appoint: Boolean): JSONObject =
+        request(baseUrl, token, if (appoint) "POST" else "DELETE",
+            "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/admins", JSONObject().put("userId", userId))
+
+    suspend fun addGroupMembers(baseUrl: String, token: String, chatId: String, userIds: List<String>): JSONObject =
+        request(baseUrl, token, "POST", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/members",
+            JSONObject().put("userIds", JSONArray(userIds)))
+
+    suspend fun removeGroupMember(baseUrl: String, token: String, chatId: String, userId: String): JSONObject =
+        request(baseUrl, token, "DELETE", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/members",
+            JSONObject().put("userId", userId))
+
+    suspend fun updateGroupDetails(baseUrl: String, token: String, chatId: String, name: String, icon: String): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/details",
+            JSONObject().put("name", name).put("icon", icon))
+
+    suspend fun createGroupInvite(baseUrl: String, token: String, chatId: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/invite-link", JSONObject())
+
+    suspend fun revokeGroupInvite(baseUrl: String, token: String, chatId: String): JSONObject =
+        request(baseUrl, token, "DELETE", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/invite-link", JSONObject())
+
+    suspend fun acceptGroupInvite(baseUrl: String, token: String, inviteToken: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/group-invites/accept", JSONObject().put("token", inviteToken))
+
+    suspend fun leaveGroup(baseUrl: String, token: String, chatId: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/leave", JSONObject())
+
+    suspend fun moderateGroupMessage(baseUrl: String, token: String, chatId: String, messageId: String): JSONObject =
+        request(baseUrl, token, "DELETE", "/v1/groups/${java.net.URLEncoder.encode(chatId, "UTF-8")}/messages/${java.net.URLEncoder.encode(messageId, "UTF-8")}", JSONObject())
+
     suspend fun updateChatSettings(
         baseUrl: String, token: String, chatId: String,
         pinned: Boolean? = null, mutedUntil: String? = null,
