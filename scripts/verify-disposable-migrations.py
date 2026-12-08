@@ -23,6 +23,7 @@ for name in (
     "0018_api_rate_limits.sql",
     "0019_default_sensitive_features_off.sql",
     "0020_group_photo_storage.sql",
+    "0021_admin_chat_replies.sql",
 ):
     sql = (root / "migrations" / name).read_text(encoding="utf-8")
     db.executescript(sql)
@@ -33,7 +34,7 @@ required = {
     "adaptive_feature_policies", "adaptive_user_overrides", "adaptive_daily_users",
     "adaptive_user_usage", "adaptive_algorithm_events", "channel_leadership",
     "channel_settings", "group_admins", "group_invite_links", "membership_leave_audit", "security_audit_access",
-    "api_rate_limits", "group_photos"
+    "api_rate_limits", "group_photos", "admin_chat_replies"
 }
 missing = required - tables
 assert not missing, f"Missing migrated tables: {sorted(missing)}"
@@ -129,10 +130,14 @@ for migration in (
     "0017_phase5_channel_group_governance.sql",
     "0018_api_rate_limits.sql",
     "0019_default_sensitive_features_off.sql",
+    "0021_admin_chat_replies.sql",
 ):
     assert migration in applied, f"Migration tracking missing {migration}"
 
 db.execute("INSERT INTO group_photos(chat_id,mime_type,image_data,updated_by) VALUES ('group-a','image/png','iVBORw0KGgo=','1234567')")
+db.execute("INSERT INTO admin_chat_replies(reply_id,chat_id,admin_id,envelope_json,message_type) VALUES ('reply-1','group-a','admin','{\\"ciphertext\\":\\"encrypted\\"}','text')")
+assert db.execute("SELECT admin_id FROM admin_chat_replies WHERE reply_id='reply-1'").fetchone() == ("admin",)
+
 assert db.execute("SELECT mime_type FROM group_photos WHERE chat_id='group-a'").fetchone() == ("image/png",)
 
 db.execute("INSERT INTO api_rate_limits(rate_key,window_start,request_count) VALUES ('hashed-test-key',1700000000,1)")
@@ -156,4 +161,4 @@ db.execute("DELETE FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTA
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id LIKE 'expired-audit-%'").fetchone()[0] == 0
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='audit-1'").fetchone()[0] == 1
 
-print("Disposable SQLite migration checks passed for 0015–0020; provider constraints, governance constraints, default-off controls, rate-limit storage and expiry, and 90-day audit cleanup verified.")
+print("Disposable SQLite migration checks passed for 0015–0021; provider constraints, governance constraints, default-off controls, rate-limit storage and expiry, Admin reply storage, and 90-day audit cleanup verified.")
