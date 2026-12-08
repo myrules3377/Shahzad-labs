@@ -53,6 +53,22 @@ class GeminiClientTest {
     }
 
     @Test
+    fun assistantIdentityIsNotConfusedWithItsOwner() = runBlocking {
+        val answer = GeminiClient.ask("", "", "who are you", "Roman Urdu")
+        assertTrue(answer.contains("Shahzad premium"))
+        assertTrue(answer.contains("owner aur creator Shahzad"))
+    }
+
+    @Test
+    fun appGuideReflectsAllRegisteredSectionsAndTools() {
+        val guide = InternetAssistant.appGuide()
+        assertTrue(guide.contains("${ToolRegistry.sections.size} sections"))
+        assertTrue(guide.contains("${ToolRegistry.allTools.size} tool entries"))
+        assertTrue(guide.contains("Language & Translation (81–85)"))
+        assertTrue(guide.contains("Library, Research & Deep Analysis"))
+    }
+
+    @Test
     fun offlineBrainUsesLocalKnowledgeWithoutSendingPrivateCredentials() {
         val answer = BrainAnswerPipeline.answer(
             "What is ethical hacking? My API key is private-demo-value",
