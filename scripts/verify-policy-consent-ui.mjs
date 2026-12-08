@@ -59,6 +59,7 @@ assert.ok(hubApi.includes('put("consent", true)'), "HubApi must send explicit co
 assert.match(worker, /web_research:true/, "General public web research must be enabled by default.");
 assert.match(adminUi, /screenshotProtectionEnabled by remember \{ mutableStateOf\(false\) \}/, "Admin screenshot protection must default OFF so screenshots are allowed.");
 assert.match(mainActivity, /screenshotProtectionEnabled", false/, "Client screenshot protection must default OFF until Admin enables it.");
+assert.match(mainActivity, /Screenshot protection \(Admin managed\)/, "Screenshot permission must be controlled globally by Admin, not overridden by individual users.");
 
 const publicPolicyRoute = routeBlock('if(path==="/v1/policy" && method==="GET")', 'if(path==="/v1/policy/status"');
 assert.match(publicPolicyRoute, /published\.pages/, "Public policy endpoint must return published page text.");
