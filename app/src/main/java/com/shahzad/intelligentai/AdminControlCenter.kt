@@ -66,7 +66,7 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
     var confirmDeletePolicy by remember { mutableStateOf(false) }
 
     LaunchedEffect(baseUrl, activeToken) {
-        if (baseUrl.isBlank() || token.isBlank()) { status = "Admin session required."; return@LaunchedEffect }
+        if (baseUrl.isBlank() || activeToken.isBlank()) { status = "Admin session required."; showReauth = true; return@LaunchedEffect }
         runCatching { HubApi.adminPolicy(baseUrl, activeToken) }
             .onSuccess { response ->
                 val draft = response.optJSONObject("draft") ?: JSONObject()
@@ -195,7 +195,7 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
                                     loaded = false
                                     status = "Policy deleted; related user records purged."
                                 }
-                                .onFailure { status = "Policy delete failed: ${it.message ?: "unknown error"}" }
+                                .onFailure { failure -> status = "Policy delete failed: ${failure.message ?: "unknown error"}"; if ((failure as? HubApiException)?.statusCode == 401) showReauth = true }
                             saving = false
                             confirmDeletePolicy = false
                         }
