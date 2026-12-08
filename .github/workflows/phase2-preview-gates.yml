@@ -63,5 +63,10 @@ jobs:
       - name: Verify quota coordinator concurrency and reservation invariants
         run: node scripts/verify-phase2-quota.mjs
 
+      - name: Run five-pass isolated Preview health and auth smoke
+        env:
+          PREVIEW_BASE_URL: https://shahzad-labs-phase2-preview.myrules3377.workers.dev
+        run: node scripts/verify-preview-five-pass-smoke.mjs
+
       - name: Smoke-test deployed Preview Worker health and auth gates
         run: node scripts/verify-preview-public-smoke.mjs
