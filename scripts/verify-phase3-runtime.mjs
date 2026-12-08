@@ -64,6 +64,9 @@ await assert.rejects(
 const workerSource = await (await import("node:fs/promises")).readFile(new URL("../worker.js", import.meta.url), "utf8");
 assert.match(workerSource, /path===\"\/v1\/research\" && method===\"POST\"/);
 assert.match(workerSource, /path===\"\/v1\/app-builder\/status\" && method===\"GET\"/);
+assert.match(workerSource, /path===\\"\\/v1\\/app-builder\\/confirm\\" && method===\\"POST\\"/);
+assert.match(workerSource, /b.confirmed!==true \\|\\| b.userConfirmed!==true/);
+assert.match(workerSource, /executionStarted:false/);
 assert.match(workerSource, /app_builder_workflow_verified/);
 assert.match(workerSource, /featureDefaults\[name\]===true/);
 assert.match(workerSource, /web_research:false/);
