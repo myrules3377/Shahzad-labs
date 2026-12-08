@@ -35,8 +35,11 @@ const registration = await request("/v1/auth/register", "POST", user);
 assert.equal(registration.status, 201, "Each E2E run must create a fresh synthetic account");
 
 let cleanupStatus = "NOT_RUN";
-let loginToken = "";
+// Registration already returns a valid token. Keep it for finally-cleanup even if
+// the separate login assertion fails midway through this E2E run.
+let loginToken = registration.data.accessToken || "";
 try {
+assert.ok(loginToken, "Registration must issue a cleanup-capable access token");
 const login = await request("/v1/auth/login", "POST", {
   userId: user.userId,
   password: user.password
