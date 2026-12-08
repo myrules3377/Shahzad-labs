@@ -210,7 +210,7 @@ fun AuthGatewayScreen(
     var password by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf<String?>(null) }
     // Endpoint is internal app configuration, never a user/admin form field.
-    val serverUrl = remember { vault.get("hub_backend_url").orEmpty().trim().trimEnd('/').ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" } }
+    val serverUrl = remember { vault.backendBaseUrl() }
     var masterCode by remember { mutableStateOf("") }
     var adminEmail by remember { mutableStateOf("") }
     var adminPassword by remember { mutableStateOf("") }
