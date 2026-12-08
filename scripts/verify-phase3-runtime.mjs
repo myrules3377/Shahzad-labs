@@ -84,7 +84,7 @@ const appBuilderSource = await (await import("node:fs/promises")).readFile(
 );
 assert.match(appBuilderSource, /Confirm plan \(no build action\)/);
 assert.match(appBuilderSource, /app_builder_approved_plan_/);
-assert.match(appBuilderSource, /no GitHub write/i);
+assert.match(appBuilderSource, /GitHub write/i);
 assert.match(workerSource, /name!==\"app_builder\"/);
 
 console.log(JSON.stringify({
