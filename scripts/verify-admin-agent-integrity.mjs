@@ -10,6 +10,7 @@ const security = read("app/src/main/java/com/shahzad/intelligentai/AccountSecuri
 const chat = read("app/src/main/java/com/shahzad/intelligentai/EncryptedHubScreen.kt");
 const mainActivity = read("app/src/main/java/com/shahzad/intelligentai/MainActivity.kt");
 const chatHistoryStore = read("app/src/main/java/com/shahzad/intelligentai/ChatHistoryStore.kt");
+const researchEngine = read("app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");
 
 function check(label, condition, detail) {
   if (!condition) {
@@ -78,7 +79,10 @@ check("9/9 — mobile performance safeguards",
   mainActivity.includes("ChatHistoryStore.loadRecent(vault, userId, 40)") &&
   mainActivity.includes("kotlinx.coroutines.Dispatchers.IO") &&
   mainActivity.includes("if (unlocked) {") &&
+  mainActivity.includes("PublicResearchIntent.shouldSearchPublicly(submittedPrompt)") &&
+  mainActivity.includes("&& quizRequested") &&
+  researchEngine.includes("if (!allowOnlineSearch)") &&
   chatHistoryStore.includes("fun loadRecent("),
-  "Session config must not refetch on navigation; chat history must load bounded recent entries off the main thread and stay unloaded while the archive is locked.");
+  "Session config must not refetch on navigation; history IO stays off the UI thread; locked archives remain unloaded; ordinary questions skip public research and automatic quiz calls.");
 if (process.exitCode) process.exit(process.exitCode);
 console.log("All nine source-integrity checks passed.");
