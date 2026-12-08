@@ -20,7 +20,7 @@ function routeBlock(start, end) {
 for (const [start, end] of [
   ['if(path==="/v1/admin/policy" && method==="GET")', 'if(path==="/v1/admin/policy" && method==="PATCH")'],
   ['if(path==="/v1/admin/policy" && method==="PATCH")', 'if(path==="/v1/admin/policy/publish" && method==="POST")'],
-  ['if(path==="/v1/admin/policy/publish" && method==="POST")', 'if(path==="/v1/self-awareness"']
+  ['if(path==="/v1/admin/policy/publish" && method==="POST")', 'if(path==="/v1/ui-config" && method==="GET")']
 ]) {
   assert.match(routeBlock(start, end), /adminOnly\(\)/, "Admin policy mutation/read route must enforce server-side Admin authorization.");
 }
