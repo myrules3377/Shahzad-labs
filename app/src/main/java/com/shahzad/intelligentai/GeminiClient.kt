@@ -79,7 +79,7 @@ object GeminiClient {
                     return@withContext request(apiKey, candidate, preparedPrompt, attachmentMimeType, attachmentBytes)
                 } catch (failure: Exception) {
                     val code = (failure as? GeminiRequestException)?.httpCode
-                    if (code == 401 || code == 403) break
+                    if (code == 401) break
                     // Move to the next model; never show provider details to the user.
                 }
             }
@@ -118,7 +118,7 @@ Verified answer: $answer
         val useGateway = !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()
         val candidates = (if (useGateway) listOf("server-gateway") else emptyList()) +
             (if (apiKey.isNotBlank()) (listOf(normalizeModelName(primaryModel) ?: DEFAULT_MODEL) +
-                backupModels.mapNotNull(::normalizeModelName) + BUILT_IN_BACKUPS).distinct() else emptyList())
+                backupModels.mapNotNull(::normalizeModelName) + builtInBackupModels).distinct() else emptyList())
         for (candidate in candidates) {
             try {
                 val raw = if (candidate == "server-gateway") {
