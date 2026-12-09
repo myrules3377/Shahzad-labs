@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/admin-policy-redroom-screenshot
+      - fix/admin-ai-persistence-and-chat-creation
   workflow_dispatch:
 
 concurrency:
