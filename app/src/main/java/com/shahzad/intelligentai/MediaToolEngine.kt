@@ -72,19 +72,40 @@ object MediaToolEngine {
     }
 
 
-    fun extractAudio(context: android.content.Context, sourceUri: Uri): Uri {
+    fun extractAudio(context: android.content.Context, sourceUri: Uri): Uri =
+        extractAudioWithSource(context) { it.setDataSource(context, sourceUri, null) }
+
+    fun extractAudioFromBytes(context: android.content.Context, bytes: ByteArray): Uri {
+        require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) { "Audio/video attachment 15 MB ya us se chhoti honi chahiye." }
+        val temp = java.io.File.createTempFile("shahzad_media_", ".input", context.cacheDir)
+        return try {
+            temp.writeBytes(bytes)
+            extractAudioWithSource(context) { it.setDataSource(temp.absolutePath) }
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun extractAudioWithSource(
+        context: android.content.Context,
+        configureSource: (MediaExtractor) -> Unit
+    ): Uri {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
         var outputUri: Uri? = null
         var muxerStarted = false
         try {
-            extractor.setDataSource(context, sourceUri, null)
+            configureSource(extractor)
             val audioTrack = (0 until extractor.trackCount).firstOrNull { index ->
                 extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: throw IllegalArgumentException("Selected video mein audio track nahi mila.")
             val sourceFormat = extractor.getTrackFormat(audioTrack)
+            val audioMime = sourceFormat.getString(MediaFormat.KEY_MIME).orEmpty()
+            require(audioMime == "audio/mp4a-latm") {
+                "Is audio codec ko M4A output mein safely remux nahi kiya ja sakta. AAC audio track required hai."
+            }
             val values = ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, "ShahzadPremium_audio_${System.currentTimeMillis()}.m4a")
+                put(MediaStore.Audio.Media.DISPLAY_NAME, "ShahzadPremium_audio_\${System.currentTimeMillis()}.m4a")
                 put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/ShahzadPremium")
             }
@@ -98,8 +119,12 @@ object MediaToolEngine {
                 muxer!!.start()
                 muxerStarted = true
                 extractor.selectTrack(audioTrack)
-                val buffer = ByteBuffer.allocate(1024 * 1024)
+                val maxInput = if (sourceFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE))
+                    sourceFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceIn(64 * 1024, 4 * 1024 * 1024)
+                else 1024 * 1024
+                val buffer = ByteBuffer.allocate(maxInput)
                 val info = MediaMuxer.BufferInfo()
+                var samples = 0
                 while (true) {
                     buffer.clear()
                     val size = extractor.readSampleData(buffer, 0)
@@ -109,8 +134,10 @@ object MediaToolEngine {
                     info.presentationTimeUs = extractor.sampleTime
                     info.flags = extractor.sampleFlags
                     muxer!!.writeSampleData(outputTrack, buffer, info)
+                    samples++
                     if (!extractor.advance()) break
                 }
+                require(samples > 0) { "Selected video mein readable AAC audio samples nahi mile." }
                 muxer!!.stop()
                 muxerStarted = false
             }
@@ -125,34 +152,53 @@ object MediaToolEngine {
         }
     }
 
-    fun extractThumbnail(context: android.content.Context, sourceUri: Uri, timeMs: Long = 0L): Uri {
+    fun extractThumbnail(context: android.content.Context, sourceUri: Uri, timeMs: Long = 0L): Uri =
+        extractThumbnailWithSource(context, timeMs) { it.setDataSource(context, sourceUri) }
+
+    fun extractThumbnailFromBytes(context: android.content.Context, bytes: ByteArray, timeMs: Long = 0L): Uri {
+        require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) { "Video attachment 15 MB ya us se chhoti honi chahiye." }
+        val temp = java.io.File.createTempFile("shahzad_video_", ".input", context.cacheDir)
+        return try {
+            temp.writeBytes(bytes)
+            extractThumbnailWithSource(context, timeMs) { it.setDataSource(temp.absolutePath) }
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun extractThumbnailWithSource(
+        context: android.content.Context,
+        timeMs: Long,
+        configureSource: (MediaMetadataRetriever) -> Unit
+    ): Uri {
         require(timeMs >= 0L) { "Thumbnail time zero ya positive hona chahiye." }
         val retriever = MediaMetadataRetriever()
         var outputUri: Uri? = null
+        var frame: Bitmap? = null
         try {
-            retriever.setDataSource(context, sourceUri)
+            configureSource(retriever)
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
             require(duration == null || timeMs <= duration) { "Thumbnail time video duration se zyada hai." }
-            val frame = retriever.getFrameAtTime(timeMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            frame = retriever.getFrameAtTime(timeMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 ?: throw IllegalStateException("Is video se thumbnail frame nahi mil saka.")
             val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "ShahzadPremium_thumbnail_${System.currentTimeMillis()}.jpg")
+                put(MediaStore.Images.Media.DISPLAY_NAME, "ShahzadPremium_thumbnail_\${System.currentTimeMillis()}.jpg")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ShahzadPremium")
             }
             outputUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: throw IllegalStateException("Thumbnail output file create nahi ho saka.")
             context.contentResolver.openOutputStream(outputUri)?.use { stream ->
-                if (!frame.compress(Bitmap.CompressFormat.JPEG, 92, stream)) {
+                if (!frame!!.compress(Bitmap.CompressFormat.JPEG, 92, stream)) {
                     throw IllegalStateException("Thumbnail JPEG save nahi ho saka.")
                 }
             } ?: throw IllegalStateException("Thumbnail output stream open nahi ho saka.")
-            frame.recycle()
             return outputUri
         } catch (e: Exception) {
             outputUri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
             throw IllegalStateException(e.message ?: "Thumbnail extraction fail ho gayi.")
         } finally {
+            frame?.recycle()
             runCatching { retriever.release() }
         }
     }
