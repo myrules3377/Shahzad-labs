@@ -1,0 +1,374 @@
+package com.shahzad.intelligentai
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+private data class AdminAiMessage(val role: String, val text: String)
+
+@Composable
+fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pin by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf("") }
+    var unlocked by remember { mutableStateOf(false) }
+    var sessionActive by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var permissionGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    var voiceStatus by remember { mutableStateOf("PIN unlock ke baad voice session start hogi.") }
+    val messages = remember { mutableStateListOf<AdminAiMessage>() }
+
+    fun loadMemory() {
+        if (messages.isNotEmpty()) return
+        runCatching {
+            val stored = JSONArray(vault.get("admin_personal_ai_memory") ?: "[]")
+            for (i in 0 until stored.length()) {
+                val item = stored.optJSONObject(i) ?: continue
+                val role = item.optString("role")
+                val text = item.optString("text")
+                if (role in setOf("admin", "assistant") && text.isNotBlank()) messages.add(AdminAiMessage(role, text))
+            }
+        }
+    }
+
+    fun saveMemory() {
+        val json = JSONArray()
+        messages.takeLast(24).forEach { item ->
+            json.put(JSONObject().put("role", item.role).put("text", item.text.take(4000)))
+        }
+        vault.put("admin_personal_ai_memory", json.toString())
+    }
+
+    val recognizer = remember(context) {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) null
+        else if (Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(context)
+        }
+    }
+    val tts = remember(context) {
+        TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) voiceStatus = "Voice output tayyar hai."
+            else voiceStatus = "Android Text-to-Speech service available nahi."
+        }
+    }
+    val speakAgain = rememberUpdatedState<() -> Unit>({})
+    val startListeningAgain = rememberUpdatedState<() -> Unit>({})
+    val processSpeech = rememberUpdatedState<(String) -> Unit>({})
+
+    val startListening = {
+        if (sessionActive && permissionGranted && !busy && !speaking) {
+            val engine = recognizer
+            if (engine == null) {
+                voiceStatus = "Speech recognition service available nahi. Android Speech Services check karein."
+            } else {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ur-PK")
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                }
+                runCatching {
+                    engine.startListening(intent)
+                    listening = true
+                    voiceStatus = "Sun raha hoon… Aap bol sakte hain."
+                }.onFailure {
+                    listening = false
+                    voiceStatus = "Mic start nahi hua. Dobara koshish ho rahi hai."
+                    scope.launch { delay(1200); startListeningAgain.value() }
+                }
+            }
+        }
+    }
+    startListeningAgain.value = startListening
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionGranted = granted
+        if (granted) {
+            sessionActive = true
+            voiceStatus = "Microphone permission mil gayi."
+        } else {
+            voiceStatus = "Hands-free voice ke liye microphone permission zaroori hai."
+        }
+    }
+
+    processSpeech.value = { spoken ->
+        val question = spoken.trim()
+        if (question.isNotBlank() && sessionActive && !busy) {
+            listening = false
+            busy = true
+            messages.add(AdminAiMessage("admin", question))
+            saveMemory()
+            scope.launch {
+                try {
+                    val localCommand = when (question.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").trim()) {
+                        "ai status", "gemini status", "api status" ->
+                            "Gemini API status: ${vault.entryStatus("agent_key")}. Primary model: ${vault.get("agent_model")?.takeIf { it.isNotBlank() } ?: "Default model"}. Personal memory: encrypted on this device."
+                        "stop listening", "voice band karo", "bas karo", "session band karo" -> {
+                            sessionActive = false
+                            "Theek hai. Voice session band kar di hai."
+                        }
+                        else -> null
+                    }
+                    val answer = localCommand ?: run {
+                        val history = messages.takeLast(8).joinToString("\n") { "${it.role}: ${it.text}" }
+                        val prompt = """
+You are the private Admin Personal AI inside Shahzad premium. Speak naturally and helpfully.
+Address the administrator respectfully. Default to natural Roman Urdu unless the administrator speaks another language.
+You may answer normal questions, explain school/general knowledge, tell original stories, and help with app administration.
+Never claim you performed an action unless an authorized app command actually performed it.
+Do not invent app statistics. Only report operational data explicitly provided to you.
+Do not request or reveal API keys, passwords, tokens, or private user conversations.
+User private messages and files are not available to you by default. Never imply that you have read them.
+Keep spoken answers concise and conversational.
+Recent private assistant conversation (only this Admin AI's local conversation):
+$history
+Administrator says: $question
+""".trimIndent()
+                        GeminiClient.ask(
+                            apiKey = vault.get("agent_key").orEmpty(),
+                            model = vault.get("agent_model").orEmpty().ifBlank { "gemini-3.5-flash-lite" },
+                            prompt = prompt,
+                            responseLanguage = "Roman Urdu",
+                            backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
+                                .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+                        )
+                    }
+                    messages.add(AdminAiMessage("assistant", answer))
+                    saveMemory()
+                    if (sessionActive) {
+                        val utteranceId = "admin-ai-${System.currentTimeMillis()}"
+                        tts.language = Locale("ur", "PK")
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(id: String?) { speaking = true }
+                            override fun onDone(id: String?) {
+                                speaking = false
+                                if (sessionActive) scope.launch { delay(450); startListeningAgain.value() }
+                            }
+                            override fun onError(id: String?) {
+                                speaking = false
+                                if (sessionActive) scope.launch { delay(700); startListeningAgain.value() }
+                            }
+                        })
+                        tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    }
+                } catch (failure: Exception) {
+                    val safeMessage = failure.message?.take(220) ?: "AI filhal jawab nahi de saka."
+                    messages.add(AdminAiMessage("assistant", safeMessage))
+                    saveMemory()
+                    voiceStatus = "AI response error. Dobara sawal kar sakte hain."
+                    if (sessionActive) scope.launch { delay(800); startListeningAgain.value() }
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    DisposableEffect(recognizer, tts) {
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { listening = true }
+            override fun onBeginningOfSpeech() { voiceStatus = "Aapki baat sun raha hoon…" }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { listening = false; voiceStatus = "Aapki baat samajh raha hoon…" }
+            override fun onError(error: Int) {
+                listening = false
+                if (sessionActive) scope.launch {
+                    delay(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 550 else 1400)
+                    startListeningAgain.value()
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                listening = false
+                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    ?.takeIf(String::isNotBlank)?.let { processSpeech.value(it) }
+                    ?: if (sessionActive) scope.launch { delay(500); startListeningAgain.value() }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        onDispose {
+            sessionActive = false
+            runCatching { recognizer?.cancel() }
+            recognizer?.destroy()
+            runCatching { tts.stop() }
+            tts.shutdown()
+        }
+    }
+
+    LaunchedEffect(unlocked) {
+        if (unlocked) loadMemory()
+    }
+    LaunchedEffect(unlocked, sessionActive, permissionGranted) {
+        if (unlocked && sessionActive && permissionGranted) {
+            delay(350)
+            startListening()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Column(Modifier.weight(1f)) {
+                Text("PERSONAL ADMIN AI", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("Private voice assistant", style = MaterialTheme.typography.labelSmall)
+            }
+            if (unlocked) {
+                IconButton(onClick = {
+                    messages.clear()
+                    vault.put("admin_personal_ai_memory", "[]")
+                    voiceStatus = "Personal AI memory clear kar di gayi."
+                }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Clear personal AI memory") }
+            }
+        }
+        if (!unlocked) {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Admin security check", fontWeight = FontWeight.Bold)
+                    if (!vault.hasPin()) {
+                        Text("Personal AI use karne se pehle Admin Panel → Security mein 4–8 digit PIN set karein.")
+                    } else {
+                        Text("Apna Admin PIN ek baar enter karein. Is screen ke active session mein dobara PIN nahi maanga jayega.")
+                        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) },
+                            label = { Text("Admin PIN") }, visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            if (vault.verifyPin(pin.toCharArray())) {
+                                unlocked = true
+                                pinError = ""
+                                if (permissionGranted) sessionActive = true
+                                else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                pin = ""
+                                pinError = "PIN ghalat hai. Dobara check karein."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Unlock Personal AI") }
+                        if (pinError.isNotBlank()) Text(pinError, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        } else {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(voiceStatus, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
+                            "On-device speech recognition available."
+                        else "Speech recognition provider Android device ki setting ke mutabiq online service use kar sakta hai.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            if (sessionActive) {
+                                sessionActive = false
+                                listening = false
+                                runCatching { recognizer?.cancel() }
+                                runCatching { tts.stop() }
+                                speaking = false
+                                voiceStatus = "Voice session pause hai."
+                            } else if (!permissionGranted) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            else { sessionActive = true; voiceStatus = "Voice session resume ho rahi hai." }
+                        }, modifier = Modifier.weight(1f)) {
+                            Icon(if (sessionActive) Icons.Default.Stop else Icons.Default.Mic, contentDescription = null)
+                            Spacer(Modifier.padding(2.dp))
+                            Text(if (sessionActive) "Pause voice" else "Resume voice")
+                        }
+                        OutlinedButton(onClick = {
+                            runCatching { tts.stop() }
+                            speaking = false
+                            voiceStatus = "Speech playback stop kar di."
+                        }) {
+                            Icon(Icons.Default.VolumeUp, contentDescription = null)
+                        }
+                    }
+                }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(messages.takeLast(40)) { item ->
+                    Card(shape = RoundedCornerShape(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(if (item.role == "admin") "Aap" else "Personal AI",
+                                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(3.dp))
+                            Text(item.text)
+                        }
+                    }
+                }
+                if (busy) item { Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.height(18.dp))
+                    Text(" Soch raha hoon…", style = MaterialTheme.typography.bodySmall)
+                } }
+            }
+            Text("Memory is encrypted on this device. User private chats are not included.",
+                style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
