@@ -601,6 +601,25 @@ private fun searchSavedStudyFiles(vault: SecureVault, input: String): String {
 }
 
 
+private fun readBoundedAttachment(context: android.content.Context, uri: Uri, maxBytes: Int): ByteArray {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalStateException("Selected file read nahi ho saki.")
+    input.use { stream ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= maxBytes) { "Attachment maximum ${maxBytes / (1024 * 1024)} MB honi chahiye." }
+            output.write(buffer, 0, count)
+        }
+        require(total > 0) { "Selected file khaali hai." }
+        return output.toByteArray()
+    }
+}
+
 private fun savedStudyDocuments(vault: SecureVault): List<JSONObject> {
     val array = runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
     return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
@@ -2858,12 +2877,19 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                 Text(selectedTool.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(selectedTool.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
-                if (selectedTool.number in setOf(22, 23, 28)) {
+                if (selectedTool.number in setOf(22, 23, 28, 33)) {
                     OutlinedButton(
-                        onClick = { mediaPicker.launch(if (selectedTool.number == 23) arrayOf("audio/*", "video/*") else arrayOf("video/*")) },
+                        onClick = {
+                            val types = when (selectedTool.number) {
+                                23 -> arrayOf("audio/*", "video/*")
+                                33 -> arrayOf("image/*")
+                                else -> arrayOf("video/*")
+                            }
+                            mediaPicker.launch(types)
+                        },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (selectedMediaUri == null) "Choose audio/video file" else "Change selected media file") }
-                    selectedMediaUri?.let { Text("Selected media: ${it.lastPathSegment ?: "file"}", fontSize = 11.sp, color = Teal) }
+                    ) { Text(if (selectedMediaUri == null) "Choose media file" else "Change selected file") }
+                    selectedMediaUri?.let { Text("Selected file: ${it.lastPathSegment ?: "file"}", fontSize = 11.sp, color = Teal) }
                 }
                 Text("Parameters", fontWeight = FontWeight.SemiBold)
                 selectedTool.parameters.forEach { parameter ->
@@ -2926,20 +2952,34 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         busy = false
                                     } else {
                                         val keyName = selectedTool.requiredVaultKey
-                                        scope.launch {
-                                            try {
-                                                output = GeminiClient.ask(
-                                                    keyName?.let { vault.get(it) }.orEmpty(),
-                                                    "gemini-3.5-flash-lite",
-                                                    selectedTool.buildPrompt(input),
-                                                    responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
-                                                    backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList(),
-                                                    gatewayBaseUrl = serverUrl,
-                                                    gatewayToken = chatAccessToken,
-                                                    toolNumber = selectedTool.number
-                                                )
-                                            } catch (e: Exception) { error = "Jawab filhal tayar nahi ho saka. Dobara koshish karein." }
-                                            finally { busy = false }
+                                        val imageUri = if (selectedTool.number == 33) selectedMediaUri else null
+                                        if (selectedTool.number == 33 && imageUri == null) {
+                                            error = "Image caption aur alt-text ke liye pehle image file select karein."
+                                            busy = false
+                                        } else {
+                                            scope.launch {
+                                                try {
+                                                    val attachment = imageUri?.let { uri ->
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                            readBoundedAttachment(context, uri, 15 * 1024 * 1024)
+                                                        }
+                                                    }
+                                                    val mime = imageUri?.let { context.contentResolver.getType(it) } ?: ""
+                                                    output = GeminiClient.ask(
+                                                        keyName?.let { vault.get(it) }.orEmpty(),
+                                                        vault.get("image_model") ?: "gemini-3.5-flash-lite",
+                                                        selectedTool.buildPrompt(input.ifBlank { "Describe the attached image accurately and produce a concise caption and accessibility alt text." }),
+                                                        responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                                        backupModels = if (keyName == "agent_key") configuredTextBackups(vault) else emptyList(),
+                                                        attachmentMimeType = mime.takeIf { attachment != null },
+                                                        attachmentBytes = attachment,
+                                                        gatewayBaseUrl = serverUrl,
+                                                        gatewayToken = chatAccessToken,
+                                                        toolNumber = selectedTool.number
+                                                    )
+                                                } catch (e: Exception) { error = e.message ?: "Visual tool complete nahi ho saka." }
+                                                finally { busy = false }
+                                            }
                                         }
                                     }
                                 } else if (section.id == "media") {
@@ -3144,7 +3184,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 } else {
                     Text(
-                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Audio extraction, transcription upload aur thumbnail extraction adapters pending hain." else if (section.id == "visual") "Visual Studio mein on-device planners aur Gemini text helpers hain. Actual image upload/vision aur image rendering pending hain." else if (section.id == "developer") "Developer section ke tools 41–50 workflow planning, summarization, decision analysis, formatting, handoff aur local Vault readiness check karte hain. Gemini-backed review tools ke liye Agent & Text API key required hai. Vault diagnostic secret values reveal nahi karta." else if (section.id == "library") "Saved Study Files ke tools 51–60 device par indexed PDFs, books aur notes search karte hain. Tools 61–80 research aur deep analysis ke liye Gemini AI key use karte hain." else if (section.id == "algorithms") "Algorithms & Logic ke tools logical questions, puzzles, probability, pattern reasoning, task decomposition aur answer-quality checks ko local on-device logic se process karte hain." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai.",
+                        if (section.id == "media") "Media tools selected section ke 10 tools load karte hain. Audio extraction aur thumbnail export device par process hote hain; transcription ke liye Audio API ya signed-in gateway aur 15 MB tak audio attachment required hai." else if (section.id == "visual") "Visual Studio mein local design planners aur AI text helpers hain. Tool 33 image caption/alt-text ke liye selected image ko configured image provider ke zariye analyze karta hai; image generation/editing is tool se nahi hoti." else if (section.id == "developer") "Developer section ke tools 41–50 workflow planning, summarization, decision analysis, formatting, handoff aur local Vault readiness check karte hain. Gemini-backed review tools ke liye Agent & Text API key required hai. Vault diagnostic secret values reveal nahi karta." else if (section.id == "library") "Saved Study Files ke tools 51–60 device par indexed PDFs, books aur notes search karte hain. Tools 61–80 research aur deep analysis ke liye Gemini AI key use karte hain." else if (section.id == "algorithms") "Algorithms & Logic ke tools logical questions, puzzles, probability, pattern reasoning, task decomposition aur answer-quality checks ko local on-device logic se process karte hain." else "Yeh tool Gemini ke zariye diye gaye input ka analysis/proposal deta hai.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
