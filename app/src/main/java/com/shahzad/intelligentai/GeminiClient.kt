@@ -69,16 +69,16 @@ object GeminiClient {
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
-        if (shouldUseManagedGateway(apiKey, attachmentBytes != null, gatewayBaseUrl, gatewayToken)) {
+        if (shouldUseManagedGateway(apiKey, attachmentBytes != null, gatewayBaseUrl.orEmpty(), gatewayToken.orEmpty())) {
             try {
                 val response = when {
                     attachmentBytes != null -> HubApi.aiAttachment(
-                        gatewayBaseUrl, gatewayToken, preparedPrompt,
+                        gatewayBaseUrl.orEmpty(), gatewayToken.orEmpty(), preparedPrompt,
                         attachmentMimeType ?: "application/octet-stream", attachmentBytes, toolNumber
                     )
-                    toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
-                    toolNumber != null -> HubApi.aiTool(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
-                    else -> HubApi.aiChat(gatewayBaseUrl, gatewayToken, preparedPrompt, toolNumber)
+                    toolNumber != null && toolNumber in setOf(3, 43, 79, 91) -> HubApi.aiSummarize(gatewayBaseUrl.orEmpty(), gatewayToken.orEmpty(), preparedPrompt, toolNumber)
+                    toolNumber != null -> HubApi.aiTool(gatewayBaseUrl.orEmpty(), gatewayToken.orEmpty(), preparedPrompt, toolNumber)
+                    else -> HubApi.aiChat(gatewayBaseUrl.orEmpty(), gatewayToken.orEmpty(), preparedPrompt, toolNumber)
                 }
                 val answer = response.optString("text").trim()
                 if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
