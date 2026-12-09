@@ -815,6 +815,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             showResearchSources = false
         }
     }
+    var videoUrl by remember { mutableStateOf("") }
+    var contentName by remember { mutableStateOf("") }
+    var contentMime by remember { mutableStateOf("") }
+    var contentBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var contentUri by remember { mutableStateOf<Uri?>(null) }
+    var contentText by remember { mutableStateOf("") }
     LaunchedEffect(busy, reply) {
         if (!busy && reply.isNotBlank() && contentName.isNotBlank()) {
             // A completed answer consumes the selected attachment; avoid silently
@@ -826,12 +832,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             contentText = ""
         }
     }
-    var videoUrl by remember { mutableStateOf("") }
-    var contentName by remember { mutableStateOf("") }
-    var contentMime by remember { mutableStateOf("") }
-    var contentBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var contentUri by remember { mutableStateOf<Uri?>(null) }
-    var contentText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
     var routedSection by remember { mutableStateOf("") }
