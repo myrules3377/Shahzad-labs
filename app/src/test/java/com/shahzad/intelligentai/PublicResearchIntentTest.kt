@@ -34,7 +34,7 @@ class PublicResearchIntentTest {
     @Test
     fun extractedAttachmentTextNeverGoesToPublicSearch() {
         assertFalse(PublicWebClient.canSearchPublicly(
-            "Explain this file\\nAttached content: private-notes.pdf\\nExtracted file text: personal notes"
+            "Explain this file\nAttached content: private-notes.pdf\nExtracted file text: personal notes"
         ))
     }
 }
