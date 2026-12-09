@@ -227,7 +227,10 @@ Administrator says: $question
                     saveMemory()
                     if (sessionActive) {
                         val utteranceId = "admin-ai-${System.currentTimeMillis()}"
-                        tts.language = Locale("ur", "PK")
+                        val urduVoiceStatus = tts.setLanguage(Locale("ur", "PK"))
+                        if (urduVoiceStatus == TextToSpeech.LANG_MISSING_DATA || urduVoiceStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            tts.setLanguage(Locale.US)
+                        }
                         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(id: String?) { speaking = true }
                             override fun onDone(id: String?) {
