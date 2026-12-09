@@ -17,6 +17,8 @@ assert.match(main, /prompt\.isBlank\(\) && contentBytes == null && contentText\.
 assert.match(main, /Please analyze the attached image/);
 assert.match(main, /Selected screenshot preview/);
 assert.match(main, /contentUri = uri/);
+assert.match(main, /A completed answer consumes the selected attachment/);
+assert.match(main, /contentBytes = null/);
 assert.match(main, /Algorithm mode image vision analysis support nahi karta/);
 
 // Video source checker: autoplay is muted, compact after two minutes, and opens with sound.
