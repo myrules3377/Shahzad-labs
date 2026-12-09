@@ -5,6 +5,13 @@ import org.junit.Test
 
 class BrainAnswerPipelineApiFreeTest {
     @Test
+    fun adminDisabledResearchUsesBundledOfflineKnowledgeOnly() {
+        val result = BrainAnswerPipeline.answerOffline("What is an algorithm?", "English")
+        assertTrue(result.contains("ordered instructions"))
+        assertTrue(result.contains("offline explanation"))
+    }
+
+    @Test
     fun summarizesAlreadyRetrievedPublicSourcesWithoutProviderKey() {
         val result = BrainAnswerPipeline.answerFromSources(
             "What is a police officer?",
