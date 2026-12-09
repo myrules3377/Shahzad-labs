@@ -23,10 +23,6 @@ jobs:
     name: Verify chat mode selector on Android emulator
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      # GitHub-hosted Linux runners may lack KVM; Android Emulator 37 requires
-      # this explicit opt-in when running with software CPU emulation (-accel off).
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout feature branch
         uses: actions/checkout@v4
@@ -42,6 +38,15 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Enable hardware acceleration for Android emulator
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::GitHub runner does not expose /dev/kvm; hardware-accelerated emulator cannot start."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+
       - name: Boot Android 15 emulator and run Compose UI tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -49,6 +54,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
           disable-animations: true
           script: gradle --no-daemon :app:connectedDebugAndroidTest
