@@ -43,12 +43,17 @@ object PublicHtmlSearch {
         }
 
         val results = mutableListOf<PublicPage>()
+        val robotsCache = mutableMapOf<String, String?>()
+        val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.ADVANCED_MAX_SOURCES)
+        val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
         for ((address, metadata) in candidates) {
-            if (results.size >= maxResults.coerceIn(1, 5)) break
+            if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
             val target = runCatching { URL(address) }.getOrNull() ?: continue
-            if (!robotsAllows(target)) continue
+            if (!robotsAllows(target, robotsCache)) continue
             val page = fetch(target, 600_000) ?: continue
             if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) continue
+            // Redirects remain same-host only; re-check the final path against robots rules.
+            if (!robotsAllows(page.finalUrl, robotsCache)) continue
             val html = Jsoup.parse(page.body, page.finalUrl.toString())
             html.select("script,style,nav,footer,header,form,iframe,noscript,svg").remove()
             val extract = html.selectFirst("main")?.text()?.takeIf { it.isNotBlank() }
@@ -73,42 +78,22 @@ object PublicHtmlSearch {
         } else parsed
     }.getOrNull()
 
-    private fun robotsAllows(target: URL): Boolean {
-        val robotsUrl = URL(target, "/robots.txt")
-        val response = fetch(robotsUrl, 100_000) ?: return false
-        if (response.status in 400..499) return response.status == 404 || response.status == 410
-        if (response.status !in 200..299) return false
-        val path = target.file.ifBlank { "/" }
-        val rules = mutableListOf<Pair<Boolean, String>>()
-        var agents = mutableListOf<String>()
-        var inRules = false
-        response.body.lineSequence().forEach { raw ->
-            val line = raw.substringBefore("#").trim()
-            if (line.isBlank()) return@forEach
-            val separator = line.indexOf(":")
-            if (separator <= 0) return@forEach
-            val name = line.substring(0, separator).trim().lowercase()
-            val value = line.substring(separator + 1).trim()
-            if (name == "user-agent") {
-                if (inRules) {
-                    if (agents.any { it == "*" || it.contains("ShahzadPremiumResearchBot", true) }) {
-                        // Existing group rules are evaluated below after parsing.
-                    }
-                    agents = mutableListOf()
-                    inRules = false
-                }
-                agents += value.lowercase()
-            } else if (name == "allow" || name == "disallow") {
-                inRules = true
-                if (agents.any { it == "*" || it.contains("ShahzadPremiumResearchBot", true) } && value.isNotBlank()) {
-                    rules += (name == "allow") to value
-                }
+    private fun robotsAllows(target: URL, cache: MutableMap<String, String?>): Boolean {
+        val cacheKey = target.host.lowercase()
+        val rules = if (cache.containsKey(cacheKey)) cache[cacheKey] else {
+            val robotsUrl = URL(target.protocol, target.host, target.port, "/robots.txt")
+            val response = fetch(robotsUrl, 100_000)
+            val text = when {
+                response == null -> null
+                response.status == 404 || response.status == 410 -> ""
+                response.status in 200..299 -> response.body
+                else -> null
             }
-        }
-        val matching = rules.filter { (_, prefix) -> path.startsWith(prefix) }
-        val best = matching.maxByOrNull { it.second.length } ?: return true
-        val longest = matching.filter { it.second.length == best.second.length }
-        return longest.any { it.first }
+            cache[cacheKey] = text
+            text
+        } ?: return false // Fail closed when robots policy cannot be checked.
+        if (rules.isEmpty()) return true
+        return PublicRobotsPolicy.allows(rules, target.file.ifBlank { "/" })
     }
 
     private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0): PageResponse? {
@@ -137,7 +122,9 @@ object PublicHtmlSearch {
             client.newCall(request).execute().use { response ->
                 if (response.code in setOf(301, 302, 303, 307, 308)) {
                     val location = response.header("Location") ?: return null
-                    return fetch(URL(url, location), maxBytes, redirects + 1)
+                    val next = URL(url, location)
+                    if (next.protocol != "https:" || !next.host.equals(url.host, true)) return null
+                    return fetch(next, maxBytes, redirects + 1)
                 }
                 val body = response.body
                 val type = body?.contentType()?.toString().orEmpty()
