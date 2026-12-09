@@ -75,9 +75,20 @@ object PublicResearchIntent {
     private val timeSensitive = Regex(
         "(?i)\\b(latest|current|currently|today|yesterday|this week|this month|recent|newest|updated|price|prices|exchange rate|weather|news|schedule|score|results|release date|new version|admission deadline|election|market rate|availability|live status)\\b"
     )
+    private val generalKnowledgeQuestion = Regex(
+        "(?i)\\b(what is|what are|who is|who are|where is|where are|when did|when was|why does|why do|how does|how do|explain|define|describe|tell me about|kya hai|kaun hai|kaun tha|kyun|kaise|samjhao|batao)\\b"
+    )
+    private val casualOrPersonal = Regex(
+        "(?i)^\\s*(hi|hello|hey|salam|assalamualaikum|thanks|thank you|good morning|good afternoon|good evening|how are you|aap kaise hain|kya haal hai)[.!? ]*\\s*$"
+    )
 
-    fun shouldSearchPublicly(question: String): Boolean =
-        question.isNotBlank() && (explicitResearch.containsMatchIn(question) || timeSensitive.containsMatchIn(question) || studentResourceIntent.containsMatchIn(question))
+    fun shouldSearchPublicly(question: String): Boolean {
+        if (question.isBlank() || casualOrPersonal.matches(question)) return false
+        return explicitResearch.containsMatchIn(question) ||
+            timeSensitive.containsMatchIn(question) ||
+            studentResourceIntent.containsMatchIn(question) ||
+            generalKnowledgeQuestion.containsMatchIn(question)
+    }
 }
 
 object HybridResearchEngine {
@@ -93,17 +104,16 @@ object HybridResearchEngine {
         val local = searchLocalLibrary(vault, cleanQuestion)
         if (!allowOnlineSearch) return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, false, emptyList())
         val warnings = mutableListOf<String>()
-        val maySearchOnline = PublicWebClient.canSearchPublicly(cleanQuestion)
-        if (!maySearchOnline) {
+        if (!PublicWebClient.canSearchPublicly(cleanQuestion)) {
             warnings += "Sensitive-looking content was kept on-device and was not sent to public search."
             return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, true, warnings)
         }
 
         var attempted = false
         var online = emptyList<ResearchSource>()
-        if (serverUrl.isBlank() || accessToken.isNullOrBlank()) {
-            warnings += "Online research is unavailable until an authenticated, Admin-enabled research service is connected."
-        } else {
+        var adminDisabledResearch = false
+
+        if (serverUrl.isNotBlank() && !accessToken.isNullOrBlank()) {
             attempted = true
             try {
                 val response = HubApi.request(serverUrl, accessToken, "POST", "/v1/research",
@@ -113,15 +123,42 @@ object HybridResearchEngine {
                     return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), true, true, warnings)
                 }
                 online = parseServerResults(response.optJSONArray("results"))
-                if (online.isEmpty()) warnings += "The connected public research crawler returned no relevant pages."
+                if (online.isEmpty()) warnings += "The connected research service returned no relevant pages; trying public web search."
             } catch (e: HubApiException) {
-                warnings += if (e.statusCode == 403) {
+                adminDisabledResearch = e.statusCode == 403
+                warnings += if (adminDisabledResearch) {
                     if (researchMode == "ziauddin_board") "Admin ne Web Research ya Ziauddin Board Academic Research OFF ki hui hai." else "Admin ne Web Research Engine OFF kiya hua hai."
-                } else "Connected research service unavailable (" + e.statusCode + ")."
+                } else "Connected research service unavailable (${e.statusCode}); trying public web search."
             } catch (e: Exception) {
-                warnings += "Connected research service unavailable: " + (e.message ?: "network error")
+                warnings += "Connected research service unavailable; trying public web search."
             }
+        } else {
+            attempted = true
+            warnings += "No AI API key or authenticated research service is required for public web lookup."
         }
+
+        // API-key-free fallback: retrieve public HTML pages directly over the user's
+        // internet connection. This is separate from the paid/managed AI model path.
+        // Respect an explicit Admin OFF policy; do not bypass a 403 authorization.
+        if (online.isEmpty() && !adminDisabledResearch) {
+            attempted = true
+            online = runCatching {
+                PublicHtmlSearch.search(InternetAssistant.cleanQuery(cleanQuestion), maxResults = 5)
+                    .map { page ->
+                        ResearchSource(
+                            title = page.title,
+                            location = page.url,
+                            excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(2600),
+                            sourceType = "public-web-direct"
+                        )
+                    }
+                    .filter { it.excerpt.isNotBlank() && it.location.startsWith("https://", true) }
+                    .distinctBy { it.location }
+                    .take(5)
+            }.getOrElse { emptyList() }
+            if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. Built-in algorithms and stable offline knowledge remain available."
+        }
+
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
     }
 
@@ -181,7 +218,4 @@ object HybridResearchEngine {
             else ResearchSource(title, url, excerpt, "public-web")
         }
     }
-
-    private fun extractSourceUrl(answer: String): String =
-        Regex("https?://[^\\s)]+").find(answer)?.value.orEmpty()
 }
