@@ -117,9 +117,8 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
             else voiceStatus = "Android Text-to-Speech service available nahi."
         }
     }
-    val speakAgain = rememberUpdatedState<() -> Unit>({})
-    val startListeningAgain = rememberUpdatedState<() -> Unit>({})
-    val processSpeech = rememberUpdatedState<(String) -> Unit>({})
+    val startListeningAgain = remember { mutableStateOf<() -> Unit>({}) }
+    val processSpeech = remember { mutableStateOf<(String) -> Unit>({}) }
 
     val startListening = {
         if (sessionActive && permissionGranted && !busy && !speaking) {
