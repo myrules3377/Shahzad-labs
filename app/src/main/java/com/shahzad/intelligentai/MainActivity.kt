@@ -3004,12 +3004,12 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                 busy = true; error = ""; output = ""
                                 if (section.id == "language" && selectedTool.localOnly) {
                                     runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                        .onFailure { error = "Selected tool filhal complete nahi ho saka." }
+                                        .onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }
                                     busy = false
                                 } else if (section.id == "developer") {
                                     if (selectedTool.localOnly) {
                                         runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                            .onFailure { error = "Selected tool filhal complete nahi ho saka." }
+                                            .onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }
                                         busy = false
                                     } else {
                                         scope.launch {
@@ -3040,7 +3040,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 39 -> VisualToolEngine.makeAssetChecklist(input)
                                                 else -> throw IllegalStateException("Is visual tool ka local handler available nahi.")
                                             }
-                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }
+                                        }.onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }
                                         busy = false
                                     } else {
                                         val keyName = selectedTool.requiredVaultKey
@@ -3085,7 +3085,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             output = "Source: " + report.normalizedUrl + "\nScheme: " + report.scheme +
                                                 "\nExtension: " + report.extension + "\nLikely compatible: " +
                                                 report.likelyStreamable + "\n" + report.note
-                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
+                                        }.onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }.also { busy = false }
                                         24 -> runCatching {
                                             val durationLine = Regex("(?im)^\\s*(?:seconds_per_line|seconds per line|duration per line)\\s*[:=]\\s*(\\d+)\\s*$")
                                                 .find(input)
