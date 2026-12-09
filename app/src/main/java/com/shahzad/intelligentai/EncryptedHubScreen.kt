@@ -308,6 +308,8 @@ private fun HubStatusVideo(path: String, delayAutoplayForStatus: Boolean = false
             kotlinx.coroutines.delay(30_000)
             if (!fullscreen && !player.isPlaying) player.play()
         }
+    }
+    LaunchedEffect(path) {
         kotlinx.coroutines.delay(120_000)
         if (!fullscreen) compact = true
     }
