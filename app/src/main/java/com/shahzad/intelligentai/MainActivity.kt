@@ -490,7 +490,6 @@ private fun ShahzadApp(
                                     onExplore = { openHub() },
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
-                                    onSettings = { openPersonalSettings() },
                                     userName = current.displayName,
                                     userId = current.userId,
                                     userPhotoUri = current.photoUri,
