@@ -1394,8 +1394,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         reply = GeminiClient.ask(
                                             apiKey,
                                             vault.get("audio_model") ?: "gemini-3.5-flash-lite",
-                                            "Transcribe the attached audio accurately and completely. Preserve the spoken language. Use speaker labels when distinguishable. Do not summarize, translate, or invent words; mark genuinely unclear speech as [unclear]. Return only the transcript.",
-                                            responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                            "User instruction: $submittedPrompt. Transcribe the attached audio accurately and completely. Preserve the spoken language unless translation is explicitly requested. Use speaker labels when distinguishable. Do not summarize or invent words; mark genuinely unclear speech as [unclear]. Return only the transcript.",
+                                            responseLanguage = "",
                                             backupModels = configuredTextBackups(vault),
                                             attachmentMimeType = contentMime,
                                             attachmentBytes = bytes,
@@ -3131,8 +3131,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                                 output = GeminiClient.ask(
                                                                     vault.get("audio_key").orEmpty(),
                                                                     vault.get("audio_model") ?: "gemini-3.5-flash-lite",
-                                                                    "Transcribe the attached audio accurately and completely. Preserve the spoken language. Use speaker labels when distinguishable. Do not summarize, translate, or invent words; mark genuinely unclear speech as [unclear]. Return only the transcript.",
-                                                                    responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                                                    "Spoken-language hint or transcription instruction from the user: ${input.ifBlank { "Auto-detect" }}. Transcribe the attached audio accurately and completely. Preserve the spoken language unless the user explicitly requests translation. Use speaker labels when distinguishable. Do not summarize or invent words; mark genuinely unclear speech as [unclear]. Return only the transcript.",
+                                                                    responseLanguage = "",
                                                                     backupModels = configuredTextBackups(vault),
                                                                     attachmentMimeType = mime,
                                                                     attachmentBytes = bytes,
