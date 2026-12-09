@@ -4,7 +4,7 @@ data class ToolRoute(val tool: ToolDefinition, val confidence: Int, val reason: 
 
 /** Keyword/intent router; no network calls and no hidden execution. */
 object SmartToolRouter {
-    private val signals = mapOf(
+    internal val signals = mapOf(
         1 to listOf("essay", "composition", "write an essay"), 2 to listOf("explain", "what is", "how does", "teach me", "concept"),
         3 to listOf("summarize", "summary", "khulasa"), 4 to listOf("study notes", "short notes", "revision notes", "notes banao"), 5 to listOf("question", "answer", "solve", "jawab"),
         6 to listOf("grammar", "proofread", "polish", "clarity"), 7 to listOf("translate", "translation", "roman urdu", "urdu mein"), 8 to listOf("outline", "document outline"),
