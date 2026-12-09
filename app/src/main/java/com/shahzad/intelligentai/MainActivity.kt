@@ -1198,10 +1198,26 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 runLocalTool(tool, submittedPrompt, vault)
                                             }
                                         } else null
+                                        val research = HybridResearchEngine.research(
+                                            submittedPrompt, vault, serverUrl, chatAccessToken,
+                                            allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt)
+                                        )
+                                        visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        val adminDisabledWebResearch = research.warnings.any {
+                                            it.contains("Admin ne Web Research", ignoreCase = true)
+                                        }
                                         val answer = localToolAnswer
                                             ?: MathQuestionSolver.solve(submittedPrompt, selectedLanguage)
-                                            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                BrainAnswerPipeline.answer(submittedPrompt, selectedLanguage)
+                                            ?: when {
+                                                research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
+                                                    submittedPrompt, research.onlineSources, selectedLanguage
+                                                )
+                                                adminDisabledWebResearch -> BrainAnswerPipeline.answerOffline(
+                                                    submittedPrompt, selectedLanguage
+                                                )
+                                                else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    BrainAnswerPipeline.answer(submittedPrompt, selectedLanguage)
+                                                }
                                             }
                                         routedSection = "Algorithm + Internet"
                                         reply = ChatAnswerSanitizer.clean(answer)
