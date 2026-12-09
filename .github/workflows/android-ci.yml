@@ -115,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           test -d "${ANDROID_HOME}/cmdline-tools"
-          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -mindepth 2 -maxdepth 2 -type f -name sdkmanager | sort -V | tail -n 1)"
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
           if [ -z "${SDKMANAGER}" ]; then
             echo "::error::Android SDK command-line tools are missing from the GitHub runner image."
             exit 1
