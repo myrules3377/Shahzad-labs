@@ -204,6 +204,17 @@ function googleConfig(env) {
   }
   return {clientId,clientSecret,redirect};
 }
+function googleApiFailure(action,response,data) {
+  const raw=data && data.error;
+  const code=typeof raw==="string" ? raw : String(raw && (raw.status || raw.code) || "");
+  const message=String(
+    (raw && typeof raw==="object" && raw.message) ||
+    data && data.error_description ||
+    ""
+  ).replace(/[\\r\\n]+/g," ").replace(/\\s+/g," ").trim().slice(0,180);
+  const detail=[code,message].filter(Boolean).join(" • ");
+  return action+" failed (HTTP "+response.status+")"+(detail ? " • "+detail : "");
+}
 async function driveAccessToken(db,env) {
   const packed=await setting(db,"drive_refresh_token_enc");
   if(!packed) fail("Google Drive is not connected by the administrator.",503);
@@ -211,7 +222,7 @@ async function driveAccessToken(db,env) {
   const c=googleConfig(env);
   const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:c.clientId,client_secret:c.clientSecret,refresh_token:refresh,grant_type:"refresh_token"})});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok || !data.access_token) fail("Google Drive access token refresh failed. Reconnect Drive from Admin.",503);
+  if(!response.ok || !data.access_token) fail(googleApiFailure("Google Drive token refresh",response,data)+". Reconnect Drive from Admin.",503);
   return data.access_token;
 }
 async function driveFolder(db,env,token) {
@@ -221,14 +232,14 @@ async function driveFolder(db,env,token) {
     const q=encodeURIComponent("mimeType='application/vnd.google-apps.folder' and name='"+folderName+"' and trashed=false");
     const list=await fetch("https://www.googleapis.com/drive/v3/files?q="+q+"&fields=files(id,name)&pageSize=10",{headers:{Authorization:"Bearer "+token}});
     const data=await list.json().catch(()=>({}));
-    if(!list.ok) fail("Google Drive folder lookup failed.",502);
+    if(!list.ok) fail(googleApiFailure("Google Drive folder lookup",list,data),502);
     id=data.files && data.files[0] && data.files[0].id;
     if(id) break;
   }
   if(!id) {
     const create=await fetch("https://www.googleapis.com/drive/v3/files?fields=id",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name:"Shahzad premium encrypted",mimeType:"application/vnd.google-apps.folder"})});
     const made=await create.json().catch(()=>({}));
-    if(!create.ok || !made.id) fail("Google Drive folder could not be created.",502);
+    if(!create.ok || !made.id) fail(googleApiFailure("Google Drive folder creation",create,made),502);
     id=made.id;
   }
   await putSetting(db,"drive_folder_id",id); return id;
@@ -243,7 +254,7 @@ async function driveWrite(db,env,name,bytes,mime) {
   data.set(meta,0); data.set(bytes,meta.length); data.set(tail,meta.length+bytes.length);
   const response=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"multipart/related; boundary="+boundary},body:data});
   const file=await response.json().catch(()=>({}));
-  if(!response.ok || !file.id) fail("Google Drive file upload failed.",502);
+  if(!response.ok || !file.id) fail(googleApiFailure("Google Drive file upload",response,file),502);
   return file;
 }
 async function driveRead(db,env,fileId) {
