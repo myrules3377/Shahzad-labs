@@ -3,7 +3,7 @@ package com.shahzad.intelligentai
 /** Offline reasoning helpers. They organize supplied text and do not claim hidden context or external verification. */
 object ReasoningToolEngine {
     fun run(number: Int, input: String): String {
-        val text = input.trim().replace(Regex("[\\t\\r ]+"), " ").replace(Regex("\\n{3,}"), "\\n\\n").take(5000)
+        val text = input.trim().replace(Regex("[\\t\\r ]+"), " ").replace(Regex("\\n{3,}"), "\n\n").take(5000)
         require(text.isNotBlank()) { "Topic ya sawal enter karein." }
         return when (number) {
             86 -> questionConverter(text)
