@@ -401,7 +401,8 @@ object HubApi {
                 val declaredLength = connection.contentLengthLong
                 require(declaredLength <= maximumBytes.toLong()) { "Encrypted attachment exceeds the 35 MB download limit." }
                 connection.inputStream.use { input ->
-                    val output = java.io.ByteArrayOutputStream(if (declaredLength > 0) declaredLength.toInt() else 64 * 1024)
+                    val initialCapacity = if (declaredLength > 0) minOf(declaredLength.toInt(), 1024 * 1024) else 64 * 1024
+                    val output = java.io.ByteArrayOutputStream(initialCapacity)
                     val buffer = ByteArray(64 * 1024)
                     var total = 0
                     while (true) {
