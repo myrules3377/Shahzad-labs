@@ -1430,6 +1430,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     } finally { busy = false }
                                     return@launch
                                 }
+                                if (contentBytes != null && contentMime.startsWith("image/") && chatMode == "ALGORITHM") {
+                                    error = "Screenshot analysis ke liye Online AI • Auto fallback select karein. Algorithm mode image vision analysis support nahi karta."
+                                    busy = false
+                                    return@launch
+                                }
                                 if (chatMode == "ALGORITHM" && !appBuilderRequest) {
                                     try {
                                         authorizeRoutedTool(tool.number)
