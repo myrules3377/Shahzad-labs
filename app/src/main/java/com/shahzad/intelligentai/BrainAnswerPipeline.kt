@@ -77,7 +77,7 @@ object BrainAnswerPipeline {
             append(relevant.first().title.ifBlank { query })
             relevant.take(3).forEachIndexed { index, source ->
                 val sentences = source.text
-                    .split(Regex("(?<=[.!?])\\\\s+|\\\\n+"))
+                    .split(Regex("(?<=[.!?])\\s+|\\n+"))
                     .map { it.trim() }
                     .filter { it.length > 18 && !it.startsWith("Source:", true) }
                     .distinct()
