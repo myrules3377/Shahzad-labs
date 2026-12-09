@@ -1,9 +1,11 @@
 package com.shahzad.intelligentai
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.WindowManager
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -80,6 +82,14 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
     var voiceStatus by remember { mutableStateOf("PIN unlock ke baad voice session start hogi.") }
+    var pendingFeatureAction by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val voiceFeatureOptions = listOf(
+        Triple("web_research", "Web Research", listOf("web research", "internet research")),
+        Triple("wallpapers", "VIP Wallpapers", listOf("wallpaper", "wallpapers")),
+        Triple("statuses", "Statuses", listOf("statuses", "status feature")),
+        Triple("app_builder", "App Builder", listOf("app builder")),
+        Triple("chat_ai_tools", "Chat AI Tools", listOf("chat ai tools", "ai chat tools"))
+    )
     val messages = remember { mutableStateListOf<AdminAiMessage>() }
 
     fun loadMemory() {
@@ -166,8 +176,74 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
             saveMemory()
             scope.launch {
                 try {
-                    val normalizedCommand = question.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+                    val normalizedCommand = question.lowercase(Locale.ROOT)
+                        .replace(Regex("[^a-z0-9 ]"), " ")
+                        .replace(Regex("\\s+"), " ").trim()
+                    val pending = pendingFeatureAction
+                    val confirmationPhrase = pending?.let {
+                        "confirm ${it.first.replace("_", " ")} ${if (it.second) "on" else "off"}"
+                    }
+                    val requestedFeature = voiceFeatureOptions.firstOrNull { feature ->
+                        feature.third.any { alias -> normalizedCommand.contains(alias) }
+                    }
+                    val wantsOff = listOf("turn off", "disable", " off", "band karo", "band kar do").any {
+                        normalizedCommand.contains(it)
+                    } || normalizedCommand.endsWith("off")
+                    val wantsOn = listOf("turn on", "enable", " on", "chalu karo", "start").any {
+                        normalizedCommand.contains(it)
+                    } || normalizedCommand.endsWith("on")
                     val localCommand = when {
+                        pending != null && normalizedCommand in setOf("cancel", "cancel action", "cancel karo") -> {
+                            pendingFeatureAction = null
+                            "Theek hai. Pending feature change cancel kar di."
+                        }
+                        pending != null && normalizedCommand == confirmationPhrase -> {
+                            pendingFeatureAction = null
+                            val adminToken = vault.get("session_admin_token").orEmpty()
+                            if (adminToken.isBlank()) {
+                                "Admin session available nahi. Login dobara karein; feature change execute nahi hui."
+                            } else {
+                                val baseUrl = vault.backendBaseUrl()
+                                val current = HubApi.adminConfig(baseUrl, adminToken)
+                                if (current.optBoolean("hasUndeployedChanges", false)) {
+                                    "Admin Panel mein pehle se unsaved ya undeployed changes hain. Safety ke liye voice command ne unhein deploy nahi kiya. Pehle existing draft review karein."
+                                } else {
+                                    val features = JSONObject(current.optJSONObject("features")?.toString() ?: "{}")
+                                    features.put(pending.first, pending.second)
+                                    val payload = JSONObject()
+                                        .put("toolsMasterEnabled", current.optBoolean("toolsMasterEnabled", false))
+                                        .put("features", features)
+                                        .put("tools", JSONObject(current.optJSONObject("tools")?.toString() ?: "{}"))
+                                    HubApi.updateAdminConfig(baseUrl, adminToken, payload)
+                                    val draft = HubApi.adminConfig(baseUrl, adminToken)
+                                    if (draft.optBoolean("hasUndeployedChanges", false)) {
+                                        HubApi.deployAdminConfig(baseUrl, adminToken)
+                                    }
+                                    val finalConfig = HubApi.adminConfig(baseUrl, adminToken)
+                                    if (finalConfig.optBoolean("hasUndeployedChanges", false)) {
+                                        "${voiceFeatureOptions.first { it.first == pending.first }.second} ka draft save hua, lekin deployment confirm nahi hui. Isay Active nahi keh sakta."
+                                    } else {
+                                        val auditResult = runCatching {
+                                            HubApi.sendAudit(baseUrl, adminToken, "", "admin_voice_feature_toggle",
+                                                pending.first, if (pending.second) "enabled" else "disabled", "admin-voice")
+                                        }
+                                        if (auditResult.isSuccess) {
+                                            "${voiceFeatureOptions.first { it.first == pending.first }.second} successfully ${if (pending.second) "ON" else "OFF"} ho gaya. Change sab users par apply hui aur audit record save hua."
+                                        } else {
+                                            "${voiceFeatureOptions.first { it.first == pending.first }.second} change deploy ho gayi, lekin audit record confirm nahi hua. Admin audit log check karna zaroori hai."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        pending != null -> {
+                            "Feature change abhi pending hai. Confirm ke liye '$confirmationPhrase' bolein, ya 'cancel' bolein."
+                        }
+                        requestedFeature != null && (wantsOff || wantsOn) -> {
+                            val enabled = wantsOn && !wantsOff
+                            pendingFeatureAction = requestedFeature.first to enabled
+                            "Aap ${requestedFeature.second} ko ${if (enabled) "ON" else "OFF"} karna chahte hain. Yeh setting sab users ko affect karegi. Confirm karne ke liye 'confirm ${requestedFeature.first.replace("_", " ")} ${if (enabled) "on" else "off"}' bolein. Cancel ke liye 'cancel' bolein."
+                        }
                         normalizedCommand in setOf("ai status", "gemini status", "api status") ->
                             "Gemini API status: ${vault.entryStatus("agent_key")}. Primary model: ${vault.get("agent_model")?.takeIf { it.isNotBlank() } ?: "Default model"}. Personal memory: encrypted on this device."
                         normalizedCommand in setOf("hi", "hello", "salam", "assalamualaikum", "kya haal hai", "kaise ho") ->
@@ -288,6 +364,12 @@ Administrator says: $question
             runCatching { tts.stop() }
             tts.shutdown()
         }
+    }
+
+    DisposableEffect(sessionActive) {
+        val window = (context as? Activity)?.window
+        if (sessionActive) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
     LaunchedEffect(unlocked) {
