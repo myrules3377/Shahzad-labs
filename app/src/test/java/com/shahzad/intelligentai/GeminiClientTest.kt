@@ -83,9 +83,11 @@ class GeminiClientTest {
     }
 
     @Test
-    fun publicResearchRunsOnlyForExplicitOrTimeSensitiveQuestions() {
-        assertFalse(PublicResearchIntent.shouldSearchPublicly("what is police"))
-        assertFalse(PublicResearchIntent.shouldSearchPublicly("explain photosynthesis"))
+    fun publicResearchIncludesGeneralKnowledgeAndTimeSensitiveQuestions() {
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("what is police"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("explain photosynthesis"))
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("hello"))
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("how are you?"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("find the latest Gemini models with sources"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("check today's exchange rate"))
     }
