@@ -30,14 +30,14 @@ class ChatEngineModeSelectorInstrumentedTest {
         }
 
         composeRule.onNodeWithText("Online AI • Auto fallback").assertExists()
-        composeRule.onNodeWithText("Algorithm + Internet").assertExists()
-        composeRule.onNodeWithText("Algorithm + Internet").performClick()
+        composeRule.onNodeWithText("No API Key • Algorithm + Internet").assertExists()
+        composeRule.onNodeWithText("No API Key • Algorithm + Internet").performClick()
 
         composeRule.runOnIdle {
             assertEquals("ALGORITHM", selectedMode.value)
         }
         composeRule.onNodeWithText(
-            "No AI API key required • built-in algorithms + public web sources"
+            "API key ke baghair bhi chat chalegi • built-in algorithms + internet research"
         ).assertExists()
 
         composeRule.onNodeWithText("Online AI • Auto fallback").performClick()
