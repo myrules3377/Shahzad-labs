@@ -151,7 +151,9 @@ Verified answer: $answer
         val candidates = (if (useGateway) listOf("server-gateway") else emptyList()) +
             (if (apiKey.isNotBlank()) (listOf(normalizeModelName(primaryModel) ?: DEFAULT_MODEL) +
                 backupModels.mapNotNull(::normalizeModelName) + builtInBackupModels).distinct() else emptyList())
-        for (candidate in candidates) {
+        val deadline = System.nanoTime() + 30_000_000_000L
+        for ((attemptIndex, candidate) in candidates.withIndex()) {
+            if (System.nanoTime() >= deadline) break
             try {
                 val raw = if (candidate == "server-gateway") {
                     HubApi.aiTool(gatewayBaseUrl!!, gatewayToken!!, quizPrompt, toolNumber = 5).optString("text")
@@ -174,7 +176,19 @@ Verified answer: $answer
                 return@withContext parsed
             } catch (e: Exception) {
                 last = e
-                if (candidate == "server-gateway" && (e !is HubApiException || e.quotaEnforced || !e.localFallbackAllowed)) break
+                if (candidate == "server-gateway") {
+                    if (e !is HubApiException || e.quotaEnforced || !e.localFallbackAllowed) break
+                } else {
+                    val code = (e as? GeminiRequestException)?.httpCode
+                    if (code == 400 || code == 401 || code == 403) break
+                }
+                val code = (e as? GeminiRequestException)?.httpCode
+                    ?: (e as? HubApiException)?.statusCode
+                val transientFailure = e is IOException || code == 429 || (code != null && code in 500..599)
+                if (transientFailure && attemptIndex < candidates.lastIndex) {
+                    val waitMs = retryBackoffMs(attemptIndex)
+                    if (System.nanoTime() + waitMs * 1_000_000L < deadline) delay(waitMs)
+                }
             }
         }
         throw IllegalStateException(last?.message ?: "Quiz provider filhal dastiyab nahi.")
