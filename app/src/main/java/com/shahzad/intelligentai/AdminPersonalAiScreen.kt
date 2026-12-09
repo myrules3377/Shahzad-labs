@@ -67,6 +67,20 @@ import java.util.Locale
 
 private data class AdminAiMessage(val role: String, val text: String)
 
+private fun adminAiSpeechLocale(text: String): Locale {
+    val sindhiLetters = Regex("[ٻڄڏڳڱٽٿڦڻڙ]")
+    return when {
+        text.any { it in 'ऀ'..'ॿ' } -> Locale("hi", "IN")
+        sindhiLetters.containsMatchIn(text) -> Locale("sd", "PK")
+        text.any { it in '؀'..'ۿ' } -> Locale("ur", "PK")
+        else -> {
+            val romanUrduHints = listOf("hai", "hain", "aap", "kaise", "kya", "mein", "mera", "meri", "kar", "karo", "nahi", "theek", "acha", "shukriya")
+            if (romanUrduHints.any { Regex("\\b$it\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) }) Locale("ur", "PK")
+            else Locale.US
+        }
+    }
+}
+
 @Composable
 fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -138,8 +152,7 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
             } else {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ur-PK")
+                    // Do not force Urdu: let the installed recognizer use its language detection/default multilingual behaviour.
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 }
@@ -278,7 +291,7 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
                         val history = messages.takeLast(4).joinToString("\n") { "${it.role}: ${it.text.take(350)}" }
                         val prompt = """
 You are the private Admin Personal AI inside Shahzad premium. Speak naturally and helpfully.
-Address the administrator respectfully. Default to natural Roman Urdu unless the administrator speaks another language.
+Address the administrator respectfully. Automatically detect the administrator's current language on every turn. Reply in the SAME language and same script the administrator used (Sindhi in Sindhi, Urdu in Urdu, English in English, Roman Urdu in Roman Urdu). Never force Roman Urdu. If a phrase is ambiguous, use the language of the latest complete utterance. Be genuinely warm, relaxed, kind and conversational, like a trusted friendly companion; adapt respectful wording naturally without pretending to be human or claiming a real family relationship.
 You may answer normal questions, explain school/general knowledge, tell original stories, and help with app administration.
 Never claim you performed an action unless an authorized app command actually performed it.
 Do not invent app statistics. Only report operational data explicitly provided to you.
@@ -292,13 +305,13 @@ Administrator says: $question
                         val savedGeminiKey = vault.get("agent_key").orEmpty()
                         if (savedGeminiKey.isBlank()) {
                             // Do not let GeminiClient's public-web fallback receive private Admin AI memory.
-                            BrainAnswerPipeline.answerOffline(prompt, "Roman Urdu")
+                            BrainAnswerPipeline.answerOffline(prompt, "")
                         } else {
                             GeminiClient.ask(
                                 apiKey = savedGeminiKey,
                                 model = vault.get("agent_model").orEmpty().ifBlank { "gemini-3.5-flash-lite" },
                                 prompt = prompt,
-                                responseLanguage = "Roman Urdu",
+                                responseLanguage = "",
                                 allowPublicWebFallback = false,
                                 backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
                                     .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
@@ -309,9 +322,13 @@ Administrator says: $question
                     saveMemory()
                     if (sessionActive) {
                         val utteranceId = "admin-ai-${System.currentTimeMillis()}"
-                        val urduVoiceStatus = tts.setLanguage(Locale("ur", "PK"))
-                        if (urduVoiceStatus == TextToSpeech.LANG_MISSING_DATA || urduVoiceStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                            tts.setLanguage(Locale.US)
+                        val preferredVoiceLocale = adminAiSpeechLocale(answer)
+                        val preferredVoiceStatus = tts.setLanguage(preferredVoiceLocale)
+                        if (preferredVoiceStatus < TextToSpeech.LANG_AVAILABLE) {
+                            val fallbackVoiceStatus = tts.setLanguage(
+                                if (preferredVoiceLocale.language == "sd") Locale("ur", "PK") else Locale.US
+                            )
+                            if (fallbackVoiceStatus < TextToSpeech.LANG_AVAILABLE) tts.setLanguage(Locale.US)
                         }
                         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(id: String?) { speaking = true }
