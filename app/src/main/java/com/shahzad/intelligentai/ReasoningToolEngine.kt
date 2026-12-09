@@ -3,7 +3,7 @@ package com.shahzad.intelligentai
 /** Offline reasoning helpers. They organize supplied text and do not claim hidden context or external verification. */
 object ReasoningToolEngine {
     fun run(number: Int, input: String): String {
-        val text = input.trim().replace(Regex("\\s+"), " ").take(5000)
+        val text = input.trim().replace(Regex("[\\t\\r ]+"), " ").replace(Regex("\\n{3,}"), "\\n\\n").take(5000)
         require(text.isNotBlank()) { "Topic ya sawal enter karein." }
         return when (number) {
             86 -> questionConverter(text)
@@ -33,12 +33,21 @@ object ReasoningToolEngine {
         "LOGICAL QUESTION BUILDER\nTopic: $topic\n\n1. What exactly is the main issue?\n2. Why does it matter?\n3. How does it work?\n4. What evidence supports the claims?\n5. Which assumptions or alternatives should be checked?\n6. What example could test the explanation?\n\nThese are prompts for analysis, not verified conclusions."
 
     private fun informationStructure(raw: String): String {
-        val parts = raw.split(Regex("(?<=[.!?۔])\\s+|\n+")).map { it.trim() }.filter { it.isNotBlank() }
-        fun pick(pattern: String, fallback: String) = parts.filter { Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(it) }.take(5).joinToString("\n") { "• $it" }.ifBlank { fallback }
-        return "WHAT\n" + pick("\\b(is|are|means|defined|refers to)\\b", "Definition not explicit in supplied text.") +
-            "\n\nWHY\n" + pick("\\b(because|reason|purpose|benefit|important|cause)\\b", "Reason not explicit in supplied text.") +
-            "\n\nHOW\n" + pick("\\b(works|process|method|steps|through|using)\\b", "Process not explicit in supplied text.") +
-            "\n\nKEY POINTS\n" + parts.take(8).joinToString("\n") { "• $it" } + "\n\nMissing details are not guessed."
+        val parts = raw.split(Regex("(?<=[.!?۔])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }
+        fun pick(pattern: String, fallback: String) = parts.filter {
+            Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(it)
+        }.take(5).joinToString("\n") { "• $it" }.ifBlank { fallback }
+        return "WHAT\n" + pick(
+            "\\b(is|are|means|defined|refers to|hai|hain|matlab|kehlata|kehlati)\\b|ہے|ہیں|مطلب|کہلاتا",
+            "Definition not explicit in supplied text."
+        ) + "\n\nWHY\n" + pick(
+            "\\b(because|reason|purpose|benefit|important|cause|kyun|wajah|maqsad|faida|is liye)\\b|کیوں|وجہ|مقصد|فائدہ|اس لیے",
+            "Reason not explicit in supplied text."
+        ) + "\n\nHOW\n" + pick(
+            "\\b(works|process|method|steps|through|using|kaise|tareeqa|amal|qadam|istemal)\\b|کیسے|طریقہ|عمل|مراحل|استعمال",
+            "Process not explicit in supplied text."
+        ) + "\n\nKEY POINTS\n" + parts.take(8).joinToString("\n") { "• $it" } +
+            "\n\nMissing details are not guessed."
     }
 
     private fun psychologyLiteracy(topic: String) =
@@ -51,8 +60,32 @@ object ReasoningToolEngine {
             "\n\nConclusion: Identify the claim the author wants accepted.\nEvidence checks: Are sources supplied? Are assumptions hidden? Does the conclusion follow? What alternative explanation exists?\n\nThis structure does not prove the claims."
     }
 
-    private fun contextWeaver(raw: String) =
-        "CONTEXT & THREAD BRIEF\nGoal / topic: $raw\n\nKNOWN CONTEXT\n• Only details explicitly present in the supplied message are known.\n\nDECISIONS\n• Extract confirmed choices from the text above; none are inferred.\n\nCONSTRAINTS\n• Preserve stated requirements and boundaries.\n\nOPEN QUESTIONS\n• Identify any missing detail that blocks the next action.\n\nNEXT CHECKPOINT\n• Continue from the last confirmed decision.\n\nNote: This tool does not read hidden chats or create permanent memory."
+    private fun contextWeaver(raw: String): String {
+        val units = raw.split(Regex("(?<=[.!?۔])\\s+|\\n+")).map { it.trim() }.filter { it.isNotBlank() }
+        fun select(pattern: String, fallback: String) = units.filter {
+            Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(it)
+        }.take(6).joinToString("\n") { "• $it" }.ifBlank { fallback }
+        val goal = units.firstOrNull() ?: raw
+        val questions = units.filter {
+            it.contains("?") || Regex("(?i)\\b(unclear|missing|need to know|not sure|pata nahi|kya chahiye)\\b").containsMatchIn(it)
+        }.take(5)
+        return buildString {
+            append("CONTEXT & THREAD BRIEF\nGOAL / TOPIC\n• ").append(goal).append("\n\n")
+            append("KNOWN CONTEXT\n").append(units.take(6).joinToString("\n") { "• $it" }).append("\n\n")
+            append("DECISIONS\n").append(select(
+                "\\b(decided|selected|chosen|agreed|we will|must use|final choice|confirmed)\\b|\\b(final|chun liya|tay hua|faisla|karna hai)\\b",
+                "• No explicit decision phrase was found; confirm decisions rather than assuming them."
+            )).append("\n\n")
+            append("CONSTRAINTS\n").append(select(
+                "\\b(must|only|never|do not|don't|avoid|limit|cannot|required|blocked)\\b|\\b(lazmi|sirf|mat karo|nahin karna|zaroori|mana)\\b",
+                "• No explicit constraint phrase was found."
+            )).append("\n\n")
+            append("OPEN QUESTIONS\n").append(questions.joinToString("\n") { "• $it" }
+                .ifBlank { "• No explicit open question was found." })
+            append("\n\nNEXT CHECKPOINT\n• Re-check the last stated pending action against the confirmed goal.\n")
+            append("\nNote: This tool analyzes only text supplied in this request; it does not read hidden chats or create permanent memory.")
+        }
+    }
 
     private fun studySynth(raw: String): String {
         val sentences = raw.split(Regex("(?<=[.!?۔])\\s+|\\n+"))
