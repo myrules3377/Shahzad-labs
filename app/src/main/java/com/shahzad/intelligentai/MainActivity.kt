@@ -1469,14 +1469,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     return@launch
                                 }
                                 try {
-                                    if (!appBuilderRequest && !chatAccessToken.isNullOrBlank()) {
-                                        HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
-                                    }
+                                    if (!appBuilderRequest) authorizeRoutedTool(tool.number)
                                 } catch (e: Exception) {
                                     val policyFailure = e as? HubApiException
                                     if (policyFailure != null &&
                                         LocalAlgorithmFallbackPolicy.shouldUseLocalFallback(
-                                            policyFailure, vault.get("agent_key").orEmpty().isNotBlank()
+                                            policyFailure, listOf("agent_key", "audio_key", "image_key", "video_key").any(vault::has)
                                         )
                                     ) {
                                         // No provider key: keep chat useful with the independent
