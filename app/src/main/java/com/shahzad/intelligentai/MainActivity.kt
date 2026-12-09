@@ -3065,9 +3065,15 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                 report.likelyStreamable + "\n" + report.note
                                         }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
                                         24 -> runCatching {
-                                            output = MediaToolEngine.buildSrt(input.lines())
-                                            output += "\n\nNote: timestamps estimated from equal per-line duration; review before publishing."
-                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
+                                            val durationLine = Regex("(?im)^\\s*(?:seconds_per_line|seconds per line|duration per line)\\s*[:=]\\s*(\\d+)\\s*$")
+                                                .find(input)
+                                            val secondsPerLine = durationLine?.groupValues?.get(1)?.toIntOrNull() ?: 3
+                                            val transcriptLines = input.lines().filterNot {
+                                                Regex("(?i)^\\s*(?:seconds_per_line|seconds per line|duration per line)\\s*[:=]").containsMatchIn(it)
+                                            }
+                                            output = MediaToolEngine.buildSrt(transcriptLines, secondsPerLine = secondsPerLine)
+                                            output += "\n\nNote: each subtitle duration is ${secondsPerLine} seconds; timings are estimated, not audio-synchronized."
+                                        }.onFailure { error = it.message ?: "SRT generation fail ho gayi." }.also { busy = false }
                                         27 -> { output = MediaToolEngine.bitrateSuggestion(input); busy = false }
                                         29 -> scope.launch {
                                             try {
@@ -3133,7 +3139,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                             }
                                                             28 -> {
                                                                 generatedMediaUri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                                    MediaToolEngine.extractThumbnail(context, mediaUri)
+                                                                    MediaToolEngine.extractThumbnail(context, mediaUri, MediaToolEngine.parseTimestampMs(input))
                                                                 }
                                                                 generatedMediaMime = "image/jpeg"
                                                                 output = "Video thumbnail extract ho gaya aur Pictures/ShahzadPremium mein save ho gaya."
