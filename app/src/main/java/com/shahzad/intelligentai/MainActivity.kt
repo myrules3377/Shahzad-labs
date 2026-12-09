@@ -386,7 +386,7 @@ private fun ShahzadApp(
                             when (page) {
                                 "Admin" -> if (isAdmin) VaultScreen(vault, onOpenPersonalAi = { page = "Admin AI" }) else RestrictedFeatureNotice("Admin")
                                 "Admin AI" -> if (isAdmin) AdminPersonalAiScreen(vault) { page = "Admin" } else RestrictedFeatureNotice("Admin Personal AI")
-                                "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
+                                "Settings" -> if (isAdmin) VaultScreen(vault, onOpenPersonalAi = { page = "Admin AI" }) else RestrictedFeatureNotice("API Vault")
                                 "Personal Settings" -> PersonalSettingsScreen(
                                     vault = vault,
                                     userId = current.userId,
