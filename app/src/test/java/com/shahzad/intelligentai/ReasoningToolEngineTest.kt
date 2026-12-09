@@ -57,6 +57,17 @@ class ReasoningToolEngineTest {
     }
 
     @Test
+    fun fastExplanationCompressorExtractsKeySentencesAndCaveats() {
+        val result = ReasoningToolEngine.run(
+            102,
+            "Photosynthesis converts light energy into chemical energy. Chlorophyll absorbs sunlight. Plants use water and carbon dioxide to make glucose. Oxygen is released as a by-product. However, the process depends on light and suitable conditions."
+        )
+        assertTrue(result.contains("Photosynthesis converts light energy"))
+        assertTrue(result.contains("However, the process depends on light"))
+        assertTrue(result.contains("CONCISE VERSION"))
+    }
+
+    @Test
     fun contextWeaverExtractsExplicitDecisionsConstraintsAndQuestions() {
         val result = ReasoningToolEngine.run(
             90,
