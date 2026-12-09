@@ -211,7 +211,7 @@ function googleApiFailure(action,response,data) {
     (raw && typeof raw==="object" && raw.message) ||
     data && data.error_description ||
     ""
-  ).replace(/[\\r\\n]+/g," ").replace(/\\s+/g," ").trim().slice(0,180);
+  ).replace(/[\r\n]+/g," ").replace(/\s+/g," ").trim().slice(0,180);
   const detail=[code,message].filter(Boolean).join(" • ");
   return action+" failed (HTTP "+response.status+")"+(detail ? " • "+detail : "");
 }
