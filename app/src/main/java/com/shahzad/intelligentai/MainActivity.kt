@@ -815,6 +815,17 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             showResearchSources = false
         }
     }
+    LaunchedEffect(busy, reply) {
+        if (!busy && reply.isNotBlank() && contentName.isNotBlank()) {
+            // A completed answer consumes the selected attachment; avoid silently
+            // resending the previous screenshot/file with the next unrelated prompt.
+            contentName = ""
+            contentMime = ""
+            contentUri = null
+            contentBytes = null
+            contentText = ""
+        }
+    }
     var videoUrl by remember { mutableStateOf("") }
     var contentName by remember { mutableStateOf("") }
     var contentMime by remember { mutableStateOf("") }
