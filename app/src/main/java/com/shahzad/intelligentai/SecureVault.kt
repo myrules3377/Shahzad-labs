@@ -57,6 +57,22 @@ class SecureVault(context: android.content.Context) {
         return editor.commit()
     }
 
+    fun putEncryptedBatchSync(values: Map<String, String>): Boolean {
+        return try {
+            val editor = prefs.edit()
+            values.forEach { (name, value) ->
+                if (value.isBlank()) editor.remove(name)
+                else {
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.ENCRYPT_MODE, key())
+                    val packed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+                    editor.putString(name, Base64.encodeToString(packed, Base64.NO_WRAP))
+                }
+            }
+            editor.commit()
+        } catch (_: Exception) { false }
+    }
+
     fun get(name: String): String? {
         return try {
             val packed = prefs.getString(name, null) ?: return null

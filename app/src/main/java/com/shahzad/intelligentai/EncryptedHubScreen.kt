@@ -301,7 +301,7 @@ private fun messageSpeechLocale(text: String): Locale = when {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, initialSenderVipId: String? = null, onNotificationChatOpened: () -> Unit = {}) {
+fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, initialSenderVipId: String? = null, onNotificationChatOpened: () -> Unit = {}, onOpenPersonalSettings: (String?) -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = HubBackgroundScope.scope
@@ -1492,6 +1492,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             Text("Role: ${selectedChat!!.role}", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
                         } else {
                             Text("VIP ID: $headerVipId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                            TextButton(onClick = { onOpenPersonalSettings(selectedChat?.id) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                                Text("My ID: $userId", color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp)
+                            }
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 when {
@@ -1570,7 +1573,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     Text("CHAT & COMMUNITY", color = AdvanceChatTheme.Gold, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.1.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Lock, contentDescription = "Secure chat", tint = AdvanceChatTheme.Gold, modifier = Modifier.size(14.dp))
-                        Text(if (userId == "admin") "Administrator" else "VIP ID: $userId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                        TextButton(onClick = { onOpenPersonalSettings(null) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                            Text(if (userId == "admin") "Administrator" else "VIP ID: $userId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                        }
                     }
                 }
                 Box {

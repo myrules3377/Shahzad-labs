@@ -170,6 +170,8 @@ private fun ShahzadApp(
         else -> "Home"
     }) }
     var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
+    var settingsReturnPage by remember { mutableStateOf("Home") }
+    var settingsReturnChatId by remember { mutableStateOf<String?>(null) }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
     var wallpaperOverride by remember(session?.userId) { mutableStateOf(vault.get("vip_wallpaper_user_override_${session?.userId}") == "true") }
@@ -188,6 +190,12 @@ private fun ShahzadApp(
         // Signup collects and records the current published policy once.
         // Returning users must not be shown a second, separate policy gate.
         page = "Hub"
+    }
+
+    fun openPersonalSettings(chatId: String? = null) {
+        settingsReturnPage = page
+        settingsReturnChatId = chatId
+        page = "Personal Settings"
     }
 
     LaunchedEffect(showWelcomeSplash) {
@@ -334,7 +342,7 @@ private fun ShahzadApp(
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        if (page !in setOf("Hub", "HubPolicy", "PolicyChecking")) PremiumBottomNavigation(selectedPage = page, isAdmin = isAdmin, onSelect = { selected ->
+                        if (page !in setOf("Hub", "HubPolicy", "PolicyChecking", "Personal Settings")) PremiumBottomNavigation(selectedPage = page, isAdmin = isAdmin, onSelect = { selected ->
                             if (!isAdmin && selected in setOf("Explore", "More", "Tools")) {
                                 scope.launch { snackbarHostState.showSnackbar("This feature is available to the administrator only.") }
                             } else {
@@ -347,14 +355,13 @@ private fun ShahzadApp(
                     Box(Modifier.fillMaxSize().padding(padding)) {
                         VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId, vault)
                         Column(Modifier.fillMaxSize()) {
-                            if (page !in setOf("Hub", "HubPolicy", "PolicyChecking")) TopBar(
+                            if (page !in setOf("Hub", "HubPolicy", "PolicyChecking", "Personal Settings")) TopBar(
                                 vault = vault,
                                 dark = dark,
                                 toggleTheme = { dark = !dark },
                                 home = { page = "Home" },
-                                settings = {
-                                    if (isAdmin) page = "Settings" else page = "Self Awareness"
-                                },
+                                settings = { page = "Settings" },
+                                personalSettings = { openPersonalSettings() },
                                 tools = {
                                     if (isAdmin) page = "More"
                                     else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
@@ -376,6 +383,17 @@ private fun ShahzadApp(
                             when (page) {
                                 "Admin" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("Admin")
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
+                                "Personal Settings" -> PersonalSettingsScreen(
+                                    vault = vault,
+                                    userId = current.userId,
+                                    displayName = current.displayName,
+                                    photoUri = current.photoUri,
+                                    gender = vault.get(if (isAdmin) "account_admin_gender" else "account_${current.userId}_gender").orEmpty().ifBlank { "Prefer not to say" },
+                                    accessToken = current.accessToken ?: vault.get(if (isAdmin) "session_admin_token" else "session_access_token").orEmpty(),
+                                    isAdmin = isAdmin,
+                                    onBack = { page = settingsReturnPage },
+                                    onProfileUpdated = { updated -> session = updated }
+                                )
                                 "Self Awareness" -> SelfAwarenessCenter(
                                     vault.backendBaseUrl(),
                                     current.accessToken ?: vault.get("session_access_token").orEmpty()
@@ -401,9 +419,10 @@ private fun ShahzadApp(
                                     onAgree = { page = policyReturnPage }
                                 )
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
-                                    onBack = { page = "Home" }, initialChatId = notificationChatId,
+                                    onBack = { page = "Home" }, initialChatId = notificationChatId ?: settingsReturnChatId,
                                     initialSenderVipId = notificationSenderVipId,
-                                    onNotificationChatOpened = onNotificationChatOpened)
+                                    onNotificationChatOpened = onNotificationChatOpened,
+                                    onOpenPersonalSettings = { chatId -> openPersonalSettings(chatId) }
                                 "Wallpapers" -> VipWallpaperPickerScreen(
                                     wallpaperId, wallpapersEnabled, isAdmin, vault,
                                     if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty()),
@@ -428,9 +447,7 @@ private fun ShahzadApp(
                                     onExplore = { openHub() },
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
-                                    onSettings = {
-                                        if (isAdmin) page = "Settings" else page = "Self Awareness"
-                                    },
+                                    onSettings = { openPersonalSettings() },
                                     onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                     userName = current.displayName,
                                     userId = current.userId,
@@ -453,6 +470,7 @@ private fun TopBar(
     toggleTheme: () -> Unit,
     home: () -> Unit,
     settings: () -> Unit,
+    personalSettings: () -> Unit,
     tools: () -> Unit,
     archive: () -> Unit,
     onNewChat: () -> Unit,
@@ -473,7 +491,7 @@ private fun TopBar(
         AsyncImage(
             model = userPhotoUri?.takeIf { it.isNotBlank() } ?: R.drawable.profile_avatar,
             contentDescription = "Profile photo",
-            modifier = Modifier.size(42.dp).clip(CircleShape),
+            modifier = Modifier.size(42.dp).clip(CircleShape).clickable { personalSettings() },
             contentScale = androidx.compose.ui.layout.ContentScale.Crop
         )
         Spacer(Modifier.width(9.dp))
@@ -494,6 +512,9 @@ private fun TopBar(
                     })
                 }
             }
+        }
+        IconButton(onClick = personalSettings) {
+            Icon(Icons.Default.Settings, contentDescription = "Personal settings", tint = Accent)
         }
         IconButton(onClick = toggleTheme) {
             Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme", tint = Accent)

@@ -65,7 +65,7 @@ async function verifyToken(token, env) {
 async function issueToken(user, env) {
   if(typeof env.JWT_SECRET!=="string" || env.JWT_SECRET.length<32) fail("JWT_SECRET must contain at least 32 characters.",503);
   const now=Math.floor(Date.now()/1000);
-  return signToken({sub:user.user_id,role:user.role,name:user.display_name,iss:ISSUER,iat:now,exp:now+7*86400},env.JWT_SECRET);
+  return signToken({sub:user.user_id,role:user.role,name:user.display_name,ver:Number(user.session_version || 0),iss:ISSUER,iat:now,exp:now+7*86400},env.JWT_SECRET);
 }
 async function enforceRateLimit(db, rawKey, limit, windowSeconds) {
   if(!db) fail("Rate-limit database is unavailable.",503);
@@ -86,6 +86,10 @@ async function auth(req, env, admin) {
   const user=await verifyToken(token,env);
   if(admin && user.role!=="ADMIN") fail("Administrator access required.",403);
   const db=env.dp || env.DB;
+  if(user.role==="USER") {
+    const currentVersion=Number(await setting(db,"password_version:"+user.sub) || 0);
+    if(Number(user.ver || 0)!==currentVersion) fail("Password was changed. Please sign in again with your new password.",401);
+  }
   // Enforce the current published policy at the API boundary. The status,
   // accept and reject endpoints remain reachable so users can review/respond.
   const path=new URL(req.url).pathname;
@@ -540,7 +544,8 @@ async function handle(req,env) {
     if(!validId(id) || typeof b.password!=="string") fail("User ID and password are required.",400);
     const user=await db.prepare("SELECT user_id,display_name,password_hash,public_key,private_key_backup,gender FROM users WHERE user_id=?").bind(id).first();
     if(!user || !(await checkPassword(b.password,user.password_hash))) fail("User ID or password is incorrect.",401);
-    const accessToken=await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name},env);
+    const sessionVersion=Number(await setting(db,"password_version:"+id) || 0);
+    const accessToken=await issueToken({user_id:id,role:user.role || "USER",display_name:user.display_name,session_version:sessionVersion},env);
     await db.prepare("UPDATE users SET last_seen=CURRENT_TIMESTAMP WHERE user_id=?").bind(id).run();
     return json({accessToken,user:{userId:id,displayName:user.display_name,publicKey:user.public_key,gender:user.gender || "Prefer not to say"},privateKeyBackup:user.private_key_backup ? JSON.parse(user.private_key_backup) : null});
   }
@@ -1571,6 +1576,62 @@ async function handle(req,env) {
     await audit(db,user.sub,"admin_archive_inspected",target,"Read-only archived encrypted message metadata inspection","admin-inspection");
     const rows=await db.prepare("SELECT archive_id AS archiveId,entity_type AS entityType,entity_id AS entityId,user_id AS userId,drive_file_id AS driveFileId,payload_json AS payload,created_at AS createdAt,expires_at AS expiresAt FROM safety_archive WHERE user_id=? ORDER BY created_at DESC LIMIT 500").bind(target).all();
     return json({archive:rows.results || [],contentAccess:"Archived payloads retain their original client-side encryption. This API exposes ciphertext and metadata only."});
+  }
+  if(path==="/v1/account/profile" && method==="PATCH") {
+    if(user.role!=="USER" || !validId(user.sub)) fail("User profile updates are available only to registered user accounts.",403);
+    const b=await bodyJson(req), name=String(b.displayName || "").trim(), gender=String(b.gender || "");
+    const allowedGenders=new Set(["Male","Female","Other / Non-binary","Prefer not to say"]);
+    if(name.length<2 || name.length>80) fail("Name must contain 2–80 characters.",400);
+    if(!allowedGenders.has(gender)) fail("Select a valid gender option.",400);
+    const current=await db.prepare("SELECT user_id FROM users WHERE user_id=?").bind(user.sub).first();
+    if(!current) fail("Account not found.",404);
+    const sessionVersion=Number(await setting(db,"password_version:"+user.sub) || 0);
+    const accessToken=await issueToken({user_id:user.sub,role:"USER",display_name:name,session_version:sessionVersion},env);
+    await db.prepare("UPDATE users SET display_name=?,gender=? WHERE user_id=?").bind(name,gender,user.sub).run();
+    await audit(db,user.sub,"account_profile_updated",null,"Updated own display name and gender","account-settings");
+    return json({saved:true,profile:{userId:user.sub,displayName:name,gender},accessToken});
+  }
+  if(path==="/v1/account/password" && method==="POST") {
+    if(user.role!=="USER" || !validId(user.sub)) fail("Password changes are available only to registered user accounts.",403);
+    const b=await bodyJson(req), currentPassword=String(b.currentPassword || ""), newPassword=String(b.newPassword || ""), backup=b.privateKeyBackup;
+    if(currentPassword.length<8 || currentPassword.length>128) fail("Enter your current password to verify this change.",400);
+    if(newPassword.length<8 || newPassword.length>128) fail("New password must contain 8–128 characters.",400);
+    const row=await db.prepare("SELECT display_name,password_hash,public_key FROM users WHERE user_id=?").bind(user.sub).first();
+    if(!row) fail("Account not found.",404);
+    if(!(await checkPassword(currentPassword,row.password_hash))) fail("Current password is incorrect.",401);
+    if(!backup || typeof backup!=="object" || backup.version!==1 ||
+       backup.kdf!=="PBKDF2WithHmacSHA256" || !Number.isInteger(Number(backup.iterations)) ||
+       Number(backup.iterations)<100000 || Number(backup.iterations)>1000000 ||
+       backup.publicKey!==row.public_key || typeof backup.salt!=="string" ||
+       typeof backup.iv!=="string" || typeof backup.ciphertext!=="string") {
+      fail("A valid new-password-encrypted chat-key backup is required. The password was not changed.",400);
+    }
+    const serializedBackup=JSON.stringify(backup);
+    if(serializedBackup.length>20000) fail("Encrypted key backup payload is too large.",413);
+    const newHash=await hashPassword(newPassword);
+    const versionKey="password_version:"+user.sub;
+    const versionRow=await db.prepare(
+      "INSERT INTO app_settings(key,value,updated_at) VALUES(?, '1', CURRENT_TIMESTAMP) " +
+      "ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(app_settings.value AS INTEGER)+1 AS TEXT),updated_at=CURRENT_TIMESTAMP RETURNING value"
+    ).bind(versionKey).first();
+    const nextVersion=Number(versionRow?.value || 1);
+    const accessToken=await issueToken({user_id:user.sub,role:"USER",display_name:row.display_name,session_version:nextVersion},env);
+    await db.prepare("UPDATE users SET password_hash=?,private_key_backup=? WHERE user_id=?")
+      .bind(newHash,serializedBackup,user.sub).run();
+    await audit(db,user.sub,"account_password_rotated",null,"Changed account password and re-encrypted private chat-key backup; prior user sessions invalidated","account-security");
+    return json({changed:true,accessToken,sessionsInvalidated:true});
+  }
+  if(path==="/v1/admin/credentials/code" && method==="POST") {
+    adminOnly();
+    const b=await bodyJson(req), currentCode=String(b.currentCode || ""), newCode=String(b.newCode || "");
+    const storedHash=await setting(db,"admin_code_hash") || await setting(db,"admin_master_hash");
+    if(!storedHash || !(await checkPassword(currentCode,storedHash))) fail("Current Admin Code is incorrect.",401);
+    if(!/^[A-Za-z0-9]{4,12}$/.test(newCode)) fail("New Admin Code must be 4–12 letters or digits.",400);
+    const newHash=await hashPassword(newCode);
+    await putSetting(db,"admin_code_hash",newHash);
+    await putSetting(db,"admin_master_hash","");
+    await audit(db,user.sub,"admin_access_code_rotated",null,"Rotated the Admin access code","admin-security");
+    return json({changed:true});
   }
   if(path==="/v1/account/key-backup" && method==="GET") {
     const row=await db.prepare("SELECT public_key,private_key_backup FROM users WHERE user_id=?").bind(user.sub).first();

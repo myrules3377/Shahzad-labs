@@ -92,6 +92,18 @@ object HubApi {
     suspend fun login(baseUrl: String, userId: String, password: String): String =
         loginAccount(baseUrl, userId, password).getString("accessToken")
 
+    suspend fun updateAccountProfile(baseUrl: String, token: String, displayName: String, gender: String): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/account/profile",
+            JSONObject().put("displayName", displayName).put("gender", gender))
+
+    suspend fun changeAccountPassword(baseUrl: String, token: String, currentPassword: String, newPassword: String, backup: JSONObject): JSONObject =
+        request(baseUrl, token, "POST", "/v1/account/password",
+            JSONObject().put("currentPassword", currentPassword).put("newPassword", newPassword).put("privateKeyBackup", backup))
+
+    suspend fun rotateAdminAccessCode(baseUrl: String, token: String, currentCode: String, newCode: String): JSONObject =
+        request(baseUrl, token, "POST", "/v1/admin/credentials/code",
+            JSONObject().put("currentCode", currentCode).put("newCode", newCode))
+
     suspend fun getKeyBackup(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/account/key-backup")
 

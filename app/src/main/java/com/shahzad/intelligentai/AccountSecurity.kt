@@ -159,6 +159,53 @@ object LocalAuthStore {
         return AppSession(id, name, photo, AppRole.USER, token)
     }
 
+    fun updateProfile(vault: SecureVault, id: String, name: String, photoUri: String?, gender: String): AppSession {
+        require(id.isNotBlank()) { "Account ID missing." }
+        val cleanName = name.trim()
+        require(cleanName.length in 2..80) { "Name must contain 2–80 characters." }
+        require(gender in setOf("Male", "Female", "Other / Non-binary", "Prefer not to say")) { "Select a valid gender." }
+        val role = if (vault.get("session_role") == "ADMIN") AppRole.ADMIN else AppRole.USER
+        if (role == AppRole.USER) {
+            require(vault.get("session_user_id") == id && hasAccount(vault, id)) { "Only the signed-in account can be edited." }
+            vault.put("account_${id}_name", cleanName)
+            vault.put("account_${id}_gender", gender)
+            vault.put("account_${id}_photo", photoUri.orEmpty())
+        } else {
+            require(id == "admin" && vault.get("session_user_id") == "admin") { "Admin session is not active." }
+            vault.put("account_admin_gender", gender)
+        }
+        vault.put("session_display_name", cleanName)
+        vault.put("session_photo_uri", photoUri.orEmpty())
+        val token = if (role == AppRole.ADMIN) vault.get("session_admin_token") else vault.get("session_access_token")
+        return AppSession(id, cleanName, photoUri, role, token)
+    }
+
+    fun verifyPassword(vault: SecureVault, id: String, password: CharArray): Boolean {
+        return try {
+            val saltText = vault.get("account_${id}_salt") ?: return false
+            val expectedText = vault.get("account_${id}_password_hash") ?: return false
+            val salt = android.util.Base64.decode(saltText, android.util.Base64.NO_WRAP)
+            val expected = android.util.Base64.decode(expectedText, android.util.Base64.NO_WRAP)
+            val actual = derive(password, salt)
+            MessageDigest.isEqual(expected, actual)
+        } catch (_: Exception) { false }
+        finally { password.fill('\u0000') }
+    }
+
+    fun updatePasswordHash(vault: SecureVault, id: String, password: CharArray) {
+        try {
+            require(password.size in 8..128) { "New password must contain 8–128 characters." }
+            require(hasAccount(vault, id)) { "Local account was not found." }
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val hash = derive(password, salt)
+            val saved = vault.putEncryptedBatchSync(mapOf(
+                "account_${id}_salt" to android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP),
+                "account_${id}_password_hash" to android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP)
+            ))
+            check(saved) { "New local password could not be saved securely." }
+        } finally { password.fill('\u0000') }
+    }
+
     fun hasAccount(vault: SecureVault, id: String): Boolean = vault.has("account_${id}_password_hash")
 
     fun saveUserAccessToken(vault: SecureVault, id: String, token: String) {
