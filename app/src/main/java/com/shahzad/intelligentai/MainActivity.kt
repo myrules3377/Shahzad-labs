@@ -36,6 +36,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -1713,7 +1714,14 @@ private fun VideoPreview(url: String, context: Context) {
                         Text("Video preview", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         Text("Muted • Tap to open with sound", color = Color(0xFFBCE8E4), fontSize = 10.sp)
                     }
-                    Icon(Icons.Default.Fullscreen, contentDescription = "Expand video", tint = Accent)
+                    IconButton(onClick = {
+                        if (player.isPlaying) player.pause() else player.play()
+                    }) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Pause or play preview", tint = Accent)
+                    }
+                    IconButton(onClick = { openWithSound() }) {
+                        Icon(Icons.Default.Fullscreen, contentDescription = "Expand video", tint = Accent)
+                    }
                 }
             }
         } else {
