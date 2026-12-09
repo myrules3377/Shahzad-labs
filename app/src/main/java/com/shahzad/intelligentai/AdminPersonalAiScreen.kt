@@ -179,8 +179,8 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
                     voiceStatus = "Sun raha hoon… Aap bol sakte hain."
                 }.onFailure {
                     listening = false
-                    voiceStatus = "Mic start nahi hua. Dobara koshish ho rahi hai."
-                    scope.launch { delay(1200); startListeningAgain.value() }
+                    voiceStatus = "Mic start nahi hua: ${it.message?.take(120) ?: "Android speech service error"}. Resume Voice dabayein aur phone ki Speech Services check karein."
+                    sessionActive = false
                 }
             }
         }
@@ -363,9 +363,35 @@ Administrator says: $question
             override fun onEndOfSpeech() { listening = false; voiceStatus = "Aapki baat samajh raha hoon…" }
             override fun onError(error: Int) {
                 listening = false
-                if (sessionActive) scope.launch {
-                    delay(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 550 else 1400)
-                    startListeningAgain.value()
+                voiceStatus = when (error) {
+                    SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error. Phone ka mic aur microphone permission check karein."
+                    SpeechRecognizer.ERROR_CLIENT -> "Speech request cancel hui. Resume Voice dabakar dobara start karein."
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission nahi mili. App permissions mein Microphone allow karein."
+                    SpeechRecognizer.ERROR_NETWORK -> "Speech recognition network unavailable hai."
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition network timeout hua."
+                    SpeechRecognizer.ERROR_NO_MATCH -> "Awaaz samajh nahi aayi. Dobara saaf boliye."
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service busy hai; dobara koshish hogi."
+                    SpeechRecognizer.ERROR_SERVER -> "Android speech server ne request fail ki."
+                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Android speech service disconnect ho gayi."
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Awaaz detect nahi hui. Dobara boliye."
+                    SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Speech service ne requests limit kar di. Thori dair baad Resume Voice dabayein."
+                    else -> "Speech recognition error ($error). Phone ki Speech Services check karein."
+                }
+                val retryDelay = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH -> 650L
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 800L
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER,
+                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED, SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1800L
+                    SpeechRecognizer.ERROR_NETWORK -> 2400L
+                    else -> null
+                }
+                if (sessionActive && retryDelay != null) {
+                    scope.launch {
+                        delay(retryDelay)
+                        startListeningAgain.value()
+                    }
+                } else if (sessionActive) {
+                    sessionActive = false
                 }
             }
             override fun onResults(results: Bundle?) {
@@ -434,7 +460,8 @@ Administrator says: $question
             val result = tts.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (result == TextToSpeech.ERROR) {
                 speaking = false
-                voiceStatus = "Android TTS could not start. Install or select a supported voice in phone settings."
+                voiceStatus = "Android TTS could not start. Phone Settings mein supported Text-to-Speech voice install/select karein."
+                if (sessionActive) scope.launch { delay(700); startListeningAgain.value() }
             }
         }
     }

@@ -15,6 +15,8 @@ const sourceCatalog = read("student-source-catalog.js");
 const publicResearch = read("public-research.js");
 const adminRepliesMigration = read("migrations/0021_admin_chat_replies.sql");
 const voiceWallpaper = read("app/src/main/java/com/shahzad/intelligentai/AdaptiveVoiceWallpaper.kt");
+const personalAi = read("app/src/main/java/com/shahzad/intelligentai/AdminPersonalAiScreen.kt");
+const answerPipeline = read("app/src/main/java/com/shahzad/intelligentai/AnswerPipeline.kt");
 const vipWallpapers = read("app/src/main/java/com/shahzad/intelligentai/VipWallpapers.kt");
 const launcherXml = read("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml");
 const launcherRoundXml = read("app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml");
@@ -194,5 +196,14 @@ check("18/18 — Hub AI chat history menu opens the real Archive screen",
   mainActivity.includes('onOpenHistory = { page = "Archive" }'),
   "The Hub menu must navigate to the actual AI chat history screen instead of displaying a misleading toast.");
 
+check("19/19 — Admin Personal AI voice diagnostics and natural response style",
+  personalAi.includes("SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS") &&
+  personalAi.includes("SpeechRecognizer.ERROR_NETWORK_TIMEOUT") &&
+  personalAi.includes("val retryDelay = when (error)") &&
+  personalAi.includes("Android TTS could not start") &&
+  answerPipeline.includes("CONVERSATION STYLE:") &&
+  answerPipeline.includes("rather than robotic"),
+  "Voice failures must show actionable device-specific guidance and retry only recoverable errors; general AI replies must use natural, non-robotic language.");
+
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All eighteen source-integrity checks passed.");
+console.log("All nineteen source-integrity checks passed.");
