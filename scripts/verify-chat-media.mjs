@@ -10,6 +10,13 @@ const [worker, api, crypto, hub, main, migration] = await Promise.all([
   read("migrations/0024_channel_media_attachments.sql")
 ]);
 
+// AI Agent image attachments: dedicated screenshot picker, image-only send, and explicit mode limitation.
+assert.match(main, /Text\("Screenshot \/ Image"\)/);
+assert.match(main, /contentPicker\.launch\(arrayOf\("image\/\*"\)\)/);
+assert.match(main, /prompt\.isBlank\(\) && contentBytes == null && contentText\.isBlank\(\)/);
+assert.match(main, /Please analyze the attached image/);
+assert.match(main, /Algorithm mode image vision analysis support nahi karta/);
+
 // Video source checker: autoplay is muted, compact after two minutes, and opens with sound.
 assert.match(main, /player\.volume = 0f/);
 assert.match(main, /delay\(120_000\)/);
