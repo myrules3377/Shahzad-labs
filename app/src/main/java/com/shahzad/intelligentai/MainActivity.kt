@@ -2605,6 +2605,21 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     var output by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var selectedMediaUri by remember { mutableStateOf<Uri?>(null) }
+    var generatedMediaUri by remember { mutableStateOf<Uri?>(null) }
+    var generatedMediaMime by remember { mutableStateOf("") }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            selectedMediaUri = uri
+            generatedMediaUri = null
+            generatedMediaMime = ""
+            error = ""
+        }
+    }
     var privacyPendingInput by remember { mutableStateOf("") }
     var privacyConfirmedInput by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -2716,6 +2731,13 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                 Text(selectedTool.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(selectedTool.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
+                if (selectedTool.number in setOf(22, 23, 28)) {
+                    OutlinedButton(
+                        onClick = { mediaPicker.launch(if (selectedTool.number == 23) arrayOf("audio/*", "video/*") else arrayOf("video/*")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (selectedMediaUri == null) "Choose audio/video file" else "Change selected media file") }
+                    selectedMediaUri?.let { Text("Selected media: ${it.lastPathSegment ?: "file"}", fontSize = 11.sp, color = Teal) }
+                }
                 Text("Parameters", fontWeight = FontWeight.SemiBold)
                 selectedTool.parameters.forEach { parameter ->
                     Text("• ${parameter.name}: ${parameter.description}", fontSize = 12.sp)
@@ -2818,12 +2840,71 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             }
                                         }
                                         22, 23, 28 -> {
-                                            error = when (selectedTool.number) {
-                                                22 -> "Audio extraction abhi connected nahi. Audio API key save karna akela extraction/transcoding nahi karta; local media processing integration pending hai."
-                                                23 -> "Speech-to-text provider upload/recognition integration abhi connected nahi. Audio API key aur supported transcription endpoint required hain."
-                                                else -> "Thumbnail/frame extraction abhi connected nahi. Local video frame decoding and image export integration pending hai."
+                                            val mediaUri = selectedMediaUri
+                                            if (mediaUri == null) {
+                                                error = "Pehle device se audio ya video file select karein."
+                                                busy = false
+                                            } else {
+                                                scope.launch {
+                                                    try {
+                                                        when (selectedTool.number) {
+                                                            22 -> {
+                                                                generatedMediaUri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                                    MediaToolEngine.extractAudio(context, mediaUri)
+                                                                }
+                                                                generatedMediaMime = "audio/mp4"
+                                                                output = "Audio track extract ho gaya aur Music/ShahzadPremium mein save ho gaya."
+                                                            }
+                                                            23 -> {
+                                                                val mime = context.contentResolver.getType(mediaUri) ?: "audio/mp4"
+                                                                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                                    val stream = context.contentResolver.openInputStream(mediaUri)
+                                                                        ?: throw IllegalStateException("Selected audio file read nahi ho saki.")
+                                                                    stream.use { source ->
+                                                                        val sink = java.io.ByteArrayOutputStream()
+                                                                        val buffer = ByteArray(64 * 1024)
+                                                                        var total = 0
+                                                                        while (true) {
+                                                                            val count = source.read(buffer)
+                                                                            if (count < 0) break
+                                                                            total += count
+                                                                            require(total <= 15 * 1024 * 1024) { "Transcription ke liye file 15 MB ya us se chhoti honi chahiye." }
+                                                                            sink.write(buffer, 0, count)
+                                                                        }
+                                                                        sink.toByteArray()
+                                                                    }
+                                                                }
+                                                                require(vault.has("audio_key") || (!serverUrl.isNullOrBlank() && !chatAccessToken.isNullOrBlank())) {
+                                                                    "Speech-to-text ke liye Audio API key ya signed-in AI gateway required hai."
+                                                                }
+                                                                output = GeminiClient.ask(
+                                                                    vault.get("audio_key").orEmpty(),
+                                                                    vault.get("audio_model") ?: "gemini-3.5-flash-lite",
+                                                                    "Transcribe the attached audio accurately and completely. Preserve the spoken language. Use speaker labels when distinguishable. Do not summarize, translate, or invent words; mark genuinely unclear speech as [unclear]. Return only the transcript.",
+                                                                    responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                                                    backupModels = configuredTextBackups(vault),
+                                                                    attachmentMimeType = mime,
+                                                                    attachmentBytes = bytes,
+                                                                    gatewayBaseUrl = serverUrl,
+                                                                    gatewayToken = chatAccessToken,
+                                                                    toolNumber = 23
+                                                                )
+                                                            }
+                                                            28 -> {
+                                                                generatedMediaUri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                                    MediaToolEngine.extractThumbnail(context, mediaUri)
+                                                                }
+                                                                generatedMediaMime = "image/jpeg"
+                                                                output = "Video thumbnail extract ho gaya aur Pictures/ShahzadPremium mein save ho gaya."
+                                                            }
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        error = e.message ?: "Selected media tool complete nahi ho saka."
+                                                    } finally {
+                                                        busy = false
+                                                    }
+                                                }
                                             }
-                                            busy = false
                                         }
                                         else -> {
                                             val keyName = selectedTool.requiredVaultKey
@@ -2909,6 +2990,20 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                             displayOutput.lines().filterNot { it.trim().startsWith("Source:", true) }.joinToString("\n").trim()
                         else displayOutput
                         Text(safeOutput, Modifier.padding(13.dp))
+                    }
+                    generatedMediaUri?.let { uri ->
+                        if (generatedMediaMime == "image/jpeg") {
+                            AsyncImage(model = uri, contentDescription = "Extracted video thumbnail",
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp))
+                        }
+                        Button(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, generatedMediaMime)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            }.onFailure { error = "Generated media open nahi ho saki. File device media library mein save hai." }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (generatedMediaMime == "audio/mp4") "Play extracted audio" else "Open saved thumbnail")
+                        }
                     }
                     if (privacyPendingInput.isNotBlank()) {
                         AlertDialog(
