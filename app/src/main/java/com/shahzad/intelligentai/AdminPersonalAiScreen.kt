@@ -190,14 +190,20 @@ Recent private assistant conversation (only this Admin AI's local conversation):
 $history
 Administrator says: $question
 """.trimIndent()
-                        GeminiClient.ask(
-                            apiKey = vault.get("agent_key").orEmpty(),
-                            model = vault.get("agent_model").orEmpty().ifBlank { "gemini-3.5-flash-lite" },
-                            prompt = prompt,
-                            responseLanguage = "Roman Urdu",
-                            backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
-                                .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
-                        )
+                        val savedGeminiKey = vault.get("agent_key").orEmpty()
+                        if (savedGeminiKey.isBlank()) {
+                            // Do not let GeminiClient's public-web fallback receive private Admin AI memory.
+                            BrainAnswerPipeline.answerOffline(prompt, "Roman Urdu")
+                        } else {
+                            GeminiClient.ask(
+                                apiKey = savedGeminiKey,
+                                model = vault.get("agent_model").orEmpty().ifBlank { "gemini-3.5-flash-lite" },
+                                prompt = prompt,
+                                responseLanguage = "Roman Urdu",
+                                backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
+                                    .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
+                            )
+                        }
                     }
                     messages.add(AdminAiMessage("assistant", answer))
                     saveMemory()
@@ -366,7 +372,9 @@ Administrator says: $question
                     Text(" Soch raha hoon…", style = MaterialTheme.typography.bodySmall)
                 } }
             }
-            Text("Memory is encrypted on this device. User private chats are not included.",
+            Text(if (vault.has("agent_key")) "Gemini Active: is Admin AI ki recent conversation aur current sawal Google Gemini ko jawab banane ke liye bheje ja sakte hain. Users ke private chats/files include nahi hote." else "Gemini key Not Set: private conversation local offline knowledge tak limited rahegi; public web ko personal memory nahi bheji jayegi.",
+                style = MaterialTheme.typography.labelSmall)
+            Text("Admin AI memory encrypted on this device. User private chats are never included.",
                 style = MaterialTheme.typography.labelSmall)
         }
     }
