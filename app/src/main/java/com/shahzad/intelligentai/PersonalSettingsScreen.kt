@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,9 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val SettingsGold = Color(0xFFD9BD82)
-private val SettingsPanel = Color(0xCC0C303A)
-
 @Composable
 fun PersonalSettingsScreen(
     vault: SecureVault,
@@ -43,10 +42,18 @@ fun PersonalSettingsScreen(
     gender: String,
     accessToken: String,
     isAdmin: Boolean,
+    dark: Boolean,
+    onToggleTheme: () -> Unit,
     onBack: () -> Unit,
     onProfileUpdated: (AppSession) -> Unit
 ) {
     val context = LocalContext.current
+    val backgroundColor = if (dark) backgroundColor else Color(0xFFF0F7F6)
+    val panelColor = if (dark) Color(0xCC0C303A) else Color(0xFFFFFFFF)
+    val primaryText = if (dark) primaryText else Color(0xFF17302E)
+    val secondaryText = if (dark) secondaryText else Color(0xFF58706C)
+    val accentColor = if (dark) Color(0xFFD9BD82) else Color(0xFF176E72)
+    val successColor = if (dark) successColor else Color(0xFF177A58)
     val scope = rememberCoroutineScope()
     var name by remember(userId, displayName) { mutableStateOf(displayName) }
     var selectedGender by remember(userId, gender) { mutableStateOf(gender.ifBlank { "Prefer not to say" }) }
@@ -131,24 +138,27 @@ fun PersonalSettingsScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF07151B)).verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxSize().background(backgroundColor).verticalScroll(rememberScrollState())
         .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = SettingsGold) }
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = accentColor) }
             Column(Modifier.weight(1f)) {
-                Text("SETTINGS", color = SettingsGold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Personal Information & Security", color = Color(0xFFBCE8E4), fontSize = 11.sp)
+                Text("SETTINGS", color = accentColor, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Personal Information & Security", color = secondaryText, fontSize = 11.sp)
+            }
+            IconButton(onClick = onToggleTheme) {
+                Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, contentDescription = "Switch theme", tint = accentColor)
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = SettingsPanel), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, Color(0x3345D6CF))) {
+        Card(colors = CardDefaults.cardColors(containerColor = panelColor), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, Color(0x3345D6CF))) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                Text("PERSONAL INFORMATION", color = SettingsGold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("PERSONAL INFORMATION", color = accentColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     AsyncImage(model = selectedPhoto?.takeIf { it.isNotBlank() } ?: R.drawable.profile_avatar, contentDescription = "Your profile picture",
                         modifier = Modifier.size(76.dp).clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     Column(Modifier.weight(1f)) {
-                        Text(name.ifBlank { "Your profile" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(if (isAdmin) "Administrator account" else "Member account", color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                        Text(name.ifBlank { "Your profile" }, color = primaryText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(if (isAdmin) "Administrator account" else "Member account", color = secondaryText, fontSize = 10.sp)
                         OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }, enabled = !busy) {
                             Icon(Icons.Default.PhotoCamera, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Change Picture")
                         }
@@ -165,22 +175,22 @@ fun PersonalSettingsScreen(
                         }
                     }
                 }
-                Text("Profile picture is stored securely on this device. Name and gender sync with your account when online.", color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                Text("Profile picture is stored securely on this device. Name and gender sync with your account when online.", color = secondaryText, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedButton(onClick = { scope.launch { saveProfile("Save") } }, modifier = Modifier.weight(1f), enabled = !busy) { Text("Save") }
                     Button(onClick = { scope.launch { saveProfile("Deploy") } }, modifier = Modifier.weight(1f), enabled = !busy) { Text("Deploy") }
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = SettingsPanel), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, Color(0x3345D6CF))) {
+        Card(colors = CardDefaults.cardColors(containerColor = panelColor), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, Color(0x3345D6CF))) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = SettingsGold); Spacer(Modifier.width(8.dp))
-                    Text("SECURITY", color = SettingsGold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = accentColor); Spacer(Modifier.width(8.dp))
+                    Text("SECURITY", color = accentColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
                 Text(if (isAdmin) "Rotate your server Admin access code. The existing code is never displayed."
                     else "Your current password is never displayed or returned. Password rotation also re-encrypts your private chat-key backup.",
-                    color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                    color = secondaryText, fontSize = 10.sp)
                 if (!passwordEditor) {
                     Button(onClick = { passwordEditor = true; status = "" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Text(if (isAdmin) "Rotate Admin Code" else "Rotate / Change Password")
@@ -213,7 +223,7 @@ fun PersonalSettingsScreen(
             }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (status.isNotBlank()) Text(status, color = if (statusIsError) MaterialTheme.colorScheme.error else Color(0xFF79D8A8), fontSize = 11.sp)
+        if (status.isNotBlank()) Text(status, color = if (statusIsError) MaterialTheme.colorScheme.error else successColor, fontSize = 11.sp)
         Spacer(Modifier.height(20.dp))
     }
 }

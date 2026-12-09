@@ -392,6 +392,8 @@ private fun ShahzadApp(
                                     gender = vault.get(if (isAdmin) "account_admin_gender" else "account_${current.userId}_gender").orEmpty().ifBlank { "Prefer not to say" },
                                     accessToken = current.accessToken ?: vault.get(if (isAdmin) "session_admin_token" else "session_access_token").orEmpty(),
                                     isAdmin = isAdmin,
+                                    dark = dark,
+                                    onToggleTheme = { dark = !dark },
                                     onBack = {
                                         page = settingsReturnPage
                                         if (settingsReturnPage != "Hub") settingsReturnChatId = null
