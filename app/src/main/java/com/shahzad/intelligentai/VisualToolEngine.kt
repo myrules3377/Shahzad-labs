@@ -97,7 +97,7 @@ Deliverable: concept specification only; no vector asset has been drawn."""
         val steps = brief.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(12)
         val nodes = if (steps.size >= 2) steps else listOf("Start", brief, "Review result", "End")
         val safe = nodes.mapIndexed { index, value ->
-            val cleaned = value.replace(Regex("[^A-Za-z0-9 _-]"), " ").trim().take(60).ifBlank { "Step ${index + 1}" }
+            val cleaned = value.replace(Regex("[^\\p{L}\\p{N} _-]"), " ").trim().take(60).ifBlank { "Step ${index + 1}" }
             "N${index + 1}[${cleaned}]"
         }
         return buildString {
