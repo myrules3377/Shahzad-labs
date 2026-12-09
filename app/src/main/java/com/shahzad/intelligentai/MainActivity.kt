@@ -2806,12 +2806,17 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                             output += "\n\nNote: timestamps estimated from equal per-line duration; review before publishing."
                                         }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
                                         27 -> { output = MediaToolEngine.bitrateSuggestion(input); busy = false }
-                                        29 -> runCatching {
-                                            val report = MediaToolEngine.analyzeVideoSource(input)
-                                            output = "Source format: " + report.extension + "\nProtocol: " + report.scheme +
-                                                "\n" + report.note +
-                                                "\nDuration and resolution require a readable media file/stream; these values were not measured from this URL."
-                                        }.onFailure { error = "Selected tool filhal complete nahi ho saka." }.also { busy = false }
+                                        29 -> scope.launch {
+                                            try {
+                                                output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    MediaToolEngine.inspectRemoteMedia(input)
+                                                }
+                                            } catch (e: Exception) {
+                                                error = e.message ?: "Remote media metadata read nahi ho saka."
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
                                         22, 23, 28 -> {
                                             error = when (selectedTool.number) {
                                                 22 -> "Audio extraction abhi connected nahi. Audio API key save karna akela extraction/transcoding nahi karta; local media processing integration pending hai."
