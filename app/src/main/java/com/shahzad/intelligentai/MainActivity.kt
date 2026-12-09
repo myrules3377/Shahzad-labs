@@ -2877,7 +2877,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     val firstTool = ToolRegistry.toolsFor(item.id).first()
                     selectedToolId = firstTool.id
                     onManualSelection(item.id, firstTool.id)
-                    input = ""; output = ""; error = ""
+                    input = ""; output = ""; error = ""; selectedMediaUri = null; generatedMediaUri = null; generatedMediaMime = ""
                 }, text = { Text(item.title) })
             }
         }
@@ -2915,7 +2915,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                 modifier = Modifier.weight(1f).clickable {
                                     selectedToolId = tool.id
                                     onManualSelection(section.id, tool.id)
-                                    input = ""; output = ""; error = ""
+                                    input = ""; output = ""; error = ""; selectedMediaUri = null; generatedMediaUri = null; generatedMediaMime = ""
                                 }
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2947,7 +2947,7 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                     modifier = Modifier.fillMaxWidth().clickable {
                         selectedToolId = tool.id
                         onManualSelection(section.id, tool.id)
-                        input = ""; output = ""; error = ""
+                        input = ""; output = ""; error = ""; selectedMediaUri = null; generatedMediaUri = null; generatedMediaMime = ""
                     }
                 ) {
                     Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
