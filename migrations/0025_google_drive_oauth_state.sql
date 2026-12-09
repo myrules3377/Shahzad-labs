@@ -8,3 +8,4 @@ CREATE TABLE IF NOT EXISTS drive_oauth_states (
 );
 CREATE INDEX IF NOT EXISTS idx_drive_oauth_states_expiry
   ON drive_oauth_states(expires_at);
+INSERT OR IGNORE INTO d1_migrations(name) VALUES('0025_google_drive_oauth_state.sql');
