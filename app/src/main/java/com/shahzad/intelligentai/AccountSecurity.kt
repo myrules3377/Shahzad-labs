@@ -302,6 +302,36 @@ fun AuthGatewayScreen(
         }
     }
 
+    suspend fun loadRegistrationPolicy() {
+        registrationPolicyLoading = true
+        error = ""
+        runCatching { HubApi.publicPolicy(serverUrl, "") }
+            .onSuccess { response ->
+                val version = response.optInt("version", 0)
+                val rows = response.optJSONArray("pages") ?: JSONArray()
+                val fetched = (0 until rows.length()).mapNotNull { index ->
+                    rows.optJSONObject(index)?.let { it.optString("title") to it.optString("content") }
+                }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                registrationPolicyVersion = version
+                registrationPolicyPages = fetched
+                if (version < 1 || fetched.isEmpty()) {
+                    registrationPolicyAccepted = false
+                    error = "Admin ne abhi published policy available nahi karwai. Admin se policy publish karwayein; sample policy accept nahi ki jayegi."
+                }
+            }
+            .onFailure {
+                registrationPolicyAccepted = false
+                error = "Privacy policy load nahi hui: ${it.message ?: "connection error"}"
+            }
+        registrationPolicyLoading = false
+    }
+
+    LaunchedEffect(registerMode) {
+        if (registerMode && registrationPolicyPages.isEmpty() && !registrationPolicyLoading) {
+            loadRegistrationPolicy()
+        }
+    }
+
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         MarineWaterBackground(Modifier.fillMaxSize())
         Card(
@@ -510,24 +540,7 @@ fun AuthGatewayScreen(
                         TextButton(onClick = {
                             showRegistrationPolicy = true
                             registrationPolicyPage = 0
-                            registrationPolicyLoading = true
-                            scope.launch {
-                                runCatching { HubApi.publicPolicy(serverUrl, "") }
-                                    .onSuccess { response ->
-                                        registrationPolicyVersion = response.optInt("version", 1)
-                                        val rows = response.optJSONArray("pages") ?: JSONArray()
-                                        val fetched = (0 until rows.length()).mapNotNull { index ->
-                                            rows.optJSONObject(index)?.let { it.optString("title") to it.optString("content") }
-                                        }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
-                                        registrationPolicyPages = fetched
-                                        if (fetched.isEmpty()) {
-                                            registrationPolicyAccepted = false
-                                            error = "Admin ne abhi published policy available nahi karwai. Admin se policy publish karwayein; sample policy ko asli policy ke taur par accept nahi kiya jayega."
-                                        }
-                                    }
-                                    .onFailure { error = "Privacy policy load nahi hui: ${it.message ?: "connection error"}" }
-                                registrationPolicyLoading = false
-                            }
+                            scope.launch { loadRegistrationPolicy() }
                         }, modifier = Modifier.align(Alignment.Start)) {
                             Text("Read Privacy Policy & Admin Notice", color = Color(0xFFFFD58A), fontSize = 12.sp)
                         }
