@@ -52,6 +52,14 @@ jobs:
         run: node scripts/verify-phase7-security.mjs
       - name: Verify all D1 migrations against disposable SQLite
         run: python3 scripts/verify-disposable-migrations.py
+      - name: Verify provider endpoint egress allowlist and SSRF blocks
+        run: node scripts/verify-preview-egress-policy.mjs
+      - name: Verify retired legacy labels are absent across the repository
+        run: node scripts/verify-no-legacy-chat-label.mjs
+      - name: Smoke-test isolated Preview health and unauthenticated API gates
+        env:
+          PREVIEW_WORKER_URL: https://shahzad-labs-phase2-preview.myrules3377.workers.dev
+        run: node scripts/verify-preview-public-smoke.mjs
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
