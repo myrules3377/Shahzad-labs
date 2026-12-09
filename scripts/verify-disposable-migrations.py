@@ -9,6 +9,14 @@ CREATE TABLE users (user_id TEXT PRIMARY KEY);
 CREATE TABLE d1_migrations (name TEXT PRIMARY KEY);
 CREATE TABLE app_settings (key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE channels (channel_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(user_id));
+CREATE TABLE channel_posts (
+  post_id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL REFERENCES channels(channel_id) ON DELETE CASCADE,
+  author_id TEXT NOT NULL REFERENCES users(user_id),
+  envelope_json TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at TEXT
+);
 CREATE TABLE chats (chat_id TEXT PRIMARY KEY);
 CREATE TABLE chat_metadata (chat_id TEXT PRIMARY KEY REFERENCES chats(chat_id), chat_type TEXT NOT NULL, display_name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '👥');
 INSERT INTO users(user_id) VALUES
@@ -24,6 +32,7 @@ for name in (
     "0019_default_sensitive_features_off.sql",
     "0020_group_photo_storage.sql",
     "0021_admin_chat_replies.sql",
+    "0024_channel_media_attachments.sql",
 ):
     sql = (root / "migrations" / name).read_text(encoding="utf-8")
     db.executescript(sql)
@@ -131,6 +140,7 @@ for migration in (
     "0018_api_rate_limits.sql",
     "0019_default_sensitive_features_off.sql",
     "0021_admin_chat_replies.sql",
+    "0024_channel_media_attachments.sql",
 ):
     assert migration in applied, f"Migration tracking missing {migration}"
 
@@ -138,6 +148,11 @@ db.execute("INSERT INTO group_photos(chat_id,mime_type,image_data,updated_by) VA
 db.execute("INSERT INTO admin_chat_replies(reply_id,chat_id,admin_id,envelope_json,message_type) VALUES (?,?,?,?,?)", ("reply-1", "group-a", "admin", '{"ciphertext":"encrypted"}', "text"))
 assert db.execute("SELECT admin_id FROM admin_chat_replies WHERE reply_id='reply-1'").fetchone() == ("admin",)
 assert "expires_at" in {row[1] for row in db.execute("PRAGMA table_info(admin_chat_replies)")}
+channel_post_columns = {row[1] for row in db.execute("PRAGMA table_info(channel_posts)")}
+assert {"drive_file_id", "mime_type", "original_name"}.issubset(channel_post_columns)
+db.execute("INSERT INTO channel_posts(post_id,channel_id,author_id,envelope_json,drive_file_id,mime_type,original_name) VALUES (?,?,?,?,?,?,?)",
+           ("media-post", "channel-a", "1234567", "{}", "encrypted-drive-id", "video/mp4", "clip.mp4"))
+assert db.execute("SELECT mime_type FROM channel_posts WHERE post_id='media-post'").fetchone() == ("video/mp4",)
 
 assert db.execute("SELECT mime_type FROM group_photos WHERE chat_id='group-a'").fetchone() == ("image/png",)
 
@@ -162,4 +177,4 @@ db.execute("DELETE FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTA
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id LIKE 'expired-audit-%'").fetchone()[0] == 0
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='audit-1'").fetchone()[0] == 1
 
-print("Disposable SQLite migration checks passed for 0015–0021; provider constraints, governance constraints, default-off controls, rate-limit storage and expiry, Admin reply storage, and 90-day audit cleanup verified.")
+print("Disposable SQLite migration checks passed for 0015–0021 and 0024; provider, governance, default-off, rate-limit, Admin reply, channel media and audit-expiry constraints verified.")
