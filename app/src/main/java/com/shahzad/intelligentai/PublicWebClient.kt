@@ -3,7 +3,8 @@ package com.shahzad.intelligentai
 object PublicWebClient {
     internal fun canSearchPublicly(raw: String): Boolean {
         // Extracted attachments stay on-device; never send their text to public search.
-        val containsAttachmentPayload = Regex("(?i)\\b(attached content|extracted file text):").containsMatchIn(raw)
+        val containsAttachmentPayload = raw.contains("Attached content:", ignoreCase = true) ||
+            raw.contains("Extracted file text:", ignoreCase = true)
         return !containsAttachmentPayload && !containsClearPrivateData(raw)
     }
 
