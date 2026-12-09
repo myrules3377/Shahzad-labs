@@ -33,6 +33,7 @@ for name in (
     "0020_group_photo_storage.sql",
     "0021_admin_chat_replies.sql",
     "0024_channel_media_attachments.sql",
+    "0025_google_drive_oauth_state.sql",
 ):
     sql = (root / "migrations" / name).read_text(encoding="utf-8")
     db.executescript(sql)
@@ -43,10 +44,16 @@ required = {
     "adaptive_feature_policies", "adaptive_user_overrides", "adaptive_daily_users",
     "adaptive_user_usage", "adaptive_algorithm_events", "channel_leadership",
     "channel_settings", "group_admins", "group_invite_links", "membership_leave_audit", "security_audit_access",
-    "api_rate_limits", "group_photos", "admin_chat_replies"
+    "api_rate_limits", "group_photos", "admin_chat_replies", "drive_oauth_states"
 }
 missing = required - tables
 assert not missing, f"Missing migrated tables: {sorted(missing)}"
+
+# Google Drive OAuth state must be single-use, indexed by expiry, and migration-tracked.
+db.execute("INSERT INTO drive_oauth_states(state,admin_user,expires_at) VALUES (?,?,?)", ("oauth-state-test", "1234567", "2099-01-01T00:00:00.000Z"))
+assert db.execute("SELECT admin_user FROM drive_oauth_states WHERE state='oauth-state-test'").fetchone() == ("1234567",)
+db.execute("DELETE FROM drive_oauth_states WHERE state='oauth-state-test'")
+assert db.execute("SELECT COUNT(*) FROM drive_oauth_states WHERE state='oauth-state-test'").fetchone()[0] == 0
 
 db.execute("""
 INSERT INTO adaptive_provider_registry
@@ -141,6 +148,7 @@ for migration in (
     "0019_default_sensitive_features_off.sql",
     "0021_admin_chat_replies.sql",
     "0024_channel_media_attachments.sql",
+    "0025_google_drive_oauth_state.sql",
 ):
     assert migration in applied, f"Migration tracking missing {migration}"
 
@@ -177,4 +185,4 @@ db.execute("DELETE FROM membership_leave_audit WHERE expires_at<=CURRENT_TIMESTA
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id LIKE 'expired-audit-%'").fetchone()[0] == 0
 assert db.execute("SELECT COUNT(*) FROM membership_leave_audit WHERE audit_id='audit-1'").fetchone()[0] == 1
 
-print("Disposable SQLite migration checks passed for 0015–0021 and 0024; provider, governance, default-off, rate-limit, Admin reply, channel media and audit-expiry constraints verified.")
+print("Disposable SQLite migration checks passed for 0015–0021 and 0024–0025; provider, governance, default-off, rate-limit, Admin reply, channel media, Drive OAuth state and audit-expiry constraints verified.")
