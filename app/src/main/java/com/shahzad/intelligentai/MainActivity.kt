@@ -647,7 +647,9 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 @Composable
 private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
-    var chatMode by remember { mutableStateOf("AUTO") }
+    var chatMode by remember {
+        mutableStateOf(vault.get("chat_execution_mode")?.takeIf { it == "AUTO" || it == "ALGORITHM" } ?: "AUTO")
+    }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1038,18 +1040,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             )
             Text("Choose response engine", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
                     selected = chatMode == "AUTO",
-                    onClick = { chatMode = "AUTO" },
+                    onClick = { chatMode = "AUTO"; vault.put("chat_execution_mode", "AUTO") },
                     label = { Text("Online AI • Auto fallback") }
                 )
                 FilterChip(
                     selected = chatMode == "ALGORITHM",
-                    onClick = { chatMode = "ALGORITHM" },
+                    onClick = { chatMode = "ALGORITHM"; vault.put("chat_execution_mode", "ALGORITHM") },
                     label = { Text("Algorithm + Internet") }
                 )
             }
@@ -1198,6 +1200,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val tool = route.tool
                             scope.launch {
                                 if (chatMode == "ALGORITHM" && !appBuilderRequest) {
+                                    AdminAuditStore.log(vault, userId, "tool_use", tool.id,
+                                        "[local algorithm mode; prompt content omitted; chars=${submittedPrompt.length}]")
                                     try {
                                         val selectedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val localToolAnswer = if (tool.localOnly) {
