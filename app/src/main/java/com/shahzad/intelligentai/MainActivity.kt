@@ -600,6 +600,133 @@ private fun searchSavedStudyFiles(vault: SecureVault, input: String): String {
     }
 }
 
+
+private fun savedStudyDocuments(vault: SecureVault): List<JSONObject> {
+    val array = runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
+    return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+}
+
+private fun savedDocumentChunks(vault: SecureVault, document: JSONObject): List<String> {
+    val keys = document.optJSONArray("chunks") ?: JSONArray()
+    return (0 until keys.length()).map { vault.get(keys.optString(it)).orEmpty() }.filter(String::isNotBlank)
+}
+
+private fun libraryTerms(input: String): List<String> =
+    QuestionText.extract(input).lowercase()
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.length >= 2 }
+        .distinct()
+
+private fun runLibraryTool(number: Int, input: String, vault: SecureVault): String {
+    val documents = savedStudyDocuments(vault)
+    if (documents.isEmpty()) return "Private study library abhi khaali hai. Pehle (+) se PDF, TXT ya Markdown file add karein."
+    val terms = libraryTerms(input)
+    fun matchingDocs(): List<JSONObject> = documents.mapNotNull { doc ->
+        val text = savedDocumentChunks(vault, doc).joinToString("\\n")
+        val searchable = (doc.optString("name") + " " + text).lowercase()
+        val score = terms.count { searchable.contains(it) }
+        if (terms.isEmpty() || score > 0) doc.put("_matchScore", score) else null
+    }.sortedByDescending { it.optInt("_matchScore") }
+    fun metadata(doc: JSONObject): String {
+        val chunks = doc.optJSONArray("chunks")?.length() ?: 0
+        return "Name: ${doc.optString("name", "Unavailable")}\\nType: ${doc.optString("mime", "Unavailable")}\\nText extraction: ${doc.optString("extractionStatus", "Unavailable")}\\nExtracted characters: ${doc.optInt("extractedChars", 0)}\\nIndexed chunks: $chunks"
+    }
+    return when (number) {
+        51 -> {
+            if (terms.isEmpty()) return "Search ke liye topic ya keyword enter karein."
+            val matches = mutableListOf<Pair<Int, String>>()
+            documents.forEach { doc ->
+                savedDocumentChunks(vault, doc).forEach { chunk ->
+                    val lower = chunk.lowercase()
+                    val score = terms.count { lower.contains(it) }
+                    if (score > 0) {
+                        val term = terms.first { lower.contains(it) }
+                        val at = lower.indexOf(term)
+                        matches += score to "${doc.optString("name")}: " + chunk.substring((at - 140).coerceAtLeast(0), (at + term.length + 220).coerceAtMost(chunk.length))
+                    }
+                }
+            }
+            if (matches.isEmpty()) "Saved aur indexed files mein matching text nahi mila. Main document ka fact guess nahi karunga."
+            else "LOCAL STUDY-FILE SEARCH\\n\\n" + matches.sortedByDescending { it.first }.take(8).joinToString("\\n\\n") { it.second }
+        }
+        52 -> {
+            val books = documents.filter {
+                val name = it.optString("name").lowercase()
+                val mime = it.optString("mime").lowercase()
+                mime == "application/pdf" || name.endsWith(".pdf") || name.endsWith(".epub") || name.endsWith(".mobi")
+            }.filter { terms.isEmpty() || terms.any { term -> it.optString("name").contains(term, true) } }
+            if (books.isEmpty()) "Saved book/PDF index mein matching record nahi mila."
+            else "SAVED BOOK & PDF INDEX\\n\\n" + books.joinToString("\\n\\n") { metadata(it) }
+        }
+        53 -> {
+            if (terms.isEmpty()) return "Document ka naam ya ID enter karein."
+            val matches = documents.filter { doc ->
+                terms.any { doc.optString("name").contains(it, true) || doc.optString("id").contains(it, true) }
+            }
+            if (matches.isEmpty()) "Is naam ya ID ka saved document nahi mila."
+            else matches.take(5).joinToString("\\n\\n") { metadata(it) }
+        }
+        54 -> {
+            if (terms.isEmpty()) return "Author ka naam ya uska unique hissa enter karein."
+            val matches = documents.flatMap { doc ->
+                savedDocumentChunks(vault, doc).mapNotNull { chunk ->
+                    val found = terms.any { chunk.contains(it, true) }
+                    if (found) "${doc.optString("name")}: " + chunk.take(420) else null
+                }
+            }
+            if (matches.isEmpty()) "Saved notes ke indexed text mein author-name query nahi mili. Library alag author metadata store nahi karti; yeh full-text occurrence search hai."
+            else "SAVED NOTES AUTHOR-TEXT MATCHES\\n\\n" + matches.take(8).joinToString("\\n\\n")
+        }
+        55 -> {
+            if (terms.isEmpty()) return "Subject keyword enter karein."
+            val matches = matchingDocs()
+            if (matches.isEmpty()) "Is subject se matching saved notes ya documents nahi mile."
+            else "SUBJECT MATCHES\\n\\n" + matches.take(8).joinToString("\\n\\n") { doc ->
+                val excerpt = savedDocumentChunks(vault, doc).firstOrNull { chunk -> terms.any { chunk.contains(it, true) } }
+                    ?.take(500) ?: "Document name matched; indexed text excerpt unavailable."
+                "${doc.optString("name")}\\n$excerpt"
+            }
+        }
+        56 -> {
+            val matches = matchingDocs()
+            if (matches.isEmpty()) "Is query ke liye local study resources nahi mile."
+            else "LOCAL STUDY RESOURCES\\n\\n" + matches.take(10).joinToString("\\n\\n") { metadata(it) }
+        }
+        57 -> {
+            if (terms.isEmpty()) return "Preview ke liye document ka naam ya ID enter karein."
+            val doc = documents.firstOrNull { d -> terms.any { d.optString("name").contains(it, true) || d.optString("id").contains(it, true) } }
+                ?: return "Matching saved document nahi mila."
+            val chunks = savedDocumentChunks(vault, doc)
+            if (chunks.isEmpty()) "Is file ka searchable text extract nahi hua. Scanned/image-only PDF ke liye OCR available nahi."
+            else "TEXT PREVIEW • ${doc.optString("name")}\\n\\n" + chunks.take(3).joinToString("\\n\\n") { it.take(1_200) }
+        }
+        58 -> {
+            if (input.isBlank()) return "Bibliographic details dein: Author | Year | Title | Publisher | DOI/URL. Koi field invent nahi ki jayegi."
+            val fields = input.split("|").map(String::trim)
+            val labels = listOf("Author", "Year", "Title", "Publisher", "DOI/URL")
+            val values = labels.mapIndexed { index, label -> "$label: ${fields.getOrNull(index)?.takeIf(String::isNotBlank) ?: "Not supplied"}" }
+            "REFERENCE DRAFT • APA-style field template\\n" + values.joinToString("\\n") +
+                "\\n\\nYeh draft hai; missing bibliographic fields verify karke complete karein. Koi source ya publication detail invent nahi ki gayi."
+        }
+        59 -> {
+            val days = Regex("(\\\\d{1,2})\\\\s*days?", RegexOption.IGNORE_CASE).find(input)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 7
+            val resources = matchingDocs().take(5)
+            buildString {
+                append("LOCAL READING PLAN • $days days\\n")
+                if (resources.isNotEmpty()) append("Available resources: ").append(resources.joinToString { it.optString("name") }).append("\\n")
+                for (day in 1..days) {
+                    append("\\nDay $day\\n")
+                    append(if (day == days) "Review key ideas, answer questions from memory, and note remaining gaps."
+                    else "Read one manageable section, write 5 key points, and explain the idea in your own words.")
+                }
+                append("\\n\\nAdjust the daily workload to the actual length and difficulty of your material.")
+            }
+        }
+        60 -> "SAVED DOCUMENT METADATA\\n\\n" + documents.joinToString("\\n\\n") { metadata(it) }
+        else -> "Library tool number unsupported."
+    }
+}
+
 private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault): String {
     val rawResult = when (tool.number) {
         21 -> {
@@ -627,7 +754,7 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
         47 -> DeveloperToolEngine.convertFormat(input)
         49 -> DeveloperToolEngine.handoff(input)
         50 -> DeveloperToolEngine.vaultDiagnostic(vault)
-        in 51..60 -> searchSavedStudyFiles(vault, input)
+        in 51..60 -> runLibraryTool(tool.number, input, vault)
         in 81..85 -> LanguageToolEngine.run(tool.number, input, vault)
         in 86..104 -> ReasoningToolEngine.run(tool.number, input)
         else -> throw IllegalStateException("Is tool ka adapter available nahi ya AI key required hai.")
