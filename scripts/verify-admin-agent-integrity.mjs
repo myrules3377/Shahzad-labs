@@ -28,10 +28,10 @@ function check(label, condition, detail) {
   }
 }
 
-console.log("Shahzad premium — seventeen source-integrity verification passes");
+console.log("Shahzad premium — eighteen source-integrity verification passes");
 const expectedSections = ["overview","media","agent","features","chat","ui","moderation","integrations","analytics","safety","export","new_members","users","history"];
 const actualSections = [...admin.matchAll(/"([a-z_]+)"\s+to\s+"(?:Overview|Media & Drive|Agent & Tools|User Features|Chat & Search|UI \/ Icon Sync|Moderation|Integrations|Analytics|Safety|Backup \/ Export|New Joiners|User Directory|User Chat History)"/g)].map(m => m[1]);
-check("1/14 — 14 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
+check("1/18 — 14 Admin sections", expectedSections.every(x => actualSections.includes(x)) && actualSections.length >= 13,
   "Expected all 14 horizontal navigation destinations.");
 
 const registryMatches = [...registry.matchAll(/tool\((\d+),\s*"([^"]+)"/g)];
@@ -43,44 +43,44 @@ const definedSections = new Set([...registry.matchAll(/ToolSection\("([^"]+)"/g)
 const toolSections = registryMatches.map(m => m[2]);
 const algorithmToolNumbers = [86,87,88,89,90,92,93,94,95,96,97,98,99,100,101,102,103,104];
 const sectionByNumber = new Map(registryMatches.map(m => [Number(m[1]), m[2]]));
-check("2/14 — all 104 tools registered and routed",
+check("2/18 — all 104 tools registered and routed",
   registryNumbers.length === 104 &&
   uniqueRegistryNumbers.size === 104 &&
   expectedToolNumbers.every(n=>uniqueRegistryNumbers.has(n)&&routeNumbers.has(n)),
   "Every unique tool number 1–104 must exist in ToolRegistry and SmartToolRouter.");
-check("3/14 — every tool belongs to a defined section",
+check("3/18 — every tool belongs to a defined section",
   toolSections.length === 104 && toolSections.every(section => definedSections.has(section)) && definedSections.has("algorithms") &&
   algorithmToolNumbers.every(number => sectionByNumber.get(number) === "algorithms") && sectionByNumber.get(91) === "study",
   "Every tool must reference one of the eight registered sections, including Algorithms & Logic.");
 
-check("4/14 — global Admin search and per-user chat view",
+check("4/18 — global Admin search and per-user chat view",
   admin.includes("Global search: VIP ID, name, chat ID or message text") &&
   admin.includes("selectedUserMessages") &&
   admin.includes("fetchAdminReviewMessages(baseUrl, adminAccessToken, vault, id)"),
   "Search and selected-user encrypted chat history wiring must exist.");
 
-check("5/14 — complete history pagination",
+check("5/18 — complete history pagination",
   api.includes("beforeId") && worker.includes("beforeId") &&
   admin.includes("page >= 50") && admin.includes("rows.length() < 200"),
   "Admin message API must page with a stable timestamp/message ID cursor.");
 
-check("6/14 — Admin-to-User icon alignment sync",
+check("6/18 — Admin-to-User icon alignment sync",
   admin.includes("iconVerticalOffset") &&
   worker.includes("iconVerticalOffset") &&
   chat.includes("iconVerticalOffsetDp"),
   "Admin setting, Worker/D1 persistence and user-side rendering must all be wired.");
 
-check("7/14 — Welcome 7-tap gate preserved",
+check("7/18 — Welcome 7-tap gate preserved",
   security.includes("adminEntryTaps") && security.includes("adminMode"),
   "Existing Welcome Admin entry gate must remain in AccountSecurity.");
-check("8/14 — horizontal boxed Admin and Algorithms UI",
+check("8/18 — horizontal boxed Admin and Algorithms UI",
   mainActivity.includes("val adminTiles") &&
   mainActivity.includes("Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())") &&
   mainActivity.includes("items(tools.chunked(2))") &&
   mainActivity.includes('section.id == "algorithms" && selectedTool.localOnly') &&
   registry.includes('ToolSection("algorithms", "Algorithms & Logic"'),
   "Admin sections must use horizontal boxed navigation; Algorithms & Logic must use two-column boxed cards and local dispatch.");
-check("9/14 — mobile performance safeguards",
+check("9/18 — mobile performance safeguards",
   mainActivity.includes("LaunchedEffect(session?.userId, session?.accessToken) {") &&
   !mainActivity.includes("LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked, page)") &&
   mainActivity.includes("ChatHistoryStore.loadRecent(vault, userId, 40)") &&
@@ -91,7 +91,7 @@ check("9/14 — mobile performance safeguards",
   researchEngine.includes("if (!allowOnlineSearch)") &&
   chatHistoryStore.includes("fun loadRecent("),
   "Session config must not refetch on navigation; history IO stays off the UI thread; locked archives remain unloaded; ordinary questions skip public research and automatic quiz calls.");
-check("10/14 — Admin replies are separate, encrypted, authorized and visible",
+check("10/18 — Admin replies are separate, encrypted, authorized and visible",
   worker.includes("const adminReplyMatch=path.match(/^\\/v1\\/admin\\/chats\\/([^/]+)\\/messages$/)") &&
   !worker.slice(worker.indexOf("const adminReplyMatch"), worker.indexOf("const featureDefaults")).includes("feature_enabled_chat_messages") &&
   worker.includes("Reply must be encrypted for every chat participant and the Admin device.") &&
@@ -104,7 +104,7 @@ check("10/14 — Admin replies are separate, encrypted, authorized and visible",
   adminRepliesMigration.includes("CREATE TABLE IF NOT EXISTS admin_chat_replies") &&
   !adminRepliesMigration.includes("REFERENCES users"),
   "Admin must reply through a separate encrypted table, without creating or exposing a VIP user ID.");
-check("11/14 — Admin identity never appears as a VIP ID",
+check("11/18 — Admin identity never appears as a VIP ID",
   chat.includes('senderId == "admin"') &&
   chat.includes(".setContentText(senderLabel)") &&
   chat.includes('message.authorId == "admin") "ADMINISTRATOR"') &&
@@ -112,7 +112,7 @@ check("11/14 — Admin identity never appears as a VIP ID",
   admin.includes('row.optString("senderVipId") == "admin") "Administrator"') &&
   chat.includes('historySender = if (message.authorId == "admin") "Administrator"'),
   "User chat bubbles, notification text, reply previews, local history and Admin review must label the system identity as Administrator, never as a VIP ID.");
-check("12/14 — student IT research coverage and bounded latency",
+check("12/18 — student IT research coverage and bounded latency",
   sourceCatalog.includes("owasp.org") && sourceCatalog.includes("cisa.gov") && sourceCatalog.includes("nist.gov") &&
   sourceCatalog.includes("docs.python.org") && sourceCatalog.includes("developer.mozilla.org") &&
   sourceCatalog.includes("openstax.org") && sourceCatalog.includes("ocw.mit.edu") &&
@@ -121,7 +121,7 @@ check("12/14 — student IT research coverage and bounded latency",
   researchEngine.includes("studentResourceIntent") && researchEngine.includes("if (!allowOnlineSearch)"),
   "Trusted student domains must cover defensive cybersecurity, programming and open books; general chat must continue to skip public search.");
 
-check("13/14 — requested launcher and profile images are wired",
+check("13/18 — requested launcher and profile images are wired",
   fs.existsSync("app/src/main/res/drawable-nodpi/launcher_icon.jpg") &&
   fs.existsSync("app/src/main/res/drawable-nodpi/profile_avatar.jpg") &&
   launcherXml.includes("@drawable/launcher_icon") &&
@@ -130,7 +130,7 @@ check("13/14 — requested launcher and profile images are wired",
   mainActivity.includes("R.drawable.profile_avatar") &&
   security.includes("password.toCharArray(), photoUri, gender"),
   "Both supplied images must exist in Android resources, launcher must use the shield art, profiles must default to the avatar, and offline signup must retain selected gender.");
-check("14/14 — adaptive voice wallpaper and private New Joiners feed",
+check("14/18 — adaptive voice wallpaper and private New Joiners feed",
   voiceWallpaper.includes("BASE_PRIMARY_PERCENT = 70") &&
   voiceWallpaper.includes("fun recordSession") &&
   voiceWallpaper.includes("fun loadUsage") &&
@@ -145,7 +145,7 @@ check("14/14 — adaptive voice wallpaper and private New Joiners feed",
   worker.includes('if(path==="/v1/admin/users" && method==="GET")') &&
   worker.includes("adminOnly();"),
   "Voice image rotation must be AI-free and usage-aware; new signups must automatically appear in a feed protected by the Admin-only endpoint.");
-check("15/16 — Admin policy recovery and confirmed serialized persistence",
+check("15/18 — Admin policy recovery and confirmed serialized persistence",
   admin.includes("HubApi.adminUnlock(baseUrl, adminCode)") &&
   admin.includes("LocalAuthStore.startAdminSession(vault, freshToken, baseUrl)") &&
   admin.includes("policySaveMutex.lock()") &&
@@ -154,7 +154,7 @@ check("15/16 — Admin policy recovery and confirmed serialized persistence",
   admin.includes('vault.put("global_screen_capture_lock", screenshotProtectionEnabled.toString())') &&
   admin.includes("window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)"),
   "Expired Admin sessions must be re-unlocked without storing the Admin Code; policy saves must be serialized and server-confirmed; screenshot permission must refresh immediately.");
-check("16/16 — whole-app automatic shared wallpaper rotation",
+check("16/18 — whole-app automatic shared wallpaper rotation",
   mainActivity.includes("GlobalWallpaperRotation.chooseCandidate") &&
   mainActivity.includes("wallpaperOverride") &&
   mainActivity.includes("15L * 60L * 1000L") &&
@@ -184,9 +184,15 @@ const localToolsWithoutExecutionPath = localToolNumbers.filter(number => {
   }
   return !genericHandler;
 });
-check("17/17 — every LocalOnly tool has a concrete execution dispatch",
+check("17/18 — every LocalOnly tool has a concrete execution dispatch",
   localToolNumbers.length > 0 && localToolsWithoutExecutionPath.length === 0,
   "Every LocalOnly registry entry must map to runLocalTool or a dedicated attachment-processing UI path; missing: " + localToolsWithoutExecutionPath.join(", "));
 
+check("18/18 — Hub AI chat history menu opens the real Archive screen",
+  chat.includes('Text("AI Chat History"') &&
+  chat.includes("onOpenHistory()") &&
+  mainActivity.includes('onOpenHistory = { page = "Archive" }'),
+  "The Hub menu must navigate to the actual AI chat history screen instead of displaying a misleading toast.");
+
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All seventeen source-integrity checks passed.");
+console.log("All eighteen source-integrity checks passed.");
