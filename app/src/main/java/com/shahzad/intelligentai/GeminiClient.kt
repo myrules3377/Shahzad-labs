@@ -79,6 +79,9 @@ object GeminiClient {
                 // public-web/algorithm pipeline. Quota and auth failures never do.
             }
         }
+        if (attachmentBytes != null && apiKey.isBlank()) {
+            throw IllegalStateException("Multimodal provider unavailable. Attachment analysis cannot fall back to text-only research.")
+        }
         if (apiKey.isNotBlank()) {
             val models = (listOf(normalizeModelName(model) ?: DEFAULT_MODEL) +
                 backupModels.mapNotNull(::normalizeModelName) + builtInBackupModels).distinct()
