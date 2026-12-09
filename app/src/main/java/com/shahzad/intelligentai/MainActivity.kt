@@ -1388,8 +1388,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         require(contentMime.startsWith("audio/") || contentMime.startsWith("video/")) { "Audio ya video file required hai." }
                                         val gatewayToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
                                         val apiKey = vault.get("audio_key").orEmpty()
-                                        require(apiKey.isNotBlank() || !gatewayToken.isNullOrBlank()) {
-                                            "Speech-to-text ke liye Audio API key ya signed-in AI gateway required hai."
+                                        require(apiKey.isNotBlank()) {
+                                            "Speech-to-text ke liye Audio API key required hai. Managed gateway par audio attachment processing enabled nahi hai."
                                         }
                                         reply = GeminiClient.ask(
                                             apiKey,
@@ -3040,8 +3040,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                     }
                                                     val mime = imageUri?.let { context.contentResolver.getType(it) }.orEmpty()
                                                     require(mime.startsWith("image/")) { "Selected file supported image format mein honi chahiye." }
-                                                    require(vault.has("image_key") || (!serverUrl.isNullOrBlank() && !chatAccessToken.isNullOrBlank())) {
-                                                        "Image analysis ke liye Image API key ya signed-in AI gateway required hai."
+                                                    require(vault.has("image_key")) {
+                                                        "Image analysis ke liye Image API key save karein. Managed gateway par image attachment processing enabled nahi hai."
                                                     }
                                                     output = GeminiClient.ask(
                                                         keyName?.let { vault.get(it) }.orEmpty(),
@@ -3125,8 +3125,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                                         sink.toByteArray()
                                                                     }
                                                                 }
-                                                                require(vault.has("audio_key") || (!serverUrl.isNullOrBlank() && !chatAccessToken.isNullOrBlank())) {
-                                                                    "Speech-to-text ke liye Audio API key ya signed-in AI gateway required hai."
+                                                                require(vault.has("audio_key")) {
+                                                                    "Speech-to-text ke liye Audio API key save karein. Managed gateway par audio attachment processing enabled nahi hai."
                                                                 }
                                                                 output = GeminiClient.ask(
                                                                     vault.get("audio_key").orEmpty(),
