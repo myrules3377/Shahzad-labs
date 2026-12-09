@@ -64,7 +64,9 @@ object MediaToolEngine {
             require(hours >= 0) { "Timestamp hours negative nahi ho sakte." }
             ((hours * 3600 + minutes * 60) * 1_000L) + (seconds * 1_000.0).toLong()
         }
-        require(milliseconds >= 0L) { "Timestamp negative nahi ho sakta." }
+        require(milliseconds in 0L..(7L * 24 * 60 * 60 * 1_000)) {
+            "Thumbnail timestamp zero se 7 din ke darmiyan hona chahiye."
+        }
         return milliseconds
     }
 
