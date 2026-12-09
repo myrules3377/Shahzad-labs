@@ -20,6 +20,8 @@ assert.match(main, /contentUri = uri/);
 assert.match(main, /A completed answer consumes the selected attachment/);
 assert.match(main, /contentBytes = null/);
 assert.match(main, /Algorithm mode image vision analysis support nahi karta/);
+assert.match(main, /AI response failed:/);
+assert.match(main, /\[redacted\]/);
 
 // Video source checker: autoplay is muted, compact after two minutes, and opens with sound.
 assert.match(main, /player\.volume = 0f/);
