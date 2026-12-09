@@ -1199,7 +1199,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             scope.launch {
                                 if (chatMode == "ALGORITHM" && !appBuilderRequest) {
                                     try {
-                                        researchDeferred.cancel()
                                         val selectedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val localToolAnswer = if (tool.localOnly) {
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
