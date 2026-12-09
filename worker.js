@@ -93,7 +93,7 @@ async function auth(req, env, admin) {
   // Enforce the current published policy at the API boundary. The status,
   // accept and reject endpoints remain reachable so users can review/respond.
   const path=new URL(req.url).pathname;
-  const policyExemptPaths=new Set(["/v1/policy/status","/v1/policy/accept","/v1/policy/reject"]);
+  const policyExemptPaths=new Set(["/v1/policy","/v1/policy/status","/v1/policy/accept","/v1/policy/reject"]);
   // Preserve normal 403 Admin authorization responses for non-Admin callers.
   if(user.role!=="ADMIN" && !policyExemptPaths.has(path) && !path.startsWith("/v1/admin/")) {
     let published={},accepted={};
