@@ -23,6 +23,16 @@ class ToolRegistryCoverageTest {
     }
 
     @Test
+    fun advancedReasoningToolsUseTheAiExecutionPath() {
+        val advanced = setOf(89, 92, 93, 95, 97, 98, 99, 100, 101, 103, 104)
+        advanced.forEach { number ->
+            val tool = ToolRegistry.allTools.first { it.number == number }
+            assertTrue("Advanced tool $number must use the AI-capable path", !tool.localOnly)
+            assertEquals("agent_key", tool.requiredVaultKey)
+        }
+    }
+
+    @Test
     fun allLocalOnlyToolsAreMarkedAsLocalWithoutAProviderKeyRequirement() {
         ToolRegistry.allTools.filter { it.localOnly }.forEach { tool ->
             assertEquals("Local tool ${tool.number} must not require a provider key", null, tool.requiredVaultKey)
