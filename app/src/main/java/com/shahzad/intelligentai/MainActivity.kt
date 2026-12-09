@@ -1378,7 +1378,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     }
                                                 }
                                             val attachmentNote = if (contentBytes != null) {
-                                                "\\n\\nNote: API key set nahi hai, is liye attached image/audio/video ka AI visual analysis available nahi. Text question aur public web research se madad ki gayi."
+                                                "\n\nNote: API key set nahi hai, is liye attached image/audio/video ka AI visual analysis available nahi. Text question aur public web research se madad ki gayi."
                                             } else ""
                                             reply = ChatAnswerSanitizer.clean(algorithmAnswer + attachmentNote)
                                             routedSection = "Algorithm + Internet • No API Key"
