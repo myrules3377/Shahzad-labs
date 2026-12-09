@@ -20,6 +20,8 @@ assert.match(main, /contentUri = uri/);
 assert.match(main, /A completed answer consumes the selected attachment/);
 assert.match(main, /contentBytes = null/);
 assert.match(main, /Algorithm mode image vision analysis support nahi karta/);
+assert.match(main, /tool\.number == 33 && contentBytes != null/);
+assert.match(main, /"agent_key" else tool\.requiredVaultKey/);
 assert.match(main, /AI response failed:/);
 assert.match(main, /\[redacted\]/);
 
