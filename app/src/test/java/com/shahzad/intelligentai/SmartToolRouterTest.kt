@@ -13,6 +13,18 @@ class SmartToolRouterTest {
     }
 
     @Test
+    fun everyRegisteredToolHasAnIntentSignal() {
+        assertEquals((1..104).toList(), SmartToolRouter.signals.keys.sorted())
+    }
+
+    @Test
+    fun advancedPuzzleIntentsReachTheirSpecialistTools() {
+        assertEquals(93, SmartToolRouter.select("solve this puzzle")?.tool?.number)
+        assertEquals(95, SmartToolRouter.select("truth teller liar puzzle")?.tool?.number)
+        assertEquals(104, SmartToolRouter.select("find edge cases and assumptions")?.tool?.number)
+    }
+
+    @Test
     fun multiQuestionMessageUsesGeneralQAndAFlow() {
         val route = SmartQuestionAnalyzer.analyze("What is police? How do police help communities?")
         assertNotNull(route)
