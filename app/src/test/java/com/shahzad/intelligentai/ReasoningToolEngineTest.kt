@@ -44,6 +44,30 @@ class ReasoningToolEngineTest {
         assertTrue(!result.contains("Write the one-sentence definition here"))
     }
 
+    @Test
+    fun informationStructurerRecognizesRomanUrduAndUrdu() {
+        val result = ReasoningToolEngine.run(
+            87,
+            "Photosynthesis ka matlab hai plants ka food banana. Yeh kyun zaroori hai? Yeh process sunlight ke zariye hota hai.\nیہ پودوں کے لیے اہم عمل ہے۔"
+        )
+        assertTrue(result.contains("Photosynthesis ka matlab"))
+        assertTrue(result.contains("kyun zaroori"))
+        assertTrue(result.contains("sunlight ke zariye"))
+        assertTrue(result.contains("یہ پودوں کے لیے"))
+    }
+
+    @Test
+    fun contextWeaverExtractsExplicitDecisionsConstraintsAndQuestions() {
+        val result = ReasoningToolEngine.run(
+            90,
+            "Goal: create a student app.\nWe decided to use local storage.\nMust not expose API keys.\nNeed to know whether Google Drive is configured?"
+        )
+        assertTrue(result.contains("We decided to use local storage"))
+        assertTrue(result.contains("Must not expose API keys"))
+        assertTrue(result.contains("Need to know whether Google Drive is configured?"))
+        assertTrue(result.contains("does not read hidden chats"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun blankInputIsRejected() {
         ReasoningToolEngine.run(96, "   ")
