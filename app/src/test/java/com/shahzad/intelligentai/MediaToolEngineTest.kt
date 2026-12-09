@@ -19,6 +19,19 @@ class MediaToolEngineTest {
     }
 
     @Test
+    fun timestampParserSupportsSecondsAndClockFormats() {
+        assertEquals(12_000L, MediaToolEngine.parseTimestampMs("12"))
+        assertEquals(62_000L, MediaToolEngine.parseTimestampMs("01:02"))
+        assertEquals(3_723_500L, MediaToolEngine.parseTimestampMs("01:02:03.5"))
+        assertEquals(0L, MediaToolEngine.parseTimestampMs(""))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun timestampParserRejectsInvalidClockValues() {
+        MediaToolEngine.parseTimestampMs("01:75")
+    }
+
+    @Test
     fun srtSkipsBlankLinesAndKeepsSequentialIndexes() {
         val result = MediaToolEngine.buildSrt(listOf("First", " ", "Second"), startSeconds = 2, secondsPerLine = 3)
         assertTrue(result.startsWith("1\n00:00:02,000 --> 00:00:05,000\nFirst"))
