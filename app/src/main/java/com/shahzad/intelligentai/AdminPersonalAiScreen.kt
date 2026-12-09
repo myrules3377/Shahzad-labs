@@ -218,6 +218,7 @@ Administrator says: $question
                                 model = vault.get("agent_model").orEmpty().ifBlank { "gemini-3.5-flash-lite" },
                                 prompt = prompt,
                                 responseLanguage = "Roman Urdu",
+                                allowPublicWebFallback = false,
                                 backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
                                     .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
                             )
