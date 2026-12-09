@@ -143,15 +143,17 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
         }
     }
     val tts = remember(context) {
-        TextToSpeech(context) { status ->
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                val installed = runCatching { tts.voices?.toList().orEmpty().sortedWith(compareBy<Voice>({ it.locale.displayName }, { it.name })) }.getOrDefault(emptyList())
+                val installed = runCatching { engine.voices?.toList().orEmpty().sortedWith(compareBy<Voice>({ it.locale.displayName }, { it.name })) }.getOrDefault(emptyList())
                 availableTtsVoices = installed
                 val saved = installed.firstOrNull { it.name == selectedTtsVoiceName }
-                if (saved != null) tts.voice = saved
+                if (saved != null) engine.voice = saved
                 voiceStatus = if (installed.isNotEmpty()) "Android TTS ready: ${installed.size} installed voices detected." else "TTS ready, lekin engine ne voice list provide nahi ki."
             } else voiceStatus = "Android Text-to-Speech service available nahi."
         }
+        engine
     }
     val startListeningAgain = remember { mutableStateOf<() -> Unit>({}) }
     val processSpeech = remember { mutableStateOf<(String) -> Unit>({}) }
