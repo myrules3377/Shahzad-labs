@@ -17,6 +17,10 @@ jobs:
     name: Verify chat mode selector on Android emulator
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # GitHub-hosted Linux runners may lack KVM; Android Emulator 37 requires
+      # this explicit opt-in when running with software CPU emulation (-accel off).
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout feature branch
         uses: actions/checkout@v4
