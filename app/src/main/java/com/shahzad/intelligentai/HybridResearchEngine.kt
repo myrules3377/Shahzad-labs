@@ -109,6 +109,7 @@ object HybridResearchEngine {
             return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, true, warnings)
         }
 
+        val maxOnlineSources = AdvancedResearchPolicy.maxSources(vault.get("advanced_web_research_enabled") == "true")
         var attempted = false
         var online = emptyList<ResearchSource>()
         var adminDisabledResearch = false
@@ -122,7 +123,7 @@ object HybridResearchEngine {
                     warnings += "Connected research server blocked this query for privacy; no public-search fallback was attempted."
                     return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), true, true, warnings)
                 }
-                online = parseServerResults(response.optJSONArray("results"))
+                online = parseServerResults(response.optJSONArray("results"), maxOnlineSources)
                 if (online.isEmpty()) warnings += "The connected research service returned no relevant pages; trying public web search."
             } catch (e: HubApiException) {
                 adminDisabledResearch = e.statusCode == 403
@@ -143,7 +144,7 @@ object HybridResearchEngine {
         if (online.isEmpty() && !adminDisabledResearch) {
             attempted = true
             online = runCatching {
-                PublicHtmlSearch.search(InternetAssistant.cleanQuery(cleanQuestion), maxResults = 5)
+                PublicHtmlSearch.search(InternetAssistant.cleanQuery(cleanQuestion), maxResults = maxOnlineSources)
                     .map { page ->
                         ResearchSource(
                             title = page.title,
@@ -154,7 +155,7 @@ object HybridResearchEngine {
                     }
                     .filter { it.excerpt.isNotBlank() && it.location.startsWith("https://", true) }
                     .distinctBy { it.location }
-                    .take(5)
+                    .take(maxOnlineSources)
             }.getOrElse { emptyList() }
             if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. Built-in algorithms and stable offline knowledge remain available."
         }
@@ -206,9 +207,9 @@ object HybridResearchEngine {
             .take(18)
             .toList()
 
-    private fun parseServerResults(array: JSONArray?): List<ResearchSource> {
+    private fun parseServerResults(array: JSONArray?, maxSources: Int): List<ResearchSource> {
         if (array == null) return emptyList()
-        return (0 until minOf(array.length(), 8)).mapNotNull { index ->
+        return (0 until minOf(array.length(), maxSources.coerceIn(1, AdvancedResearchPolicy.ADVANCED_MAX_SOURCES))).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val title = item.optString("title").ifBlank { "Public web result" }
             val url = item.optString("url")
