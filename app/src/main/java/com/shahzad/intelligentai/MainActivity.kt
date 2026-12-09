@@ -601,7 +601,7 @@ private fun searchSavedStudyFiles(vault: SecureVault, input: String): String {
 }
 
 
-private fun readBoundedAttachment(context: android.content.Context, uri: Uri, maxBytes: Int): ByteArray {
+internal fun readBoundedAttachment(context: android.content.Context, uri: Uri, maxBytes: Int): ByteArray {
     val input = context.contentResolver.openInputStream(uri)
         ?: throw IllegalStateException("Selected file read nahi ho saki.")
     input.use { stream ->
