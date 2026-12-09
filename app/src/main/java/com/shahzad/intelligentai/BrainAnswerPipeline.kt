@@ -58,6 +58,13 @@ object BrainAnswerPipeline {
         return localize(answer, responseLanguage)
     }
 
+    /** Use only the bundled knowledge base; never starts a public-web request. */
+    fun answerOffline(rawPrompt: String, responseLanguage: String = ""): String {
+        val question = QuestionText.extract(rawPrompt).trim()
+        if (question.isBlank()) return unavailable(responseLanguage)
+        return offlineOrUnavailable(question, responseLanguage)
+    }
+
     /** Summarize evidence already retrieved by HybridResearchEngine without calling an AI provider. */
     fun answerFromSources(
         rawPrompt: String,
