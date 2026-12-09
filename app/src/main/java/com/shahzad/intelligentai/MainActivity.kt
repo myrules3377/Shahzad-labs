@@ -1361,30 +1361,53 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
-                                        val generated = GeminiClient.ask(
-                                            vault.get(keyName) ?: "",
-                                            vault.get("agent_model") ?: "gemini-3.5-flash-lite",
-                                            AnswerPipeline.buildPrompt(
-                                                responseStyleInstruction(vault.get("language_style") ?: "Professional") + "\n\n" +
-                                                    tool.buildPrompt(submittedPrompt) + "\n\n" + research.toPromptContext(),
-                                                submittedPrompt,
-                                                tool.name,
-                                                requestedLanguage,
-                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                    ChatHistoryStore.loadRecent(vault, userId, 13).dropLast(1)
+                                        val configuredKey = vault.get(keyName).orEmpty()
+                                        if (ApiKeyFreeFallbackPolicy.shouldUseAlgorithms(configuredKey)) {
+                                            // AUTO mode must remain useful without a paid/provider API key.
+                                            // Reuse the public research already fetched for this question;
+                                            // the local algorithm summarizes retrieved evidence without an LLM.
+                                            visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                            val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
+                                                ?: if (research.onlineSources.isNotEmpty()) {
+                                                    BrainAnswerPipeline.answerFromSources(
+                                                        submittedPrompt, research.onlineSources, requestedLanguage
+                                                    )
+                                                } else {
+                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                        BrainAnswerPipeline.answer(submittedPrompt, requestedLanguage)
+                                                    }
                                                 }
-                                            ),
-                                            responseLanguage = requestedLanguage,
-                                            backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
-                                            attachmentMimeType = contentMime.takeIf { contentBytes != null },
-                                            attachmentBytes = contentBytes,
-                                            gatewayBaseUrl = serverUrl,
-                                            gatewayToken = chatAccessToken,
-                                                    toolNumber = tool.number
-                                        )
-                                        reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
-                                            LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
-                                        }.getOrElse { languageUnavailableMessage(requestedLanguage) })
+                                            val attachmentNote = if (contentBytes != null) {
+                                                "\\n\\nNote: API key set nahi hai, is liye attached image/audio/video ka AI visual analysis available nahi. Text question aur public web research se madad ki gayi."
+                                            } else ""
+                                            reply = ChatAnswerSanitizer.clean(algorithmAnswer + attachmentNote)
+                                            routedSection = "Algorithm + Internet • No API Key"
+                                        } else {
+                                            val generated = GeminiClient.ask(
+                                                configuredKey,
+                                                vault.get("agent_model") ?: "gemini-3.5-flash-lite",
+                                                AnswerPipeline.buildPrompt(
+                                                    responseStyleInstruction(vault.get("language_style") ?: "Professional") + "\\n\\n" +
+                                                        tool.buildPrompt(submittedPrompt) + "\\n\\n" + research.toPromptContext(),
+                                                    submittedPrompt,
+                                                    tool.name,
+                                                    requestedLanguage,
+                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                        ChatHistoryStore.loadRecent(vault, userId, 13).dropLast(1)
+                                                    }
+                                                ),
+                                                responseLanguage = requestedLanguage,
+                                                backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
+                                                attachmentMimeType = contentMime.takeIf { contentBytes != null },
+                                                attachmentBytes = contentBytes,
+                                                gatewayBaseUrl = serverUrl,
+                                                gatewayToken = chatAccessToken,
+                                                toolNumber = tool.number
+                                            )
+                                            reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
+                                                LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
+                                            }.getOrElse { languageUnavailableMessage(requestedLanguage) })
+                                        }
                                     } catch (e: Exception) {
                                         error = "Jawab filhal tayar nahi ho saka. Sawal dobara bhejein."
                                     } finally {
