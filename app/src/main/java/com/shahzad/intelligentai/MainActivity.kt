@@ -26,6 +26,7 @@ import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -185,6 +186,21 @@ private fun ShahzadApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val activity = LocalContext.current as? Activity
+
+    // Keep a signed-in workspace open on one Back press; child pages navigate to their parent.
+    BackHandler(enabled = session != null && !showWelcomeSplash && !showWalkthrough && !decoyUnlocked) {
+        when (page) {
+            "HubPolicy", "PolicyChecking" -> Unit
+            "Admin AI" -> page = "Admin"
+            "Personal Settings" -> {
+                page = settingsReturnPage
+                if (settingsReturnPage != "Hub") settingsReturnChatId = null
+            }
+            "Chat", "Hub" -> page = "Home"
+            "Home", "Admin" -> Toast.makeText(activity, "Workspace open hai. Exit ke liye Logout use karein.", Toast.LENGTH_SHORT).show()
+            else -> page = if (session?.role == AppRole.ADMIN) "Admin" else "Home"
+        }
+    }
 
     fun openHub() {
         if (session == null) return
@@ -414,6 +430,9 @@ private fun ShahzadApp(
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                     PrivateArchiveCard(vault, current.userId)
                                 }
+                                "Library" -> LibraryWorkspaceScreen(vault, current.userId) {
+                                    openPersonalSettings()
+                                }
                                 "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt, current.userId,
                                     current.accessToken ?: vault.get("session_access_token")) {
                                     manualSectionId = null
@@ -453,7 +472,7 @@ private fun ShahzadApp(
                                     wallpaperOverride = true
                                 }
                                 else -> PremiumHomeDashboard(
-                                    onAsk = { page = "Chat"; chatSessionStartedAt = 0L },
+                                    onAsk = { page = "Chat"; chatSessionStartedAt = System.currentTimeMillis() },
                                     onTools = {
                                         if (isAdmin) page = "More"
                                         else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
@@ -473,6 +492,37 @@ private fun ShahzadApp(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LibraryWorkspaceScreen(
+    vault: SecureVault,
+    userId: String,
+    onOpenSettings: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("LIBRARY & SAVED ITEMS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+        Text(
+            "Saved study files, private conversations aur personal settings yahan se khol sakte hain.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        DriveLibraryCard(vault)
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Saved conversations", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                PrivateArchiveCard(vault, userId)
+            }
+        }
+        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Settings, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Open Personal Settings")
         }
     }
 }
@@ -539,9 +589,7 @@ private fun TopBar(
                 Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(text = { Text("New Chat") }, leadingIcon = { Icon(Icons.Default.Add, null) },
-                    onClick = { menuExpanded = false; onNewChat() })
-                DropdownMenuItem(text = { Text("Chat") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
+                DropdownMenuItem(text = { Text("AI Agent") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; home() })
                 DropdownMenuItem(text = { Text("Chat & Community") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; onHub() })

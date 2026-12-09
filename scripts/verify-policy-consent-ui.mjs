@@ -151,3 +151,12 @@ assert.match(deleteRoute, /policy_deleted/);
 
 
 console.log("Policy consent verification PASS: Admin-only editing, published policy rendering, explicit user consent, version re-acceptance, and legacy label exclusion.");
+
+assert.match(mainActivity, /BackHandler\(enabled = session != null/, "Signed-in Back presses must be handled by the app.");
+assert.match(mainActivity, /"Home", "Admin" -> Toast\.makeText/, "A single Back press at root must not silently close the workspace.");
+assert.match(mainActivity, /"Library" -> LibraryWorkspaceScreen/, "Library destination must open a real saved-items interface.");
+assert.match(mainActivity, /DriveLibraryCard\(vault\)/, "Library interface must expose saved study files.");
+assert.match(mainActivity, /PrivateArchiveCard\(vault, userId\)/, "Library interface must expose private saved conversations.");
+assert.match(auth, /registrationPolicyVersion by remember \{ mutableIntStateOf\(0\) \}/, "Signup policy version must start unknown rather than a fake default.");
+assert.match(auth, /registrationPolicyPages = emptyList\(\)/, "Signup must clear stale policy content before fetching.");
+assert.match(auth, /LaunchedEffect\(registerMode\) \{\s*if \(registerMode\) loadRegistrationPolicy\(\)/, "Entering signup must fetch the current published policy.");

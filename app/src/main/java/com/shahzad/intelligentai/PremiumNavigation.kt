@@ -108,7 +108,7 @@ internal fun PremiumHomeDashboard(
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("⌕", color = PremiumGold, fontSize = 26.sp)
                     Spacer(Modifier.width(10.dp))
-                    Text("Ask Anything...", color = Color(0xFFE7E2D8), modifier = Modifier.weight(1f), fontSize = 15.sp)
+                    Text("AI Agent", color = Color(0xFFE7E2D8), modifier = Modifier.weight(1f), fontSize = 15.sp)
                     Text("➤", color = PremiumGreen, fontSize = 22.sp)
                 }
             }
@@ -117,7 +117,7 @@ internal fun PremiumHomeDashboard(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
-                DashboardTile("＋", "New Chat", Modifier.weight(1f), onNewChat)
+                DashboardTile("▤", "Library & Settings", Modifier.weight(1f), onLibrary)
             }
         }
         item {
@@ -159,24 +159,6 @@ internal fun PremiumHomeDashboard(
                         Text("Open saved chat history", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                     Text("›", color = PremiumGold, fontSize = 24.sp)
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onNewChat),
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF12372C),
-                border = BorderStroke(1.dp, PremiumGreen)
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("＋", color = PremiumGreen, fontSize = 24.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Start a New Chat", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Begin a separate conversation", color = Color(0xFFC4D8CE), fontSize = 11.sp)
-                    }
-                    Text("→", color = PremiumGreen, fontSize = 20.sp)
                 }
             }
         }

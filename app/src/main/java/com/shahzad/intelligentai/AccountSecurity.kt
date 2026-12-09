@@ -266,7 +266,7 @@ fun AuthGatewayScreen(
     var registrationPolicyAccepted by remember { mutableStateOf(false) }
     var showRegistrationPolicy by remember { mutableStateOf(false) }
     var registrationPolicyPages by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var registrationPolicyVersion by remember { mutableIntStateOf(1) }
+    var registrationPolicyVersion by remember { mutableIntStateOf(0) }
     var registrationPolicyPage by remember { mutableIntStateOf(0) }
     var registrationPolicyLoading by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
@@ -304,6 +304,9 @@ fun AuthGatewayScreen(
 
     suspend fun loadRegistrationPolicy() {
         registrationPolicyLoading = true
+        registrationPolicyAccepted = false
+        registrationPolicyVersion = 0
+        registrationPolicyPages = emptyList()
         error = ""
         runCatching { HubApi.publicPolicy(serverUrl, "") }
             .onSuccess { response ->
@@ -327,8 +330,10 @@ fun AuthGatewayScreen(
     }
 
     LaunchedEffect(registerMode) {
-        if (registerMode && registrationPolicyPages.isEmpty() && !registrationPolicyLoading) {
-            loadRegistrationPolicy()
+        if (registerMode) loadRegistrationPolicy()
+        else {
+            registrationPolicyAccepted = false
+            showRegistrationPolicy = false
         }
     }
 
@@ -546,7 +551,9 @@ fun AuthGatewayScreen(
                         TextButton(onClick = {
                             showRegistrationPolicy = true
                             registrationPolicyPage = 0
-                            scope.launch { loadRegistrationPolicy() }
+                            if (registrationPolicyPages.isEmpty() && !registrationPolicyLoading) {
+                                scope.launch { loadRegistrationPolicy() }
+                            }
                         }, modifier = Modifier.align(Alignment.Start)) {
                             Text("Read Privacy Policy & Admin Notice", color = Color(0xFFFFD58A), fontSize = 12.sp)
                         }
