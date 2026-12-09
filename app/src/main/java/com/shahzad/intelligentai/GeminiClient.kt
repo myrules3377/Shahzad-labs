@@ -72,8 +72,12 @@ object GeminiClient {
                 if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
                 return@withContext answer
             } catch (failure: HubApiException) {
-                if (failure.quotaEnforced || !failure.localFallbackAllowed) throw failure
-                // Legacy mode explicitly permits the existing local-key fallback.
+                if (failure.quotaEnforced ||
+                    (!failure.localFallbackAllowed &&
+                        !LocalAlgorithmFallbackPolicy.shouldUseLocalFallback(failure, apiKey.isNotBlank()))
+                ) throw failure
+                // A disabled managed AI provider may fall back to the API-key-free
+                // public-web/algorithm pipeline. Quota and auth failures never do.
             }
         }
         if (apiKey.isNotBlank()) {
