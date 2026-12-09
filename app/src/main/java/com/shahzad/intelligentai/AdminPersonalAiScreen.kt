@@ -166,10 +166,28 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
             saveMemory()
             scope.launch {
                 try {
-                    val localCommand = when (question.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").trim()) {
-                        "ai status", "gemini status", "api status" ->
+                    val normalizedCommand = question.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+                    val localCommand = when {
+                        normalizedCommand in setOf("ai status", "gemini status", "api status") ->
                             "Gemini API status: ${vault.entryStatus("agent_key")}. Primary model: ${vault.get("agent_model")?.takeIf { it.isNotBlank() } ?: "Default model"}. Personal memory: encrypted on this device."
-                        "stop listening", "voice band karo", "bas karo", "session band karo" -> {
+                        normalizedCommand in setOf("hi", "hello", "salam", "assalamualaikum", "kya haal hai", "kaise ho") ->
+                            "Main theek hoon aur aapki madad ke liye tayyar hoon. Aap sunayein, kya haal hai?"
+                        normalizedCommand.contains("summary") || normalizedCommand.contains("report") ||
+                            normalizedCommand.contains("kitne users") || normalizedCommand.contains("app stats") ||
+                            normalizedCommand.contains("aaj ki report") || normalizedCommand.contains("aaj ki summary") -> {
+                            val adminToken = vault.get("session_admin_token").orEmpty()
+                            if (adminToken.isBlank()) {
+                                "Admin server session available nahi. Login dobara karke summary request karein."
+                            } else {
+                                val analytics = HubApi.adminAnalytics(vault.backendBaseUrl(), adminToken)
+                                "App ka aggregate usage summary (server timestamp: ${analytics.optString("generatedAt", "unavailable")}): " +
+                                    "Text messages ${analytics.optInt("textMessages")}, media uploads ${analytics.optInt("mediaUploads")}, " +
+                                    "statuses ${analytics.optInt("statuses")}, AI tool uses ${analytics.optInt("aiToolUses")}, " +
+                                    "active users in last 24 hours ${analytics.optInt("activeVipIds24h")}. " +
+                                    "Yeh aggregate counts hain; private chat content read nahi kiya gaya. API error breakdown is report mein available nahi."
+                            }
+                        }
+                        normalizedCommand in setOf("stop listening", "voice band karo", "bas karo", "session band karo") -> {
                             sessionActive = false
                             "Theek hai. Voice session band kar di hai."
                         }
