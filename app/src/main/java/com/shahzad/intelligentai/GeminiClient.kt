@@ -54,9 +54,6 @@ object GeminiClient {
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
-        if (!gatewayBaseUrl.isNullOrBlank() && gatewayToken.isNullOrBlank() && apiKey.isNotBlank()) {
-            throw HubApiException(401, "Please sign in to use the managed AI service.", quotaEnforced = true, localFallbackAllowed = false)
-        }
         if (!gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
             try {
                 val response = when {
@@ -113,9 +110,6 @@ object GeminiClient {
     ): List<QuizQuestion> = withContext(Dispatchers.IO) {
         require(count in 1..10) { "Quiz count must be between 1 and 10." }
         if (apiKey.isBlank() && (gatewayBaseUrl.isNullOrBlank() || gatewayToken.isNullOrBlank())) throw IllegalStateException("Text AI provider is not configured.")
-        if (!gatewayBaseUrl.isNullOrBlank() && gatewayToken.isNullOrBlank() && apiKey.isNotBlank()) {
-            throw HubApiException(401, "Please sign in to use the managed AI service.", quotaEnforced = true, localFallbackAllowed = false)
-        }
         val languageRule = if (language.equals("Roman Urdu", true)) "Write every question, option and explanation in natural Roman Urdu." else "Use the requested language: $language."
         val quizPrompt = """
 Create exactly $count multiple-choice questions based only on the topic and answer below.
