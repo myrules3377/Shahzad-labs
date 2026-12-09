@@ -38,6 +38,9 @@ const retiredLabel = new RegExp(["Advance", "Chat"].join(" "), "i");
 assert.doesNotMatch(adminUi, retiredLabel, "Retired module label must not appear in the policy section.");
 
 assert.match(consentUi, /HubApi\.publicPolicy/, "User consent form must load the published policy.");
+assert.match(worker, /publishedAt:published\.publishedAt \|\| null/, "Public policy endpoint must return the confirmed publication timestamp.");
+assert.match(adminUi, /publishedAt = published\.optString\("publishedAt"\)/, "Admin must restore the server-confirmed publication timestamp.");
+assert.match(adminUi, /Date: \$publishedDateLabel/, "Admin must display a real publication date or an explicit not-published state.");
 assert.match(consentUi, /Checkbox\(/, "User consent form must require an explicit confirmation checkbox.");
 assert.match(consentUi, /HubApi\.acceptPublicPolicy/, "User consent must be stored by the Worker.");
 assert.match(consentUi, /Reject & Sign Out/, "Users must have an explicit reject path.");
