@@ -21,7 +21,14 @@ data class ToolDefinition(
             val state = vault.entryStatus("agent_key")
             return if (state.startsWith("Not Set")) "Not Set • AI key required" else if (state.startsWith("Error")) state else "Configured • key saved; provider validation pending"
         }
-        if (sectionId == "media" && number in setOf(22, 23, 28, 29)) return "Not Set • media adapter pending"
+        if (sectionId == "media" && number == 23) {
+            val state = vault.entryStatus("audio_key")
+            return when {
+                state.startsWith("Not Set") -> "Not Set • Audio API or signed-in AI gateway required"
+                state.startsWith("Error") -> state
+                else -> "Configured • speech provider validation pending"
+            }
+        }
         if (localOnly) return if (sectionId == "visual") "Active • on-device planner" else "Active • on-device utility"
         val keyName = requiredVaultKey ?: if (sectionId == "study" || sectionId == "code") "agent_key" else null
         if (keyName == null) return "Not Set • integration pending"
@@ -92,13 +99,13 @@ object ToolRegistry {
         tool(20, "code", "Release notes", "Draft release notes from supplied changes.", listOf(context, ToolParameter("changes", "Change list or commit summaries")), "Draft concise release notes using only supplied changes. Separate features, fixes, known limitations and upgrade notes; do not invent shipped work."),
 
         tool(21, "media", "Video link/source analyzer", "Check URL format, source type and likely playback compatibility.", listOf(ToolParameter("source_url", "HTTP/HTTPS media or stream URL")), "Analyze a user-supplied video URL. Explain direct-file versus playlist versus webpage behavior and compatibility limitations.", localOnly = true),
-        tool(22, "media", "Audio/speech extractor", "Prepare a safe local-media audio extraction workflow.", listOf(ToolParameter("media_uri_or_source", "Local video URI or accessible media source"), ToolParameter("output_format", "M4A/AAC/WAV")), requiredVaultKey = "audio_key"),
+        tool(22, "media", "Audio/speech extractor", "Extract the audio track from a selected local video and save it as an M4A file.", listOf(ToolParameter("media_file", "Select a local video file")), "Extract the supported AAC audio track from the selected local video and save the output in the device Music library.", localOnly = true),
         tool(23, "media", "Speech-to-text transcriber", "Transcribe selected speech/audio using a compatible speech provider.", listOf(ToolParameter("audio_source", "Selected audio file or supported source"), ToolParameter("language", "Auto or spoken language")), requiredVaultKey = "audio_key"),
         tool(24, "media", "Subtitle/SRT generator", "Convert transcript lines into timestamped SRT subtitles.", listOf(ToolParameter("transcript", "One subtitle line per line"), ToolParameter("seconds_per_line", "Approximate duration per line")), "Format the supplied transcript as numbered SRT cues. If precise timings are not supplied, label generated timings as estimates.", localOnly = true),
         tool(25, "media", "Video translator", "Translate captions or scripts between Roman Urdu, Urdu and English.", listOf(ToolParameter("captions_or_script", "Original captions/script"), ToolParameter("target_language", "Roman Urdu, Urdu or English")), "Translate the supplied captions/script into the requested language. Preserve speaker labels, timestamps and meaning.", requiredVaultKey = "video_key"),
         tool(26, "media", "Voiceover/dubbing helper", "Prepare translated voiceover scripts and dubbing guidance.", listOf(ToolParameter("translated_script", "Approved translated script"), ToolParameter("voice_style", "Tone, pace and speaker notes")), "Prepare a voiceover-ready script with pronunciation notes, timing guidance and speaker labels. Do not claim audio was generated.", requiredVaultKey = "audio_key"),
         tool(27, "media", "Audio format/bitrate planner", "Suggest format and bitrate based on quality and file size.", listOf(ToolParameter("use_case", "Speech, music, small file or high quality")), "Recommend an audio format and bitrate based on the supplied use case and explain quality/file-size trade-offs.", localOnly = true),
-        tool(28, "media", "Thumbnail/frame extractor", "Describe a local video frame/thumbnail extraction workflow.", listOf(ToolParameter("video_source", "Local video URI or supported direct URL"), ToolParameter("timestamp", "Optional frame timestamp")), requiredVaultKey = "image_key"),
+        tool(28, "media", "Thumbnail/frame extractor", "Extract and save a thumbnail frame from a selected local video.", listOf(ToolParameter("video_file", "Select a local video file"), ToolParameter("timestamp", "Optional timestamp in seconds")), "Extract a frame from the selected video at the requested timestamp (or the opening frame when omitted) and save it as a JPEG image.", localOnly = true),
         tool(29, "media", "Media metadata inspector", "Inspect media duration, dimensions, MIME type and source details.", listOf(ToolParameter("media_source", "Local media URI or direct media URL")), "Explain which metadata can be read from the provided media source and distinguish unknown values from measured values.", localOnly = true),
         tool(30, "media", "Bilingual script/caption aligner", "Align original and translated caption lines side by side.", listOf(ToolParameter("original_lines", "Original caption lines"), ToolParameter("translated_lines", "Translated caption lines")), "Align original and translated lines in a two-column table. Preserve order and flag unmatched or ambiguous lines.", requiredVaultKey = "video_key"),
 
