@@ -622,14 +622,14 @@ private fun runLibraryTool(number: Int, input: String, vault: SecureVault): Stri
     if (documents.isEmpty()) return "Private study library abhi khaali hai. Pehle (+) se PDF, TXT ya Markdown file add karein."
     val terms = libraryTerms(input)
     fun matchingDocs(): List<JSONObject> = documents.mapNotNull { doc ->
-        val text = savedDocumentChunks(vault, doc).joinToString("\\n")
+        val text = savedDocumentChunks(vault, doc).joinToString("\n")
         val searchable = (doc.optString("name") + " " + text).lowercase()
         val score = terms.count { searchable.contains(it) }
         if (terms.isEmpty() || score > 0) doc.put("_matchScore", score) else null
     }.sortedByDescending { it.optInt("_matchScore") }
     fun metadata(doc: JSONObject): String {
         val chunks = doc.optJSONArray("chunks")?.length() ?: 0
-        return "Name: ${doc.optString("name", "Unavailable")}\\nType: ${doc.optString("mime", "Unavailable")}\\nText extraction: ${doc.optString("extractionStatus", "Unavailable")}\\nExtracted characters: ${doc.optInt("extractedChars", 0)}\\nIndexed chunks: $chunks"
+        return "Name: ${doc.optString("name", "Unavailable")}\nType: ${doc.optString("mime", "Unavailable")}\nText extraction: ${doc.optString("extractionStatus", "Unavailable")}\nExtracted characters: ${doc.optInt("extractedChars", 0)}\nIndexed chunks: $chunks"
     }
     return when (number) {
         51 -> {
@@ -647,7 +647,7 @@ private fun runLibraryTool(number: Int, input: String, vault: SecureVault): Stri
                 }
             }
             if (matches.isEmpty()) "Saved aur indexed files mein matching text nahi mila. Main document ka fact guess nahi karunga."
-            else "LOCAL STUDY-FILE SEARCH\\n\\n" + matches.sortedByDescending { it.first }.take(8).joinToString("\\n\\n") { it.second }
+            else "LOCAL STUDY-FILE SEARCH\n\n" + matches.sortedByDescending { it.first }.take(8).joinToString("\n\n") { it.second }
         }
         52 -> {
             val books = documents.filter {
@@ -656,7 +656,7 @@ private fun runLibraryTool(number: Int, input: String, vault: SecureVault): Stri
                 mime == "application/pdf" || name.endsWith(".pdf") || name.endsWith(".epub") || name.endsWith(".mobi")
             }.filter { terms.isEmpty() || terms.any { term -> it.optString("name").contains(term, true) } }
             if (books.isEmpty()) "Saved book/PDF index mein matching record nahi mila."
-            else "SAVED BOOK & PDF INDEX\\n\\n" + books.joinToString("\\n\\n") { metadata(it) }
+            else "SAVED BOOK & PDF INDEX\n\n" + books.joinToString("\n\n") { metadata(it) }
         }
         53 -> {
             if (terms.isEmpty()) return "Document ka naam ya ID enter karein."
@@ -664,7 +664,7 @@ private fun runLibraryTool(number: Int, input: String, vault: SecureVault): Stri
                 terms.any { doc.optString("name").contains(it, true) || doc.optString("id").contains(it, true) }
             }
             if (matches.isEmpty()) "Is naam ya ID ka saved document nahi mila."
-            else matches.take(5).joinToString("\\n\\n") { metadata(it) }
+            else matches.take(5).joinToString("\n\n") { metadata(it) }
         }
         54 -> {
             if (terms.isEmpty()) return "Author ka naam ya uska unique hissa enter karein."
@@ -675,22 +675,22 @@ private fun runLibraryTool(number: Int, input: String, vault: SecureVault): Stri
                 }
             }
             if (matches.isEmpty()) "Saved notes ke indexed text mein author-name query nahi mili. Library alag author metadata store nahi karti; yeh full-text occurrence search hai."
-            else "SAVED NOTES AUTHOR-TEXT MATCHES\\n\\n" + matches.take(8).joinToString("\\n\\n")
+            else "SAVED NOTES AUTHOR-TEXT MATCHES\n\n" + matches.take(8).joinToString("\n\n")
         }
         55 -> {
             if (terms.isEmpty()) return "Subject keyword enter karein."
             val matches = matchingDocs()
             if (matches.isEmpty()) "Is subject se matching saved notes ya documents nahi mile."
-            else "SUBJECT MATCHES\\n\\n" + matches.take(8).joinToString("\\n\\n") { doc ->
+            else "SUBJECT MATCHES\n\n" + matches.take(8).joinToString("\n\n") { doc ->
                 val excerpt = savedDocumentChunks(vault, doc).firstOrNull { chunk -> terms.any { chunk.contains(it, true) } }
                     ?.take(500) ?: "Document name matched; indexed text excerpt unavailable."
-                "${doc.optString("name")}\\n$excerpt"
+                "${doc.optString("name")}\n$excerpt"
             }
         }
         56 -> {
             val matches = matchingDocs()
             if (matches.isEmpty()) "Is query ke liye local study resources nahi mile."
-            else "LOCAL STUDY RESOURCES\\n\\n" + matches.take(10).joinToString("\\n\\n") { metadata(it) }
+            else "LOCAL STUDY RESOURCES\n\n" + matches.take(10).joinToString("\n\n") { metadata(it) }
         }
         57 -> {
             if (terms.isEmpty()) return "Preview ke liye document ka naam ya ID enter karein."
@@ -698,31 +698,31 @@ private fun runLibraryTool(number: Int, input: String, vault: SecureVault): Stri
                 ?: return "Matching saved document nahi mila."
             val chunks = savedDocumentChunks(vault, doc)
             if (chunks.isEmpty()) "Is file ka searchable text extract nahi hua. Scanned/image-only PDF ke liye OCR available nahi."
-            else "TEXT PREVIEW • ${doc.optString("name")}\\n\\n" + chunks.take(3).joinToString("\\n\\n") { it.take(1_200) }
+            else "TEXT PREVIEW • ${doc.optString("name")}\n\n" + chunks.take(3).joinToString("\n\n") { it.take(1_200) }
         }
         58 -> {
             if (input.isBlank()) return "Bibliographic details dein: Author | Year | Title | Publisher | DOI/URL. Koi field invent nahi ki jayegi."
             val fields = input.split("|").map(String::trim)
             val labels = listOf("Author", "Year", "Title", "Publisher", "DOI/URL")
             val values = labels.mapIndexed { index, label -> "$label: ${fields.getOrNull(index)?.takeIf(String::isNotBlank) ?: "Not supplied"}" }
-            "REFERENCE DRAFT • APA-style field template\\n" + values.joinToString("\\n") +
-                "\\n\\nYeh draft hai; missing bibliographic fields verify karke complete karein. Koi source ya publication detail invent nahi ki gayi."
+            "REFERENCE DRAFT • APA-style field template\n" + values.joinToString("\n") +
+                "\n\nYeh draft hai; missing bibliographic fields verify karke complete karein. Koi source ya publication detail invent nahi ki gayi."
         }
         59 -> {
-            val days = Regex("(\\\\d{1,2})\\\\s*days?", RegexOption.IGNORE_CASE).find(input)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 7
+            val days = Regex("(\\d{1,2})\\s*days?", RegexOption.IGNORE_CASE).find(input)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 7
             val resources = matchingDocs().take(5)
             buildString {
-                append("LOCAL READING PLAN • $days days\\n")
-                if (resources.isNotEmpty()) append("Available resources: ").append(resources.joinToString { it.optString("name") }).append("\\n")
+                append("LOCAL READING PLAN • $days days\n")
+                if (resources.isNotEmpty()) append("Available resources: ").append(resources.joinToString { it.optString("name") }).append("\n")
                 for (day in 1..days) {
-                    append("\\nDay $day\\n")
+                    append("\nDay $day\n")
                     append(if (day == days) "Review key ideas, answer questions from memory, and note remaining gaps."
                     else "Read one manageable section, write 5 key points, and explain the idea in your own words.")
                 }
-                append("\\n\\nAdjust the daily workload to the actual length and difficulty of your material.")
+                append("\n\nAdjust the daily workload to the actual length and difficulty of your material.")
             }
         }
-        60 -> "SAVED DOCUMENT METADATA\\n\\n" + documents.joinToString("\\n\\n") { metadata(it) }
+        60 -> "SAVED DOCUMENT METADATA\n\n" + documents.joinToString("\n\n") { metadata(it) }
         else -> "Library tool number unsupported."
     }
 }
