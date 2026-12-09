@@ -54,9 +54,42 @@ object ReasoningToolEngine {
     private fun contextWeaver(raw: String) =
         "CONTEXT & THREAD BRIEF\nGoal / topic: $raw\n\nKNOWN CONTEXT\n• Only details explicitly present in the supplied message are known.\n\nDECISIONS\n• Extract confirmed choices from the text above; none are inferred.\n\nCONSTRAINTS\n• Preserve stated requirements and boundaries.\n\nOPEN QUESTIONS\n• Identify any missing detail that blocks the next action.\n\nNEXT CHECKPOINT\n• Continue from the last confirmed decision.\n\nNote: This tool does not read hidden chats or create permanent memory."
 
-    private fun studySynth(raw: String) =
-        "STUDY & EXAM QUICK SHEET\nTopic / notes: $raw\n\nCORE IDEA\n• Write the one-sentence definition here, using the supplied material.\n\nKEY FACTS\n• Extract dates, terms, formulas or principles stated in the notes.\n\nEXAM EXPLANATION\n• Explain the concept in ordered steps.\n\nCOMMON CONFUSION\n• Contrast similar terms and mark missing information.\n\nQUICK SELF-CHECK\n1. Define the main concept.\n2. Explain one important relationship.\n3. Give one example.\n\nThis is a structured revision scaffold; it does not invent syllabus facts."
-
+    private fun studySynth(raw: String): String {
+        val sentences = raw.split(Regex("(?<=[.!?۔])\\s+|\\n+"))
+            .map { it.trim().trim('-', '•', ' ') }
+            .filter { it.length >= 12 }
+            .distinct()
+        val lines = raw.lines().map { it.trim().trim('-', '•', ' ') }
+            .filter { it.length >= 8 }.distinct()
+        val sourceUnits = (sentences + lines).distinct()
+        val stopWords = setOf("the", "and", "for", "that", "this", "with", "from", "into", "are", "was", "were", "have", "has", "had", "which", "what", "when", "where", "while", "about", "then", "than", "their", "there", "these", "those", "because", "also", "your", "you", "they", "them", "is", "of", "to", "in", "on", "a", "an")
+        val frequencies = Regex("[\\p{L}\\p{N}]{3,}").findAll(raw.lowercase())
+            .map { it.value }.filterNot { it in stopWords }
+            .groupingBy { it }.eachCount()
+        val ranked = sourceUnits.mapIndexed { index, sentence ->
+            val words = Regex("[\\p{L}\\p{N}]{3,}").findAll(sentence.lowercase()).map { it.value }.toList()
+            val score = words.sumOf { frequencies[it] ?: 0 }.toDouble() / words.size.coerceAtLeast(1)
+            Triple(sentence, score, index)
+        }.sortedWith(compareByDescending<Triple<String, Double, Int>> { it.second }.thenBy { it.third })
+        val core = sentences.firstOrNull { Regex("(?i)\\b(is|are|means|refers to|defined as|consists of)\\b").containsMatchIn(it) }
+            ?: sentences.firstOrNull() ?: raw.take(240)
+        val keyFacts = ranked.take(6).map { it.first }
+        val contrast = sourceUnits.filter { Regex("(?i)\\b(but|however|whereas|unlike|in contrast|not)\\b").containsMatchIn(it) }.take(3)
+        return buildString {
+            append("STUDY & EXAM QUICK SHEET\n")
+            append("CORE IDEA\n• ").append(core).append("\n\n")
+            append("KEY FACTS FROM YOUR NOTES\n")
+            if (keyFacts.isEmpty()) append("• No sufficiently detailed statements were found in the supplied notes.\n")
+            else keyFacts.forEach { append("• ").append(it).append('\n') }
+            append("\nEXAM EXPLANATION\n")
+            keyFacts.take(5).forEachIndexed { index, fact -> append(index + 1).append(". ").append(fact).append('\n') }
+            append("\nCOMMON CONFUSIONS / CONTRASTS\n")
+            if (contrast.isEmpty()) append("• No explicit contrast was found in the supplied notes.\n")
+            else contrast.forEach { append("• ").append(it).append('\n') }
+            append("\nQUICK SELF-CHECK\n1. Explain the core idea without looking at the notes.\n2. Recall two key facts and describe how they connect.\n3. Give an example supported by the notes.\n")
+            append("\nScope: extractive revision sheet based only on the supplied text; missing syllabus facts are not invented.")
+        }
+    }
     private fun nextSteps(raw: String) =
         "SMART FOLLOW-UP & NEXT STEPS\nCurrent request: $raw\n\nMOST USEFUL FOLLOW-UP\n• What exact result or format is needed, if not already specified?\n\nNEXT ACTIONS\n1. Confirm the goal and constraints already stated.\n2. Gather only missing information.\n3. Complete the smallest useful step.\n4. Check the result against the original goal."
 
