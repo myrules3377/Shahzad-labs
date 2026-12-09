@@ -56,7 +56,8 @@ object GeminiClient {
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
-        if (!gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
+        val preferDirectAttachment = attachmentBytes != null && apiKey.isNotBlank()
+        if (!preferDirectAttachment && !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
             try {
                 val response = when {
                     attachmentBytes != null -> HubApi.aiAttachment(
