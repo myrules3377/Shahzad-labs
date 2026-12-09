@@ -131,7 +131,7 @@ internal fun DecoyWorkspaceScreen(workspaceStyle: String, onExit: () -> Unit) {
         Modifier.fillMaxSize().padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Shahzad Prime", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Text("Shahzad premium", fontWeight = FontWeight.Bold, fontSize = 22.sp)
         Text("Private workspace", color = AdvanceChatTheme.SecondaryText, fontSize = 12.sp)
         if (sampleMode) {
             Text("Chats", fontWeight = FontWeight.Bold, fontSize = 18.sp)
