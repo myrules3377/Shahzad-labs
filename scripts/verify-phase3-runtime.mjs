@@ -82,7 +82,7 @@ assert.match(adminUi, /Ziauddin Board Academic Research \(Master\)/);
 const hybridSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt", import.meta.url), "utf8"
 );
-assert.match(hybridSource, /PublicHtmlSearch\\.search/);
+assert.match(hybridSource, /PublicHtmlSearch\.search/);
 assert.match(hybridSource, /if \(!allowOnlineSearch\) return/);
 assert.match(hybridSource, /if \(online\.isEmpty\(\) && !adminDisabledResearch\)/);
 assert.match(hybridSource, /PublicWebClient\.canSearchPublicly\(cleanQuestion\)/);
