@@ -270,15 +270,118 @@ private fun saveHubContacts(vault: SecureVault, userId: String, contacts: List<H
 @Composable
 private fun HubStatusVideo(path: String) {
     val context = LocalContext.current
+    var compact by remember(path) { mutableStateOf(false) }
+    var fullscreen by remember(path) { mutableStateOf(false) }
+    var playing by remember(path) { mutableStateOf(false) }
+    var playerError by remember(path) { mutableStateOf("") }
     val player = remember(path) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+            volume = 0f
             prepare()
+            playWhenReady = true
+            play()
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } },
-        modifier = Modifier.fillMaxWidth().height(210.dp))
+    DisposableEffect(player) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playerError = "Video is not playable on this device."
+                playing = false
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener); player.release() }
+    }
+    LaunchedEffect(path) {
+        kotlinx.coroutines.delay(120_000)
+        if (!fullscreen) compact = true
+    }
+    fun openWithSound() {
+        compact = false
+        fullscreen = true
+        player.volume = 1f
+        player.play()
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (compact) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(82.dp).clickable { openWithSound() },
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF10241C),
+                border = AdvanceChatTheme.GoldBorder
+            ) {
+                Row(Modifier.fillMaxSize().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = false } },
+                        modifier = Modifier.width(116.dp).fillMaxHeight())
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Video preview", color = AdvanceChatTheme.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                        Text("Muted • Tap to open with sound", color = AdvanceChatTheme.SecondaryText, fontSize = 9.sp)
+                    }
+                    IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = "Pause or play video", tint = AdvanceChatTheme.Gold)
+                    }
+                    IconButton(onClick = { openWithSound() }) {
+                        Icon(Icons.Default.Fullscreen, contentDescription = "Open video with sound", tint = AdvanceChatTheme.Gold)
+                    }
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(210.dp).clickable { openWithSound() },
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Black
+            ) {
+                AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = false } },
+                    modifier = Modifier.fillMaxSize())
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "Pause or play video", tint = AdvanceChatTheme.Gold)
+                }
+                Text(if (playing) "Playing • Muted" else "Paused", color = AdvanceChatTheme.SecondaryText,
+                    fontSize = 10.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { openWithSound() }) {
+                    Icon(Icons.Default.VolumeUp, contentDescription = null, tint = AdvanceChatTheme.Gold)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Full video + sound", color = AdvanceChatTheme.Gold)
+                }
+            }
+        }
+        if (playerError.isNotBlank()) Text(playerError, color = Color(0xFFFFA2A2), fontSize = 10.sp)
+    }
+    if (fullscreen) {
+        Dialog(onDismissRequest = {
+            fullscreen = false
+            player.volume = 0f
+            compact = true
+        }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 560.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF07150F),
+                border = AdvanceChatTheme.GoldBorder
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Video • Sound On", color = AdvanceChatTheme.GoldHighlight,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            fullscreen = false
+                            player.volume = 0f
+                            compact = true
+                        }) { Text("Close", color = AdvanceChatTheme.White) }
+                    }
+                    AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } },
+                        modifier = Modifier.fillMaxWidth().height(320.dp))
+                }
+            }
+        }
+    }
 }
 
 private fun compressHubImage(context: Context, uri: Uri): ByteArray {
