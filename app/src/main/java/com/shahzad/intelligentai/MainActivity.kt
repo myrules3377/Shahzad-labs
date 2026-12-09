@@ -1387,8 +1387,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 configuredKey,
                                                 vault.get("agent_model") ?: "gemini-3.5-flash-lite",
                                                 AnswerPipeline.buildPrompt(
-                                                    responseStyleInstruction(vault.get("language_style") ?: "Professional") + "\\n\\n" +
-                                                        tool.buildPrompt(submittedPrompt) + "\\n\\n" + research.toPromptContext(),
+                                                    responseStyleInstruction(vault.get("language_style") ?: "Professional") + "\n\n" +
+                                                        tool.buildPrompt(submittedPrompt) + "\n\n" + research.toPromptContext(),
                                                     submittedPrompt,
                                                     tool.name,
                                                     requestedLanguage,
