@@ -371,6 +371,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var showTimestamps by remember { mutableStateOf(true) }
     var showDeliveryStatus by remember { mutableStateOf(true) }
     var screenshotProtectionEnabled by remember { mutableStateOf(false) }
+    var serverHealth by remember { mutableStateOf(JSONObject()) }
+    var serverHealthChecked by remember { mutableStateOf(false) }
     var driveStatus by remember { mutableStateOf(JSONObject()) }
     var aiProviderStatus by remember { mutableStateOf(JSONObject()) }
     var providerRegistry by remember { mutableStateOf(JSONArray()) }
@@ -415,6 +417,9 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         scope.launch {
             loading = true
             try {
+                serverHealth = runCatching { HubApi.health(baseUrl) }
+                    .getOrElse { JSONObject().put("error", it.message ?: "Server health check failed") }
+                serverHealthChecked = true
                 val loadedConfig = HubApi.adminConfig(baseUrl, adminAccessToken)
                 config = loadedConfig
                 hasUndeployedChanges = loadedConfig.optBoolean("hasUndeployedChanges", false)
@@ -724,6 +729,49 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text("104 tools aur user features ke changes pehle draft mein Save hote hain; Deploy to Users ke baad hi active hote hain.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("SERVER STATUS", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        TextButton(enabled = !saving, onClick = {
+                            scope.launch {
+                                serverHealth = runCatching { HubApi.health(baseUrl) }
+                                    .getOrElse { JSONObject().put("error", it.message ?: "Server health check failed") }
+                                serverHealthChecked = true
+                            }
+                        }) { Text("Refresh") }
+                    }
+                    val serverActive = serverHealth.optBoolean("ok", false)
+                    val serverError = serverHealth.optString("error")
+                    val serverLabel = when {
+                        !serverHealthChecked -> "Not Tested"
+                        serverActive -> "Active"
+                        serverError.isNotBlank() -> "Error"
+                        else -> "Inactive"
+                    }
+                    Text(
+                        serverLabel + if (serverActive) " • Worker + D1 health check passed" else "",
+                        color = if (serverActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                    if (!serverActive) {
+                        Text(
+                            if (!serverHealthChecked) "Server health abhi check nahi hui."
+                            else serverError.ifBlank { "Worker ya D1 ne successful health response confirm nahi ki." },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp
+                        )
+                    } else {
+                        Text("Checked: " + serverHealth.optString("time", "time unavailable"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    }
+                }
+            }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             Surface(
                 modifier = Modifier.fillMaxWidth(),
