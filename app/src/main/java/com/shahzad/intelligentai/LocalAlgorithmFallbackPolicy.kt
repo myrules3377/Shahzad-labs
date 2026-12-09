@@ -11,7 +11,6 @@ object LocalAlgorithmFallbackPolicy {
         if (hasUserApiKey || failure.statusCode != 403 || failure.quotaEnforced) return false
         val message = failure.message.orEmpty()
         return message.contains("AI tools are currently disabled by the administrator", ignoreCase = true) ||
-            message.contains("Agent AI Tools Master is OFF", ignoreCase = true) ||
-            message.contains("This Agent AI tool is disabled by Admin", ignoreCase = true)
+            message.contains("Agent AI Tools Master is OFF", ignoreCase = true)
     }
 }
