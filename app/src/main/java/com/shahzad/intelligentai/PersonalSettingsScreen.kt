@@ -118,12 +118,17 @@ fun PersonalSettingsScreen(
                 HubApi.rotateAdminAccessCode(vault.backendBaseUrl(), accessToken, currentAdminCode, newAdminCode)
             } else {
                 require(accessToken.isNotBlank()) { "Server session is unavailable. Sign in again before changing the account password." }
-                require(LocalAuthStore.verifyPassword(vault, userId, currentPassword.toCharArray())) { "Current password is incorrect on this device." }
+                val currentPasswordMatches = withContext(Dispatchers.Default) {
+                    LocalAuthStore.verifyPassword(vault, userId, currentPassword.toCharArray())
+                }
+                require(currentPasswordMatches) { "Current password is incorrect on this device." }
                 val backup = withContext(Dispatchers.Default) { MessageCrypto.createPasswordEncryptedBackup(vault, userId, newPassword.toCharArray()) }
                 val response = HubApi.changeAccountPassword(vault.backendBaseUrl(), accessToken, currentPassword, newPassword, backup)
                 val refreshedToken = response.optString("accessToken")
                 require(refreshedToken.isNotBlank()) { "Server did not return a refreshed session." }
-                LocalAuthStore.updatePasswordHash(vault, userId, newPassword.toCharArray())
+                withContext(Dispatchers.Default) {
+                    LocalAuthStore.updatePasswordHash(vault, userId, newPassword.toCharArray())
+                }
                 LocalAuthStore.saveUserAccessToken(vault, userId, refreshedToken)
                 onProfileUpdated(AppSession(userId, displayName, photoUri, AppRole.USER, refreshedToken))
             }
@@ -175,7 +180,11 @@ fun PersonalSettingsScreen(
                         }
                     }
                 }
-                Text("Profile picture is stored securely on this device. Name and gender sync with your account when online.", color = secondaryText, fontSize = 10.sp)
+                Text(
+                    if (isAdmin) "Admin display name, gender and picture stay on this device; the Admin ID remains fixed."
+                    else "Profile picture stays on this device and is not uploaded. Name and gender sync with your account when online.",
+                    color = secondaryText, fontSize = 10.sp
+                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedButton(onClick = { scope.launch { saveProfile("Save") } }, modifier = Modifier.weight(1f), enabled = !busy) { Text("Save") }
                     Button(onClick = { scope.launch { saveProfile("Deploy") } }, modifier = Modifier.weight(1f), enabled = !busy) { Text("Deploy") }

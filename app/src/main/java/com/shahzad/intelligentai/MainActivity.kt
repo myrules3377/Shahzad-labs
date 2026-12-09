@@ -427,7 +427,10 @@ private fun ShahzadApp(
                                 "Hub" -> EncryptedHubScreen(vault, current.userId, current.accessToken ?: vault.get("session_access_token"),
                                     onBack = { page = "Home" }, initialChatId = notificationChatId ?: settingsReturnChatId,
                                     initialSenderVipId = notificationSenderVipId,
-                                    onNotificationChatOpened = onNotificationChatOpened,
+                                    onNotificationChatOpened = {
+                                        onNotificationChatOpened()
+                                        settingsReturnChatId = null
+                                    },
                                     onOpenPersonalSettings = { chatId -> openPersonalSettings(chatId) })
                                 "Wallpapers" -> VipWallpaperPickerScreen(
                                     wallpaperId, wallpapersEnabled, isAdmin, vault,
