@@ -490,6 +490,7 @@ private fun ShahzadApp(
                                     onExplore = { openHub() },
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
+                                    onSettings = { settingsReturnPage = page; page = "Settings" },
                                     userName = current.displayName,
                                     userId = current.userId,
                                     userPhotoUri = current.photoUri,
@@ -578,7 +579,7 @@ private fun TopBar(
         AsyncImage(
             model = userPhotoUri?.takeIf { it.isNotBlank() } ?: R.drawable.profile_avatar,
             contentDescription = "Profile photo",
-            modifier = Modifier.size(42.dp).clip(CircleShape).clickable { personalSettings() },
+            modifier = Modifier.size(42.dp).clip(CircleShape).clickable(onClick = settings),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop
         )
         Spacer(Modifier.width(9.dp))

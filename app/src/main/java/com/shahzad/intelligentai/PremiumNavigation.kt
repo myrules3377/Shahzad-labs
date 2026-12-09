@@ -30,6 +30,7 @@ internal fun PremiumHomeDashboard(
     onExplore: () -> Unit,
     onLibrary: () -> Unit,
     onHistory: () -> Unit,
+    onSettings: () -> Unit,
     userName: String,
     userId: String,
     userPhotoUri: String?,
