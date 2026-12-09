@@ -274,9 +274,9 @@ Administrator says: $question
             }
             override fun onResults(results: Bundle?) {
                 listening = false
-                results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    ?.takeIf(String::isNotBlank)?.let { processSpeech.value(it) }
-                    ?: if (sessionActive) scope.launch { delay(500); startListeningAgain.value() }
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) processSpeech.value(spoken)
+                else if (sessionActive) scope.launch { delay(500); startListeningAgain.value() }
             }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
