@@ -48,12 +48,12 @@ fun PersonalSettingsScreen(
     onProfileUpdated: (AppSession) -> Unit
 ) {
     val context = LocalContext.current
-    val backgroundColor = if (dark) backgroundColor else Color(0xFFF0F7F6)
+    val backgroundColor = if (dark) Color(0xFF07151B) else Color(0xFFF0F7F6)
     val panelColor = if (dark) Color(0xCC0C303A) else Color(0xFFFFFFFF)
-    val primaryText = if (dark) primaryText else Color(0xFF17302E)
-    val secondaryText = if (dark) secondaryText else Color(0xFF58706C)
+    val primaryText = if (dark) Color.White else Color(0xFF17302E)
+    val secondaryText = if (dark) Color(0xFFBCE8E4) else Color(0xFF58706C)
     val accentColor = if (dark) Color(0xFFD9BD82) else Color(0xFF176E72)
-    val successColor = if (dark) successColor else Color(0xFF177A58)
+    val successColor = if (dark) Color(0xFF79D8A8) else Color(0xFF177A58)
     val scope = rememberCoroutineScope()
     var name by remember(userId, displayName) { mutableStateOf(displayName) }
     var selectedGender by remember(userId, gender) { mutableStateOf(gender.ifBlank { "Prefer not to say" }) }
