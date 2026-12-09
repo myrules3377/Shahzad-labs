@@ -1,0 +1,33 @@
+package com.shahzad.intelligentai
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PublicResearchIntentTest {
+    @Test
+    fun ordinaryFactualQuestionsUsePublicResearchWithoutAiKey() {
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("what is police"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("How does the internet work?"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("Explain photosynthesis"))
+    }
+
+    @Test
+    fun romanUrduFactualQuestionsUsePublicResearch() {
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("algorithm kya hai"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("internet kaise kaam karta hai"))
+    }
+
+    @Test
+    fun greetingsAndCasualMessagesDoNotTriggerPublicSearch() {
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("hello"))
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("how are you?"))
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("thank you"))
+    }
+
+    @Test
+    fun explicitAndCurrentResearchStillTriggersSearch() {
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("search online for current Flutter release"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("latest admission deadline"))
+    }
+}
