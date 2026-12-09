@@ -47,7 +47,8 @@ object GeminiClient {
         attachmentBytes: ByteArray? = null,
         gatewayBaseUrl: String? = null,
         gatewayToken: String? = null,
-        toolNumber: Int? = null
+        toolNumber: Int? = null,
+        allowPublicWebFallback: Boolean = true
     ): String = withContext(Dispatchers.IO) {
         if (attachmentBytes == null) {
             MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
@@ -119,7 +120,8 @@ object GeminiClient {
         if (attachmentBytes != null) {
             throw IllegalStateException("Multimodal provider failed to process the attachment. A text-only fallback was deliberately not used.")
         }
-        BrainAnswerPipeline.answer(prompt, responseLanguage)
+        if (allowPublicWebFallback) BrainAnswerPipeline.answer(prompt, responseLanguage)
+        else BrainAnswerPipeline.answerOffline(prompt, responseLanguage)
     }
 
     /** Generates structured, checkable MCQs without mixing quiz text into the main answer. */
