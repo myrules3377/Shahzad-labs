@@ -21,6 +21,7 @@ class MediaToolEngineTest {
     @Test
     fun timestampParserSupportsSecondsAndClockFormats() {
         assertEquals(12_000L, MediaToolEngine.parseTimestampMs("12"))
+        assertEquals(12_000L, MediaToolEngine.parseTimestampMs("12 Seconds"))
         assertEquals(62_000L, MediaToolEngine.parseTimestampMs("01:02"))
         assertEquals(3_723_500L, MediaToolEngine.parseTimestampMs("01:02:03.5"))
         assertEquals(0L, MediaToolEngine.parseTimestampMs(""))
