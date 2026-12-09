@@ -1006,7 +1006,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (message.role == "user") "YOU" else "SHAHZAD PRIME", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
+                    Text(if (message.role == "user") "YOU" else "Shahzad premium", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
                     if (editingMessageId == message.id) {
                         OutlinedTextField(
                             value = editedMessageText,
@@ -2529,7 +2529,7 @@ private fun PrivateArchiveCard(vault: SecureVault, userId: String = "admin") {
                     session.forEach { entry ->
                         val stamp = java.text.SimpleDateFormat("dd MMM yyyy • hh:mm a", java.util.Locale.getDefault())
                             .format(java.util.Date(entry.createdAt))
-                        Text(if (entry.role == "user") "YOU" else "SHAHZAD PRIME", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(if (entry.role == "user") "YOU" else "Shahzad premium", color = if (entry.role == "user") Teal else Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(stamp, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(entry.text, fontSize = 13.sp)
                     }
