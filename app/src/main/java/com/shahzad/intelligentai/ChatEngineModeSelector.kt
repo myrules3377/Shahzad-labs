@@ -43,14 +43,14 @@ internal fun ChatEngineModeSelector(
             FilterChip(
                 selected = selectedMode == "ALGORITHM",
                 onClick = { onModeSelected("ALGORITHM") },
-                label = { Text("Algorithm + Internet") }
+                label = { Text("No API Key • Algorithm + Internet") }
             )
         }
         Text(
             if (selectedMode == "ALGORITHM") {
-                "No AI API key required • built-in algorithms + public web sources"
+                "API key ke baghair bhi chat chalegi • built-in algorithms + internet research"
             } else {
-                "Uses configured AI when available; automatically falls back to algorithms when no key/provider is available."
+                "API key/provider na ho to AUTO mode khud built-in algorithms aur internet research par switch karega."
             },
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
