@@ -30,20 +30,21 @@ internal fun ChatEngineModeSelector(
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             FilterChip(
                 selected = selectedMode == "AUTO",
                 onClick = { onModeSelected("AUTO") },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text("Online AI • Auto fallback") }
             )
             FilterChip(
                 selected = selectedMode == "ALGORITHM",
                 onClick = { onModeSelected("ALGORITHM") },
-                label = { Text("No API Key • Algorithm + Internet") }
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("No API Key • Algorithm + Internet", maxLines = 2) }
             )
         }
         Text(
