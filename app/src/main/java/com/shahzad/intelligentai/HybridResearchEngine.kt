@@ -28,7 +28,7 @@ data class HybridResearchResult(
         }
         if (onlineSources.isNotEmpty()) {
             appendLine("Online sources checked:")
-            onlineSources.take(4).forEachIndexed { index, source -> appendLine("- [W${index + 1}] ${source.title}: ${source.excerpt.take(500)}") }
+            onlineSources.take(AdvancedResearchPolicy.ADVANCED_MAX_SOURCES).forEachIndexed { index, source -> appendLine("- [W${index + 1}] ${source.title}: ${source.excerpt.take(280)}") }
         }
         if (onlineBlockedForPrivacy) appendLine("Online search was skipped to protect private information.")
         warnings.forEach { appendLine("Note: $it") }
