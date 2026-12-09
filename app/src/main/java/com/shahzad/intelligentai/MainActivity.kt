@@ -384,7 +384,8 @@ private fun ShahzadApp(
                                 }
                             )
                             when (page) {
-                                "Admin" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("Admin")
+                                "Admin" -> if (isAdmin) VaultScreen(vault, onOpenPersonalAi = { page = "Admin AI" }) else RestrictedFeatureNotice("Admin")
+                                "Admin AI" -> if (isAdmin) AdminPersonalAiScreen(vault) { page = "Admin" } else RestrictedFeatureNotice("Admin Personal AI")
                                 "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
                                 "Personal Settings" -> PersonalSettingsScreen(
                                     vault = vault,
@@ -2153,7 +2154,7 @@ private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.I
 private data class VaultSection(val title: String, val keyName: String, val fields: List<Pair<String, String>>, val note: String)
 
 @Composable
-private fun VaultScreen(vault: SecureVault) {
+private fun VaultScreen(vault: SecureVault, onOpenPersonalAi: () -> Unit = {}) {
     val context = LocalContext.current
     val sections = listOf(
         VaultSection("1. Agent & Text API", "agent_key", listOf("API key" to "agent_key", "Primary model" to "agent_model"), "Gemini primary model. Backup models can be configured below."),
@@ -2219,6 +2220,20 @@ private fun VaultScreen(vault: SecureVault) {
             }
         }
         if (expandedSection == "1. Admin Control Center") {
+        item {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Personal Admin AI", fontWeight = FontWeight.Bold, color = Accent, fontSize = 17.sp)
+                    Text("PIN unlock ke baad hands-free voice conversation. Gemini sirf zaroorat par; memory encrypted local storage mein.",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = onOpenPersonalAi, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Mic, contentDescription = null)
+                        Spacer(Modifier.width(7.dp))
+                        Text("Open Personal AI")
+                    }
+                }
+            }
+        }
         item {
             AdminSectionCard("1. Admin Control Center", expandedSection == "1. Admin Control Center",
                 { expandedSection = if (expandedSection == "1. Admin Control Center") "" else "1. Admin Control Center" }) {
