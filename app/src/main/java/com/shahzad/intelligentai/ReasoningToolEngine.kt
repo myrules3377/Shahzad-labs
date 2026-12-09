@@ -192,8 +192,36 @@ object ReasoningToolEngine {
     private fun qualityAudit(raw: String) =
         "ANSWER QUALITY AUDIT\nText: $raw\n\nCheck:\n• Claims with no evidence or source.\n• Statements that conflict with each other.\n• Missing dates, units, definitions or conditions.\n• Certainty stronger than the evidence allows.\n• Conclusions that do not follow from the stated facts.\n\nThis is a review checklist; each flagged issue should be verified in context."
 
-    private fun compress(raw: String) =
-        "FAST EXPLANATION FORMAT\nMain point: $raw\n\nKEY POINTS\n1. Keep the direct answer first.\n2. Retain only essential supporting facts.\n3. Preserve any important limitation.\n\nEXAMPLE\nAdd one short real-life example if it improves understanding."
+    private fun compress(raw: String): String {
+        val units = raw.split(Regex("(?<=[.!?۔])\\s+|\\n+"))
+            .map { it.trim().trim('-', '•', ' ') }
+            .filter { it.length >= 12 }
+            .distinct()
+        if (units.isEmpty()) return "FAST EXPLANATION\n$raw"
+        if (units.size <= 3) return "CONCISE VERSION\n" + units.joinToString("\n")
+        val stopWords = setOf("the", "and", "for", "that", "this", "with", "from", "into", "are", "was", "were", "have", "has", "had", "which", "what", "when", "where", "while", "about", "then", "than", "their", "there", "these", "those", "because", "also", "your", "you", "they", "them", "is", "of", "to", "in", "on", "a", "an")
+        val frequency = Regex("[\\p{L}\\p{N}]{3,}").findAll(raw.lowercase())
+            .map { it.value }.filterNot { it in stopWords }.groupingBy { it }.eachCount()
+        val ranked = units.mapIndexed { index, sentence ->
+            val words = Regex("[\\p{L}\\p{N}]{3,}").findAll(sentence.lowercase()).map { it.value }.toList()
+            val score = words.sumOf { frequency[it] ?: 0 }.toDouble() / words.size.coerceAtLeast(1)
+            Triple(sentence, score, index)
+        }
+        val selected = ranked.sortedWith(compareByDescending<Triple<String, Double, Int>> { it.second }.thenBy { it.third })
+            .take(4).sortedBy { it.third }.map { it.first }
+        val caveats = units.filter {
+            Regex("(?i)\\b(but|however|although|except|unless|not|limitation|risk|warning)\\b|\\b(lekin|magar|siwaye|jab tak nahi)\\b").containsMatchIn(it)
+        }.take(2)
+        return buildString {
+            append("CONCISE VERSION\n")
+            selected.forEach { append("• ").append(it).append('\n') }
+            if (caveats.isNotEmpty()) {
+                append("\nIMPORTANT QUALIFICATIONS\n")
+                caveats.forEach { append("• ").append(it).append('\n') }
+            }
+            append("\nMethod: extractive compression from supplied text; key qualifications are retained where detected.")
+        }
+    }
 
     private fun decisionMatrix(raw: String) =
         "COMPARE & DECISION MATRIX\nOptions / criteria: $raw\n\n| Criterion | Option A | Option B |\n|---|---|---|\n| Cost | Not supplied | Not supplied |\n| Reliability | Not supplied | Not supplied |\n| Ease of use | Not supplied | Not supplied |\n| Main limitation | Not supplied | Not supplied |\n\nRecommendation: Choose only after filling the unknown values with evidence. No option is assumed to be better."
