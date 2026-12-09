@@ -32,6 +32,18 @@ class ReasoningToolEngineTest {
         assertTrue(!result.contains("Next term under this rule:"))
     }
 
+    @Test
+    fun examQuickSynthesizerExtractsSuppliedFactsInsteadOfReturningPlaceholders() {
+        val result = ReasoningToolEngine.run(
+            91,
+            "Photosynthesis is the process by which green plants make glucose. Plants use sunlight, water and carbon dioxide. Oxygen is released during photosynthesis."
+        )
+        assertTrue(result.contains("Photosynthesis is the process"))
+        assertTrue(result.contains("Plants use sunlight"))
+        assertTrue(result.contains("Oxygen is released"))
+        assertTrue(!result.contains("Write the one-sentence definition here"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun blankInputIsRejected() {
         ReasoningToolEngine.run(96, "   ")
