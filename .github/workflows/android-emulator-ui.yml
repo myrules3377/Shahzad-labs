@@ -1,0 +1,43 @@
+name: Android Emulator UI Verification
+
+on:
+  push:
+    branches:
+      - fix/admin-ai-persistence-and-chat-creation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-emulator-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-ui:
+    name: Verify chat mode selector on Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Boot Android 15 emulator and run Compose UI tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
