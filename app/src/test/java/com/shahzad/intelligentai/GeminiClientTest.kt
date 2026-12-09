@@ -113,6 +113,44 @@ class GeminiClientTest {
     }
 
     @Test
+    fun retriesUseIncreasingBoundedBackoff() {
+        assertEquals(300L, GeminiClient.retryBackoffMs(0))
+        assertEquals(700L, GeminiClient.retryBackoffMs(1))
+        assertEquals(1_500L, GeminiClient.retryBackoffMs(2))
+        assertEquals(3_000L, GeminiClient.retryBackoffMs(8))
+    }
+
+    @Test
+    fun userOwnedMultimodalKeyUsesDirectProviderInsteadOfManagedGateway() {
+        assertFalse(GeminiClient.shouldUseManagedGateway(
+            apiKey = "user-key",
+            hasAttachment = true,
+            gatewayBaseUrl = "https://worker.example",
+            gatewayToken = "session"
+        ))
+    }
+
+    @Test
+    fun textRequestsPreferSignedInManagedGateway() {
+        assertTrue(GeminiClient.shouldUseManagedGateway(
+            apiKey = "optional-user-key",
+            hasAttachment = false,
+            gatewayBaseUrl = "https://worker.example",
+            gatewayToken = "session"
+        ))
+    }
+
+    @Test
+    fun directProviderWorksWithoutManagedSession() {
+        assertFalse(GeminiClient.shouldUseManagedGateway(
+            apiKey = "user-key",
+            hasAttachment = false,
+            gatewayBaseUrl = "https://worker.example",
+            gatewayToken = null
+        ))
+    }
+
+    @Test
     fun sanitizerNeverDisplaysRawGeminiError() {
         val cleaned = ChatAnswerSanitizer.clean("GenerateContentRequest.model: unexpected model name format")
         assertFalse(cleaned.contains("GenerateContentRequest", ignoreCase = true))
