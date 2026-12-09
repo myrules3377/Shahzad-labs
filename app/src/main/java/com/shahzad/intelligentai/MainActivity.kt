@@ -1368,7 +1368,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         require(contentMime.startsWith("video/")) { "Selected file video honi chahiye." }
                                         generatedChatMediaUri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                             if (tool.number == 22) MediaToolEngine.extractAudioFromBytes(context, bytes)
-                                            else MediaToolEngine.extractThumbnailFromBytes(context, bytes)
+                                            else {
+                                                val timestamp = Regex("(?i)(?:at\\s*)?(\\d{1,2}:\\d{2}(?::\\d{2})?|\\d+(?:\\.\\d+)?)\\s*(?:s|sec|seconds)?")
+                                                    .find(submittedPrompt)?.groupValues?.get(1).orEmpty()
+                                                MediaToolEngine.extractThumbnailFromBytes(context, bytes, MediaToolEngine.parseTimestampMs(timestamp))
+                                            }
                                         }
                                         generatedChatMediaMime = if (tool.number == 22) "audio/mp4" else "image/jpeg"
                                         routedSection = "Media • On-device"
