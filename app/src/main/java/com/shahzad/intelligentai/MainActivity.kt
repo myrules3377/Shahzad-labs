@@ -2759,9 +2759,23 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
     var config by remember { mutableStateOf("") }
     var modelKey by remember { mutableStateOf("") }
     var provider by remember { mutableStateOf(vault.get("agent_provider") ?: "Google Gemini") }
-    var status by remember { mutableStateOf(if (vault.has(section.keyName)) "Active" else "Not Set") }
+    var status by remember {
+        mutableStateOf(
+            when {
+                vault.entryStatus(section.keyName).startsWith("Error") -> "Error"
+                vault.entryStatus(section.keyName).startsWith("Active") -> "Active"
+                else -> "Not Set"
+            }
+        )
+    }
+    var saveError by remember { mutableStateOf("") }
     LaunchedEffect(section.keyName) {
         keyValue = vault.get(section.keyName) ?: ""
+        status = when {
+            vault.entryStatus(section.keyName).startsWith("Error") -> "Error"
+            vault.entryStatus(section.keyName).startsWith("Active") -> "Active"
+            else -> "Not Set"
+        }
         modelKey = section.fields.getOrNull(1)?.second ?: ""
         config = if (modelKey.isNotBlank()) vault.get(modelKey) ?: "" else ""
     }
@@ -2788,12 +2802,22 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
             }
             Text(section.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = {
-                vault.put(section.keyName, keyValue.trim())
-                if (section.keyName == "agent_key") vault.put("agent_provider", provider.trim())
-                if (modelKey.isNotBlank()) vault.put(modelKey, config.trim())
-                status = if (keyValue.isNotBlank()) "Active" else "Not Set"
-                changed()
+                saveError = ""
+                runCatching {
+                    vault.put(section.keyName, keyValue.trim())
+                    if (section.keyName == "agent_key") vault.put("agent_provider", provider.trim())
+                    if (modelKey.isNotBlank()) vault.put(modelKey, config.trim())
+                }.onSuccess {
+                    status = if (keyValue.isNotBlank()) "Active" else "Not Set"
+                    changed()
+                }.onFailure { failure ->
+                    status = "Error"
+                    saveError = failure.message?.take(200) ?: "Vault entry could not be saved."
+                }
             }, modifier = Modifier.fillMaxWidth()) { Text("Save section") }
+            if (saveError.isNotBlank()) {
+                Text(saveError, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            }
         }
     }
 }
