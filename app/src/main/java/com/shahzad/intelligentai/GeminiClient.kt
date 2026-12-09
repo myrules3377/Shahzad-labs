@@ -116,6 +116,9 @@ object GeminiClient {
                 }
             }
         }
+        if (attachmentBytes != null) {
+            throw IllegalStateException("Multimodal provider failed to process the attachment. A text-only fallback was deliberately not used.")
+        }
         BrainAnswerPipeline.answer(prompt, responseLanguage)
     }
 
