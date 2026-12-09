@@ -1,6 +1,7 @@
 package com.shahzad.intelligentai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,6 +14,18 @@ object GeminiClient {
     const val PUBLIC_WEB_PREFIX = "PUBLIC_WEB_FALLBACK:"
     private const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     internal val builtInBackupModels = listOf("gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite")
+
+    internal fun retryBackoffMs(attemptIndex: Int): Long =
+        when (attemptIndex) { 0 -> 300L; 1 -> 700L; 2 -> 1_500L; else -> 3_000L }
+
+    internal fun shouldUseManagedGateway(
+        apiKey: String,
+        hasAttachment: Boolean,
+        gatewayBaseUrl: String?,
+        gatewayToken: String?
+    ): Boolean =
+        !(hasAttachment && apiKey.isNotBlank()) &&
+            !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()
 
     /** Accepts a model ID or models/<id>; rejects endpoint URLs and malformed values. */
     internal fun normalizeModelName(raw: String?): String? {
@@ -56,8 +69,7 @@ object GeminiClient {
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
         else prompt
-        val preferDirectAttachment = attachmentBytes != null && apiKey.isNotBlank()
-        if (!preferDirectAttachment && !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()) {
+        if (shouldUseManagedGateway(apiKey, attachmentBytes != null, gatewayBaseUrl, gatewayToken)) {
             try {
                 val response = when {
                     attachmentBytes != null -> HubApi.aiAttachment(
@@ -88,14 +100,19 @@ object GeminiClient {
                 backupModels.mapNotNull(::normalizeModelName) + builtInBackupModels).distinct()
             // Bound the total wait: one short attempt per model, then immediately use Brain fallback.
             val deadline = System.nanoTime() + 30_000_000_000L
-            for (candidate in models) {
+            for ((attemptIndex, candidate) in models.withIndex()) {
                 if (System.nanoTime() >= deadline) break
                 try {
                     return@withContext request(apiKey, candidate, preparedPrompt, attachmentMimeType, attachmentBytes)
                 } catch (failure: Exception) {
                     val code = (failure as? GeminiRequestException)?.httpCode
-                    if (code == 401) break
-                    // Move to the next model; never show provider details to the user.
+                    if (code == 401 || code == 403 || code == 400) break
+                    val transientFailure = failure is IOException || code == 429 || (code != null && code in 500..599)
+                    if (transientFailure && attemptIndex < models.lastIndex) {
+                        val waitMs = retryBackoffMs(attemptIndex)
+                        if (System.nanoTime() + waitMs * 1_000_000L < deadline) delay(waitMs)
+                    }
+                    // Move to the next configured model; never expose provider details to the user.
                 }
             }
         }
