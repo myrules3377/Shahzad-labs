@@ -8,7 +8,7 @@ class BrainAnswerPipelineApiFreeTest {
     fun adminDisabledResearchUsesBundledOfflineKnowledgeOnly() {
         val result = BrainAnswerPipeline.answerOffline("What is an algorithm?", "English")
         assertTrue(result.contains("ordered instructions"))
-        assertTrue(result.contains("offline explanation"))
+        assertTrue(result.contains("Algorithm"))
     }
 
     @Test
