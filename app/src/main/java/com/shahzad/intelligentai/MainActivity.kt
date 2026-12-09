@@ -1646,16 +1646,17 @@ private fun AgentSpeechButton(isSpeaking: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun VideoPreview(url: String, context: Context) {
-    var playing by remember { mutableStateOf(false) }
-    var muted by remember { mutableStateOf(false) }
-    var volume by remember { mutableFloatStateOf(1f) }
-    var fullscreen by remember { mutableStateOf(false) }
-    var durationMs by remember { mutableLongStateOf(0L) }
-    var positionMs by remember { mutableLongStateOf(0L) }
-    var playerError by remember { mutableStateOf("") }
-    var downloadState by remember { mutableStateOf("idle") }
-    var downloadMessage by remember { mutableStateOf("") }
-    val player = remember { ExoPlayer.Builder(context).build() }
+    var playing by remember(url) { mutableStateOf(false) }
+    var muted by remember(url) { mutableStateOf(true) }
+    var volume by remember(url) { mutableFloatStateOf(1f) }
+    var fullscreen by remember(url) { mutableStateOf(false) }
+    var compact by remember(url) { mutableStateOf(false) }
+    var durationMs by remember(url) { mutableLongStateOf(0L) }
+    var positionMs by remember(url) { mutableLongStateOf(0L) }
+    var playerError by remember(url) { mutableStateOf("") }
+    var downloadState by remember(url) { mutableStateOf("idle") }
+    var downloadMessage by remember(url) { mutableStateOf("") }
+    val player = remember(url) { ExoPlayer.Builder(context).build() }
     DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
@@ -1671,9 +1672,18 @@ private fun VideoPreview(url: String, context: Context) {
     LaunchedEffect(url) {
         playerError = ""; positionMs = 0L; durationMs = 0L
         if (url.startsWith("https://") || url.startsWith("http://")) {
-            runCatching { player.setMediaItem(MediaItem.fromUri(url.trim())); player.prepare() }
-                .onFailure { playerError = "Video preview filhal load nahi ho saka. URL aur internet connection check karein." }
+            runCatching {
+                player.volume = 0f
+                player.setMediaItem(MediaItem.fromUri(url.trim()))
+                player.prepare()
+                player.playWhenReady = true
+                player.play()
+            }.onFailure { playerError = "Video preview filhal load nahi ho saka. URL aur internet connection check karein." }
         } else { player.stop(); player.clearMediaItems() }
+    }
+    LaunchedEffect(url) {
+        kotlinx.coroutines.delay(120_000)
+        compact = true
     }
     LaunchedEffect(player) {
         while (true) {
@@ -1683,40 +1693,62 @@ private fun VideoPreview(url: String, context: Context) {
         }
     }
     val validUrl = url.startsWith("https://") || url.startsWith("http://")
+    fun openWithSound() {
+        compact = false
+        fullscreen = true
+        muted = false
+        player.volume = volume.coerceIn(0f, 1f)
+        player.play()
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(color = Color.Black, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().height(190.dp)) {
-            if (validUrl) AndroidView(factory = {
-                PlayerView(it).apply { this.player = player; useController = false }
-            }, modifier = Modifier.fillMaxSize()) else Box(contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.PlayCircle, null, tint = Color.White, modifier = Modifier.size(44.dp))
-                    Text("Direct video URL enter karein", color = Color.White)
+        if (compact && validUrl) {
+            Surface(color = Color(0xFF101B22), shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Accent.copy(alpha = 0.65f)),
+                modifier = Modifier.fillMaxWidth().height(82.dp).clickable { openWithSound() }) {
+                Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = false } },
+                        modifier = Modifier.width(112.dp).fillMaxHeight())
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        Text("Video preview", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("Muted • Tap to open with sound", color = Color(0xFFBCE8E4), fontSize = 10.sp)
+                    }
+                    Icon(Icons.Default.Fullscreen, contentDescription = "Expand video", tint = Accent)
                 }
             }
-        }
-        if (validUrl) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }, enabled = player.mediaItemCount > 0) {
-                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause")
+        } else {
+            Surface(color = Color.Black, shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().height(190.dp).clickable(enabled = validUrl) { openWithSound() }) {
+                if (validUrl) AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = false } },
+                    modifier = Modifier.fillMaxSize())
+                else Box(contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.PlayCircle, null, tint = Color.White, modifier = Modifier.size(44.dp))
+                        Text("Direct video URL enter karein", color = Color.White)
+                    }
                 }
-                Text(if (playing) "Playing" else "Paused", fontSize = 11.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = { muted = !muted; player.volume = if (muted) 0f else volume }) {
-                    Icon(if (muted || volume == 0f) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "Mute or unmute")
+            }
+            if (validUrl) {
+                Text("Muted preview • Video par tap karein to full screen audio ke saath chalegi.",
+                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        if (player.isPlaying) player.pause()
+                        else { player.volume = if (muted) 0f else volume; player.play() }
+                    }, enabled = player.mediaItemCount > 0) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause")
+                    }
+                    Text(if (playing) "Playing • Muted" else "Paused", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { openWithSound() }) { Icon(Icons.Default.Fullscreen, "Open full screen") }
                 }
-                IconButton(onClick = { fullscreen = true }) { Icon(Icons.Default.Fullscreen, "Fullscreen") }
-            }
-            Slider(value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
-                onValueChange = { if (durationMs > 0) positionMs = (durationMs * it).toLong() },
-                onValueChangeFinished = { if (durationMs > 0) player.seekTo(positionMs) }, enabled = durationMs > 0)
-            Row(Modifier.fillMaxWidth()) {
-                Text("${positionMs / 60000}:${(positionMs / 1000 % 60).toString().padStart(2, '0')}", fontSize = 10.sp)
-                Spacer(Modifier.weight(1f))
-                Text("${durationMs / 60000}:${(durationMs / 1000 % 60).toString().padStart(2, '0')}", fontSize = 10.sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Volume", fontSize = 11.sp)
-                Slider(value = volume, onValueChange = { volume = it; if (!muted) player.volume = it }, modifier = Modifier.weight(1f))
-                Text("${(volume * 100).toInt()}%", fontSize = 10.sp)
+                Slider(value = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f,
+                    onValueChange = { if (durationMs > 0) positionMs = (durationMs * it).toLong() },
+                    onValueChangeFinished = { if (durationMs > 0) player.seekTo(positionMs) }, enabled = durationMs > 0)
+                Row(Modifier.fillMaxWidth()) {
+                    Text("${positionMs / 60000}:${(positionMs / 1000 % 60).toString().padStart(2, '0')}", fontSize = 10.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("${durationMs / 60000}:${(durationMs / 1000 % 60).toString().padStart(2, '0')}", fontSize = 10.sp)
+                }
             }
         }
         Button(onClick = {
@@ -1748,7 +1780,6 @@ private fun VideoPreview(url: String, context: Context) {
             Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
             Text(if (downloadState == "downloading") "Downloading…" else "Download separately")
         }
-        Text("Download state: $downloadState", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (downloadMessage.isNotBlank()) Text(downloadMessage, fontSize = 11.sp,
             color = if (downloadState == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (playerError.isNotBlank()) Text(playerError, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
@@ -2751,8 +2782,15 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                         StatusPill("PUBLIC WEB FALLBACK", false)
                         Text("PUBLIC WEB ANSWER • PUBLIC SOURCES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Accent)
                     }
+                    val isVideoSourceTool = section.id == "media" && selectedTool.number in setOf(21, 29) &&
+                        input.trim().matches(Regex("^https?://.+", RegexOption.IGNORE_CASE))
+                    if (isVideoSourceTool) VideoPreview(input.trim(), LocalContext.current)
                     if (output.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
-                        Text(output.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim(), Modifier.padding(13.dp))
+                        val displayOutput = output.removePrefix(GeminiClient.PUBLIC_WEB_PREFIX).trim()
+                        val safeOutput = if (section.id == "media" && selectedTool.number in setOf(21, 29))
+                            displayOutput.lines().filterNot { it.trim().startsWith("Source:", true) }.joinToString("\n").trim()
+                        else displayOutput
+                        Text(safeOutput, Modifier.padding(13.dp))
                     }
                     if (privacyPendingInput.isNotBlank()) {
                         AlertDialog(

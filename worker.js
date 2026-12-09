@@ -1833,6 +1833,42 @@ async function handle(req,env) {
     await audit(db,user.sub,"channel_member_left",channelId,"Removed active membership; minimal 90-day leave audit created","channel-governance");
     return json({left:true,channelId});
   }
+  let channelMediaUploadMatch=path.match(/^\/v1\/channels\/([^/]+)\/media$/);
+  if(channelMediaUploadMatch && method==="POST") {
+    await requireFeature("channels");
+    await requireFeature("files_attachments");
+    const channelId=decodeURIComponent(channelMediaUploadMatch[1]);
+    const membership=await db.prepare("SELECT role FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub).first();
+    if(!membership) fail("Subscribe to this channel first.",403);
+    if(!["OWNER","ADMIN"].includes(membership.role)) fail("Only channel owners and admins can publish media.",403);
+    const mime=String(req.headers.get("X-File-Mime-Type")||"").toLowerCase().slice(0,120);
+    const isImage=mime.startsWith("image/"), isVideo=mime.startsWith("video/");
+    if(!isImage && !isVideo) fail("Channel media must be an image or video.",415);
+    if(isVideo) await requireFeature("videos_send");
+    const bytes=new Uint8Array(await req.arrayBuffer());
+    if(!bytes.length || bytes.length>MAX_ATTACHMENT) fail("Encrypted channel media must be between 1 byte and 35 MB.",413);
+    let envelope;
+    try { envelope=JSON.parse(fromUtf8(bytes)); } catch { fail("Encrypted channel media envelope is invalid.",400); }
+    if(!envelope || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted channel media envelope is incomplete.",400);
+    const originalSize=Number(req.headers.get("X-File-Original-Size")||0);
+    if(!Number.isSafeInteger(originalSize) || originalSize<1 || originalSize>25*1024*1024) fail("Original channel media must be 1 byte to 25 MB.",413);
+    const name=cleanName(req.headers.get("X-File-Name"));
+    const file=await driveWrite(db,env,user.sub+"-"+Date.now()+"-"+name+".enc",bytes,"application/octet-stream");
+    const postId=randomId();
+    await db.prepare("INSERT INTO channel_posts(post_id,channel_id,author_id,envelope_json,drive_file_id,mime_type,original_name) VALUES(?,?,?,'{}',?,?,?)")
+      .bind(postId,channelId,user.sub,file.id,mime,name).run();
+    return json({postId,channelId,mimeType:mime,originalName:name,createdAt:new Date().toISOString()},201);
+  }
+  let channelMediaDownloadMatch=path.match(/^\/v1\/channels\/([^/]+)\/media\/([^/]+)$/);
+  if(channelMediaDownloadMatch && method==="GET") {
+    const channelId=decodeURIComponent(channelMediaDownloadMatch[1]), postId=decodeURIComponent(channelMediaDownloadMatch[2]);
+    const membership=await db.prepare("SELECT 1 AS yes FROM channel_members WHERE channel_id=? AND user_id=?").bind(channelId,user.sub).first();
+    if(!membership) fail("Channel membership required.",403);
+    const row=await db.prepare("SELECT drive_file_id AS driveFileId FROM channel_posts WHERE post_id=? AND channel_id=? AND drive_file_id IS NOT NULL AND deleted_at IS NULL").bind(postId,channelId).first();
+    if(!row?.driveFileId) fail("Channel media not found.",404);
+    const bytes=await driveRead(db,env,row.driveFileId);
+    return new Response(bytes,{status:200,headers:{...CORS,"Content-Type":"application/octet-stream","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+  }
   let channelMatch=path.match(/^\/v1\/channels\/([^/]+)\/(subscribe|posts)$/);
   if(channelMatch) {
     const channelId=decodeURIComponent(channelMatch[1]), action=channelMatch[2];
@@ -1848,9 +1884,9 @@ async function handle(req,env) {
     if(action==="posts" && method==="GET") {
       const visibility=await db.prepare("SELECT member_ids_visibility AS visibility FROM channel_settings WHERE channel_id=?").bind(channelId).first();
       const showAuthorIds=channel.ownerId!==user.sub && visibility?.visibility==="SHOW";
-      const rows=await db.prepare("SELECT post_id AS postId,author_id AS authorId,envelope_json AS envelopeJson,created_at AS createdAt FROM channel_posts WHERE channel_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(channelId).all();
+      const rows=await db.prepare("SELECT post_id AS postId,author_id AS authorId,envelope_json AS envelopeJson,drive_file_id AS driveFileId,mime_type AS mimeType,original_name AS originalName,created_at AS createdAt FROM channel_posts WHERE channel_id=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100").bind(channelId).all();
       const publicChannel={channelId:channel.channelId,name:channel.name,description:channel.description,icon:channel.icon,createdAt:channel.createdAt};
-       return json({channel:publicChannel,posts:(rows.results || []).reverse().map(x=>({postId:x.postId,...(showAuthorIds?{authorId:x.authorId}:{}),envelope:JSON.parse(x.envelopeJson),createdAt:x.createdAt}))});
+       return json({channel:publicChannel,posts:(rows.results || []).reverse().map(x=>({postId:x.postId,...(showAuthorIds?{authorId:x.authorId}:{}),envelope:x.driveFileId?null:JSON.parse(x.envelopeJson),mediaAttachment:!!x.driveFileId,mimeType:x.mimeType||"",originalName:x.originalName||"",createdAt:x.createdAt}))});
     }
     if(action==="posts" && method==="POST") {
       if(!["OWNER","ADMIN"].includes(membership.role)) fail("Only channel owners and admins can publish.",403);

@@ -149,6 +149,50 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/posts",
             JSONObject().put("envelope", envelope))
 
+    suspend fun uploadChannelMedia(
+        baseUrl: String, token: String, channelId: String, fileName: String,
+        encryptedEnvelope: ByteArray, mimeType: String, originalSize: Long
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val safeChannelId = java.net.URLEncoder.encode(channelId, "UTF-8")
+        val connection = endpoint(baseUrl, "/v1/channels/$safeChannelId/media").openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 120_000
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(encryptedEnvelope.size)
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Content-Type", "application/octet-stream")
+            connection.setRequestProperty("X-File-Name", fileName.take(120))
+            connection.setRequestProperty("X-File-Mime-Type", mimeType.take(120))
+            connection.setRequestProperty("X-File-Original-Size", originalSize.coerceAtLeast(0L).toString())
+            connection.outputStream.use { it.write(encryptedEnvelope); it.flush() }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException(
+                runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
+                    .ifBlank { "Channel media upload failed (HTTP $code)." }
+            )
+            JSONObject(raw)
+        } finally { connection.disconnect() }
+    }
+
+    suspend fun downloadChannelMedia(baseUrl: String, token: String, channelId: String, postId: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            val safeChannelId = java.net.URLEncoder.encode(channelId, "UTF-8")
+            val safePostId = java.net.URLEncoder.encode(postId, "UTF-8")
+            val connection = endpoint(baseUrl, "/v1/channels/$safeChannelId/media/$safePostId").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 120_000
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                if (connection.responseCode !in 200..299) throw IllegalStateException("Channel media download failed (HTTP ${connection.responseCode}).")
+                connection.inputStream.use { it.readBytes() }
+            } finally { connection.disconnect() }
+        }
+
     suspend fun updateChannelMemberVisibility(baseUrl: String, token: String, channelId: String, visibility: String): JSONObject =
         request(baseUrl, token, "PATCH", "/v1/channels/${java.net.URLEncoder.encode(channelId, "UTF-8")}/member-visibility",
             JSONObject().put("visibility", visibility))

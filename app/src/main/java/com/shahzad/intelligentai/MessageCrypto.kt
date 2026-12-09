@@ -73,6 +73,14 @@ object MessageCrypto {
         return encryptText(plainText, recipients).put("wrappedKeyMode", "PUBLIC_KEY_FINGERPRINT_V1")
     }
 
+    fun encryptBytesForPublicKeys(bytes: ByteArray, publicKeys: List<String>): JSONObject {
+        val recipients = publicKeys.distinct().associateBy(
+            keySelector = { fingerprint(it) },
+            valueTransform = { it }
+        )
+        return encryptBytes(bytes, recipients).put("wrappedKeyMode", "PUBLIC_KEY_FINGERPRINT_V1")
+    }
+
     fun encryptBytes(bytes: ByteArray, recipients: Map<String, String>): JSONObject {
         require(recipients.isNotEmpty()) { "At least one recipient public key is required." }
         require(bytes.size <= 25 * 1024 * 1024) { "Attachments are limited to 25 MB in this app build." }
