@@ -2,7 +2,7 @@ package com.shahzad.intelligentai
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,8 +29,8 @@ class ChatEngineModeSelectorInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Online AI • Auto fallback").assertExists()
-        composeRule.onNodeWithText("No API Key • Algorithm + Internet").assertExists()
+        composeRule.onNodeWithText("Online AI • Auto fallback").assertIsDisplayed()
+        composeRule.onNodeWithText("No API Key • Algorithm + Internet").assertIsDisplayed()
         composeRule.onNodeWithText("No API Key • Algorithm + Internet").performClick()
 
         composeRule.runOnIdle {
@@ -38,7 +38,7 @@ class ChatEngineModeSelectorInstrumentedTest {
         }
         composeRule.onNodeWithText(
             "API key ke baghair bhi chat chalegi • built-in algorithms + internet research"
-        ).assertExists()
+        ).assertIsDisplayed()
 
         composeRule.onNodeWithText("Online AI • Auto fallback").performClick()
         composeRule.runOnIdle {
