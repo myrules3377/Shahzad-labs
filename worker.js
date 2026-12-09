@@ -1691,10 +1691,21 @@ async function handle(req,env) {
   if(path==="/v1/admin/drive/status" && method==="GET") {
     if(user.role!=="ADMIN") fail("Administrator access required.",403);
     const stored=!!(await setting(db,"drive_refresh_token_enc"));
-    let connected=false;
-    if(stored) { try { const token=await driveAccessToken(db,env); const r=await fetch("https://www.googleapis.com/drive/v3/about?fields=user",{headers:{Authorization:"Bearer "+token}}); connected=r.ok; } catch {} }
-    let oauthConfigured=false; try { googleConfig(env); oauthConfigured=true; } catch {}
-    return json({connected,tokenStored:stored,oauthConfigured,connectedAt:await setting(db,"drive_connected_at")});
+    let connected=false, error="";
+    if(stored) {
+      try {
+        const token=await driveAccessToken(db,env);
+        const r=await fetch("https://www.googleapis.com/drive/v3/about?fields=user",{headers:{Authorization:"Bearer "+token}});
+        const data=await r.json().catch(()=>({}));
+        connected=r.ok;
+        if(!r.ok) error=googleApiFailure("Google Drive account check",r,data);
+      } catch(e) { error=String(e && e.message || "Google Drive connection check failed.").slice(0,240); }
+    }
+    let oauthConfigured=false, callbackUri="";
+    try { const c=googleConfig(env); oauthConfigured=true; callbackUri=c.redirect; }
+    catch(e) { if(!error) error=String(e && e.message || "Google Drive OAuth configuration is incomplete.").slice(0,240); }
+    if(!stored && !error) error="Google Drive is not connected. Connect the administrator Google account.";
+    return json({connected,tokenStored:stored,oauthConfigured,callbackUri,error,connectedAt:await setting(db,"drive_connected_at")});
   }
   if(path==="/v1/admin/drive/disconnect" && method==="POST") {
     if(user.role!=="ADMIN") fail("Administrator access required.",403);
