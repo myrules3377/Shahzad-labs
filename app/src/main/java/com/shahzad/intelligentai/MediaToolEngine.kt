@@ -2,6 +2,7 @@ package com.shahzad.intelligentai
 
 import android.media.MediaMetadataRetriever
 import android.media.MediaExtractor
+import android.media.MediaCodec
 import android.media.MediaMuxer
 import android.media.MediaFormat
 import android.net.Uri
@@ -147,7 +148,7 @@ object MediaToolEngine {
                     sourceFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceIn(64 * 1024, 4 * 1024 * 1024)
                 else 1024 * 1024
                 val buffer = ByteBuffer.allocate(maxInput)
-                val info = MediaMuxer.BufferInfo()
+                val info = MediaCodec.BufferInfo()
                 var samples = 0
                 while (true) {
                     buffer.clear()
