@@ -164,5 +164,29 @@ check("16/16 — whole-app automatic shared wallpaper rotation",
   mainActivity.includes('catalog.optString("defaultWallpaperId").takeIf') &&
   vipWallpapers.includes("preferredPercent: Int = 70"),
   "All shared Admin wallpapers, including newly uploaded images and Girls Favorite, must enter the non-AI whole-app rotation while respecting manual overrides and the Admin default.");
+
+const localToolNumbers = [...registry.matchAll(/^\\s*tool\\((\\d+),[^\\n]*localOnly\\s*=\\s*true[^\\n]*$/gm)]
+  .map(match => Number(match[1]));
+const localRunnerStart = mainActivity.indexOf("private fun runLocalTool(");
+const localRunnerEnd = mainActivity.indexOf("private fun languageUnavailableMessage", localRunnerStart);
+const localRunner = mainActivity.slice(localRunnerStart, localRunnerEnd);
+const localDirectCases = new Set([...localRunner.matchAll(/^\\s*(\\d+)\\s*->/gm)].map(match => Number(match[1])));
+const localRanges = [...localRunner.matchAll(/in\\s+(\\d+)\\.\\.(\\d+)/g)]
+  .map(match => [Number(match[1]), Number(match[2])]);
+const specialMediaDispatch = new Set([22, 23, 28]);
+const localToolsWithoutExecutionPath = localToolNumbers.filter(number => {
+  const genericHandler = localDirectCases.has(number) ||
+    localRanges.some(([start, end]) => number >= start && number <= end);
+  if (specialMediaDispatch.has(number)) {
+    return !mainActivity.includes("if (tool.number in setOf(22, 28))") ||
+      !mainActivity.includes("if (tool.number == 23)") ||
+      !mainActivity.includes("22, 23, 28 ->");
+  }
+  return !genericHandler;
+});
+check("17/17 — every LocalOnly tool has a concrete execution dispatch",
+  localToolNumbers.length > 0 && localToolsWithoutExecutionPath.length === 0,
+  "Every LocalOnly registry entry must map to runLocalTool or a dedicated attachment-processing UI path; missing: " + localToolsWithoutExecutionPath.join(", "));
+
 if (process.exitCode) process.exit(process.exitCode);
 console.log("All sixteen source-integrity checks passed.");
