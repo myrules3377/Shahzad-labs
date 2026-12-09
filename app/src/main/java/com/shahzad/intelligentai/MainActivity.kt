@@ -1228,6 +1228,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Spacer(Modifier.width(5.dp))
                     Text("Content")
                 }
+                OutlinedButton(onClick = { contentPicker.launch(arrayOf("image/*")) }, enabled = !busy) {
+                    Icon(Icons.Default.Image, contentDescription = null)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Screenshot / Image")
+                }
                 if (contentName.isNotBlank()) {
                     Text(contentName.take(28), modifier = Modifier.weight(1f), fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.secondary, maxLines = 1)
@@ -1291,11 +1296,16 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         reply = if (selectedLanguage == "Roman Urdu") "Chat ki zaban Roman Urdu save ho gayi hai. Ab aglay jawabat isi zaban mein honge." else "Chat language preference saved: $selectedLanguage. You can change it any time by giving a new language instruction."
                         error = ""
                         routedTool = null
-                    } else if (prompt.isBlank()) {
-                        error = "Pehle apna message enter karein."
+                    } else if (prompt.isBlank() && contentBytes == null && contentText.isBlank()) {
+                        error = "Pehle message likhein ya screenshot/file attach karein."
                     } else if (!busy) {
                         val submittedPrompt = buildString {
-                            append(prompt)
+                            if (prompt.isNotBlank()) append(prompt)
+                            else if (contentMime.startsWith("image/")) {
+                                append("Please analyze the attached image. Describe what is visible and answer accurately without guessing.")
+                            } else {
+                                append("Please analyze the attached file and explain its relevant contents.")
+                            }
                             if (contentName.isNotBlank()) {
                                 append("\n\nAttached content: ").append(contentName)
                                 if (contentText.isNotBlank()) append("\n\nExtracted file text:\n").append(contentText)
