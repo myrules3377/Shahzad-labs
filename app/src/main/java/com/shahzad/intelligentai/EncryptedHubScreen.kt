@@ -305,7 +305,7 @@ private fun HubStatusVideo(path: String, delayAutoplayForStatus: Boolean = false
     }
     LaunchedEffect(path, delayAutoplayForStatus) {
         if (delayAutoplayForStatus) {
-            kotlinx.coroutines.delay(30_000)
+            kotlinx.coroutines.delay(3_000)
             if (!fullscreen && !player.isPlaying) player.play()
         }
     }
@@ -361,7 +361,7 @@ private fun HubStatusVideo(path: String, delayAutoplayForStatus: Boolean = false
                 Text(
                     when {
                         playing -> "Playing • Muted"
-                        delayAutoplayForStatus -> "Muted auto-play after 30 seconds"
+                        delayAutoplayForStatus -> "Muted auto-play after 3 seconds"
                         else -> "Paused"
                     },
                     color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp, modifier = Modifier.weight(1f)
