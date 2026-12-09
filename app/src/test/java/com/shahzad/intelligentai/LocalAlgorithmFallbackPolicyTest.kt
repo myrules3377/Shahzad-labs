@@ -16,13 +16,13 @@ class LocalAlgorithmFallbackPolicyTest {
     }
 
     @Test
-    fun disabledAdminToolCanUseApiKeyFreeAlgorithmMode() {
+    fun individuallyDisabledAdminToolCannotBeBypassedByLocalFallback() {
         val failure = HubApiException(
             403,
             "This Agent AI tool is disabled by Admin. Enable it, Save, then Deploy to Users.",
             localFallbackAllowed = false
         )
-        assertTrue(LocalAlgorithmFallbackPolicy.shouldUseLocalFallback(failure, hasUserApiKey = false))
+        assertFalse(LocalAlgorithmFallbackPolicy.shouldUseLocalFallback(failure, hasUserApiKey = false))
     }
 
     @Test
