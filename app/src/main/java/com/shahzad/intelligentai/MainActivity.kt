@@ -434,7 +434,8 @@ private fun ShahzadApp(
                                         onNotificationChatOpened()
                                         settingsReturnChatId = null
                                     },
-                                    onOpenPersonalSettings = { chatId -> openPersonalSettings(chatId) })
+                                    onOpenPersonalSettings = { chatId -> openPersonalSettings(chatId) },
+                                    onOpenHistory = { page = "Archive" })
                                 "Wallpapers" -> VipWallpaperPickerScreen(
                                     wallpaperId, wallpapersEnabled, isAdmin, vault,
                                     if (isAdmin) vault.get("session_admin_token").orEmpty() else (current.accessToken ?: vault.get("session_access_token").orEmpty()),
