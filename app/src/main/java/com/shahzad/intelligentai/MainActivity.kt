@@ -894,6 +894,16 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    suspend fun authorizeRoutedTool(toolNumber: Int) {
+        val policyToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
+        if (policyToken.isNullOrBlank()) return
+        try {
+            HubApi.authorizeTool(vault.backendBaseUrl(), policyToken, toolNumber)
+        } catch (failure: HubApiException) {
+            val hasUserApiKey = listOf("agent_key", "audio_key", "image_key", "video_key").any(vault::has)
+            if (!LocalAlgorithmFallbackPolicy.shouldUseLocalFallback(failure, hasUserApiKey)) throw failure
+        }
+    }
     val contentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching {
@@ -1350,6 +1360,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             scope.launch {
                                 if (tool.number == 29) {
                                     try {
+                                        authorizeRoutedTool(tool.number)
                                         val mediaUrl = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE)
                                             .find(submittedPrompt)?.value?.trimEnd('.', ',', ')', ']', '>')
                                             ?: throw IllegalArgumentException("Media metadata check ke liye direct HTTP/HTTPS media URL bhejein.")
@@ -1364,6 +1375,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 }
                                 if (tool.number in setOf(22, 28)) {
                                     try {
+                                        authorizeRoutedTool(tool.number)
                                         val bytes = contentBytes ?: throw IllegalArgumentException("Audio extraction ya thumbnail ke liye pehle video file attach karein.")
                                         require(contentMime.startsWith("video/")) { "Selected file video honi chahiye." }
                                         generatedChatMediaUri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1384,6 +1396,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 }
                                 if (tool.number == 23) {
                                     try {
+                                        authorizeRoutedTool(tool.number)
                                         val bytes = contentBytes ?: throw IllegalArgumentException("Speech-to-text ke liye pehle audio ya video file attach karein.")
                                         require(contentMime.startsWith("audio/") || contentMime.startsWith("video/")) { "Audio ya video file required hai." }
                                         val gatewayToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
@@ -1409,6 +1422,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     return@launch
                                 }
                                 if (chatMode == "ALGORITHM" && !appBuilderRequest) {
+                                    try {
+                                        authorizeRoutedTool(tool.number)
+                                    } catch (permissionFailure: Exception) {
+                                        error = permissionFailure.message ?: "Admin ne is tool ko disable kiya hai."
+                                        busy = false
+                                        return@launch
+                                    }
                                     AdminAuditStore.log(vault, userId, "tool_use", tool.id,
                                         "[local algorithm mode; prompt content omitted; chars=${submittedPrompt.length}]")
                                     try {
