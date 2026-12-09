@@ -2806,9 +2806,12 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
             Button(onClick = {
                 saveError = ""
                 runCatching {
-                    vault.put(section.keyName, keyValue.trim())
-                    if (section.keyName == "agent_key") vault.put("agent_provider", provider.trim())
-                    if (modelKey.isNotBlank()) vault.put(modelKey, config.trim())
+                    val entries = linkedMapOf(section.keyName to keyValue.trim())
+                    if (section.keyName == "agent_key") entries["agent_provider"] = provider.trim()
+                    if (modelKey.isNotBlank()) entries[modelKey] = config.trim()
+                    check(vault.putEncryptedBatchSync(entries)) {
+                        "API Vault entries could not be saved securely."
+                    }
                 }.onSuccess {
                     status = if (keyValue.isNotBlank()) "Active" else "Not Set"
                     changed()
