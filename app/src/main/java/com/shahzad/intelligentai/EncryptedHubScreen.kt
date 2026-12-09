@@ -271,7 +271,7 @@ private fun saveHubContacts(vault: SecureVault, userId: String, contacts: List<H
 }
 
 @Composable
-private fun HubStatusVideo(path: String) {
+private fun HubStatusVideo(path: String, delayAutoplayForStatus: Boolean = false) {
     val context = LocalContext.current
     var compact by remember(path) { mutableStateOf(false) }
     var fullscreen by remember(path) { mutableStateOf(false) }
@@ -282,8 +282,8 @@ private fun HubStatusVideo(path: String) {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
             volume = 0f
             prepare()
-            playWhenReady = true
-            play()
+            playWhenReady = !delayAutoplayForStatus
+            if (!delayAutoplayForStatus) play()
         }
     }
     DisposableEffect(player) {
@@ -303,7 +303,11 @@ private fun HubStatusVideo(path: String) {
             kotlinx.coroutines.delay(400)
         }
     }
-    LaunchedEffect(path) {
+    LaunchedEffect(path, delayAutoplayForStatus) {
+        if (delayAutoplayForStatus) {
+            kotlinx.coroutines.delay(30_000)
+            if (!fullscreen && !player.isPlaying) player.play()
+        }
         kotlinx.coroutines.delay(120_000)
         if (!fullscreen) compact = true
     }
@@ -352,8 +356,14 @@ private fun HubStatusVideo(path: String) {
                     Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = "Pause or play video", tint = AdvanceChatTheme.Gold)
                 }
-                Text(if (playing) "Playing • Muted" else "Paused", color = AdvanceChatTheme.SecondaryText,
-                    fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Text(
+                    when {
+                        playing -> "Playing • Muted"
+                        delayAutoplayForStatus -> "Muted auto-play after 30 seconds"
+                        else -> "Paused"
+                    },
+                    color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp, modifier = Modifier.weight(1f)
+                )
                 TextButton(onClick = { openWithSound() }) {
                     Icon(Icons.Default.VolumeUp, contentDescription = null, tint = AdvanceChatTheme.Gold)
                     Spacer(Modifier.width(4.dp))
@@ -3096,7 +3106,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             AsyncImage(model = File(status.mediaPath), contentDescription = status.mediaName,
                                 modifier = Modifier.fillMaxWidth().weight(1f), contentScale = ContentScale.Fit)
                         } else if (status.mediaPath != null && status.mediaMime.startsWith("video/")) {
-                            HubStatusVideo(status.mediaPath)
+                            HubStatusVideo(status.mediaPath, delayAutoplayForStatus = true)
                         } else Spacer(Modifier.weight(1f))
                         if (status.text.isNotBlank()) Text(status.text, color = Color.White, fontSize = 16.sp)
                         Text(status.createdAt, color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
