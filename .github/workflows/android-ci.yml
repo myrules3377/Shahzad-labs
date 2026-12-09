@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   android-build:
-    name: Compile and unit test Android app
+    name: Compile, test, and package Android app
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -47,3 +47,19 @@ jobs:
 
       - name: Build and test Android app
         run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+
+      - name: Package APK
+        run: |
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/Shahzad-premium-debug.apk
+          cd release
+          zip -9 APK.zip Shahzad-premium-debug.apk
+
+      - name: Upload downloadable APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shahzad-premium-APK
+          path: release/APK.zip
+          if-no-files-found: error
+          retention-days: 14
