@@ -1367,13 +1367,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             // Reuse the public research already fetched for this question;
                                             // the local algorithm summarizes retrieved evidence without an LLM.
                                             visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                            val adminDisabledWebResearch = research.warnings.any {
+                                                it.contains("Admin ne Web Research", ignoreCase = true)
+                                            }
                                             val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
-                                                ?: if (research.onlineSources.isNotEmpty()) {
-                                                    BrainAnswerPipeline.answerFromSources(
+                                                ?: when {
+                                                    research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
                                                         submittedPrompt, research.onlineSources, requestedLanguage
                                                     )
-                                                } else {
-                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    adminDisabledWebResearch -> BrainAnswerPipeline.answerOffline(
+                                                        submittedPrompt, requestedLanguage
+                                                    )
+                                                    else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                         BrainAnswerPipeline.answer(submittedPrompt, requestedLanguage)
                                                     }
                                                 }
