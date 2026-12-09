@@ -65,6 +65,7 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Loading policy draft…") }
     var publishedVersion by remember { mutableIntStateOf(0) }
+    var publishedAt by remember { mutableStateOf("") }
     var pageToDelete by remember { mutableStateOf<String?>(null) }
     var confirmDeletePolicy by remember { mutableStateOf(false) }
 
@@ -84,6 +85,7 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
                     }.ifEmpty { starter }
                 } else pages = starter
                 publishedVersion = published.optInt("version", 0)
+                publishedAt = published.optString("publishedAt").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
                 status = when {
                     hasDraft -> "Draft loaded"
                     publishedRows != null && publishedRows.length() > 0 -> "Published policy loaded for editing"
@@ -128,7 +130,13 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
         Text("PRIVACY POLICY EDITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Text("Editable policy text for the whole app and its services. Draft changes autosave to Worker/D1; users see the published version after you publish it. Review every statement before publishing.",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Published version: ${if (!loaded && status.contains("failed", true)) "Unknown (load failed)" else if (publishedVersion > 0) publishedVersion else if (loaded) "Not published" else "Loading…"} • ${if (saving) "Saving…" else status}",
+        val publishedDateLabel = remember(publishedAt) {
+            if (publishedAt.isBlank()) "Not published yet" else runCatching {
+                java.time.Instant.parse(publishedAt).atZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault()))
+            }.getOrElse { publishedAt }
+        }
+        Text("Published version: ${if (!loaded && status.contains("failed", true)) "Unknown (load failed)" else if (publishedVersion > 0) publishedVersion else if (loaded) "Not published" else "Loading…"} • Date: $publishedDateLabel • ${if (saving) "Saving…" else status}",
             fontSize = 10.sp, color = if (status.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = loaded && !saving, onClick = {
@@ -151,6 +159,7 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
                         if (!response.optBoolean("published", false)) error("Server did not confirm policy publication.")
                         val published = response.optJSONObject("policy") ?: error("Published policy version missing from server response.")
                         publishedVersion = published.optInt("version", 0)
+                        publishedAt = published.optString("publishedAt").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
                         if (publishedVersion < 1) error("Server returned an invalid published version.")
                         status = "Published version ${publishedVersion} confirmed by server"
                     } catch (failure: Throwable) {
@@ -195,6 +204,7 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
                                 .onSuccess {
                                     pages = starter
                                     publishedVersion = 0
+                                    publishedAt = ""
                                     loaded = false
                                     status = "Policy deleted; related user records purged."
                                 }
@@ -214,7 +224,7 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
                 val rows = draft.optJSONArray("pages") ?: published.optJSONArray("pages")
                 if (rows != null && rows.length() > 0) pages = (0 until rows.length()).mapNotNull { index -> rows.optJSONObject(index)?.let { PolicyEditorPage(it.optString("id"), it.optString("title"), it.optString("content")) } }.ifEmpty { starter }
                 else pages = starter
-                publishedVersion = published.optInt("version", 0); loaded = true; status = "Policy loaded from server"
+                publishedVersion = published.optInt("version", 0); publishedAt = published.optString("publishedAt").takeIf { it.isNotBlank() && it != "null" }.orEmpty(); loaded = true; status = "Policy loaded from server"
             }.onFailure { failure -> status = "Policy load failed: ${failure.message ?: "unknown error"}"; if ((failure as? HubApiException)?.statusCode == 401) showReauth = true } } }, enabled = !saving) { Text("Retry policy load") }
         }
         if (pageToDelete != null) {
