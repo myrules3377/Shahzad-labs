@@ -1350,7 +1350,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             scope.launch {
                                 if (tool.number == 29) {
                                     try {
-                                        val mediaUrl = Regex("https?://[^\\\\s]+", RegexOption.IGNORE_CASE)
+                                        val mediaUrl = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE)
                                             .find(submittedPrompt)?.value?.trimEnd('.', ',', ')', ']', '>')
                                             ?: throw IllegalArgumentException("Media metadata check ke liye direct HTTP/HTTPS media URL bhejein.")
                                         reply = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
