@@ -1710,7 +1710,17 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             }.getOrElse { languageUnavailableMessage(requestedLanguage) })
                                         }
                                     } catch (e: Exception) {
-                                        error = "Jawab filhal tayar nahi ho saka. Sawal dobara bhejein."
+                                        val detail = e.message.orEmpty()
+                                            .replace(
+                                                Regex("(?i)(api[_ -]?key|access[_ -]?token|authorization)\\s*[:=]\\s*[^\\s,;]+"),
+                                                "$1=[redacted]"
+                                            )
+                                            .take(180)
+                                        error = if (detail.isBlank()) {
+                                            "AI response failed (${e.javaClass.simpleName}). Please check the provider connection and try again."
+                                        } else {
+                                            "AI response failed: $detail"
+                                        }
                                     } finally {
                                         busy = false
                                     }
