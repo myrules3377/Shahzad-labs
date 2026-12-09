@@ -335,10 +335,16 @@ fun AuthGatewayScreen(
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         MarineWaterBackground(Modifier.fillMaxSize())
         Card(
-            modifier = Modifier.fillMaxWidth().padding(20.dp).heightIn(max = 720.dp),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xCC0C303A)),
-            border = BorderStroke(1.dp, Color(0xFF45D6CF))
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp).heightIn(max = 740.dp),
+            shape = RoundedCornerShape(32.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xD909202B)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 22.dp),
+            border = BorderStroke(
+                1.dp,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFF8CEBDF), Color(0xFFD9BD82), Color(0xFF3CA6C2), Color(0xFF8CEBDF))
+                )
+            )
         ) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
