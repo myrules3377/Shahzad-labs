@@ -31,6 +31,8 @@ jobs:
         run: node --check worker.js && node scripts/verify-account-settings.mjs
       - name: Verify video preview and encrypted chat/channel media contracts
         run: node scripts/verify-chat-media.mjs
+      - name: Verify Admin policy publish and user delivery flow
+        run: node scripts/verify-policy-consent-ui.mjs
       - name: Verify all D1 migrations against disposable SQLite
         run: python3 scripts/verify-disposable-migrations.py
 
