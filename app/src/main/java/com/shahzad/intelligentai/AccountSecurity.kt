@@ -571,6 +571,8 @@ fun AuthGatewayScreen(
                                                 centralToken = loginResponse.getString("accessToken")
                                                 val remoteUser = loginResponse.optJSONObject("user") ?: JSONObject()
                                                 vault.put("account_${userId}_gender", remoteUser.optString("gender").ifBlank { "Prefer not to say" })
+                                                val remoteDisplayName = remoteUser.optString("displayName").ifBlank { "User" }
+                                                vault.put("account_${userId}_name", remoteDisplayName)
                                                 val remotePublicKey = remoteUser.optString("publicKey")
                                                 val backupResponse = HubApi.getKeyBackup(serverUrl, centralToken)
                                                 val backup = backupResponse.optJSONObject("backup") ?: loginResponse.optJSONObject("privateKeyBackup")
@@ -591,8 +593,21 @@ fun AuthGatewayScreen(
                                                         HubApi.saveKeyBackup(serverUrl, centralToken, newBackup)
                                                     }
                                                 }
-                                                if (hasLocalAccount) LocalAuthStore.login(vault, userId, password.toCharArray())
-                                                else LocalAuthStore.register(vault, userId, remoteUser.optString("displayName").ifBlank { "User" }, password.toCharArray(), photoUri, remoteUser.optString("gender").ifBlank { "Prefer not to say" })
+                                                if (hasLocalAccount) {
+                                                    val localPasswordMatches = withContext(Dispatchers.Default) {
+                                                        LocalAuthStore.verifyPassword(vault, userId, password.toCharArray())
+                                                    }
+                                                    if (!localPasswordMatches) {
+                                                        // The server has already verified the new password. Refresh the
+                                                        // local verifier so password changes made on another device recover cleanly.
+                                                        withContext(Dispatchers.Default) {
+                                                            LocalAuthStore.updatePasswordHash(vault, userId, password.toCharArray())
+                                                        }
+                                                    }
+                                                    withContext(Dispatchers.Default) {
+                                                        LocalAuthStore.login(vault, userId, password.toCharArray())
+                                                    }
+                                                } else LocalAuthStore.register(vault, userId, remoteDisplayName, password.toCharArray(), photoUri, remoteUser.optString("gender").ifBlank { "Prefer not to say" })
                                             }
                                         } else {
                                             require(hasLocalAccount || registerMode) {

@@ -189,6 +189,7 @@ private fun ShahzadApp(
         if (session == null) return
         // Signup collects and records the current published policy once.
         // Returning users must not be shown a second, separate policy gate.
+        settingsReturnChatId = null
         page = "Hub"
     }
 
@@ -391,7 +392,10 @@ private fun ShahzadApp(
                                     gender = vault.get(if (isAdmin) "account_admin_gender" else "account_${current.userId}_gender").orEmpty().ifBlank { "Prefer not to say" },
                                     accessToken = current.accessToken ?: vault.get(if (isAdmin) "session_admin_token" else "session_access_token").orEmpty(),
                                     isAdmin = isAdmin,
-                                    onBack = { page = settingsReturnPage },
+                                    onBack = {
+                                        page = settingsReturnPage
+                                        if (settingsReturnPage != "Hub") settingsReturnChatId = null
+                                    },
                                     onProfileUpdated = { updated -> session = updated }
                                 )
                                 "Self Awareness" -> SelfAwarenessCenter(

@@ -1487,25 +1487,28 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     Text(chatHeaderTitle,
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                     val headerVipId = headerVip.orEmpty()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (selectedChat!!.type == "GROUP") {
-                            Text("Role: ${selectedChat!!.role}", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
-                        } else {
-                            Text("VIP ID: $headerVipId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
-                            TextButton(onClick = { onOpenPersonalSettings(selectedChat?.id) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                    if (selectedChat!!.type == "GROUP") {
+                        Text("Role: ${selectedChat!!.role}", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                    } else {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("VIP ID: $headerVipId", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    when {
+                                        headerVipId in typingUserIds -> "Typing…"
+                                        headerVipId in onlineUserIds -> "Online"
+                                        serverConnected -> "Offline"
+                                        else -> "Connecting..."
+                                    },
+                                    color = if (headerVipId in onlineUserIds || headerVipId in typingUserIds) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText,
+                                    fontSize = 9.sp
+                                )
+                            }
+                            TextButton(onClick = { onOpenPersonalSettings(selectedChat?.id) },
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
                                 Text("My ID: $userId", color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp)
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                when {
-                                    headerVipId in typingUserIds -> "Typing…"
-                                    headerVipId in onlineUserIds -> "Online"
-                                    serverConnected -> "Offline"
-                                    else -> "Connecting..."
-                                },
-                                color = if (headerVipId in onlineUserIds || headerVipId in typingUserIds) Color(0xFF62DDA7) else AdvanceChatTheme.SecondaryText,
-                                fontSize = 9.sp
-                            )
                         }
                     }
                     if (selectedChat?.id == secretRoomChatId && secretRoomExpiresAt.isNotBlank()) {
