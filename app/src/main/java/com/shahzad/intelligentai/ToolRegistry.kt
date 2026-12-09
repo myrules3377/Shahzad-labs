@@ -24,20 +24,20 @@ data class ToolDefinition(
         if (sectionId == "media" && number == 23) {
             val state = vault.entryStatus("audio_key")
             return when {
-                state.startsWith("Not Set") -> "Not Set • Audio API or signed-in AI gateway required"
-                state.startsWith("Error") -> state
-                else -> "Configured • speech provider validation pending"
+                state.startsWith("Not Set") && !vault.has("session_access_token") -> "Not Set • Audio API or signed-in AI gateway required"
+                state.startsWith("Error") && !vault.has("session_access_token") -> state
+                vault.has("session_access_token") -> "Active • signed-in gateway session saved; server validates each request"
+                else -> "Active • Audio API key saved; provider validation pending"
             }
         }
         if (localOnly) return if (sectionId == "visual") "Active • on-device planner" else "Active • on-device utility"
         val keyName = requiredVaultKey ?: if (sectionId == "study" || sectionId == "code") "agent_key" else null
         if (keyName == null) return "Not Set • integration pending"
         return when {
-            vault.entryStatus(keyName).startsWith("Error") -> vault.entryStatus(keyName)
-            vault.entryStatus(keyName).startsWith("Not Set") -> "Not Set • required API key missing"
-            sectionId == "study" -> "Configured • Gemini key saved; provider validation pending"
-            sectionId == "code" -> "Configured • key saved; provider validation pending"
-            else -> "Configured • key saved; provider validation pending"
+            vault.entryStatus(keyName).startsWith("Error") && !vault.has("session_access_token") -> vault.entryStatus(keyName)
+            vault.entryStatus(keyName).startsWith("Not Set") && !vault.has("session_access_token") -> "Not Set • required API key missing"
+            vault.has("session_access_token") -> "Active • signed-in gateway session saved; server validates each request"
+            else -> "Active • key saved locally; provider validation pending"
         }
     }
 
