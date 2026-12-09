@@ -94,6 +94,8 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
     var sessionActive by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var pendingSpeechText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var permissionGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -148,6 +150,7 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
             if (status == TextToSpeech.SUCCESS) {
                 val installed = runCatching { engine.voices?.toList().orEmpty().sortedWith(compareBy<Voice>({ it.locale.displayName }, { it.name })) }.getOrDefault(emptyList())
                 availableTtsVoices = installed
+                ttsReady = true
                 val saved = installed.firstOrNull { it.name == selectedTtsVoiceName }
                 if (saved != null) engine.voice = saved
                 voiceStatus = if (installed.isNotEmpty()) "Android TTS ready: ${installed.size} installed voices detected." else "TTS ready, lekin engine ne voice list provide nahi ki."
@@ -335,38 +338,8 @@ Administrator says: $question
                     messages.add(AdminAiMessage("assistant", answer))
                     saveMemory()
                     if (sessionActive) {
-                        val utteranceId = "admin-ai-${System.currentTimeMillis()}"
-                        val preferredVoiceLocale = adminAiSpeechLocale(answer)
-                        val selectedVoice = if (autoLanguageVoice) {
-                            availableTtsVoices.firstOrNull { it.locale.language.equals(preferredVoiceLocale.language, true) }
-                                ?: availableTtsVoices.firstOrNull { it.locale.language.equals("en", true) }
-                                ?: availableTtsVoices.firstOrNull()
-                        } else {
-                            availableTtsVoices.firstOrNull { it.name == selectedTtsVoiceName }
-                                ?: availableTtsVoices.firstOrNull()
-                        }
-                        if (selectedVoice != null) {
-                            tts.voice = selectedVoice
-                            voiceStatus = "Speaking with ${selectedVoice.locale.displayName} • ${selectedVoice.name}"
-                        } else {
-                            val languageStatus = tts.setLanguage(preferredVoiceLocale)
-                            if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
-                                tts.setLanguage(if (preferredVoiceLocale.language == "sd") Locale("ur", "PK") else Locale.US)
-                            }
-                            voiceStatus = "Selected language voice unavailable; using Android TTS fallback."
-                        }
-                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(id: String?) { speaking = true }
-                            override fun onDone(id: String?) {
-                                speaking = false
-                                if (sessionActive) scope.launch { delay(450); startListeningAgain.value() }
-                            }
-                            override fun onError(id: String?) {
-                                speaking = false
-                                if (sessionActive) scope.launch { delay(700); startListeningAgain.value() }
-                            }
-                        })
-                        tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                        pendingSpeechText = answer
+                        voiceStatus = if (ttsReady) "Voice response tayyar ho raha hai…" else "AI jawab tayyar hai; Android voice engine initialize ho raha hai…"
                     }
                 } catch (failure: Exception) {
                     val safeMessage = failure.message?.take(220) ?: "AI filhal jawab nahi de saka."
@@ -417,6 +390,53 @@ Administrator says: $question
         val window = (context as? Activity)?.window
         if (sessionActive) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
+    LaunchedEffect(ttsReady, pendingSpeechText, sessionActive) {
+        val textToSpeak = pendingSpeechText
+        if (ttsReady && sessionActive && textToSpeak.isNotBlank()) {
+            pendingSpeechText = ""
+            val utteranceId = "admin-ai-${System.currentTimeMillis()}"
+            val preferredLocale = adminAiSpeechLocale(textToSpeak)
+            val selectedVoice = if (autoLanguageVoice) {
+                availableTtsVoices.firstOrNull { it.locale.language.equals(preferredLocale.language, true) }
+                    ?: availableTtsVoices.firstOrNull { it.locale.language.equals("en", true) }
+                    ?: availableTtsVoices.firstOrNull()
+            } else {
+                availableTtsVoices.firstOrNull { it.name == selectedTtsVoiceName }
+                    ?: availableTtsVoices.firstOrNull()
+            }
+            if (selectedVoice != null) {
+                runCatching { tts.voice = selectedVoice }
+                voiceStatus = "Speaking with ${selectedVoice.locale.displayName} • ${selectedVoice.name}"
+            } else {
+                val languageStatus = runCatching { tts.setLanguage(preferredLocale) }
+                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
+                    tts.setLanguage(if (preferredLocale.language == "sd") Locale("ur", "PK") else Locale.US)
+                    voiceStatus = "Selected language voice unavailable; using installed fallback voice."
+                } else {
+                    voiceStatus = "Speaking in ${preferredLocale.displayName}."
+                }
+            }
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) { speaking = true }
+                override fun onDone(id: String?) {
+                    speaking = false
+                    if (sessionActive) scope.launch { delay(450); startListeningAgain.value() }
+                }
+                override fun onError(id: String?) {
+                    speaking = false
+                    voiceStatus = "Speech playback failed. Check the phone's Text-to-Speech voice data."
+                    if (sessionActive) scope.launch { delay(700); startListeningAgain.value() }
+                }
+            })
+            val result = tts.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            if (result == TextToSpeech.ERROR) {
+                speaking = false
+                voiceStatus = "Android TTS could not start. Install or select a supported voice in phone settings."
+            }
+        }
     }
 
     LaunchedEffect(unlocked) {
