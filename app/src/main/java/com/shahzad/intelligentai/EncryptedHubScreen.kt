@@ -1543,9 +1543,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         if (uri != null && selectedChat != null) {
             runAction {
                 val chat = selectedChat!!
-                val originalBytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-                    ?: throw IllegalStateException("Selected file read nahi ho saki.")
-                require(originalBytes.size <= 25 * 1024 * 1024) { "Is version mein har audio/video/file ki maximum size 25 MB hai." }
+                val originalBytes = withContext(Dispatchers.IO) { readBoundedAttachment(context, uri, 25 * 1024 * 1024) }
                 val originalName = displayFileName(context, uri)
                 val originalMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                 val bytes = if (originalMime.startsWith("image/", true)) withContext(Dispatchers.Default) { compressHubImage(context, uri) } else originalBytes
@@ -2261,10 +2259,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                             require(channelMediaMime.startsWith("image/") || channelMediaMime.startsWith("video/")) {
                                                 "Channel mein sirf image ya video attach kar sakte hain."
                                             }
-                                            val original = withContext(Dispatchers.IO) {
-                                                context.contentResolver.openInputStream(mediaUri)?.use { it.readBytes() }
-                                            } ?: throw IllegalStateException("Selected channel media read nahi ho saki.")
-                                            require(original.size in 1..(25 * 1024 * 1024)) { "Channel media maximum 25 MB honi chahiye." }
+                                            val original = withContext(Dispatchers.IO) { readBoundedAttachment(context, mediaUri, 25 * 1024 * 1024) }
                                             val encrypted = withContext(Dispatchers.Default) {
                                                 MessageCrypto.encryptBytesForPublicKeys(original, publicKeys)
                                                     .put("contentType", channelMediaMime)
@@ -2720,9 +2715,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                 }
                                 val keys = getRecipientKeys(selected, enforceVerifiedContacts = statusVisibility != "ALL")
                                 val envelope = if (statusMediaUri != null) {
-                                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(statusMediaUri!!)?.use { it.readBytes() } }
-                                        ?: throw IllegalStateException("Status media read nahi ho saki.")
-                                    require(bytes.size <= 14 * 1024 * 1024) { "Status media maximum 14 MB honi chahiye." }
+                                    val bytes = withContext(Dispatchers.IO) { readBoundedAttachment(context, statusMediaUri!!, 14 * 1024 * 1024) }
                                     withContext(Dispatchers.Default) { MessageCrypto.encryptBytes(bytes, keys) }
                                         .put("contentType", statusMediaMime)
                                         .put("originalName", statusMediaName)
@@ -2981,9 +2974,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             } else {
                                 runAction {
                                     HubApi.updateGroupDetails(baseUrl, token, groupId, groupNameInput.trim(), groupIconInput.ifBlank { "👥" }, groupDescriptionInput.trim())
-                                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(photoUri)?.use { it.readBytes() } }
-                                        ?: throw IllegalStateException("Group photo could not be read.")
-                                    require(bytes.size in 1..(512 * 1024)) { "Group photo must be 512 KB or smaller." }
+                                    val bytes = withContext(Dispatchers.IO) { readBoundedAttachment(context, photoUri, 512 * 1024) }
                                     require(groupPhotoMime in setOf("image/jpeg", "image/png", "image/webp")) { "Unsupported group photo format." }
                                     val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                                     HubApi.uploadGroupPhoto(baseUrl, token, groupId, groupPhotoMime, encoded)
