@@ -193,6 +193,8 @@ private fun ShahzadApp(
         when (page) {
             "HubPolicy", "PolicyChecking" -> Unit
             "Admin AI" -> page = "Admin"
+            "Settings" -> page = settingsReturnPage
+            "DriveLibrary" -> page = "Library"
             "Personal Settings" -> {
                 page = settingsReturnPage
                 if (settingsReturnPage != "Hub") settingsReturnChatId = null
@@ -378,8 +380,7 @@ private fun ShahzadApp(
                                 vault = vault,
                                 dark = dark,
                                 toggleTheme = { dark = !dark },
-                                settings = { page = "Settings" },
-                                personalSettings = { openPersonalSettings() },
+                                settings = { settingsReturnPage = page; page = "Settings" },
                                 tools = {
                                     if (isAdmin) page = "More"
                                     else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
@@ -429,8 +430,19 @@ private fun ShahzadApp(
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                     PrivateArchiveCard(vault, current.userId)
                                 }
-                                "Library" -> LibraryWorkspaceScreen(vault, current.userId) {
-                                    openPersonalSettings()
+                                "Library" -> LibraryWorkspaceScreen(
+                                    isAdmin = isAdmin,
+                                    onOpenStudyFiles = { page = "DriveLibrary" },
+                                    onOpenArchive = { page = "Archive" },
+                                    onOpenPersonalSettings = { openPersonalSettings() },
+                                    onOpenApiVault = { settingsReturnPage = page; page = "Settings" }
+                                )
+                                "DriveLibrary" -> Column(
+                                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text("SAVED STUDY FILES", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+                                    DriveLibraryCard(vault)
                                 }
                                 "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt, current.userId,
                                     current.accessToken ?: vault.get("session_access_token")) {
@@ -495,31 +507,48 @@ private fun ShahzadApp(
 
 @Composable
 private fun LibraryWorkspaceScreen(
-    vault: SecureVault,
-    userId: String,
-    onOpenSettings: () -> Unit
+    isAdmin: Boolean,
+    onOpenStudyFiles: () -> Unit,
+    onOpenArchive: () -> Unit,
+    onOpenPersonalSettings: () -> Unit,
+    onOpenApiVault: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("LIBRARY & SAVED ITEMS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+        Text("LIBRARY & SETTINGS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
         Text(
-            "Saved study files, private conversations aur personal settings yahan se khol sakte hain.",
+            "Har section par tap karein; uska apna alag screen khulega.",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        DriveLibraryCard(vault)
-        Card(shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Saved conversations", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                PrivateArchiveCard(vault, userId)
+        LibraryDestinationCard("📚", "Saved Study Files", "PDF, notes aur indexed documents", onOpenStudyFiles)
+        LibraryDestinationCard("💬", "Saved Conversations", "Private chat history aur archive", onOpenArchive)
+        LibraryDestinationCard("⚙", "Personal Settings", "Profile, appearance aur preferences", onOpenPersonalSettings)
+        if (isAdmin) LibraryDestinationCard("🔐", "API Vault & Admin Settings", "AI provider keys aur protected configuration", onOpenApiVault)
+    }
+}
+
+@Composable
+private fun LibraryDestinationCard(
+    icon: String,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 25.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold)
+                Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Settings, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Open Personal Settings")
+            Text("›", fontSize = 24.sp, color = Accent)
         }
     }
 }
@@ -530,7 +559,6 @@ private fun TopBar(
     dark: Boolean,
     toggleTheme: () -> Unit,
     settings: () -> Unit,
-    personalSettings: () -> Unit,
     tools: () -> Unit,
     ideas: () -> Unit,
     archive: () -> Unit,
@@ -572,9 +600,6 @@ private fun TopBar(
                     })
                 }
             }
-        }
-        IconButton(onClick = personalSettings) {
-            Icon(Icons.Default.Settings, contentDescription = "Personal settings", tint = Accent)
         }
         IconButton(onClick = toggleTheme) {
             Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Switch theme", tint = Accent)

@@ -30,7 +30,6 @@ internal fun PremiumHomeDashboard(
     onExplore: () -> Unit,
     onLibrary: () -> Unit,
     onHistory: () -> Unit,
-    onSettings: () -> Unit,
     userName: String,
     userId: String,
     userPhotoUri: String?,
@@ -99,8 +98,7 @@ internal fun PremiumHomeDashboard(
         item { DashboardSectionTitle("Workspace") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardTile("🔐", "API Vault", Modifier.weight(1f), onSettings)
-                DashboardTile("▤", "Library & Settings", Modifier.weight(1f), onLibrary)
+                DashboardTile("▤", "Library & Settings", Modifier.fillMaxWidth(), onLibrary)
             }
         }
         item {
