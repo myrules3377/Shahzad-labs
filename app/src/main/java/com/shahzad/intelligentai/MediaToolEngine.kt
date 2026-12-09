@@ -36,9 +36,14 @@ object MediaToolEngine {
     }
 
     fun buildSrt(lines: List<String>, startSeconds: Int = 0, secondsPerLine: Int = 3): String {
-        require(lines.isNotEmpty()) { "Subtitle text enter karein." }
+        val subtitles = lines.map(String::trim).filter(String::isNotEmpty)
+        require(subtitles.isNotEmpty()) { "Kam az kam ek non-empty subtitle line enter karein." }
+        require(startSeconds >= 0) { "Start time zero ya positive hona chahiye." }
         require(secondsPerLine in 1..30) { "Duration 1 se 30 seconds ke darmiyan honi chahiye." }
-        return lines.filter { it.isNotBlank() }.mapIndexed { index, line ->
+        require(startSeconds.toLong() + subtitles.size.toLong() * secondsPerLine <= Int.MAX_VALUE) {
+            "Subtitle duration supported range se zyada hai."
+        }
+        return subtitles.mapIndexed { index, line ->
             val start = startSeconds + index * secondsPerLine
             val end = start + secondsPerLine
             "${index + 1}\n${timestamp(start)} --> ${timestamp(end)}\n${line.trim()}"
