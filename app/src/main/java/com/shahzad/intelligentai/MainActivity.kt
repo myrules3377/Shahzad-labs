@@ -366,7 +366,7 @@ private fun ShahzadApp(
                                 scope.launch { snackbarHostState.showSnackbar("This feature is available to the administrator only.") }
                             } else {
                                 page = selected
-                                if (selected == "Chat") chatSessionStartedAt = 0L
+                                if (selected == "Chat") chatSessionStartedAt = System.currentTimeMillis()
                             }
                         })
                     }
@@ -378,7 +378,6 @@ private fun ShahzadApp(
                                 vault = vault,
                                 dark = dark,
                                 toggleTheme = { dark = !dark },
-                                home = { page = "Home" },
                                 settings = { page = "Settings" },
                                 personalSettings = { openPersonalSettings() },
                                 tools = {
@@ -387,7 +386,6 @@ private fun ShahzadApp(
                                 },
                                 ideas = { page = "Ideas" },
                                 archive = { page = "Archive" },
-                                onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                 displayName = current.displayName,
                                 userId = current.userId,
                                 userPhotoUri = current.photoUri,
@@ -473,7 +471,6 @@ private fun ShahzadApp(
                                     wallpaperOverride = true
                                 }
                                 else -> PremiumHomeDashboard(
-                                    onAsk = { page = "Chat"; chatSessionStartedAt = System.currentTimeMillis() },
                                     onTools = {
                                         if (isAdmin) page = "More"
                                         else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
@@ -482,7 +479,6 @@ private fun ShahzadApp(
                                     onLibrary = { page = "Library" },
                                     onHistory = { page = "Archive" },
                                     onSettings = { openPersonalSettings() },
-                                    onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                     userName = current.displayName,
                                     userId = current.userId,
                                     userPhotoUri = current.photoUri,
@@ -533,13 +529,11 @@ private fun TopBar(
     vault: SecureVault,
     dark: Boolean,
     toggleTheme: () -> Unit,
-    home: () -> Unit,
     settings: () -> Unit,
     personalSettings: () -> Unit,
     tools: () -> Unit,
     ideas: () -> Unit,
     archive: () -> Unit,
-    onNewChat: () -> Unit,
     displayName: String,
     userId: String,
     userPhotoUri: String?,
@@ -590,8 +584,6 @@ private fun TopBar(
                 Icon(Icons.Default.MoreVert, "More options", tint = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(text = { Text("AI Agent") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
-                    onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat & Community") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; onHub() })
                 DropdownMenuItem(text = { Text("Ideas Lab") }, leadingIcon = { Icon(Icons.Default.Lightbulb, null) },

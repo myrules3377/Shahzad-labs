@@ -26,13 +26,11 @@ private val PremiumPanel = Color(0xFF10252A)
 
 @Composable
 internal fun PremiumHomeDashboard(
-    onAsk: () -> Unit,
     onTools: () -> Unit,
     onExplore: () -> Unit,
     onLibrary: () -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onNewChat: () -> Unit,
     userName: String,
     userId: String,
     userPhotoUri: String?,
@@ -95,21 +93,6 @@ internal fun PremiumHomeDashboard(
                         if (userGender.isNotBlank()) Text("Gender: $userGender", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                         Text("Your private workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onAsk),
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF091A19),
-                border = BorderStroke(1.dp, PremiumGold)
-            ) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("⌕", color = PremiumGold, fontSize = 26.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("AI Agent", color = Color(0xFFE7E2D8), modifier = Modifier.weight(1f), fontSize = 15.sp)
-                    Text("➤", color = PremiumGreen, fontSize = 22.sp)
                 }
             }
         }
@@ -205,7 +188,8 @@ private fun DashboardMiniTile(symbol: String, title: String, modifier: Modifier,
 internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) -> Unit, isAdmin: Boolean = false) {
     val items = buildList {
         add(Triple("Home", "⌂", "Home"))
-        add(Triple("Archive", "◷", "History"))
+        add(Triple("Chat", "✉", "AI Agent"))
+        add(Triple("Library", "▤", "Library"))
         add(Triple("Hub", "☏", "Chat & Community"))
         if (isAdmin) add(Triple("Admin", "⚙", "Admin"))
     }
