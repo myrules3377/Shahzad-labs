@@ -3034,7 +3034,8 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                             readBoundedAttachment(context, uri, 15 * 1024 * 1024)
                                                         }
                                                     }
-                                                    val mime = imageUri?.let { context.contentResolver.getType(it) } ?: ""
+                                                    val mime = imageUri?.let { context.contentResolver.getType(it) }.orEmpty()
+                                                    require(mime.startsWith("image/")) { "Selected file supported image format mein honi chahiye." }
                                                     require(vault.has("image_key") || (!serverUrl.isNullOrBlank() && !chatAccessToken.isNullOrBlank())) {
                                                         "Image analysis ke liye Image API key ya signed-in AI gateway required hai."
                                                     }
