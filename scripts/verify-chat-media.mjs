@@ -15,6 +15,8 @@ assert.match(main, /Text\("Screenshot \/ Image"\)/);
 assert.match(main, /contentPicker\.launch\(arrayOf\("image\/\*"\)\)/);
 assert.match(main, /prompt\.isBlank\(\) && contentBytes == null && contentText\.isBlank\(\)/);
 assert.match(main, /Please analyze the attached image/);
+assert.match(main, /Selected screenshot preview/);
+assert.match(main, /contentUri = uri/);
 assert.match(main, /Algorithm mode image vision analysis support nahi karta/);
 
 // Video source checker: autoplay is muted, compact after two minutes, and opens with sound.
