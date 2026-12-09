@@ -866,6 +866,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var lastQuizReply by remember { mutableStateOf("") }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
     var editedMessageText by remember { mutableStateOf("") }
+    var agentSearchQuery by remember { mutableStateOf("") }
+    var showAgentSearch by remember { mutableStateOf(false) }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
             val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1010,14 +1012,41 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
         item {
-            Text("AI CHAT", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = AdvanceChatTheme.Card,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("SHAHZAD PREMIUM", color = AdvanceChatTheme.GoldHighlight,
+                            fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                        Text("AI AGENT", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text("My ID: $userId", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                    }
+                    Surface(shape = RoundedCornerShape(50), color = AdvanceChatTheme.PillBackground,
+                        border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.65f))) {
+                        Text("ONLINE AI", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
 
-        items(chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0).takeLast(40), key = { it.id }) { message ->
+        items(
+            chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0)
+                .takeLast(40)
+                .filter { agentSearchQuery.isBlank() || it.text.contains(agentSearchQuery, ignoreCase = true) },
+            key = { it.id }
+        ) { message ->
             Surface(
-                color = if (message.role == "user") Color(0xFF17372F) else MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (message.role == "user") Teal.copy(alpha = 0.45f) else Accent.copy(alpha = 0.25f)),
+                color = if (message.role == "user") AdvanceChatTheme.OutgoingBubble else AdvanceChatTheme.IncomingBubble,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, if (message.role == "user") AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1258,6 +1287,34 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(14.dp))
                     )
                 }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { showAgentSearch = !showAgentSearch; if (!showAgentSearch) agentSearchQuery = "" }) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = AdvanceChatTheme.Gold)
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (showAgentSearch) "Close search" else "Search chat",
+                        color = AdvanceChatTheme.GoldHighlight, fontSize = 12.sp)
+                }
+            }
+            if (showAgentSearch) {
+                OutlinedTextField(
+                    value = agentSearchQuery,
+                    onValueChange = { agentSearchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Search messages...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (agentSearchQuery.isNotBlank()) IconButton(onClick = { agentSearchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp)
+                )
             }
             AgentVoiceInput(value = prompt, onValueChange = { prompt = it }, vault = vault, userId = userId, accessToken = accessToken, sessionStartedAt = sessionStartedAt)
             if (grammarSuggestion != null) {
