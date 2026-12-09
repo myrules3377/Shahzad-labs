@@ -1038,10 +1038,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
-            ChatEngineModeSelector(chatMode) { selectedMode ->
-                chatMode = selectedMode
-                vault.put("chat_execution_mode", selectedMode)
-            }
+            ChatEngineModeSelector(
+                selectedMode = chatMode,
+                onModeSelected = { selectedMode ->
+                    chatMode = selectedMode
+                    vault.put("chat_execution_mode", selectedMode)
+                }
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                     Icon(Icons.Default.AttachFile, contentDescription = null)
