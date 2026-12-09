@@ -11,6 +11,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +99,10 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
     var voiceStatus by remember { mutableStateOf("PIN unlock ke baad voice session start hogi.") }
+    var availableTtsVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var selectedTtsVoiceName by remember { mutableStateOf(vault.get("admin_ai_tts_voice").orEmpty()) }
+    var autoLanguageVoice by remember { mutableStateOf(vault.get("admin_ai_tts_auto") != "false") }
+    var voiceMenuExpanded by remember { mutableStateOf(false) }
     var pendingFeatureAction by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val voiceFeatureOptions = listOf(
         Triple("web_research", "Web Research", listOf("web research", "internet research")),
@@ -137,8 +144,13 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
     }
     val tts = remember(context) {
         TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) voiceStatus = "Voice output tayyar hai."
-            else voiceStatus = "Android Text-to-Speech service available nahi."
+            if (status == TextToSpeech.SUCCESS) {
+                val installed = runCatching { tts.voices?.toList().orEmpty().sortedWith(compareBy<Voice>({ it.locale.displayName }, { it.name })) }.getOrDefault(emptyList())
+                availableTtsVoices = installed
+                val saved = installed.firstOrNull { it.name == selectedTtsVoiceName }
+                if (saved != null) tts.voice = saved
+                voiceStatus = if (installed.isNotEmpty()) "Android TTS ready: ${installed.size} installed voices detected." else "TTS ready, lekin engine ne voice list provide nahi ki."
+            } else voiceStatus = "Android Text-to-Speech service available nahi."
         }
     }
     val startListeningAgain = remember { mutableStateOf<() -> Unit>({}) }
@@ -323,12 +335,23 @@ Administrator says: $question
                     if (sessionActive) {
                         val utteranceId = "admin-ai-${System.currentTimeMillis()}"
                         val preferredVoiceLocale = adminAiSpeechLocale(answer)
-                        val preferredVoiceStatus = tts.setLanguage(preferredVoiceLocale)
-                        if (preferredVoiceStatus < TextToSpeech.LANG_AVAILABLE) {
-                            val fallbackVoiceStatus = tts.setLanguage(
-                                if (preferredVoiceLocale.language == "sd") Locale("ur", "PK") else Locale.US
-                            )
-                            if (fallbackVoiceStatus < TextToSpeech.LANG_AVAILABLE) tts.setLanguage(Locale.US)
+                        val selectedVoice = if (autoLanguageVoice) {
+                            availableTtsVoices.firstOrNull { it.locale.language.equals(preferredVoiceLocale.language, true) }
+                                ?: availableTtsVoices.firstOrNull { it.locale.language.equals("en", true) }
+                                ?: availableTtsVoices.firstOrNull()
+                        } else {
+                            availableTtsVoices.firstOrNull { it.name == selectedTtsVoiceName }
+                                ?: availableTtsVoices.firstOrNull()
+                        }
+                        if (selectedVoice != null) {
+                            tts.voice = selectedVoice
+                            voiceStatus = "Speaking with ${selectedVoice.locale.displayName} • ${selectedVoice.name}"
+                        } else {
+                            val languageStatus = tts.setLanguage(preferredVoiceLocale)
+                            if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
+                                tts.setLanguage(if (preferredVoiceLocale.language == "sd") Locale("ur", "PK") else Locale.US)
+                            }
+                            voiceStatus = "Selected language voice unavailable; using Android TTS fallback."
                         }
                         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(id: String?) { speaking = true }
@@ -456,6 +479,47 @@ Administrator says: $question
                         else "Speech recognition provider Android device ki setting ke mutabiq online service use kar sakta hai.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Text("VOICE LIBRARY", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    Text("${availableTtsVoices.size} installed voices detected on this phone. Languages and voice variants depend on the installed TTS engine.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { voiceMenuExpanded = true }, modifier = Modifier.weight(1f)) {
+                            Text(if (autoLanguageVoice) "Automatic language voice" else availableTtsVoices.firstOrNull { it.name == selectedTtsVoiceName }?.let { "${it.locale.displayName} • ${it.name}" } ?: "Choose installed voice")
+                        }
+                        DropdownMenu(expanded = voiceMenuExpanded, onDismissRequest = { voiceMenuExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Automatic language matching") }, onClick = {
+                                autoLanguageVoice = true
+                                vault.put("admin_ai_tts_auto", "true")
+                                voiceMenuExpanded = false
+                            })
+                            availableTtsVoices.forEach { voice ->
+                                DropdownMenuItem(
+                                    text = { Text("${voice.locale.displayName} • ${voice.name}" + if (voice.isNetworkConnectionRequired) " • network" else " • local") },
+                                    onClick = {
+                                        selectedTtsVoiceName = voice.name
+                                        autoLanguageVoice = false
+                                        vault.put("admin_ai_tts_voice", voice.name)
+                                        vault.put("admin_ai_tts_auto", "false")
+                                        runCatching { tts.voice = voice }
+                                        voiceMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            val previewVoice = if (autoLanguageVoice) availableTtsVoices.firstOrNull { it.locale.language == "en" } else availableTtsVoices.firstOrNull { it.name == selectedTtsVoiceName }
+                            if (previewVoice != null) {
+                                runCatching {
+                                    tts.voice = previewVoice
+                                    tts.speak("Hello! This is a preview of the selected voice.", TextToSpeech.QUEUE_FLUSH, null, "admin-ai-voice-preview")
+                                }.onFailure { voiceStatus = "Voice preview unavailable." }
+                            } else voiceStatus = "No installed voice is available to preview."
+                        }) { Text("Preview") }
+                    }
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                            .onFailure { voiceStatus = "Android Text-to-Speech settings could not be opened." }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Manage phone voices") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             if (sessionActive) {
