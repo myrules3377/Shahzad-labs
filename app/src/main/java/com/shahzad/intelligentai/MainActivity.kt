@@ -821,6 +821,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var error by remember { mutableStateOf("") }
     var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
     var routedSection by remember { mutableStateOf("") }
+    var generatedChatMediaUri by remember { mutableStateOf<Uri?>(null) }
+    var generatedChatMediaMime by remember { mutableStateOf("") }
     var privacyPending by remember { mutableStateOf("") }
     var showAppBuilderIntake by remember { mutableStateOf(false) }
     var appBuilderOriginalRequest by remember { mutableStateOf("") }
@@ -1171,6 +1173,20 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Column(Modifier.padding(15.dp)) {
                         if (reply.isNotBlank() && praise.isNotBlank()) Text(praise, color = Teal, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         if (reply.isNotBlank()) AgentFormattedAnswer(reply)
+                        generatedChatMediaUri?.let { mediaUri ->
+                            if (generatedChatMediaMime == "image/jpeg") {
+                                AsyncImage(model = mediaUri, contentDescription = "Generated video thumbnail",
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp))
+                            }
+                            OutlinedButton(onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(mediaUri, generatedChatMediaMime)
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                }.onFailure { error = "Saved media file device library mein mojood hai, lekin open nahi ho saki." }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (generatedChatMediaMime == "audio/mp4") "Play extracted audio" else "Open saved thumbnail")
+                            }
+                        }
                         if (reply.isNotBlank()) AgentSpeechButton(activeSpeechId == "agent-current-reply") { speakAgentMessage("agent-current-reply", reply) }
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
                         if (reply.isNotBlank()) ChatFeedbackCard(vault, userId, reply, serverUrl, chatAccessToken)
@@ -1334,6 +1350,48 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
                             scope.launch {
+                                if (tool.number in setOf(22, 28)) {
+                                    try {
+                                        val bytes = contentBytes ?: throw IllegalArgumentException("Audio extraction ya thumbnail ke liye pehle video file attach karein.")
+                                        require(contentMime.startsWith("video/")) { "Selected file video honi chahiye." }
+                                        generatedChatMediaUri = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            if (tool.number == 22) MediaToolEngine.extractAudioFromBytes(context, bytes)
+                                            else MediaToolEngine.extractThumbnailFromBytes(context, bytes)
+                                        }
+                                        generatedChatMediaMime = if (tool.number == 22) "audio/mp4" else "image/jpeg"
+                                        routedSection = "Media • On-device"
+                                        reply = if (tool.number == 22) "Video ka AAC audio track extract karke Music/ShahzadPremium mein save kar diya." else "Video ka opening-frame thumbnail extract karke Pictures/ShahzadPremium mein save kar diya."
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Media processing complete nahi ho saki."
+                                    } finally { busy = false }
+                                    return@launch
+                                }
+                                if (tool.number == 23) {
+                                    try {
+                                        val bytes = contentBytes ?: throw IllegalArgumentException("Speech-to-text ke liye pehle audio ya video file attach karein.")
+                                        require(contentMime.startsWith("audio/") || contentMime.startsWith("video/")) { "Audio ya video file required hai." }
+                                        val gatewayToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
+                                        val apiKey = vault.get("audio_key").orEmpty()
+                                        require(apiKey.isNotBlank() || !gatewayToken.isNullOrBlank()) {
+                                            "Speech-to-text ke liye Audio API key ya signed-in AI gateway required hai."
+                                        }
+                                        reply = GeminiClient.ask(
+                                            apiKey,
+                                            vault.get("audio_model") ?: "gemini-3.5-flash-lite",
+                                            "Transcribe the attached audio accurately and completely. Preserve the spoken language. Use speaker labels when distinguishable. Do not summarize, translate, or invent words; mark genuinely unclear speech as [unclear]. Return only the transcript.",
+                                            responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
+                                            backupModels = configuredTextBackups(vault),
+                                            attachmentMimeType = contentMime,
+                                            attachmentBytes = bytes,
+                                            gatewayBaseUrl = serverUrl,
+                                            gatewayToken = gatewayToken,
+                                            toolNumber = 23
+                                        )
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Speech-to-text complete nahi ho saka."
+                                    } finally { busy = false }
+                                    return@launch
+                                }
                                 if (chatMode == "ALGORITHM" && !appBuilderRequest) {
                                     AdminAuditStore.log(vault, userId, "tool_use", tool.id,
                                         "[local algorithm mode; prompt content omitted; chars=${submittedPrompt.length}]")
