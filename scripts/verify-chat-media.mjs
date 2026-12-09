@@ -23,6 +23,11 @@ assert.match(hub, /HubApi\.downloadFile\(baseUrl, token, row\.fileId!!\)/);
 assert.match(hub, /MessageCrypto\.decryptBytes\(vault, userId, envelope\)/);
 assert.match(hub, /attachmentPreviews = attachmentPreviews \+ \(row\.id to preview\.absolutePath\)/);
 
+// WhatsApp-style status video: muted autoplay, two-minute compact mode and sound-on expansion.
+assert.match(hub, /volume = 0f/);
+assert.match(hub, /delay\(120_000\)/);
+assert.match(hub, /Full video \+ sound/);
+
 // Channel media: fingerprint-wrapped encryption, member-only download and owner/admin upload.
 assert.match(crypto, /fun encryptBytesForPublicKeys/);
 assert.match(api, /suspend fun uploadChannelMedia/);

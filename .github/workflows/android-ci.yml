@@ -31,6 +31,8 @@ jobs:
         run: node --check worker.js && node scripts/verify-account-settings.mjs
       - name: Verify video preview and encrypted chat/channel media contracts
         run: node scripts/verify-chat-media.mjs
+      - name: Verify all D1 migrations against disposable SQLite
+        run: python3 scripts/verify-disposable-migrations.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
