@@ -43,6 +43,30 @@ object MediaToolEngine {
         return VideoSourceReport(value, uri.scheme.orEmpty(), extension, direct || playlist, note)
     }
 
+    fun parseTimestampMs(raw: String): Long {
+        val value = raw.trim()
+        if (value.isBlank()) return 0L
+        val numeric = value.removeSuffix("seconds").removeSuffix("second").removeSuffix("secs").removeSuffix("sec").removeSuffix("s").trim()
+        val milliseconds = if (numeric.matches(Regex("\\d+(?:\\.\\d+)?"))) {
+            (numeric.toDouble() * 1_000.0).toLong()
+        } else {
+            val parts = numeric.split(":")
+            require(parts.size in 2..3) { "Timestamp seconds, MM:SS ya HH:MM:SS format mein dein." }
+            val seconds = parts.last().toDoubleOrNull()
+                ?: throw IllegalArgumentException("Timestamp ka seconds hissa valid nahi.")
+            require(seconds >= 0 && seconds < 60) { "Timestamp seconds 0 se 59.999 ke darmiyan hone chahiye." }
+            val minutes = parts[parts.lastIndex - 1].toLongOrNull()
+                ?: throw IllegalArgumentException("Timestamp minutes valid nahi.")
+            require(minutes >= 0 && (parts.size == 2 || minutes < 60)) { "Timestamp minutes valid range mein nahi." }
+            val hours = if (parts.size == 3) parts[0].toLongOrNull()
+                ?: throw IllegalArgumentException("Timestamp hours valid nahi.") else 0L
+            require(hours >= 0) { "Timestamp hours negative nahi ho sakte." }
+            ((hours * 3600 + minutes * 60) * 1_000L) + (seconds * 1_000.0).toLong()
+        }
+        require(milliseconds >= 0L) { "Timestamp negative nahi ho sakta." }
+        return milliseconds
+    }
+
     fun buildSrt(lines: List<String>, startSeconds: Int = 0, secondsPerLine: Int = 3): String {
         val subtitles = lines.map(String::trim).filter(String::isNotEmpty)
         require(subtitles.isNotEmpty()) { "Kam az kam ek non-empty subtitle line enter karein." }
