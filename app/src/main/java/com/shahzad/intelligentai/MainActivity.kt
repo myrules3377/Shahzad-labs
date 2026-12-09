@@ -819,6 +819,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var contentName by remember { mutableStateOf("") }
     var contentMime by remember { mutableStateOf("") }
     var contentBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var contentUri by remember { mutableStateOf<Uri?>(null) }
     var contentText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
@@ -948,6 +949,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 }
                 contentName = name
                 contentMime = mime
+                contentUri = uri
                 contentText = extracted
                 contentBytes = if (extracted.isBlank()) bytes else null
                 error = ""
@@ -1236,7 +1238,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 if (contentName.isNotBlank()) {
                     Text(contentName.take(28), modifier = Modifier.weight(1f), fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-                    TextButton(onClick = { contentName = ""; contentMime = ""; contentBytes = null; contentText = "" }) { Text("Remove") }
+                    TextButton(onClick = { contentName = ""; contentMime = ""; contentUri = null; contentBytes = null; contentText = "" }) { Text("Remove") }
+                }
+                if (contentMime.startsWith("image/") && contentUri != null) {
+                    AsyncImage(
+                        model = contentUri,
+                        contentDescription = "Selected screenshot preview",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(14.dp))
+                    )
                 }
             }
             AgentVoiceInput(value = prompt, onValueChange = { prompt = it }, vault = vault, userId = userId, accessToken = accessToken, sessionStartedAt = sessionStartedAt)
