@@ -14,4 +14,8 @@ class ApiKeyFreeFallbackPolicyTest {
     @Test fun configuredKeyKeepsOnlineAiPath() {
         assertFalse(ApiKeyFreeFallbackPolicy.shouldUseAlgorithms("configured-key"))
     }
+
+    @Test fun managedGatewayCanBeTriedWithoutLocalKey() {
+        assertFalse(ApiKeyFreeFallbackPolicy.shouldUseAlgorithms(null, managedGatewayAvailable = true))
+    }
 }
