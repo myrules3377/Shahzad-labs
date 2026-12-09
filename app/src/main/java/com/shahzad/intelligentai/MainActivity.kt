@@ -752,11 +752,11 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
             val r = MediaToolEngine.analyzeVideoSource(input)
             "Source: ${r.normalizedUrl}\nScheme: ${r.scheme}\nExtension: ${r.extension}\nLikely compatible: ${r.likelyStreamable}\n${r.note}"
         }
-        22 -> throw IllegalStateException("Pending: audio extraction/transcoding adapter abhi connected nahi.")
-        23 -> throw IllegalStateException("Pending: audio upload aur speech recognition adapter abhi connected nahi.")
+        22 -> throw IllegalStateException("Audio extraction ke liye video file attach karein; direct text-only execution supported nahi.")
+        23 -> throw IllegalStateException("Speech-to-text ke liye audio attachment aur configured speech provider required hain.")
         24 -> MediaToolEngine.buildSrt(input.lines()) + "\n\nNote: timestamps estimated hain; publishing se pehle review karein."
         27 -> MediaToolEngine.bitrateSuggestion(input)
-        28 -> throw IllegalStateException("Pending: video frame decoding aur thumbnail export adapter abhi connected nahi.")
+        28 -> throw IllegalStateException("Thumbnail extraction ke liye video attachment required hai.")
         29 -> {
             val r = MediaToolEngine.analyzeVideoSource(input)
             "Source format: ${r.extension}\nProtocol: ${r.scheme}\n${r.note}\nDuration aur resolution URL se measure nahi kiye gaye."
@@ -901,9 +901,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 } ?: uri.lastPathSegment ?: "selected-content"
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Selected file read nahi ho saki.")
-                require(bytes.size <= 15 * 1024 * 1024) { "Content file maximum 15 MB honi chahiye." }
+                val bytes = readBoundedAttachment(context, uri, 15 * 1024 * 1024)
                 val extracted = when {
                     mime == "application/pdf" || name.endsWith(".pdf", true) -> {
                         PDFBoxResourceLoader.init(context.applicationContext)
