@@ -30,4 +30,11 @@ class PublicResearchIntentTest {
         assertTrue(PublicResearchIntent.shouldSearchPublicly("search online for current Flutter release"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("latest admission deadline"))
     }
+
+    @Test
+    fun extractedAttachmentTextNeverGoesToPublicSearch() {
+        assertFalse(PublicWebClient.canSearchPublicly(
+            "Explain this file\\nAttached content: private-notes.pdf\\nExtracted file text: personal notes"
+        ))
+    }
 }
