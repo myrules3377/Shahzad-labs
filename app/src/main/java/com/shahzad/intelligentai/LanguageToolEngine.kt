@@ -1,14 +1,27 @@
 package com.shahzad.intelligentai
 object LanguageToolEngine {
+    private val supportedLanguages = mapOf(
+        "roman urdu" to "Roman Urdu",
+        "english" to "English",
+        "urdu" to "Urdu",
+        "hindi" to "Hindi",
+        "arabic" to "Arabic",
+        "spanish" to "Spanish",
+        "french" to "French"
+    )
+
+    fun canonicalLanguage(value: String): String? = supportedLanguages[value.trim().lowercase()]
+
     fun detectCommand(text: String): String? {
         val match = Regex("(?i)(?:(?:always\\s+(?:talk|reply|respond|speak)(?:ing)?(?:\\s+with me)?|from now on\\s+(?:talk|reply|respond|speak))(?:\\s+in)?|(?:switch\\s+to|change\\s+to|reply\\s+in|answer\\s+in))\\s+(roman urdu|urdu|english|hindi|arabic|spanish|french)").find(text.trim())
         return match?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.lowercase()
     }
     fun setActiveLanguage(vault: SecureVault, language: String): String {
-        require(language in setOf("Roman Urdu", "English", "Urdu", "Hindi")) { "Supported languages: Roman Urdu, English, Urdu and Hindi." }
+        val canonical = canonicalLanguage(language)
+            ?: throw IllegalArgumentException("Supported languages: Roman Urdu, English, Urdu, Hindi, Arabic, Spanish and French.")
         vault.put("roman_urdu_lock", "false")
-        vault.put("chat_language", language)
-        return "Chat language saved: $language"
+        vault.put("chat_language", canonical)
+        return "Chat language saved: $canonical"
     }
     fun translate(text: String, target: String): String = InternetAssistant.translate(text, target)
     fun verifyAndRewrite(text: String, target: String): String {
