@@ -156,7 +156,8 @@ assert.match(mainActivity, /BackHandler\(enabled = session != null/, "Signed-in 
 assert.match(mainActivity, /"Home", "Admin" -> Toast\.makeText/, "A single Back press at root must not silently close the workspace.");
 assert.match(mainActivity, /"Library" -> LibraryWorkspaceScreen/, "Library destination must open a real saved-items interface.");
 assert.match(mainActivity, /DriveLibraryCard\(vault\)/, "Library interface must expose saved study files.");
-assert.match(mainActivity, /PrivateArchiveCard\(vault, userId\)/, "Library interface must expose private saved conversations.");
+assert.match(mainActivity, /onOpenArchive = \{ page = "Archive" \}/, "Library must navigate to a dedicated private chat archive screen.");
+assert.match(mainActivity, /"Archive" -> Column[\s\S]*?PrivateArchiveCard\(vault, current\.userId\)/, "The dedicated archive screen must render the signed-in user's private conversations.");
 assert.match(signupUi, /registrationPolicyVersion by remember \{ mutableIntStateOf\(0\) \}/, "Signup policy version must start unknown rather than a fake default.");
 assert.match(signupUi, /registrationPolicyPages = emptyList\(\)/, "Signup must clear stale policy content before fetching.");
 assert.match(signupUi, /LaunchedEffect\(registerMode\) \{\s*if \(registerMode\) loadRegistrationPolicy\(\)/, "Entering signup must fetch the current published policy.");
