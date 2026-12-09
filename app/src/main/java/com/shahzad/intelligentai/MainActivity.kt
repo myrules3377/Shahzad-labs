@@ -1178,6 +1178,24 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
                                     }
                                 } catch (e: Exception) {
+                                    val policyFailure = e as? HubApiException
+                                    if (policyFailure != null &&
+                                        LocalAlgorithmFallbackPolicy.shouldUseLocalFallback(
+                                            policyFailure, vault.get("agent_key").orEmpty().isNotBlank()
+                                        )
+                                    ) {
+                                        // No provider key: keep chat useful with the independent
+                                        // built-in algorithms and public HTML research path.
+                                        val fallbackLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
+                                        routedSection = "Local Algorithm + Public Web"
+                                        reply = ChatAnswerSanitizer.clean(
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                BrainAnswerPipeline.answer(submittedPrompt, fallbackLanguage)
+                                            }
+                                        )
+                                        busy = false
+                                        return@launch
+                                    }
                                     error = e.message ?: "Admin ne is tool ko disable kiya hua hai."
                                     busy = false
                                     return@launch
