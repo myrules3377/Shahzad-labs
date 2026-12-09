@@ -24,14 +24,21 @@ data class ToolDefinition(
         if (sectionId == "media" && number == 23) {
             val state = vault.entryStatus("audio_key")
             return when {
-                state.startsWith("Not Set") && !vault.has("session_access_token") -> "Not Set • Audio API or signed-in AI gateway required"
-                state.startsWith("Error") && !vault.has("session_access_token") -> state
-                vault.has("session_access_token") -> "Active • signed-in gateway session saved; server validates each request"
+                state.startsWith("Not Set") -> "Not Set • Audio API key required"
+                state.startsWith("Error") -> state
                 else -> "Active • Audio API key saved; provider validation pending"
             }
         }
         if (localOnly) return if (sectionId == "visual") "Active • on-device planner" else "Active • on-device utility"
         val keyName = requiredVaultKey ?: if (sectionId == "study" || sectionId == "code") "agent_key" else null
+        if (sectionId == "visual" && number == 33) {
+            val imageState = vault.entryStatus("image_key")
+            return when {
+                imageState.startsWith("Error") -> imageState
+                imageState.startsWith("Not Set") -> "Not Set • Image API key required"
+                else -> "Active • Image API key saved; provider validation pending"
+            }
+        }
         if (keyName == null) return "Not Set • integration pending"
         return when {
             vault.entryStatus(keyName).startsWith("Error") && !vault.has("session_access_token") -> vault.entryStatus(keyName)
