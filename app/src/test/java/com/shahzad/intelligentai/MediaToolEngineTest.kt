@@ -31,6 +31,11 @@ class MediaToolEngineTest {
         MediaToolEngine.parseTimestampMs("01:75")
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun timestampParserRejectsOutOfRangeSeek() {
+        MediaToolEngine.parseTimestampMs("604801")
+    }
+
     @Test
     fun srtSkipsBlankLinesAndKeepsSequentialIndexes() {
         val result = MediaToolEngine.buildSrt(listOf("First", " ", "Second"), startSeconds = 2, secondsPerLine = 3)
