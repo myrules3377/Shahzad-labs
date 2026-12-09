@@ -1348,6 +1348,20 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
                             scope.launch {
+                                if (tool.number == 29) {
+                                    try {
+                                        val mediaUrl = Regex("https?://[^\\\\s]+", RegexOption.IGNORE_CASE)
+                                            .find(submittedPrompt)?.value?.trimEnd('.', ',', ')', ']', '>')
+                                            ?: throw IllegalArgumentException("Media metadata check ke liye direct HTTP/HTTPS media URL bhejein.")
+                                        reply = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            MediaToolEngine.inspectRemoteMedia(mediaUrl)
+                                        }
+                                        routedSection = "Media Metadata • Measured"
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Remote media metadata read nahi ho saka."
+                                    } finally { busy = false }
+                                    return@launch
+                                }
                                 if (tool.number in setOf(22, 28)) {
                                     try {
                                         val bytes = contentBytes ?: throw IllegalArgumentException("Audio extraction ya thumbnail ke liye pehle video file attach karein.")
