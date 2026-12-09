@@ -216,12 +216,17 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
                                         .put("tools", JSONObject(current.optJSONObject("tools")?.toString() ?: "{}"))
                                     HubApi.updateAdminConfig(baseUrl, adminToken, payload)
                                     val draft = HubApi.adminConfig(baseUrl, adminToken)
+                                    val draftValue = draft.optJSONObject("features")?.optBoolean(pending.first, !pending.second)
+                                    if (draftValue != pending.second) {
+                                        error("Server ne requested feature draft value confirm nahi ki.")
+                                    }
                                     if (draft.optBoolean("hasUndeployedChanges", false)) {
                                         HubApi.deployAdminConfig(baseUrl, adminToken)
                                     }
                                     val finalConfig = HubApi.adminConfig(baseUrl, adminToken)
-                                    if (finalConfig.optBoolean("hasUndeployedChanges", false)) {
-                                        "${voiceFeatureOptions.first { it.first == pending.first }.second} ka draft save hua, lekin deployment confirm nahi hui. Isay Active nahi keh sakta."
+                                    val finalValue = finalConfig.optJSONObject("features")?.optBoolean(pending.first, !pending.second)
+                                    if (finalConfig.optBoolean("hasUndeployedChanges", false) || finalValue != pending.second) {
+                                        "${voiceFeatureOptions.first { it.first == pending.first }.second} ka deployment server ne confirm nahi kiya. Isay Active nahi keh sakta."
                                     } else {
                                         val auditResult = runCatching {
                                             HubApi.sendAudit(baseUrl, adminToken, "", "admin_voice_feature_toggle",
@@ -270,7 +275,7 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
                         else -> null
                     }
                     val answer = localCommand ?: run {
-                        val history = messages.takeLast(8).joinToString("\n") { "${it.role}: ${it.text}" }
+                        val history = messages.takeLast(4).joinToString("\n") { "${it.role}: ${it.text.take(350)}" }
                         val prompt = """
 You are the private Admin Personal AI inside Shahzad premium. Speak naturally and helpfully.
 Address the administrator respectfully. Default to natural Roman Urdu unless the administrator speaks another language.
