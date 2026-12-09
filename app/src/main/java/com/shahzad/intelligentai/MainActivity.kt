@@ -1367,7 +1367,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val configuredKey = vault.get(keyName).orEmpty()
-                                        if (ApiKeyFreeFallbackPolicy.shouldUseAlgorithms(configuredKey)) {
+                                        if (ApiKeyFreeFallbackPolicy.shouldUseAlgorithms(
+                                                configuredKey,
+                                                managedGatewayAvailable = serverUrl.isNotBlank() && chatAccessToken.isNotBlank()
+                                            )) {
                                             // AUTO mode must remain useful without a paid/provider API key.
                                             // Reuse the public research already fetched for this question;
                                             // the local algorithm summarizes retrieved evidence without an LLM.
