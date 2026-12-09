@@ -23,7 +23,7 @@ object BrainAnswerPipeline {
         }
 
         // Brain stage 2-3: collect two independent public-source candidates.
-        val candidates = PublicHtmlSearch.search(query, maxResults = 5).map { page ->
+        val candidates = PublicHtmlSearch.search(query, maxResults = AdvancedResearchPolicy.NORMAL_MAX_SOURCES).map { page ->
             Source(
                 title = page.title,
                 text = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" "),
@@ -37,7 +37,7 @@ object BrainAnswerPipeline {
 
         val answer = buildString {
             append(relevant.first().title.ifBlank { query })
-            relevant.take(3).forEachIndexed { index, source ->
+            relevant.take(AdvancedResearchPolicy.NORMAL_MAX_SOURCES).forEachIndexed { index, source ->
                 val sentences = source.text
                     .split(Regex("(?<=[.!?])\\s+|\n+"))
                     .map { it.trim() }
@@ -49,7 +49,7 @@ object BrainAnswerPipeline {
                 append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
             }
             append("\n\nSources checked:")
-            relevant.take(3).forEach { source ->
+            relevant.take(AdvancedResearchPolicy.NORMAL_MAX_SOURCES).forEach { source ->
                 if (source.url.isNotBlank()) append("\n- ").append(source.title).append(": ").append(source.url)
             }
             append("\n\nNote: Yeh jawab available public HTML sources par mabni hai; source ki date aur context ko zaroor check karein.")
