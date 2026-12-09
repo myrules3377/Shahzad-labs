@@ -185,7 +185,8 @@ private fun ShahzadApp(
     var decoyUnlocked by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val activity = LocalContext.current as? Activity
+    val context = LocalContext.current
+    val activity = context as? Activity
 
     // Keep a signed-in workspace open on one Back press; child pages navigate to their parent.
     BackHandler(enabled = session != null && !showWelcomeSplash && !showWalkthrough && !decoyUnlocked) {
@@ -197,7 +198,7 @@ private fun ShahzadApp(
                 if (settingsReturnPage != "Hub") settingsReturnChatId = null
             }
             "Chat", "Hub" -> page = "Home"
-            "Home", "Admin" -> Toast.makeText(activity, "Workspace open hai. Exit ke liye Logout use karein.", Toast.LENGTH_SHORT).show()
+            "Home", "Admin" -> Toast.makeText(context, "Workspace open hai. Exit ke liye Logout use karein.", Toast.LENGTH_SHORT).show()
             else -> page = if (session?.role == AppRole.ADMIN) "Admin" else "Home"
         }
     }
@@ -1078,8 +1079,15 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     }
                     Surface(shape = RoundedCornerShape(50), color = AdvanceChatTheme.PillBackground,
                         border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.65f))) {
-                        Text("ONLINE AI", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            when {
+                                busy -> "THINKING"
+                                vault.entryStatus("agent_key") == "Active" -> "API KEY SET"
+                                else -> "FALLBACK MODE"
+                            },
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -1482,6 +1490,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         } else {
                             DeepAccuracyPipeline.directQuestionRoute(submittedPrompt)
                                 ?: SmartToolRouter.select(submittedPrompt)
+                                ?: ToolRegistry.allTools.firstOrNull { it.number == 5 }?.let {
+                                    ToolRoute(it, 50, "General question fallback: answer the user's question without requiring a specialist tool match.")
+                                }
                         }
 
                         if (route == null) {
