@@ -45,7 +45,7 @@ object MediaToolEngine {
     }
 
     fun parseTimestampMs(raw: String): Long {
-        val value = raw.trim()
+        val value = raw.trim().lowercase(Locale.ROOT)
         if (value.isBlank()) return 0L
         val numeric = value.removeSuffix("seconds").removeSuffix("second").removeSuffix("secs").removeSuffix("sec").removeSuffix("s").trim()
         val milliseconds = if (numeric.matches(Regex("\\d+(?:\\.\\d+)?"))) {
