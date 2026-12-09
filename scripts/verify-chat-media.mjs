@@ -27,6 +27,10 @@ assert.match(hub, /attachmentPreviews = attachmentPreviews \+ \(row\.id to previ
 assert.match(hub, /volume = 0f/);
 assert.match(hub, /delay\(120_000\)/);
 assert.match(hub, /Full video \+ sound/);
+assert.match(hub, /delayAutoplayForStatus = true/);
+assert.match(hub, /delay\(3_000\)/);
+assert.match(hub, /playWhenReady = !delayAutoplayForStatus/);
+
 
 // Channel media: fingerprint-wrapped encryption, member-only download and owner/admin upload.
 assert.match(crypto, /fun encryptBytesForPublicKeys/);
