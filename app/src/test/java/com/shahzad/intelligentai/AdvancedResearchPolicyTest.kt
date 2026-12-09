@@ -1,0 +1,39 @@
+package com.shahzad.intelligentai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdvancedResearchPolicyTest {
+    @Test fun normalAndAdvancedLimitsAreBounded() {
+        assertEquals(6, AdvancedResearchPolicy.maxSources(false))
+        assertEquals(16, AdvancedResearchPolicy.maxSources(true))
+    }
+
+    @Test fun robotsUsesLongestMatchingRuleAndAllowWinsTie() {
+        val rules = """
+            User-agent: *
+            Disallow: /private
+            Allow: /private/public
+        """.trimIndent()
+        assertFalse(PublicRobotsPolicy.allows(rules, "/private/account"))
+        assertTrue(PublicRobotsPolicy.allows(rules, "/private/public/article"))
+    }
+
+    @Test fun robotsSupportsSeparateAgentGroupsAndWildcard() {
+        val rules = """
+            User-agent: OtherBot
+            Disallow: /
+            User-agent: *
+            Disallow: /blocked
+        """.trimIndent()
+        assertTrue(PublicRobotsPolicy.allows(rules, "/open"))
+        assertFalse(PublicRobotsPolicy.allows(rules, "/blocked/page"))
+    }
+
+    @Test fun emptyDisallowDoesNotBlockAndUnknownAgentsAreAllowed() {
+        assertTrue(PublicRobotsPolicy.allows("User-agent: *\nDisallow:", "/anything"))
+        assertTrue(PublicRobotsPolicy.allows("User-agent: OtherBot\nDisallow: /", "/anything"))
+    }
+}
