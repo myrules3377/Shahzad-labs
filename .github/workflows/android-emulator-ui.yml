@@ -1,9 +1,9 @@
 name: Android Emulator UI Verification
 
 on:
-  push:
-    branches:
-      - fix/admin-ai-persistence-and-chat-creation
+  # Run emulator verification only after implementation and code-level gates
+  # are complete and the owner explicitly requests the UI verification phase.
+  workflow_dispatch:
 
 permissions:
   contents: read
