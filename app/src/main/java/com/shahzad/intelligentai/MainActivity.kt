@@ -368,6 +368,7 @@ private fun ShahzadApp(
                                     if (isAdmin) page = "More"
                                     else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
                                 },
+                                ideas = { page = "Ideas" },
                                 archive = { page = "Archive" },
                                 onNewChat = { chatSessionStartedAt = System.currentTimeMillis(); page = "Chat" },
                                 displayName = current.displayName,
@@ -406,6 +407,7 @@ private fun ShahzadApp(
                                     current.accessToken ?: vault.get("session_access_token").orEmpty()
                                 )
                                 "Language Style" -> LanguageStyleScreen(vault) { languageStyle = it }
+                                "Ideas" -> IdeasScreen(vault, current.userId)
                                 "Explore" -> RestrictedFeatureNotice("Research is handled by the AI Agent in the background.")
                                 "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
@@ -482,6 +484,7 @@ private fun TopBar(
     settings: () -> Unit,
     personalSettings: () -> Unit,
     tools: () -> Unit,
+    ideas: () -> Unit,
     archive: () -> Unit,
     onNewChat: () -> Unit,
     displayName: String,
@@ -540,6 +543,8 @@ private fun TopBar(
                     onClick = { menuExpanded = false; home() })
                 DropdownMenuItem(text = { Text("Chat & Community") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; onHub() })
+                DropdownMenuItem(text = { Text("Ideas Lab") }, leadingIcon = { Icon(Icons.Default.Lightbulb, null) },
+                    onClick = { menuExpanded = false; ideas() })
                 DropdownMenuItem(text = { Text("Language Style") }, leadingIcon = { Icon(Icons.Default.TextFields, null) },
                     onClick = { menuExpanded = false; onLanguageChanged("Language Style") })
                 DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
