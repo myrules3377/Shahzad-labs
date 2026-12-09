@@ -58,6 +58,43 @@ object BrainAnswerPipeline {
         return localize(answer, responseLanguage)
     }
 
+    /** Summarize evidence already retrieved by HybridResearchEngine without calling an AI provider. */
+    fun answerFromSources(
+        rawPrompt: String,
+        sources: List<ResearchSource>,
+        responseLanguage: String = ""
+    ): String {
+        val question = QuestionText.extract(rawPrompt).trim()
+        if (question.isBlank()) return unavailable(responseLanguage)
+        val query = InternetAssistant.cleanQuery(question).take(200)
+        if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
+        val candidates = sources.map { source ->
+            Source(source.title, source.excerpt, source.location)
+        }.distinctBy { it.url }
+        val relevant = candidates.filter { isRelevant(query, it) }
+        if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
+        val answer = buildString {
+            append(relevant.first().title.ifBlank { query })
+            relevant.take(3).forEachIndexed { index, source ->
+                val sentences = source.text
+                    .split(Regex("(?<=[.!?])\\\\s+|\\\\n+"))
+                    .map { it.trim() }
+                    .filter { it.length > 18 && !it.startsWith("Source:", true) }
+                    .distinct()
+                    .take(if (index == 0) 4 else 2)
+                append(if (index == 0) "\\n" else "\\n\\nCross-check: ")
+                if (index > 0) append(source.title.ifBlank { source.url }).append(" — ")
+                append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
+            }
+            append("\\n\\nSources checked:")
+            relevant.take(3).forEach { source ->
+                if (source.url.isNotBlank()) append("\\n- ").append(source.title).append(": ").append(source.url)
+            }
+            append("\\n\\nNote: Yeh jawab retrieved public sources par mabni hai; source ki date aur context ko check karein.")
+        }.trim()
+        return localize(answer, responseLanguage)
+    }
+
     private fun parseSource(raw: String): Source? {
         val lines = raw.trim().lines()
         val contentLines = lines.filterNot { it.trim().startsWith("Source:", true) }
