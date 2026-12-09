@@ -1648,7 +1648,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     }
                                 }
                             } else {
-                                val keyName = tool.requiredVaultKey ?: "agent_key"
+                                val keyName = if (
+                                    tool.number == 33 && contentBytes != null &&
+                                    contentMime.startsWith("image/") &&
+                                    vault.get("image_key").isNullOrBlank() && vault.get("agent_key").isNullOrBlank().not()
+                                ) "agent_key" else tool.requiredVaultKey ?: "agent_key"
                                 scope.launch {
                                     try {
                                         val research = researchDeferred.await()
