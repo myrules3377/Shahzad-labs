@@ -590,7 +590,7 @@ private fun TopBar(
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(text = { Text("AI Agent") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
-                    onClick = { menuExpanded = false; home() })
+                    onClick = { menuExpanded = false; onNewChat() })
                 DropdownMenuItem(text = { Text("Chat & Community") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; onHub() })
                 DropdownMenuItem(text = { Text("Ideas Lab") }, leadingIcon = { Icon(Icons.Default.Lightbulb, null) },
