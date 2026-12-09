@@ -2055,6 +2055,7 @@ private fun VaultScreen(vault: SecureVault) {
             AdminSectionCard("6. Language & Chat Preferences", expandedSection == "6. Language & Chat Preferences",
                 { expandedSection = if (expandedSection == "6. Language & Chat Preferences") "" else "6. Language & Chat Preferences" }) {
                 ChatLanguageCard(vault)
+                AdvancedWebResearchSettingsCard(vault)
                 Text("App-wide font and writing appearance: use Language Style from the top menu.",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
