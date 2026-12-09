@@ -77,20 +77,20 @@ object BrainAnswerPipeline {
             append(relevant.first().title.ifBlank { query })
             relevant.take(3).forEachIndexed { index, source ->
                 val sentences = source.text
-                    .split(Regex("(?<=[.!?])\\s+|\\n+"))
+                    .split(Regex("(?<=[.!?])\\s+|\n+"))
                     .map { it.trim() }
                     .filter { it.length > 18 && !it.startsWith("Source:", true) }
                     .distinct()
                     .take(if (index == 0) 4 else 2)
-                append(if (index == 0) "\\n" else "\\n\\nCross-check: ")
+                append(if (index == 0) "\n" else "\n\nCross-check: ")
                 if (index > 0) append(source.title.ifBlank { source.url }).append(" — ")
                 append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
             }
-            append("\\n\\nSources checked:")
+            append("\n\nSources checked:")
             relevant.take(3).forEach { source ->
-                if (source.url.isNotBlank()) append("\\n- ").append(source.title).append(": ").append(source.url)
+                if (source.url.isNotBlank()) append("\n- ").append(source.title).append(": ").append(source.url)
             }
-            append("\\n\\nNote: Yeh jawab retrieved public sources par mabni hai; source ki date aur context ko check karein.")
+            append("\n\nNote: Yeh jawab retrieved public sources par mabni hai; source ki date aur context ko check karein.")
         }.trim()
         return localize(answer, responseLanguage)
     }
