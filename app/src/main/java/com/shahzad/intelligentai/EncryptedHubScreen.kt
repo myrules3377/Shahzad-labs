@@ -184,6 +184,14 @@ private data class HubUiStatus(
     val viewCount: Int = 0
 )
 private data class HubContact(val id: String, val name: String)
+private data class HubChannelPost(
+    val id: String,
+    val author: String,
+    val text: String = "",
+    val mediaAttachment: Boolean = false,
+    val mimeType: String = "",
+    val originalName: String = ""
+)
 
 private data class HubPendingMessage(val id: String, val text: String, val createdAt: String, val status: String, val error: String = "")
 
@@ -269,7 +277,7 @@ private fun HubStatusVideo(path: String) {
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(factory = { PlayerView(it).apply { this.player = player } },
+    AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } },
         modifier = Modifier.fillMaxWidth().height(210.dp))
 }
 
@@ -329,7 +337,11 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     var channels by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<JSONObject?>(null) }
     var channelPostText by remember { mutableStateOf("") }
-    var channelPosts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var channelPosts by remember { mutableStateOf<List<HubChannelPost>>(emptyList()) }
+    var channelMediaUri by remember { mutableStateOf<Uri?>(null) }
+    var channelMediaName by remember { mutableStateOf("") }
+    var channelMediaMime by remember { mutableStateOf("") }
+    var channelMediaPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var leadershipSummary by remember { mutableStateOf<List<String>>(emptyList()) }
     var leaderIdsInput by remember { mutableStateOf("") }
     var miniLeaderIdsInput by remember { mutableStateOf("") }
@@ -572,6 +584,14 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             statusMediaName = displayFileName(context, uri)
         }
     }
+    val channelMediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            channelMediaUri = uri
+            channelMediaMime = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+            channelMediaName = displayFileName(context, uri)
+        }
+    }
 
     LaunchedEffect(chats, baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
@@ -766,11 +786,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val posts = data.optJSONArray("posts") ?: JSONArray()
         channelPosts = (0 until posts.length()).mapNotNull { index ->
             val item = posts.optJSONObject(index) ?: return@mapNotNull null
-            val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
             val author = item.optString("authorId").ifBlank { "Channel member" }
-            val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
-                .getOrElse { "[Encrypted channel post could not be opened on this device.]" }
-            author to text
+            if (item.optBoolean("mediaAttachment")) {
+                HubChannelPost(item.optString("postId"), author, mediaAttachment = true,
+                    mimeType = item.optString("mimeType"), originalName = item.optString("originalName"))
+            } else {
+                val envelope = item.optJSONObject("envelope") ?: return@mapNotNull null
+                val text = runCatching { MessageCrypto.decryptText(vault, userId, envelope) }
+                    .getOrElse { "[Encrypted channel post could not be opened on this device.]" }
+                HubChannelPost(item.optString("postId"), author, text)
+            }
         }
         val leadership = HubApi.channelLeadership(baseUrl, token, channelId).optJSONArray("leadership") ?: JSONArray()
         leadershipSummary = (0 until leadership.length()).mapNotNull { index ->
@@ -780,6 +805,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                 else "${row.optString("role")} • ${row.optString("displayName")}"
             }
         }
+    }
+
+    LaunchedEffect(selectedChannel?.optString("channelId"), channelPosts) {
+        val channelId = selectedChannel?.optString("channelId").orEmpty()
+        if (channelId.isBlank()) return@LaunchedEffect
+        channelPosts.filter { it.mediaAttachment && channelMediaPreviews[it.id].isNullOrBlank() }
+            .takeLast(3).forEach { post ->
+                runCatching {
+                    val encryptedBytes = HubApi.downloadChannelMedia(baseUrl, token, channelId, post.id)
+                    require(encryptedBytes.size <= 20 * 1024 * 1024) { "Media is larger than the automatic preview limit." }
+                    val envelope = JSONObject(String(encryptedBytes, Charsets.UTF_8))
+                    val decoded = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, userId, envelope) }
+                    val extension = post.mimeType.substringAfter("/", "bin").substringBefore(";").take(8)
+                    val file = File(context.cacheDir, "hub_channel_${post.id}.$extension")
+                    withContext(Dispatchers.IO) { file.writeBytes(decoded) }
+                    channelMediaPreviews = channelMediaPreviews + (post.id to file.absolutePath)
+                }
+            }
     }
 
     suspend fun loadStatuses() {
@@ -954,6 +997,27 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             }
         }
     }
+    LaunchedEffect(selectedChat?.id, messages, baseUrl, token) {
+        val chat = selectedChat ?: return@LaunchedEffect
+        if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
+        messages.filter { row ->
+            !row.fileId.isNullOrBlank() &&
+                (row.mimeType.startsWith("image/") || row.mimeType.startsWith("video/")) &&
+                attachmentPreviews[row.id].isNullOrBlank()
+        }.takeLast(3).forEach { row ->
+            runCatching {
+                val encryptedBytes = HubApi.downloadFile(baseUrl, token, row.fileId!!)
+                require(encryptedBytes.size <= 20 * 1024 * 1024) { "Media is larger than the automatic preview limit." }
+                val envelope = JSONObject(String(encryptedBytes, Charsets.UTF_8))
+                val decoded = withContext(Dispatchers.Default) { MessageCrypto.decryptBytes(vault, userId, envelope) }
+                val extension = row.mimeType.substringAfter("/", "bin").substringBefore(";").take(8)
+                val preview = File(context.cacheDir, "hub_preview_${row.id}.$extension")
+                withContext(Dispatchers.IO) { preview.writeBytes(decoded) }
+                attachmentPreviews = attachmentPreviews + (row.id to preview.absolutePath)
+            }
+        }
+    }
+
     suspend fun getRecipientKeys(
         recipientIds: List<String>,
         enforceVerifiedContacts: Boolean = true
@@ -2029,24 +2093,72 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             channelPosts.forEach { post ->
                                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(9.dp)) {
-                                        Text("Posted by " + post.first, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                    Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Posted by " + post.author, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                                             color = AdvanceChatTheme.Gold)
-                                        Text(post.second, fontSize = 12.sp, color = AdvanceChatTheme.White)
+                                        if (post.mediaAttachment) {
+                                            val localPath = channelMediaPreviews[post.id]
+                                            if (localPath != null && File(localPath).exists()) {
+                                                if (post.mimeType.startsWith("image/")) {
+                                                    AsyncImage(model = File(localPath), contentDescription = post.originalName,
+                                                        modifier = Modifier.fillMaxWidth().heightIn(max = 250.dp), contentScale = ContentScale.Fit)
+                                                } else if (post.mimeType.startsWith("video/")) {
+                                                    HubStatusVideo(localPath)
+                                                }
+                                            } else {
+                                                Text("Media preview loading…", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                                            }
+                                        }
+                                        if (post.text.isNotBlank()) Text(post.text, fontSize = 12.sp, color = AdvanceChatTheme.White)
                                     }
                                 }
                             }
                             if (selectedChannel!!.optString("role") == "OWNER" || selectedChannel!!.optString("role") == "ADMIN") {
                                 OutlinedTextField(channelPostText, { channelPostText = it }, modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Write encrypted channel post", color = AdvanceChatTheme.White) }, minLines = 2, maxLines = 5)
-                                Button(enabled = channelPostText.isNotBlank() && !busy, onClick = {
+                                    label = { Text("Write encrypted channel post / caption", color = AdvanceChatTheme.White) }, minLines = 2, maxLines = 5)
+                                OutlinedButton(onClick = { channelMediaPicker.launch(arrayOf("image/*", "video/*")) },
+                                    enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.AttachFile, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (channelMediaName.isBlank()) "Attach image or video" else channelMediaName)
+                                }
+                                if (channelMediaUri != null) {
+                                    TextButton(onClick = { channelMediaUri = null; channelMediaName = ""; channelMediaMime = "" }) {
+                                        Text("Remove selected media", color = AdvanceChatTheme.Gold)
+                                    }
+                                }
+                                Button(enabled = (channelPostText.isNotBlank() || channelMediaUri != null) && !busy, onClick = {
                                     runAction {
                                         val channelId = selectedChannel!!.optString("channelId")
                                         val publicKeys = HubApi.channelRecipientPublicKeys(baseUrl, token, channelId)
                                         require(publicKeys.isNotEmpty()) { "Channel recipient public keys available nahi hain." }
-                                        val envelope = withContext(Dispatchers.Default) { MessageCrypto.encryptTextForPublicKeys(channelPostText, publicKeys) }
-                                        HubApi.publishChannelPost(baseUrl, token, channelId, envelope)
+                                        val mediaUri = channelMediaUri
+                                        if (mediaUri != null) {
+                                            require(channelMediaMime.startsWith("image/") || channelMediaMime.startsWith("video/")) {
+                                                "Channel mein sirf image ya video attach kar sakte hain."
+                                            }
+                                            val original = withContext(Dispatchers.IO) {
+                                                context.contentResolver.openInputStream(mediaUri)?.use { it.readBytes() }
+                                            } ?: throw IllegalStateException("Selected channel media read nahi ho saki.")
+                                            require(original.size in 1..(25 * 1024 * 1024)) { "Channel media maximum 25 MB honi chahiye." }
+                                            val encrypted = withContext(Dispatchers.Default) {
+                                                MessageCrypto.encryptBytesForPublicKeys(original, publicKeys)
+                                                    .put("contentType", channelMediaMime)
+                                                    .put("originalName", channelMediaName)
+                                            }
+                                            HubApi.uploadChannelMedia(baseUrl, token, channelId, channelMediaName,
+                                                encrypted.toString().toByteArray(Charsets.UTF_8), channelMediaMime, original.size.toLong())
+                                        }
+                                        if (channelPostText.isNotBlank()) {
+                                            val textEnvelope = withContext(Dispatchers.Default) {
+                                                MessageCrypto.encryptTextForPublicKeys(channelPostText, publicKeys)
+                                            }
+                                            HubApi.publishChannelPost(baseUrl, token, channelId, textEnvelope)
+                                        }
                                         channelPostText = ""
+                                        channelMediaUri = null
+                                        channelMediaName = ""
+                                        channelMediaMime = ""
                                         loadChannelPosts(selectedChannel!!)
                                     }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Publish encrypted post", color = AdvanceChatTheme.White) }
