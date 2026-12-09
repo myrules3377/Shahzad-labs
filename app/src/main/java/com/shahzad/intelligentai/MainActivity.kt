@@ -137,6 +137,22 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun PremiumWelcomeSplash() {
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF061923), Color(0xFF0C303A), Color(0xFF07151B)))
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(42.dp))
+            Text("Welcome to Your Premium App", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Restoring your secure workspace…", color = Color(0xFFBCE8E4), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun ShahzadApp(
     vault: SecureVault,
     notificationChatId: String? = null,
@@ -144,9 +160,14 @@ private fun ShahzadApp(
     onNotificationChatOpened: () -> Unit = {}
 ) {
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
-    var showWalkthrough by remember { mutableStateOf(session?.let { !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
+    var showWelcomeSplash by remember { mutableStateOf(session != null) }
+    var showWalkthrough by remember { mutableStateOf(session?.let { it.role == AppRole.USER && !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
     var dark by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf(if (!notificationChatId.isNullOrBlank()) "Hub" else "Home") }
+    var page by remember { mutableStateOf(when {
+        !notificationChatId.isNullOrBlank() -> "Hub"
+        session?.role == AppRole.ADMIN -> "Admin"
+        else -> "Home"
+    }) }
     var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
     var wallpaperId by remember { mutableStateOf(vault.get("vip_wallpaper_selected_${session?.userId}") ?: vault.get("vip_wallpaper_selected") ?: "ocean") }
@@ -168,15 +189,25 @@ private fun ShahzadApp(
         page = "Hub"
     }
 
+    LaunchedEffect(showWelcomeSplash) {
+        if (showWelcomeSplash) {
+            kotlinx.coroutines.delay(3_000L)
+            showWelcomeSplash = false
+        }
+    }
     LaunchedEffect(session?.userId, session?.accessToken) {
         val active = session ?: return@LaunchedEffect
         val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
-        if (active.role == AppRole.USER && token.isNotBlank()) {
-            // Re-check the current policy on every restored/login session. The Worker
-            // independently enforces acceptance on protected API routes.
-            runCatching { HubApi.policyStatus(vault.backendBaseUrl(), token) }
+        if (token.isNotBlank()) {
+            // Validate restored credentials with the isolated Worker. Admin policy
+            // read is an authenticated, non-mutating Admin-only endpoint; user policy
+            // status also confirms the user token and current consent requirement.
+            runCatching {
+                if (active.role == AppRole.ADMIN) HubApi.adminPolicy(vault.backendBaseUrl(), token)
+                else HubApi.policyStatus(vault.backendBaseUrl(), token)
+            }
                 .onSuccess { status ->
-                    if (status.optBoolean("requiresAcceptance", false) && page != "HubPolicy") {
+                    if (active.role == AppRole.USER && status.optBoolean("requiresAcceptance", false) && page != "HubPolicy") {
                         policyReturnPage = page
                         page = "HubPolicy"
                     }
@@ -185,6 +216,7 @@ private fun ShahzadApp(
                     if ((failure as? HubApiException)?.statusCode == 401) {
                         LocalAuthStore.logout(vault)
                         session = null
+                        showWelcomeSplash = false
                         unlocked = true
                         page = "Home"
                     }
@@ -268,10 +300,17 @@ private fun ShahzadApp(
         when {
             session == null -> AuthGatewayScreen(vault) { authenticated ->
                 session = authenticated
-                showWalkthrough = !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
+                showWelcomeSplash = false
+                showWalkthrough = authenticated.role == AppRole.USER &&
+                    !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
                 unlocked = true
-                page = if (!notificationChatId.isNullOrBlank()) "Hub" else "Home"
+                page = when {
+                    !notificationChatId.isNullOrBlank() -> "Hub"
+                    authenticated.role == AppRole.ADMIN -> "Admin"
+                    else -> "Home"
+                }
             }
+            showWelcomeSplash -> PremiumWelcomeSplash()
             showWalkthrough -> VipWalkthroughScreen {
                 session?.let { LocalAuthStore.completeWalkthrough(vault, it.userId) }
                 showWalkthrough = false

@@ -80,6 +80,15 @@ object AdminAttemptGuard {
     }
 }
 
+internal fun isSessionTokenLocallyUnexpired(token: String, nowSeconds: Long = System.currentTimeMillis() / 1000L): Boolean =
+    runCatching {
+        val parts = token.split('.')
+        require(parts.size == 3) { "Invalid JWT shape" }
+        val payload = String(java.util.Base64.getUrlDecoder().decode(parts[1]), Charsets.UTF_8)
+        val expiry = JSONObject(payload).optLong("exp", 0L)
+        expiry > nowSeconds
+    }.getOrDefault(false)
+
 object LocalAuthStore {
     private const val ITERATIONS = 210_000
     private const val KEY_BITS = 256
@@ -90,10 +99,16 @@ object LocalAuthStore {
         val name = vault.get("session_display_name").orEmpty()
         val role = if (vault.get("session_role") == "ADMIN") AppRole.ADMIN else AppRole.USER
         if (id.isBlank() || name.isBlank()) return null
-        // Admin sessions are never restored automatically; the server Admin Code is required on every app launch.
-        if (role == AppRole.ADMIN) return null
-        if (role == AppRole.USER && !vault.has("account_${id}_password_hash")) return null
         val token = if (role == AppRole.ADMIN) vault.get("session_admin_token") else vault.get("session_access_token")
+        if (role == AppRole.ADMIN) {
+            // Admin has a server-issued JWT; restore only while its signed token's
+            // expiry claim is still in the future. The Worker verifies its signature
+            // again before any privileged API operation.
+            if (id != "admin" || token.isNullOrBlank() || !isSessionTokenLocallyUnexpired(token)) return null
+        } else {
+            if (!vault.has("account_${id}_password_hash")) return null
+            if (!token.isNullOrBlank() && !isSessionTokenLocallyUnexpired(token)) return null
+        }
         return AppSession(id, name, vault.get("session_photo_uri"), role, token)
     }
 
