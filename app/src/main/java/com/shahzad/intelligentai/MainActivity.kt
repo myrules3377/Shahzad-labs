@@ -647,6 +647,7 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 @Composable
 private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
+    var chatMode by remember { mutableStateOf("AUTO") }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1035,6 +1036,29 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
+            Text("Choose response engine", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = chatMode == "AUTO",
+                    onClick = { chatMode = "AUTO" },
+                    label = { Text("Online AI • Auto fallback") }
+                )
+                FilterChip(
+                    selected = chatMode == "ALGORITHM",
+                    onClick = { chatMode = "ALGORITHM" },
+                    label = { Text("Algorithm + Internet") }
+                )
+            }
+            Text(
+                if (chatMode == "ALGORITHM") "No AI API key required • built-in algorithms + public web sources"
+                else "Uses configured AI when available; automatically falls back to algorithms when no key/provider is available.",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                     Icon(Icons.Default.AttachFile, contentDescription = null)
@@ -1173,6 +1197,29 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             routedSection = ToolRegistry.sections.firstOrNull { it.id == route.tool.sectionId }?.title ?: route.tool.sectionId
                             val tool = route.tool
                             scope.launch {
+                                if (chatMode == "ALGORITHM" && !appBuilderRequest) {
+                                    try {
+                                        researchDeferred.cancel()
+                                        val selectedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
+                                        val localToolAnswer = if (tool.localOnly) {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                runLocalTool(tool, submittedPrompt, vault)
+                                            }
+                                        } else null
+                                        val answer = localToolAnswer
+                                            ?: MathQuestionSolver.solve(submittedPrompt, selectedLanguage)
+                                            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                BrainAnswerPipeline.answer(submittedPrompt, selectedLanguage)
+                                            }
+                                        routedSection = "Algorithm + Internet"
+                                        reply = ChatAnswerSanitizer.clean(answer)
+                                    } catch (e: Exception) {
+                                        error = "Algorithm mode filhal jawab nahi de saka. Internet connection check karke dobara try karein."
+                                    } finally {
+                                        busy = false
+                                    }
+                                    return@launch
+                                }
                                 try {
                                     if (!appBuilderRequest && !chatAccessToken.isNullOrBlank()) {
                                         HubApi.authorizeTool(serverUrl, chatAccessToken, tool.number)
