@@ -79,7 +79,7 @@ object PublicHtmlSearch {
     }.getOrNull()
 
     private fun robotsAllows(target: URL, cache: MutableMap<String, String?>): Boolean {
-        val cacheKey = target.host.lowercase()
+        val cacheKey = "${target.host.lowercase()}:${target.port}"
         val rules = if (cache.containsKey(cacheKey)) cache[cacheKey] else {
             val robotsUrl = URL(target.protocol, target.host, target.port, "/robots.txt")
             val response = fetch(robotsUrl, 100_000)
