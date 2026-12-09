@@ -397,7 +397,22 @@ object HubApi {
                 connection.readTimeout = 90_000
                 connection.setRequestProperty("Authorization", "Bearer $token")
                 if (connection.responseCode !in 200..299) throw IllegalStateException("Attachment download failed (HTTP ${connection.responseCode}).")
-                connection.inputStream.use { it.readBytes() }
+                val maximumBytes = 35 * 1024 * 1024
+                val declaredLength = connection.contentLengthLong
+                require(declaredLength <= maximumBytes.toLong()) { "Encrypted attachment exceeds the 35 MB download limit." }
+                connection.inputStream.use { input ->
+                    val output = java.io.ByteArrayOutputStream(if (declaredLength > 0) declaredLength.toInt() else 64 * 1024)
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= maximumBytes) { "Encrypted attachment exceeds the 35 MB download limit." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
             } finally { connection.disconnect() }
         }
 
