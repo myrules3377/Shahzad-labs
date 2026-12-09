@@ -36,20 +36,22 @@ object GeminiClient {
         gatewayToken: String? = null,
         toolNumber: Int? = null
     ): String = withContext(Dispatchers.IO) {
-        MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
-        appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
-        val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(QuestionText.extract(prompt).trim())
-        if (translation != null) {
-            val translationText = translation.groupValues[1]
-            if (!PublicWebClient.canSearchPublicly(translationText)) {
-                return@withContext if (responseLanguage.equals("English", true)) {
-                    "For privacy, this text was not sent to the public translation service. Remove passwords, contact details or personal identifiers and try again."
-                } else {
-                    "Privacy ke liye yeh text public translation service ko nahi bheja gaya. Password, contact details ya personal ID hata kar dobara try karein."
+        if (attachmentBytes == null) {
+            MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
+            appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
+            val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(QuestionText.extract(prompt).trim())
+            if (translation != null) {
+                val translationText = translation.groupValues[1]
+                if (!PublicWebClient.canSearchPublicly(translationText)) {
+                    return@withContext if (responseLanguage.equals("English", true)) {
+                        "For privacy, this text was not sent to the public translation service. Remove passwords, contact details or personal identifiers and try again."
+                    } else {
+                        "Privacy ke liye yeh text public translation service ko nahi bheja gaya. Password, contact details ya personal ID hata kar dobara try karein."
+                    }
                 }
+                val translated = InternetAssistant.translate(translationText, translation.groupValues[2])
+                return@withContext "ONLINE TRANSLATION • Free public service\\nTarget: ${translation.groupValues[2]}\\n\\n$translated\\n\\nSource: MyMemory public translation endpoint"
             }
-            val translated = InternetAssistant.translate(translationText, translation.groupValues[2])
-            return@withContext "ONLINE TRANSLATION • Free public service\\nTarget: ${translation.groupValues[2]}\\n\\n$translated\\n\\nSource: MyMemory public translation endpoint"
         }
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
