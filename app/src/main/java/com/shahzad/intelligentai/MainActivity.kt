@@ -2771,11 +2771,13 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
     var saveError by remember { mutableStateOf("") }
     LaunchedEffect(section.keyName) {
         keyValue = vault.get(section.keyName) ?: ""
+        val entryState = vault.entryStatus(section.keyName)
         status = when {
-            vault.entryStatus(section.keyName).startsWith("Error") -> "Error"
-            vault.entryStatus(section.keyName).startsWith("Active") -> "Active"
+            entryState.startsWith("Error") -> "Error"
+            entryState.startsWith("Active") -> "Active"
             else -> "Not Set"
         }
+        saveError = if (entryState.startsWith("Error")) entryState else ""
         modelKey = section.fields.getOrNull(1)?.second ?: ""
         config = if (modelKey.isNotBlank()) vault.get(modelKey) ?: "" else ""
     }
