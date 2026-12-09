@@ -1038,29 +1038,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
-            Text("Choose response engine", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = chatMode == "AUTO",
-                    onClick = { chatMode = "AUTO"; vault.put("chat_execution_mode", "AUTO") },
-                    label = { Text("Online AI • Auto fallback") }
-                )
-                FilterChip(
-                    selected = chatMode == "ALGORITHM",
-                    onClick = { chatMode = "ALGORITHM"; vault.put("chat_execution_mode", "ALGORITHM") },
-                    label = { Text("Algorithm + Internet") }
-                )
+            ChatEngineModeSelector(chatMode) { selectedMode ->
+                chatMode = selectedMode
+                vault.put("chat_execution_mode", selectedMode)
             }
-            Text(
-                if (chatMode == "ALGORITHM") "No AI API key required • built-in algorithms + public web sources"
-                else "Uses configured AI when available; automatically falls back to algorithms when no key/provider is available.",
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
                     Icon(Icons.Default.AttachFile, contentDescription = null)
