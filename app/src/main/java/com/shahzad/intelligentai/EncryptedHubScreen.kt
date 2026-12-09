@@ -433,7 +433,7 @@ private fun messageSpeechLocale(text: String): Locale = when {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, initialSenderVipId: String? = null, onNotificationChatOpened: () -> Unit = {}, onOpenPersonalSettings: (String?) -> Unit = {}) {
+fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?, onBack: () -> Unit = {}, initialChatId: String? = null, initialSenderVipId: String? = null, onNotificationChatOpened: () -> Unit = {}, onOpenPersonalSettings: (String?) -> Unit = {}, onOpenHistory: () -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = HubBackgroundScope.scope
@@ -1773,9 +1773,9 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         DropdownMenuItem(text = { Text("Chat & Community Features", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("AI Chat Settings", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Join Group with Invite Token", color = Color.White) }, onClick = { showHubMenu = false; showJoinGroupDialog = true })
-                        DropdownMenuItem(text = { Text("Archived Chats", color = Color.White) }, onClick = {
+                        DropdownMenuItem(text = { Text("AI Chat History", color = Color.White) }, onClick = {
                             showHubMenu = false
-                            Toast.makeText(context, "Archived chats are available from the app History tab.", Toast.LENGTH_SHORT).show()
+                            onOpenHistory()
                         })
                         DropdownMenuItem(text = { Text("Block List", color = Color.White) }, onClick = { showHubMenu = false; showAdvancedFeatures = true })
                         DropdownMenuItem(text = { Text("Theme: Royal Emerald", color = Color.White) },
