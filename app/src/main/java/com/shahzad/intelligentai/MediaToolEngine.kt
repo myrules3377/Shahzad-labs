@@ -63,6 +63,31 @@ object MediaToolEngine {
         }
     }
 
+    fun inspectRemoteMedia(rawUrl: String): String {
+        val source = analyzeVideoSource(rawUrl)
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(source.normalizedUrl, emptyMap())
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?: "Unavailable"
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?: "Unavailable"
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?: "Unavailable"
+            val mime = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+                ?: "Unavailable"
+            val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                ?: "Unavailable"
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?: "0"
+            "Source: ${source.normalizedUrl}\\nMIME: $mime\\nDuration: $duration ms\\nResolution: $width × $height\\nBitrate: $bitrate bps\\nRotation: $rotation°\\nMetadata source: remote media stream"
+        } catch (e: Exception) {
+            throw IllegalStateException("Remote media metadata read nahi ho saka. Direct accessible media URL, supported codec aur server access required hain.")
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
     fun inspectLocalMedia(uri: Uri, context: android.content.Context): String {
         val retriever = MediaMetadataRetriever()
         return try {
