@@ -32,6 +32,18 @@ class TrustedPublicSourcesTest {
     }
 
     @Test
+    fun restoresSubmittedWebsiteDirectoryAndRanksItsDomains() {
+        assertTrue(PublicSourceRegistry.domainCount >= 900)
+        assertTrue(PublicSourceRegistry.contains("www.youtube.com"))
+        assertTrue(PublicSourceRegistry.contains("googleapis.com"))
+        assertTrue(PublicSourceRegistry.contains("cloudflareinsights.com"))
+        assertTrue(
+            PublicSourceRegistry.searchPriority("https://www.youtube.com/watch") <
+                PublicSourceRegistry.searchPriority("https://unlisted.example/article")
+        )
+    }
+
+    @Test
     fun recognizesTrustedDomainsAndTheirSubdomains() {
         assertNotNull(TrustedPublicSources.find("https://www.who.int/news-room"))
         assertNotNull(TrustedPublicSources.find("https://plato.stanford.edu/entries/democracy/"))
