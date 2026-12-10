@@ -157,7 +157,7 @@ private object OfflineKnowledgeBase {
         Triple(listOf("algorithm", "what is algorithm"), "Algorithm", "Algorithm kisi problem ko solve karne ya task complete karne ke liye clear, ordered instructions ka set hota hai."),
         Triple(listOf("photosynthesis", "what is photosynthesis"), "Photosynthesis", "Photosynthesis woh process hai jisme green plants sunlight ki energy use karke carbon dioxide aur water se glucose banate hain aur oxygen release karte hain."),
         Triple(listOf("gravity", "what is gravity"), "Gravity", "Gravity mass wali cheezon ke darmiyan attraction hai. Earth ki gravity objects ko apne centre ki taraf kheenchti hai aur humein zameen par rakhti hai."),
-        Triple(listOf("police", "police officer", "what is police"), "Police", "Police aik public law-enforcement service hoti hai jo qanoon par amal karwane, aman-o-aman barqarar rakhne, emergencies mein madad dene aur logon ki hifazat mein kirdar ada karti hai. Police ka ikhtiyar mulk ke qanoon aur legal procedures ke mutabiq hota hai.\n\nYeh general explanation hai; kisi specific mulk ke police powers aur complaint process ke liye us mulk ke official rules check karein."),
+        Triple(listOf("police", "police officer", "police department", "police ka kaam", "police kya karti hai", "what is police"), "Police", "Police aik public law-enforcement service hoti hai jo qanoon par amal karwane, aman-o-aman barqarar rakhne, emergencies mein madad dene aur logon ki hifazat mein kirdar ada karti hai. Police ka ikhtiyar mulk ke qanoon aur legal procedures ke mutabiq hota hai.\n\nYeh general explanation hai; kisi specific mulk ke police powers aur complaint process ke liye us mulk ke official rules check karein."),
         Triple(listOf("programming", "what is programming"), "Programming", "Programming computer ko instructions likhne ka process hai. Programmer kisi programming language mein code likhta hai taa-ke computer required task perform kar sake.")
     )
 
@@ -172,6 +172,12 @@ private object OfflineKnowledgeBase {
     // Match the whole requested topic, not a word buried inside an unrelated question.
     private fun normalizeTopic(value: String): String {
         var normalized = value.lowercase(Locale.ROOT)
+            // Normalize common Urdu-script question words before punctuation cleanup.
+            .replace("پولیس", " police ").replace("کیا", " kya ")
+            .replace("ہے", " hai ").replace("ہیں", " hain ")
+            .replace("ہوتی", " hoti ").replace("ہوتا", " hota ")
+            .replace("کا", " ka ").replace("کام", " kaam ")
+            .replace("بتائیں", " batao ").replace("بتاؤ", " batao ")
             .replace(Regex("[^a-z0-9\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .replace(Regex("\\s+(?:my\\s+)?(?:api\\s*key|password|secret|token)\\s+is\\s+.*$"), "")
@@ -179,10 +185,18 @@ private object OfflineKnowledgeBase {
         val prefixes = listOf(
             "what is ", "what are ", "who is ", "who are ",
             "explain ", "define ", "tell me about ", "meaning of ",
-            "kya hai ", "ka matlab kya hai "
+            "mujhe batao ", "please tell me about ", "kya hai "
         )
         prefixes.firstOrNull { normalized.startsWith(it) }?.let {
             normalized = normalized.removePrefix(it).trim()
+        }
+        val questionSuffixes = listOf(
+            " kya hoti hai", " kya hota hai", " kya hai",
+            " ka matlab kya hai", " ke bare mein batao", " ke baare mein batao",
+            " kya karti hai", " kya karta hai"
+        )
+        questionSuffixes.firstOrNull { normalized.endsWith(it) }?.let {
+            normalized = normalized.removeSuffix(it).trim()
         }
         normalized = normalized.removePrefix("a ").removePrefix("an ").removePrefix("the ").trim()
         return normalized
