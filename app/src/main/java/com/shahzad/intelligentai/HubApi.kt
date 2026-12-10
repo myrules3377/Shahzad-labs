@@ -687,6 +687,9 @@ object HubApi {
     suspend fun adminUsers(baseUrl: String, token: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/admin/users").optJSONArray("users") ?: JSONArray()
 
+    suspend fun setAdminUserMessagesEnabled(baseUrl: String, token: String, userId: String, enabled: Boolean): JSONObject =
+        request(baseUrl, token, "PATCH", "/v1/admin/users/$userId/messages", JSONObject().put("enabled", enabled))
+
     suspend fun adminAnalytics(baseUrl: String, token: String): JSONObject =
         request(baseUrl, token, "GET", "/v1/admin/analytics")
 
