@@ -20,6 +20,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
 import android.os.Bundle
 import android.app.Activity
 import android.view.WindowManager
@@ -912,6 +914,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var contentMime by remember { mutableStateOf("") }
     var contentBytes by remember { mutableStateOf<ByteArray?>(null) }
     var contentUri by remember { mutableStateOf<Uri?>(null) }
+    var contentPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var contentText by remember { mutableStateOf("") }
     LaunchedEffect(busy, reply) {
         if (!busy && reply.isNotBlank() && contentName.isNotBlank()) {
@@ -920,6 +923,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             contentName = ""
             contentMime = ""
             contentUri = null
+            contentPreviewBitmap = null
             contentBytes = null
             contentText = ""
         }
@@ -1055,11 +1059,42 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 contentName = name
                 contentMime = mime
                 contentUri = uri
+                contentPreviewBitmap = null
                 contentText = extracted
                 contentBytes = if (extracted.isBlank()) bytes else null
                 error = ""
                 Toast.makeText(context, "Content attached: $name", Toast.LENGTH_SHORT).show()
             }.onFailure { error = it.message ?: "Content attach nahi ho saka." }
+        }
+    }
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
+        if (bitmap != null) {
+            runCatching {
+                val output = ByteArrayOutputStream()
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
+                    "Camera image encode nahi ho saki."
+                }
+                val bytes = output.toByteArray()
+                require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) {
+                    "Camera image 15 MB limit se bari hai. Dobara chhoti image capture karein."
+                }
+                contentName = "Camera capture.jpg"
+                contentMime = "image/jpeg"
+                contentUri = null
+                contentPreviewBitmap = bitmap
+                contentText = ""
+                contentBytes = bytes
+                error = ""
+                Toast.makeText(context, "Camera image attached.", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                contentName = ""
+                contentMime = ""
+                contentUri = null
+                contentPreviewBitmap = null
+                contentBytes = null
+                contentText = ""
+                error = it.message ?: "Camera image attach nahi ho saki."
+            }
         }
     }
     var activeSpeechId by remember { mutableStateOf<String?>(null) }
@@ -1374,14 +1409,19 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     Spacer(Modifier.width(5.dp))
                     Text("Screenshot / Image")
                 }
+                OutlinedButton(onClick = { cameraPicker.launch(null) }, enabled = !busy) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = "Capture with camera")
+                    Spacer(Modifier.width(5.dp))
+                    Text("Camera")
+                }
                 if (contentName.isNotBlank()) {
                     Text(contentName.take(28), modifier = Modifier.weight(1f), fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-                    TextButton(onClick = { contentName = ""; contentMime = ""; contentUri = null; contentBytes = null; contentText = "" }) { Text("Remove") }
+                    TextButton(onClick = { contentName = ""; contentMime = ""; contentUri = null; contentPreviewBitmap = null; contentBytes = null; contentText = "" }) { Text("Remove") }
                 }
-                if (contentMime.startsWith("image/") && contentUri != null) {
+                if (contentMime.startsWith("image/") && (contentUri != null || contentPreviewBitmap != null)) {
                     AsyncImage(
-                        model = contentUri,
+                        model = contentPreviewBitmap ?: contentUri,
                         contentDescription = "Selected screenshot preview",
                         modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(14.dp))
                     )
