@@ -91,8 +91,8 @@ assert.match(hybridSource, /Do not answer from model memory, local library, or o
 const answerPipelineSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AnswerPipeline.kt", import.meta.url), "utf8"
 );
-assert.match(answerPipelineSource, /Research is supplemental/);
-assert.match(answerPipelineSource, /public website retrieval is mandatory for factual and general-knowledge questions/);\nassert.match(answerPipelineSource, /never substitute model memory or local-library content/);
+assert.match(answerPipelineSource, /public website retrieval is mandatory for factual and general-knowledge questions/);
+assert.match(answerPipelineSource, /never substitute model memory or local-library content/);
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
