@@ -12,6 +12,23 @@ class BrainAnswerPipelineApiFreeTest {
     }
 
     @Test
+    fun answersCommonPoliceQuestionFromOfflineKnowledgeWithoutInventingCurrentDetails() {
+        val result = BrainAnswerPipeline.answerOffline("What is police?", "English")
+
+        assertTrue(result.contains("Police"))
+        assertTrue(result.contains("law-enforcement"))
+        assertTrue(result.contains("official rules"))
+    }
+
+    @Test
+    fun unknownOfflineTopicIsNotPresentedAsVerifiedFact() {
+        val result = BrainAnswerPipeline.answerOffline("What is quantum police law?", "English")
+
+        assertTrue(result.contains("could not retrieve a relevant public source"))
+        assertTrue(!result.contains("Police is a system"))
+    }
+
+    @Test
     fun summarizesAlreadyRetrievedPublicSourcesWithoutProviderKey() {
         val result = BrainAnswerPipeline.answerFromSources(
             "What is a police officer?",
