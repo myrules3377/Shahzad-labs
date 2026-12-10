@@ -45,7 +45,7 @@ data class HybridResearchResult(
                 appendLine(source.excerpt)
             }
         } else {
-            appendLine("No relevant passage was found in this device's local library. This is not a reason to refuse a stable general-knowledge question.")
+            appendLine("No local-library content is supplied in Internet mode; factual answers must rely only on retrieved live public-web sources.")
         }
         if (onlineSources.isNotEmpty()) {
             appendLine("ONLINE PUBLIC SOURCES:")
