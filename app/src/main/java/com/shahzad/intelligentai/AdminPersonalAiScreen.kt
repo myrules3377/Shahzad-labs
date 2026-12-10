@@ -281,7 +281,13 @@ fun AdminPersonalAiScreen(vault: SecureVault, onBack: () -> Unit) {
                         }
                         normalizedCommand in setOf("ai status", "gemini status", "api status") ->
                             "Gemini API status: ${vault.entryStatus("agent_key")}. Primary model: ${vault.get("agent_model")?.takeIf { it.isNotBlank() } ?: "Default model"}. Personal memory: encrypted on this device."
-                        normalizedCommand in setOf("hi", "hello", "salam", "assalamualaikum", "kya haal hai", "kaise ho") ->
+                        normalizedCommand in setOf(
+                            "hi", "hello", "hey", "salam", "assalamualaikum",
+                            "kya haal hai", "kaise ho", "kaise hain", "kaisay ho",
+                            "hi how are you", "hello how are you", "hey how are you",
+                            "how are you", "how are you doing", "haye kaise ho",
+                            "hi kaise ho", "hello kaise ho", "salam kaise ho"
+                        ) ->
                             "Main theek hoon aur aapki madad ke liye tayyar hoon. Aap sunayein, kya haal hai?"
                         normalizedCommand.contains("summary") || normalizedCommand.contains("report") ||
                             normalizedCommand.contains("kitne users") || normalizedCommand.contains("app stats") ||
