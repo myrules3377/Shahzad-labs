@@ -893,7 +893,6 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 @Composable
 private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
-    var chatMode by remember { mutableStateOf("AUTO") }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
