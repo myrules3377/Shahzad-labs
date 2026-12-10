@@ -1917,7 +1917,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         } else {
                                             val generated = GeminiClient.ask(
                                                 configuredKey,
-                                                vault.get("agent_model") ?: "gemini-3.5-flash-lite",
+                                                AttachmentProviderKeyPolicy.modelNameFor(
+                                                    hasImageAttachment = contentBytes != null && contentMime.startsWith("image/"),
+                                                    selectedKeyName = keyName,
+                                                    imageModel = vault.get("image_model"),
+                                                    agentModel = vault.get("agent_model")
+                                                ),
                                                 AnswerPipeline.buildPrompt(
                                                     responseStyleInstruction(vault.get("language_style") ?: "Professional") + "\n\n" +
                                                         tool.buildPrompt(submittedPrompt) + "\n\n" + research.toPromptContext(),
