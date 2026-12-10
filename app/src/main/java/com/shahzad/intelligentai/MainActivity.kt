@@ -2134,7 +2134,7 @@ private fun AgentVoiceInput(
     }
 
     val recognizer = remember(context) {
-        if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+        SpeechRecognizerPolicy.create(context)
     }
     DisposableEffect(recognizer, userId) {
         recognizer?.setRecognitionListener(object : RecognitionListener {
