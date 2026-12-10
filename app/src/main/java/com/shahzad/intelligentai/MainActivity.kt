@@ -1369,9 +1369,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 Text("Research status", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 Text(
                                     if (visibleResearchAttempted && visibleResearchSources.size >= visibleResearchTarget)
-                                        "Live research target completed: ${visibleResearchSources.size}/${visibleResearchTarget} pages retrieved."
+                                        "Live research target completed: ${visibleResearchSources.size}/${visibleResearchTarget} websites retrieved."
                                     else if (visibleResearchAttempted)
-                                        "Live research incomplete: ${visibleResearchSources.size}/${visibleResearchTarget} pages retrieved. Unavailable sites were skipped; no offline answer was substituted."
+                                        "Live research incomplete: ${visibleResearchSources.size}/${visibleResearchTarget} websites retrieved. Unavailable sites were skipped; no offline answer was substituted."
                                     else "Live public web research was not attempted.",
                                     fontSize = 12.sp
                                 )
@@ -1522,7 +1522,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             vault.put("research_custom_target", customResearchTarget)
                         },
                         label = { Text("Custom website target (1–200)") },
-                        supportingText = { Text("Target: ${customResearchTarget.toIntOrNull()?.coerceIn(1, 200) ?: 30} pages") },
+                        supportingText = { Text("Target: ${customResearchTarget.toIntOrNull()?.coerceIn(1, 200) ?: 30} websites") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
