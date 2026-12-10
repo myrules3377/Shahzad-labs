@@ -373,7 +373,7 @@ private fun ShahzadApp(
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        if (page !in setOf("Hub", "HubPolicy", "PolicyChecking", "Personal Settings")) PremiumBottomNavigation(selectedPage = page, isAdmin = isAdmin, onSelect = { selected ->
+                        if (page !in setOf("Hub", "HubPolicy", "PolicyChecking", "Personal Settings", "Chat")) PremiumBottomNavigation(selectedPage = page, isAdmin = isAdmin, onSelect = { selected ->
                             if (!isAdmin && selected in setOf("Explore", "More", "Tools")) {
                                 scope.launch { snackbarHostState.showSnackbar("This feature is available to the administrator only.") }
                             } else {
@@ -386,7 +386,7 @@ private fun ShahzadApp(
                     Box(Modifier.fillMaxSize().padding(padding)) {
                         VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId, vault)
                         Column(Modifier.fillMaxSize()) {
-                            if (page !in setOf("Hub", "HubPolicy", "PolicyChecking", "Personal Settings")) TopBar(
+                            if (page !in setOf("Hub", "HubPolicy", "PolicyChecking", "Personal Settings", "Chat")) TopBar(
                                 vault = vault,
                                 dark = dark,
                                 toggleTheme = { dark = !dark },
@@ -895,14 +895,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var prompt by remember { mutableStateOf("") }
     var chatMode by remember {
         mutableStateOf(run {
-            // One-time migration: users previously defaulted to AUTO (online AI).
-            // Start them in local Algorithm mode to avoid provider usage for study.
-            if (vault.get("chat_execution_mode_algorithm_default_v1") != "true") {
-                vault.put("chat_execution_mode", "ALGORITHM")
-                vault.put("chat_execution_mode_algorithm_default_v1", "true")
-                "ALGORITHM"
+            // Normal chat starts with Online AI and automatic fallback.
+            // Algorithm-only mode remains available as an explicit user choice.
+            if (vault.get("chat_execution_mode_auto_default_v2") != "true") {
+                vault.put("chat_execution_mode", "AUTO")
+                vault.put("chat_execution_mode_auto_default_v2", "true")
+                "AUTO"
             } else {
-                vault.get("chat_execution_mode")?.takeIf { it == "AUTO" || it == "ALGORITHM" } ?: "ALGORITHM"
+                vault.get("chat_execution_mode")?.takeIf { it == "AUTO" || it == "ALGORITHM" } ?: "AUTO"
             }
         })
     }
@@ -970,6 +970,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var editedMessageText by remember { mutableStateOf("") }
     var agentSearchQuery by remember { mutableStateOf("") }
     var showAgentSearch by remember { mutableStateOf(false) }
+    var showChatMenu by remember { mutableStateOf(false) }
+    var showEngineSelector by remember { mutableStateOf(false) }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
             val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1136,7 +1138,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         ?: vault.get("account_${userId}_access_token").orEmpty()
         .ifBlank { vault.get("session_access_token").orEmpty() }
     val chatListState = rememberLazyListState()
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF06151F), Color(0xFF102D3A), Color(0xFF071923))))) {
         LazyColumn(
             state = chatListState,
             modifier = Modifier.fillMaxSize(),
@@ -1159,6 +1161,21 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                         Text("AI AGENT", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Text("My ID: $userId", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                    }
+                    Box {
+                        IconButton(onClick = { showChatMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More chat options", tint = AdvanceChatTheme.GoldHighlight)
+                        }
+                        DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
+                            DropdownMenuItem(text = { Text("Search conversations") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+                                onClick = { showChatMenu = false; showAgentSearch = true })
+                            DropdownMenuItem(text = { Text("Trusted websites") }, leadingIcon = { Icon(Icons.Default.Language, null) },
+                                onClick = { showChatMenu = false; showTrustedSources = true })
+                            DropdownMenuItem(text = { Text("Research sources") }, leadingIcon = { Icon(Icons.Default.Language, null) },
+                                onClick = { showChatMenu = false; showResearchSources = true })
+                            DropdownMenuItem(text = { Text("Response engine") }, leadingIcon = { Icon(Icons.Default.Tune, null) },
+                                onClick = { showChatMenu = false; showEngineSelector = !showEngineSelector })
+                        }
                     }
                     Surface(shape = RoundedCornerShape(50), color = AdvanceChatTheme.PillBackground,
                         border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.65f))) {
@@ -1473,13 +1490,15 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
-            ChatEngineModeSelector(
-                selectedMode = chatMode,
-                onModeSelected = { selectedMode ->
-                    chatMode = selectedMode
-                    vault.put("chat_execution_mode", selectedMode)
-                }
-            )
+            if (showEngineSelector) {
+                ChatEngineModeSelector(
+                    selectedMode = chatMode,
+                    onModeSelected = { selectedMode ->
+                        chatMode = selectedMode
+                        vault.put("chat_execution_mode", selectedMode)
+                    }
+                )
+            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
