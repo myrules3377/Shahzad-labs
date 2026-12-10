@@ -898,7 +898,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
     var researchMode by remember { mutableStateOf(vault.get("research_mode") ?: "Normal") }
-    var customResearchTarget by remember { mutableStateOf(vault.get("research_custom_target") ?: "30") }
     var researchModeExpanded by remember { mutableStateOf(false) }
     var visibleResearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var visibleResearchAttempted by remember { mutableStateOf(false) }
@@ -1487,9 +1486,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         Text("Research mode: $researchMode  •  " + when (researchMode) {
                             "Advanced" -> "24 websites"
                             "Pro" -> "50 websites"
-                            "Deep Research" -> "100 websites"
-                            "Maximum" -> "200 websites"
-                            "Custom" -> "${customResearchTarget.toIntOrNull()?.coerceIn(1, 200) ?: 30} websites"
+                            "Advanced Pro" -> "100 websites"
+                            "Custom" -> "200 websites"
+                            
                             else -> "12 websites"
                         })
                         Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose research mode")
@@ -1502,7 +1501,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     "Pro" -> "50 websites"
                                     "Deep Research" -> "100 websites"
                                     "Maximum" -> "200 websites"
-                                    "Custom" -> "Choose 1–200 websites"
+                                    "Custom" -> "200 websites"
                                     else -> "12 websites"
                                 }) },
                                 onClick = {
@@ -1514,20 +1513,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         }
                     }
                 }
-                if (researchMode == "Custom") {
-                    OutlinedTextField(
-                        value = customResearchTarget,
-                        onValueChange = { value ->
-                            customResearchTarget = value.filter { it.isDigit() }.take(3)
-                            vault.put("research_custom_target", customResearchTarget)
-                        },
-                        label = { Text("Custom website target (1–200)") },
-                        supportingText = { Text("Target: ${customResearchTarget.toIntOrNull()?.coerceIn(1, 200) ?: 30} websites") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+
             }
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1869,7 +1855,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 HybridResearchEngine.research(
                                     submittedPrompt, vault, serverUrl, chatAccessToken,
                                     allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt),
-                                            sourceLimit = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
+                                            sourceLimit = AdvancedResearchPolicy.maxSources(researchMode)
                                 )
                             }
                             AdminAuditStore.log(vault, userId, "tool_use", tool.id, "[prompt content omitted; chars=${submittedPrompt.length}]")
