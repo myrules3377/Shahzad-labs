@@ -19,10 +19,9 @@ object BrainAnswerPipeline {
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
         if (!PublicWebClient.canSearchPublicly(question)) {
-            // Sensitive input must never be sent to public search. A clean, stable local
-            // definition may still be returned without echoing the private value.
-            return GeneralKnowledgeEngine.answer(query, responseLanguage)
-                ?: offlineOrUnavailable(query, responseLanguage)
+            // Sensitive input must never be sent to public search. Internet mode has
+            // no offline knowledge fallback, so report that live research was blocked.
+            return offlineOrUnavailable(query, responseLanguage)
         }
 
         // Brain stage 2-3: collect two independent public-source candidates.
@@ -61,11 +60,10 @@ object BrainAnswerPipeline {
         return localize(answer, responseLanguage)
     }
 
-    /** Use only the bundled knowledge base; never starts a public-web request. */
+    /** Legacy compatibility entry point: offline factual answering is intentionally disabled. */
     fun answerOffline(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
-        GeneralKnowledgeEngine.answer(question, responseLanguage)?.let { return it }
         return offlineOrUnavailable(question, responseLanguage)
     }
 
