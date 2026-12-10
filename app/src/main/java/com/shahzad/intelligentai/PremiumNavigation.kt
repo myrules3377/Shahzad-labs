@@ -227,20 +227,21 @@ internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) ->
         add(Triple("Hub", "☏", "Advance Chat"))
         if (isAdmin) add(Triple("Admin", "⚙", "Admin"))
     }
+    val compact = selectedPage == "Chat"
     Surface(color = Color(0xFF071511), shadowElevation = 10.dp) {
         Row(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = if (compact) 2.dp else 7.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { (page, symbol, label) ->
                 val selected = selectedPage == page
                 Column(
-                    modifier = Modifier.weight(1f).clickable { onSelect(page) }.padding(vertical = 3.dp),
+                    modifier = Modifier.weight(1f).clickable { onSelect(page) }.padding(vertical = if (compact) 0.dp else 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(symbol, color = if (selected) PremiumGreen else PremiumGold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(label, color = if (selected) PremiumGreen else PremiumGold, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                    Text(symbol, color = if (selected) PremiumGreen else PremiumGold, fontSize = if (compact) 17.sp else 22.sp, fontWeight = FontWeight.Bold)
+                    Text(label, color = if (selected) PremiumGreen else PremiumGold, fontSize = if (compact) 8.sp else 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }
