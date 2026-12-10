@@ -331,7 +331,7 @@ internal fun AdvanceChatFeaturesPanel(
                 OutlinedTextField(customIcon, { customIcon = it.take(8) }, modifier = Modifier.weight(1f), label = { Text("Custom icon") }, singleLine = true)
                 Button(enabled = customIcon.isNotBlank(), onClick = { selectedIcon = customIcon; vault.put("hub_chat_icon_" + chatId, customIcon); onIconChanged(customIcon); customIcon = "" }) { Text("Add More") }
             }
-            Text("Voice transcription: chat screen ka microphone Android on-device speech recognition use karta hai. AI summary ke liye text Gemini ko tabhi bheja jayega jab aap consent dein.",
+            Text("Voice transcription: chat microphone supported devices par Android on-device speech recognition prefer karta hai; warna installed Android speech service use hoti hai. AI summary ke liye text Gemini ko tabhi bheja jayega jab aap consent dein.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (status.isNotBlank()) Text(status, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
         }
