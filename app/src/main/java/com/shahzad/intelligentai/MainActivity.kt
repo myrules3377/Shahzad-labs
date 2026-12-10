@@ -2017,6 +2017,16 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
+                                        if (PublicResearchIntent.shouldSearchPublicly(submittedPrompt) &&
+                                            research.onlineSources.isEmpty() &&
+                                            MathQuestionSolver.solve(submittedPrompt, requestedLanguage) == null
+                                        ) {
+                                            reply = ChatAnswerSanitizer.clean(
+                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), requestedLanguage)
+                                            )
+                                            busy = false
+                                            return@launch
+                                        }
                                         val configuredKey = vault.get(keyName).orEmpty()
                                         if (ApiKeyFreeFallbackPolicy.shouldUseAlgorithms(
                                                 configuredKey,
