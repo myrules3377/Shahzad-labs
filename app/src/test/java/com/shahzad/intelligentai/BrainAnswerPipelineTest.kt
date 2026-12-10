@@ -5,17 +5,17 @@ import org.junit.Test
 
 class BrainAnswerPipelineTest {
     @Test
-    fun governmentQuestionHasUsefulOfflineFallbackWhenWebRetrievalFails() {
+    fun governmentQuestionDoesNotUseOfflineFallbackWhenWebRetrievalFails() {
         val answer = BrainAnswerPipeline.answerOffline("what is government", "English")
-        assertTrue(answer.contains("Government", ignoreCase = true))
-        assertTrue(answer.contains("laws", ignoreCase = true) || answer.contains("public services", ignoreCase = true))
+        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
+        assertTrue(!answer.contains("Government ya hukumat woh idaraati", ignoreCase = true))
     }
 
     @Test
-    fun romanUrduGovernmentQuestionHasUsefulOfflineFallback() {
+    fun romanUrduGovernmentQuestionDoesNotUseOfflineFallback() {
         val answer = BrainAnswerPipeline.answerOffline("hukumat kya hai")
-        assertTrue(answer.contains("Government", ignoreCase = true))
-        assertTrue(answer.contains("qawaneen", ignoreCase = true))
+        assertTrue(answer.contains("Live website se relevant maloomat retrieve nahi hui", ignoreCase = true))
+        assertTrue(!answer.contains("qawaneen", ignoreCase = true))
     }
     @Test
     fun internetSourcePipelineDoesNotSubstituteOfflineGovernmentKnowledge() {
