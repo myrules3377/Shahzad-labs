@@ -1385,7 +1385,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     else "Public web search was not attempted.",
                                     fontSize = 12.sp
                                 )
-                                Text("Curated directory: ${TrustedPublicSources.all.size} public websites (not all are checked for every question).", fontSize = 11.sp)
+                                Text("Directories: ${TrustedPublicSources.all.size} curated sources + ${PublicSourceRegistry.domainCount} submitted domains. Relevant pages only are fetched for each question.", fontSize = 11.sp)
                                 visibleResearchWarnings.forEach { warning ->
                                     Text("Warning: $warning", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
