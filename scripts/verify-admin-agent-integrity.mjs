@@ -223,10 +223,17 @@ check("21/21 — Admin can disable messaging for one user without changing other
   admin.includes('selectedUserMessagesEnabled'),
   "Per-user messaging OFF must be enforced by the Worker for encrypted chat and AI chat, with an Admin ON/OFF control; existing summary and adaptive quota policies remain untouched.");
 
-check("23/23 — Admin exposes one Agent AI master switch",
+check("23/23 — Admin exposes one locked-ON Agent AI master switch",
   !admin.includes('"chat_ai_tools" to "Gemini chat tools"') &&
-  admin.includes('"toolsMasterEnabled"'),
-  "The duplicate Gemini chat tools feature row must not compete with the single Agent AI master switch.");
+  admin.includes('checked = true') &&
+  admin.includes('enabled = false') &&
+  admin.includes('"Master switch: ON • locked (all 104 tools enabled)"'),
+  "The duplicate Gemini chat tools row must be absent and the one master switch must remain ON.");
+
+check("24/24 — first-run chat defaults to local Algorithm mode",
+  mainActivity.includes('chat_execution_mode_algorithm_default_v1') &&
+  mainActivity.includes('vault.put("chat_execution_mode", "ALGORITHM")'),
+  "Users should start in local Algorithm mode to avoid unnecessary AI provider usage.");
 
 const localAlgorithmGateStart = mainActivity.indexOf('if (chatMode == "ALGORITHM" && !appBuilderRequest) {');
 const localAlgorithmGate = localAlgorithmGateStart >= 0
@@ -238,4 +245,4 @@ check("22/22 — local Algorithm mode does not require managed AI authorization"
   "Algorithm-only local execution must check the per-user messaging switch without requiring managed AI tool authorization.");
 
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All twenty-three source-integrity checks passed.");
+console.log("All twenty-four source-integrity checks passed.");
