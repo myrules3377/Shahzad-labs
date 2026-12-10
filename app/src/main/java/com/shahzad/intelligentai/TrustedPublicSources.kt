@@ -533,7 +533,131 @@ internal object TrustedPublicSources {
         )
     }
 
-    val all: List<TrustedPublicSource> = core + additional + expanded
+    /** User-requested Mega Agent knowledge sources. Wildcard search operators are kept as discovery hints, not fake domains. */
+    private val megaAgent: List<TrustedPublicSource> = listOf(
+        "mathworld.wolfram.com|Math • Reference & computation",
+        "wolframalpha.com|Math • Reference & computation",
+        "brilliant.org|Math • Learning",
+        "artofproblemsolving.com|Math • Learning",
+        "oeis.org|Math • Reference & computation",
+        "proofwiki.org|Math • Reference & computation",
+        "tutorial.math.lamar.edu|Math • Learning",
+        "projecteuler.net|Math • Computation",
+        "openstax.org|Education • Textbooks",
+        "libretexts.org|Education • Textbooks",
+        "gutenberg.org|Digital libraries • Archives & museums",
+        "archive.org|Digital libraries • Archives & museums",
+        "openlibrary.org|Digital libraries • Archives & museums",
+        "doabooks.org|Academic • Discovery & repositories",
+        "oapen.org|Academic • Discovery & repositories",
+        "ncert.nic.in|Asia • Education & official institutions",
+        "pctb.punjab.gov.pk|Asia • Education & official institutions",
+        "ebooks.stbb.edu.pk|Asia • Education & official institutions",
+        "nbf.org.pk|Asia • Education & official institutions",
+        "eric.ed.gov|Education • Research",
+        "europeana.eu|Digital libraries • Archives & museums",
+        "ndl.go.jp|Digital libraries • Archives & museums",
+        "trove.nla.gov.au|Digital libraries • Archives & museums",
+        "pll.harvard.edu|Education • Courses & universities",
+        "online.stanford.edu|Education • Courses & universities",
+        "academic.oup.com|Research • Papers",
+        "cambridge.org|Research • Papers",
+        "whed.net|Education • University",
+        "topuniversities.com|Education • University",
+        "timeshighereducation.com|Education • University",
+        "ugc.gov.in|Asia • Education & official institutions",
+        "core.ac.uk|Academic • Discovery & repositories",
+        "semanticscholar.org|Academic • Discovery & repositories",
+        "scholar.google.com|Academic • Discovery & repositories",
+        "wikipedia.org|Reference • Encyclopedia",
+        "wikidata.org|Reference • Encyclopedia",
+        "cia.gov|International • Government",
+        "wikivoyage.org|Reference • Encyclopedia",
+        "everyculture.com|Reference • Encyclopedia",
+        "lonelyplanet.com|Reference • Encyclopedia",
+        "nationalgeographic.com|Reference • Encyclopedia",
+        "bbc.com|International • Government",
+        "whc.unesco.org|International • Education",
+        "ethnologue.com|Reference • Encyclopedia",
+        "worldatlas.com|Reference • Encyclopedia",
+        "howstuffworks.com|Reference • Encyclopedia",
+        "snopes.com|Reference • Fact checking",
+        "factcheck.org|Reference • Fact checking",
+        "worldlii.org|International • Law",
+        "lexadin.nl|International • Law",
+        "constituteproject.org|International • Law",
+        "wipolex.wipo.int|International • Law",
+        "natlex.ilo.org|International • Law",
+        "faolex.fao.org|International • Law",
+        "iatatravelcentre.com|International • Government",
+        "digitallibrary.un.org|International • Government",
+        "openknowledge.worldbank.org|International • Economy",
+        "oecd-ilibrary.org|International • Research",
+        "legislation.gov.uk|United Kingdom • Government",
+        "eur-lex.europa.eu|International • Law",
+        "indiacode.nic.in|Asia • Government & law",
+        "usa.gov|United States • Government",
+        "stackoverflow.com|Technology • Official documentation",
+        "stackexchange.com|Technology • Official documentation",
+        "github.com|Technology • Official documentation",
+        "gitlab.com|Technology • Official documentation",
+        "developer.mozilla.org|Technology • Official documentation",
+        "rfc-editor.org|Technology • Standards",
+        "nvd.nist.gov|Cybersecurity • Standards",
+        "cve.org|Cybersecurity • Standards",
+        "wiki.archlinux.org|Technology • Official documentation",
+        "help.ubuntu.com|Technology • Official documentation",
+        "learn.microsoft.com|Technology • Official documentation",
+        "cloud.google.com|Technology • Official documentation",
+        "developer.android.com|Technology • Official documentation",
+        "docs.aws.amazon.com|Technology • Official documentation",
+        "kubernetes.io|Technology • Official documentation",
+        "docs.docker.com|Technology • Official documentation",
+        "docs.python.org|Technology • Official documentation",
+        "en.cppreference.com|Technology • Official documentation",
+        "doc.rust-lang.org|Technology • Official documentation",
+        "geeksforgeeks.org|Technology • Learning",
+        "mayoclinic.org|Health • Education",
+        "msdmanuals.com|Health • Education",
+        "cochranelibrary.com|Science • Research & medicine",
+        "bmj.com|Science • Research & medicine",
+        "thelancet.com|Science • Research & medicine",
+        "science.org|Science • Research & medicine",
+        "ieeexplore.ieee.org|Science • Research & medicine",
+        "cds.cern.ch|Science • Research & medicine",
+        "pubchem.ncbi.nlm.nih.gov|Science • Research & medicine",
+        "investopedia.com|Business • Finance",
+        "tradingeconomics.com|Business • Finance",
+        "sec.gov|Business • Finance",
+        "reuters.com|Business • News",
+        "bloomberg.com|Business • Finance",
+        "hbr.org|Business • Research",
+        "wto.org|Business • Trade",
+        "statista.com|Business • Statistics",
+        "openstreetmap.org|Utilities • Maps & geography",
+        "timeanddate.com|Utilities • Time",
+        "xe.com|Utilities • Currency",
+        "wiktionary.org|Language • Dictionaries",
+        "merriam-webster.com|Language • Dictionaries",
+        "oxfordlearnersdictionaries.com|Language • Dictionaries",
+        "forvo.com|Language • Pronunciation"
+    ).map { entry ->
+        val parts = entry.split("|", limit = 2)
+        TrustedPublicSource(
+            domain = parts[0],
+            category = parts[1],
+            description = "User-requested Mega Agent knowledge source: ${parts[0]}",
+            homepage = "https://${parts[0]}/"
+        )
+    }
+
+    /** Search operators used to discover country-specific official domains dynamically. */
+    val countryDomainDiscoveryHints: List<String> = listOf(
+        "site:.gov", "site:.gov.*", "site:.go.*", "site:.edu",
+        "site:.edu.*", "site:.ac.*", "site:.org", "site:.int"
+    )
+
+    val all: List<TrustedPublicSource> = (core + additional + expanded + megaAgent).distinctBy { it.domain }
 
     init {
         require(all.size >= 250) { "Trusted public source directory must contain at least 500 entries." }
@@ -544,6 +668,8 @@ internal object TrustedPublicSources {
     fun relevantDomains(query: String): List<String> {
         val q = query.lowercase()
         val categories = when {
+            listOf("math", "mathematics", "quadratic", "algebra", "calculus", "equation", "geometry", "logic", "computation").any { q.contains(it) } ->
+                setOf("Math • Reference & computation", "Math • Learning", "Math • Computation", "Education • Learning")
             listOf("health", "medical", "medicine", "disease", "doctor", "hospital", "biology", "medicine").any { q.contains(it) } ->
                 setOf("Science • Research & medicine", "Health • Research", "Health • Public health", "Health • Education")
             listOf("education", "school", "university", "course", "textbook", "study", "student", "exam").any { q.contains(it) } ->
