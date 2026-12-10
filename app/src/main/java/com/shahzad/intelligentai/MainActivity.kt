@@ -1006,6 +1006,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     suspend fun authorizeRoutedTool(toolNumber: Int) {
+        // Algorithm-only execution uses local tools and public research, not managed AI permissions.
+        if (chatMode == "ALGORITHM") return
         val policyToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
         if (policyToken.isNullOrBlank()) return
         try {
