@@ -107,11 +107,11 @@ assert.match(researchPolicySource, /ADVANCED_MAX_SOURCES = 24/);
 const mainActivitySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
-assert.match(mainActivitySource, /allowOnlineSearch = PublicResearchIntent\\.shouldSearchPublicly/);
-assert.doesNotMatch(mainActivitySource, /BrainAnswerPipeline\\.answerOffline/);
-assert.match(mainActivitySource, /Live online research completed/);
-assert.match(hybridSource, /connectedHead \\+ directHead/);
-assert.match(hybridSource, /PublicHtmlSearch\\.search/);
+assert.ok(mainActivitySource.includes("allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly"));
+assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
+assert.ok(mainActivitySource.includes("Live online research completed"));
+assert.ok(hybridSource.includes("connectedHead + directHead"));
+assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 const appBuilderSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
