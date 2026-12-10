@@ -7,7 +7,7 @@ internal object AdvancedResearchPolicy {
     const val PRO_MAX_SOURCES = 50
     const val ADVANCED_PRO_MAX_SOURCES = 100
     const val CUSTOM_MAX_SOURCES = 200
-    const val MAX_TOTAL_RESEARCH_SECONDS = 600L
+    const val MAX_TOTAL_RESEARCH_SECONDS = 1800L
 
     val modes = listOf("Normal", "Advanced", "Pro", "Advanced Pro", "Custom")
 
