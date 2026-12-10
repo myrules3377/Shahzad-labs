@@ -169,7 +169,10 @@ object HybridResearchEngine {
                 warnings += "Direct public-web search could not add sources; any connected research results remain available."
                 emptyList()
             }
-            online = (connectedSources + directSources)
+            val connectedHead = connectedSources.take(maxOnlineSources / 2)
+            val directHead = directSources.take(maxOnlineSources - connectedHead.size)
+            online = (connectedHead + directHead +
+                connectedSources.drop(connectedHead.size) + directSources.drop(directHead.size))
                 .distinctBy { it.location }
                 .take(maxOnlineSources)
             if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. No offline answer will be substituted in Internet mode."
