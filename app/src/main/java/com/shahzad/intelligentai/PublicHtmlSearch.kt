@@ -133,7 +133,7 @@ object PublicHtmlSearch {
 
         val results = mutableListOf<PublicPage>()
         val robotsCache = mutableMapOf<String, String?>()
-        val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.ADVANCED_MAX_SOURCES)
+        val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES)
         val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
         // Prefer results from the curated 500-source directory, then retain useful open-web results.
         val orderedCandidates = candidates.entries.sortedWith(
