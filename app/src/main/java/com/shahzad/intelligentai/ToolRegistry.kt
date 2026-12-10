@@ -26,7 +26,7 @@ data class ToolDefinition(
             return when {
                 state.startsWith("Not Set") -> "Not Set • Audio API key required"
                 state.startsWith("Error") -> state
-                else -> "Active • Audio API key saved; provider validation pending"
+                else -> "Saved • Audio API key stored; provider validation pending"
             }
         }
         if (sectionId == "algorithms" && number in setOf(89, 92, 93, 95, 97, 98, 99, 100, 101, 103, 104)) {
@@ -37,7 +37,7 @@ data class ToolDefinition(
                     "Active • API-free fallback available; AI key improves deeper reasoning"
                 vault.has("session_access_token") ->
                     "Active • signed-in AI gateway session saved; server validates each request"
-                else -> "Active • AI key saved; provider validation pending"
+                else -> "Saved • AI key stored; provider validation pending"
             }
         }
         if (localOnly) return if (sectionId == "visual") "Active • on-device planner" else "Active • on-device utility"
@@ -47,15 +47,15 @@ data class ToolDefinition(
             return when {
                 imageState.startsWith("Error") -> imageState
                 imageState.startsWith("Not Set") -> "Not Set • Image API key required"
-                else -> "Active • Image API key saved; provider validation pending"
+                else -> "Saved • Image API key stored; provider validation pending"
             }
         }
         if (keyName == null) return "Not Set • integration pending"
         return when {
             vault.entryStatus(keyName).startsWith("Error") && !vault.has("session_access_token") -> vault.entryStatus(keyName)
             vault.entryStatus(keyName).startsWith("Not Set") && !vault.has("session_access_token") -> "Not Set • required API key missing"
-            vault.has("session_access_token") -> "Active • signed-in gateway session saved; server validates each request"
-            else -> "Active • key saved locally; provider validation pending"
+            vault.has("session_access_token") -> "Configured • gateway session saved; server validates each request"
+            else -> "Saved • key stored locally; provider validation pending"
         }
     }
 
