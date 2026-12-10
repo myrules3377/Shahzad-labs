@@ -1870,7 +1870,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         } else null
                                         val research = HybridResearchEngine.research(
                                             submittedPrompt, vault, serverUrl, chatAccessToken,
-                                            allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt)
+                                            allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt),
+                                            sourceLimit = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                         )
                                         visibleResearchSources = research.onlineSources.distinctBy { it.location }
                                         visibleResearchWarnings = research.warnings
@@ -1955,7 +1956,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val researchDeferred = scope.async {
                                 HybridResearchEngine.research(
                                     submittedPrompt, vault, serverUrl, chatAccessToken,
-                                    allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt)
+                                    allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt),
+                                            sourceLimit = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                 )
                             }
                             AdminAuditStore.log(vault, userId, "tool_use", tool.id, "[prompt content omitted; chars=${submittedPrompt.length}]")
