@@ -138,11 +138,15 @@ object PublicHtmlSearch {
             compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
                 .thenBy { PublicSourceRegistry.searchPriority(it.key) }
         )
+        val acceptedPagesPerDomain = mutableMapOf<String, Int>()
         for (entry in orderedCandidates) {
             val address = entry.key
             val metadata = entry.value
             if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
             val target = runCatching { URL(address) }.getOrNull() ?: continue
+            val domain = target.host.lowercase().removePrefix("www.")
+            // Prefer independent sites; relax the cap near the end if more sources are needed.
+            if (results.size < sourceLimit - 2 && (acceptedPagesPerDomain[domain] ?: 0) >= 2) continue
             if (!robotsAllows(target, robotsCache)) continue
             val page = fetch(target, 600_000) ?: continue
             if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) continue
@@ -168,6 +172,7 @@ object PublicHtmlSearch {
             val datedExtract = if (publishedOrUpdated.isNullOrBlank()) cleaned
                 else "Page published/updated date (site metadata; not independently verified): $publishedOrUpdated. $cleaned"
             results += PublicPage(metadata.first, page.finalUrl.toString(), metadata.second, datedExtract)
+            acceptedPagesPerDomain[domain] = (acceptedPagesPerDomain[domain] ?: 0) + 1
         }
         return results
     }
