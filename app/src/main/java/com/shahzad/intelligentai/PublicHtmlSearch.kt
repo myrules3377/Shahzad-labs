@@ -25,22 +25,43 @@ object PublicHtmlSearch {
     fun search(rawQuery: String, maxResults: Int = 5): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
-        val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"))
-        val search = fetch(searchUrl, 500_000) ?: return emptyList()
-        if (search.status !in 200..299) return emptyList()
-
-        val document = Jsoup.parse(search.body, search.finalUrl.toString())
         val candidates = linkedMapOf<String, Pair<String, String>>()
-        document.select(".result").forEach { result ->
-            val anchor = result.selectFirst("a.result__a") ?: return@forEach
-            val title = anchor.text().trim()
-            val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
-            val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
-            if (title.isBlank() || href.isBlank()) return@forEach
-            val target = unwrapSearchRedirect(href) ?: return@forEach
-            if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
-            candidates.putIfAbsent(target.toString(), title to snippet)
+        val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"))
+        val search = fetch(searchUrl, 500_000)
+        if (search != null && search.status in 200..299) {
+            val document = Jsoup.parse(search.body, search.finalUrl.toString())
+            document.select(".result").forEach { result ->
+                val anchor = result.selectFirst("a.result__a") ?: return@forEach
+                val title = anchor.text().trim()
+                val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
+                val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
+                if (title.isBlank() || href.isBlank()) return@forEach
+                val target = unwrapSearchRedirect(href) ?: return@forEach
+                if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
+                candidates.putIfAbsent(target.toString(), title to snippet)
+            }
         }
+
+        // Independent no-key fallback: Wikipedia's public search page is used only
+        // when the primary search provider is unavailable or returns no candidates.
+        if (candidates.isEmpty()) {
+            val wikiUrl = URL("https://en.wikipedia.org/w/index.php?search=" + URLEncoder.encode(query, "UTF-8"))
+            val wiki = fetch(wikiUrl, 500_000)
+            if (wiki != null && wiki.status in 200..299) {
+                val wikiDocument = Jsoup.parse(wiki.body, wiki.finalUrl.toString())
+                wikiDocument.select(".mw-search-result-heading a, .mw-search-result a").forEach { anchor ->
+                    val title = anchor.text().trim()
+                    val href = anchor.absUrl("href")
+                    val snippet = anchor.parent()?.parent()?.selectFirst(".searchresult")?.text().orEmpty()
+                    if (title.isBlank() || href.isBlank()) return@forEach
+                    val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
+                    if (target.protocol != "https:" || !target.host.equals("en.wikipedia.org", true) ||
+                        !isPublicHost(target.host)) return@forEach
+                    candidates.putIfAbsent(target.toString(), title to snippet)
+                }
+            }
+        }
+        if (candidates.isEmpty()) return emptyList()
 
         val results = mutableListOf<PublicPage>()
         val robotsCache = mutableMapOf<String, String?>()
