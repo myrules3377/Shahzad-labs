@@ -55,6 +55,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
@@ -807,11 +808,15 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
 
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(listOf(Color(0xFF15505A), Color(0xFF092A36), Color(0xFF174A45))),
+                        RoundedCornerShape(26.dp)
+                    ),
                 shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.65f)),
-                shadowElevation = 8.dp
+                color = Color.Transparent,
+                border = androidx.compose.foundation.BorderStroke(1.4.dp, Brush.linearGradient(listOf(Color(0xFFFFD76A), Color(0xFF52D6D0), Color(0xFFFFD76A)))),
+                shadowElevation = 20.dp
             ) {
                 Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1140,10 +1145,20 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     }
                 },
                 enabled = !busy,
-                modifier = Modifier.align(Alignment.End).size(46.dp)
+                modifier = Modifier.align(Alignment.End).size(48.dp)
             ) {
-                Icon(if (busy) Icons.Default.HourglassTop else Icons.Default.Send,
-                    contentDescription = "Send message", tint = Accent)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    color = Color(0xFF174D52),
+                    border = androidx.compose.foundation.BorderStroke(1.4.dp, Accent),
+                    shadowElevation = 10.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(if (busy) Icons.Default.HourglassTop else Icons.Default.Send,
+                            contentDescription = "Send message", tint = Color(0xFFFFD76A), modifier = Modifier.size(23.dp))
+                    }
+                }
             }
             if (privacyPending.isNotBlank()) {
                 AlertDialog(
