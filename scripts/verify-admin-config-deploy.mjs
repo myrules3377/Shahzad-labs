@@ -64,9 +64,9 @@ assert.equal(legacyProviderStatus.status, 200, "legacy Admin provider status mus
 assert.equal(legacyProviderStatus.data.providers.gemini.configured, false);
 const initial = await request("/v1/admin/config");
 assert.equal(initial.status, 200);
-assert.equal(initial.data.toolsMasterEnabled, false, "unconfigured Agent Tools master switch must default OFF");
+assert.equal(initial.data.toolsMasterEnabled, true, "Agent Tools master switch must remain ON in the draft");
 assert.equal(initial.data.features.web_research, true, "General Web Research must default ON");
-assert.equal(initial.data.hasUndeployedChanges, false, "initial active and draft config must match");
+assert.equal(initial.data.hasUndeployedChanges, true, "locked-ON Agent Tools draft must be pending until first deployment");
 const aiBlockedByDefault = await request("/v1/ai/chat", "POST", { prompt: "hello" }, userToken);
 assert.equal(aiBlockedByDefault.status, 403, "missing AI feature setting must respect its secure OFF default");
 
@@ -93,7 +93,7 @@ assert.equal(policyStatus.status, 200, "users must still be able to inspect the 
 db.settings.set("policy_acceptance:1234567", JSON.stringify({ version: 1, acceptedAt: new Date().toISOString() }));
 
 const blocked = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, userToken);
-assert.equal(blocked.status, 403, "user tools must remain blocked while master switch is OFF");
+assert.equal(blocked.status, 403, "tools remain blocked until the locked-ON draft is deployed");
 assert.match(blocked.data.error, /Master is OFF/i);
 
 const saved = await request("/v1/admin/config", "PATCH", {
