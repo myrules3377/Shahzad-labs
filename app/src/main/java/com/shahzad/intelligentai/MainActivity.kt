@@ -1099,7 +1099,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         Text(
                             when {
                                 busy -> "THINKING"
-                                vault.entryStatus("agent_key") == "Active" -> "API KEY SET"
+                                vault.entryStatus("agent_key").startsWith("Saved") -> "API KEY SAVED • NOT VERIFIED"
                                 else -> "FALLBACK MODE"
                             },
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
