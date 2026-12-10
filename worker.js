@@ -1545,7 +1545,22 @@ async function handle(req,env) {
   if(path==="/v1/admin/users" && method==="GET") {
     adminOnly();
     const rows=await db.prepare("SELECT user_id AS userId,display_name AS displayName,gender,role,created_at AS createdAt,last_seen AS lastSeen FROM users ORDER BY created_at DESC LIMIT 2000").all();
-    return json({users:rows.results || []});
+    const users=[];
+    for(const row of (rows.results || [])) {
+      const enabled=await setting(db,"user_messages_enabled:"+row.userId);
+      users.push({...row,messagesEnabled:enabled!=="false"});
+    }
+    return json({users});
+  }
+  const userMessagesControl=path.match(/^\\/v1\\/admin\\/users\\/(\\d{7})\\/messages$/);
+  if(userMessagesControl && method==="PATCH") {
+    adminOnly();
+    const target=userMessagesControl[1], body=await bodyJson(req);
+    if(typeof body.enabled!=="boolean") fail("enabled must be true or false.",400);
+    if(!(await db.prepare("SELECT 1 AS yes FROM users WHERE user_id=?").bind(target).first())) fail("User not found.",404);
+    await putSetting(db,"user_messages_enabled:"+target,String(body.enabled));
+    await audit(db,user.sub,"admin_user_messages_toggled",target,body.enabled?"Enabled user messaging":"Disabled user messaging","admin-moderation");
+    return json({saved:true,userId:target,messagesEnabled:body.enabled});
   }
   if(path==="/v1/admin/analytics" && method==="GET") {
     adminOnly();
@@ -2319,6 +2334,8 @@ async function handle(req,env) {
     }
     const restriction=await db.prepare("SELECT restriction_type AS type,reason,expires_at AS expiresAt FROM user_restrictions WHERE user_id=? AND active=1 AND restriction_type IN ('AUTO_BLOCK','BAN') AND (expires_at IS NULL OR datetime(expires_at)>CURRENT_TIMESTAMP) ORDER BY created_at DESC LIMIT 1").bind(user.sub).first();
     if(restriction) fail("Account messaging is temporarily restricted: "+String(restriction.reason || restriction.type).slice(0,160),403);
+    const userMessagesEnabled=await setting(db,"user_messages_enabled:"+user.sub);
+    if(userMessagesEnabled==="false") fail("Messaging has been disabled for this account by Admin. Contact support if you think this is a mistake.",403);
     const b=await bodyJson(req), envelope=b.envelope;
     if(!envelope || typeof envelope!=="object" || typeof envelope.ciphertext!=="string" || typeof envelope.iv!=="string" || !envelope.wrappedKeys || typeof envelope.wrappedKeys!=="object") fail("Encrypted payload envelope is incomplete.",400);
     const envelopeVersion=Number(envelope.version || b.envelopeVersion || 1);
