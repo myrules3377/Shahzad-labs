@@ -549,9 +549,16 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         if (uri != null) {
             runCatching {
                 val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
-                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                } ?: uri.lastPathSegment ?: "selected-content"
+                val queriedName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+                }
+                val name = queriedName ?: when {
+                    mime.startsWith("image/") -> "Selected image"
+                    mime.startsWith("video/") -> "Selected video"
+                    mime == "application/pdf" -> "Selected PDF document"
+                    mime.startsWith("audio/") -> "Selected audio"
+                    else -> "Selected document"
+                }
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Selected file read nahi ho saki.")
                 require(bytes.size <= 15 * 1024 * 1024) { "Content file maximum 15 MB honi chahiye." }
@@ -833,12 +840,65 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         AgentVoiceInput(value = prompt, onValueChange = { prompt = it }, compact = true)
                     }
                     if (contentName.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AttachFile, null, tint = Teal, modifier = Modifier.size(14.dp))
-                            Text(contentName.take(34), modifier = Modifier.weight(1f), fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-                            TextButton(onClick = { contentName = ""; contentMime = ""; contentBytes = null; contentText = "" }) {
-                                Text("Remove", fontSize = 10.sp)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFF102B2A),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Teal.copy(alpha = 0.55f)),
+                            shadowElevation = 7.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (contentMime.startsWith("image/") && contentBytes != null) {
+                                    AsyncImage(
+                                        model = contentBytes,
+                                        contentDescription = "Attached image preview",
+                                        modifier = Modifier.size(76.dp).clip(RoundedCornerShape(11.dp))
+                                    )
+                                } else {
+                                    Surface(
+                                        modifier = Modifier.size(58.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xFF17413A),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.5f))
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = when {
+                                                    contentMime.startsWith("video/") -> Icons.Default.Videocam
+                                                    contentMime.startsWith("audio/") -> Icons.Default.AudioFile
+                                                    contentMime == "application/pdf" -> Icons.Default.PictureAsPdf
+                                                    else -> Icons.Default.Description
+                                                },
+                                                contentDescription = "Attachment",
+                                                tint = Accent,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(contentName, color = Color.White, fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                    Text(
+                                        when {
+                                            contentMime.startsWith("image/") -> "IMAGE ATTACHED"
+                                            contentMime.startsWith("video/") -> "VIDEO ATTACHED"
+                                            contentMime.startsWith("audio/") -> "AUDIO ATTACHED"
+                                            contentMime == "application/pdf" -> "PDF DOCUMENT"
+                                            else -> "FILE ATTACHED"
+                                        },
+                                        color = Teal, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                    )
+                                    TextButton(
+                                        onClick = { contentName = ""; contentMime = ""; contentBytes = null; contentText = "" },
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) { Text("Remove attachment", color = Accent, fontSize = 10.sp) }
+                                }
                             }
                         }
                     }
