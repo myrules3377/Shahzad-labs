@@ -96,7 +96,7 @@ internal object TrustedPublicSources {
         TrustedPublicSource("saylor.org", "Education • Courses & universities", "Saylor Academy", "https://saylor.org/"),
         TrustedPublicSource("alison.com", "Education • Courses & universities", "Alison Learning", "https://alison.com/"),
         TrustedPublicSource("academicearth.org", "Education • Courses & universities", "Academic Earth", "https://academicearth.org/"),
-        TrustedPublicSource("carnegie mellon.edu", "Education • Courses & universities", "Carnegie Mellon University", "https://carnegie mellon.edu/"),
+        TrustedPublicSource("cmu.edu", "Education • Courses & universities", "Carnegie Mellon University", "https://www.cmu.edu/"),
         TrustedPublicSource("ocw.tudelft.nl", "Education • Courses & universities", "TU Delft OpenCourseWare", "https://ocw.tudelft.nl/"),
         TrustedPublicSource("ocw.uci.edu", "Education • Courses & universities", "UC Irvine OpenCourseWare", "https://ocw.uci.edu/"),
         TrustedPublicSource("open.oregonstate.edu", "Education • Courses & universities", "Oregon State Open", "https://open.oregonstate.edu/"),
