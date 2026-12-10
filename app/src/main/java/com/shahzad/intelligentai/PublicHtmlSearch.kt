@@ -73,6 +73,36 @@ object PublicHtmlSearch {
                 }
             }
         }
+        // Always add an independent Wikipedia API candidate set, even when DuckDuckGo
+        // returned links. Search-result links can be blocked, stale, or unreadable; a
+        // second provider must still be tried after those pages fail to open.
+        val wikiApiUrl = URL(
+            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
+                URLEncoder.encode(query, "UTF-8") +
+                "&format=json&utf8=1&srlimit=8"
+        )
+        if (robotsAllows(wikiApiUrl, mutableMapOf())) {
+            val wikiApi = fetch(wikiApiUrl, 500_000)
+            if (wikiApi != null && wikiApi.status in 200..299) {
+                runCatching {
+                    val searchItems = org.json.JSONObject(wikiApi.body)
+                        .optJSONObject("query")?.optJSONArray("search")
+                    if (searchItems != null) {
+                        for (index in 0 until searchItems.length()) {
+                            val item = searchItems.optJSONObject(index) ?: continue
+                            val title = item.optString("title").trim()
+                            if (title.isBlank()) continue
+                            val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
+                            val target = URL("https://en.wikipedia.org/wiki/$slug")
+                            val snippet = Jsoup.parse(item.optString("snippet")).text()
+                            if (isPublicHost(target.host)) {
+                                candidates.putIfAbsent(target.toString(), title to snippet)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (candidates.isEmpty()) return emptyList()
 
         val results = mutableListOf<PublicPage>()
@@ -178,7 +208,7 @@ object PublicHtmlSearch {
                 val body = response.body
                 val type = body?.contentType()?.toString().orEmpty()
                 if (response.code !in 200..299) return PageResponse(response.code, "", type, url)
-                if (!type.contains("text/html", true) && !type.contains("text/plain", true)) return null
+                if (!type.contains("text/html", true) && !type.contains("text/plain", true) && !type.contains("application/json", true)) return null
                 val stream = body?.byteStream() ?: return null
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
