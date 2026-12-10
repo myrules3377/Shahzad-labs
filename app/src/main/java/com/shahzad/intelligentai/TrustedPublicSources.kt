@@ -66,6 +66,7 @@ internal object TrustedPublicSources {
         TrustedPublicSource("crossref.org", "Research • Publications", "Crossref scholarly metadata", "https://www.crossref.org/"),
         TrustedPublicSource("openalex.org", "Research • Publications", "OpenAlex scholarly index", "https://openalex.org/")
     )
+
     private val additional: List<TrustedPublicSource> = listOf(
         TrustedPublicSource("open.umn.edu", "Education • Open textbooks", "Open Textbook Library", "https://open.umn.edu/"),
         TrustedPublicSource("libretexts.org", "Education • Open textbooks", "LibreTexts", "https://libretexts.org/"),
@@ -74,7 +75,6 @@ internal object TrustedPublicSources {
         TrustedPublicSource("openoregon.pressbooks.pub", "Education • Open textbooks", "Open Oregon", "https://openoregon.pressbooks.pub/"),
         TrustedPublicSource("oercommons.org", "Education • Open textbooks", "OER Commons", "https://oercommons.org/"),
         TrustedPublicSource("merlot.org", "Education • Open textbooks", "MERLOT", "https://merlot.org/"),
-        TrustedPublicSource("open.umn.edu/opentextbooks", "Education • Open textbooks", "University of Minnesota Open Textbooks", "https://open.umn.edu/opentextbooks/"),
         TrustedPublicSource("open.oregonstate.education", "Education • Open textbooks", "Oregon State Open Textbooks", "https://open.oregonstate.education/"),
         TrustedPublicSource("nobaproject.com", "Education • Open textbooks", "Noba Psychology", "https://nobaproject.com/"),
         TrustedPublicSource("saylordotorg.github.io", "Education • Open textbooks", "Saylor Academy Open Textbooks", "https://saylordotorg.github.io/"),
@@ -235,11 +235,8 @@ internal object TrustedPublicSources {
         TrustedPublicSource("docs.cloud.google.com", "Technology • Official documentation", "Google Cloud Docs", "https://docs.cloud.google.com/"),
         TrustedPublicSource("azure.microsoft.com", "Technology • Official documentation", "Microsoft Azure", "https://azure.microsoft.com/"),
         TrustedPublicSource("supabase.com", "Technology • Official documentation", "Supabase", "https://supabase.com/"),
-        TrustedPublicSource("supabase.com/docs", "Technology • Official documentation", "Supabase Docs", "https://supabase.com/docs/"),
         TrustedPublicSource("vercel.com", "Technology • Official documentation", "Vercel", "https://vercel.com/"),
-        TrustedPublicSource("vercel.com/docs", "Technology • Official documentation", "Vercel Docs", "https://vercel.com/docs/"),
         TrustedPublicSource("firebase.google.com", "Technology • Official documentation", "Firebase", "https://firebase.google.com/"),
-        TrustedPublicSource("firebase.google.com/docs", "Technology • Official documentation", "Firebase Docs", "https://firebase.google.com/docs/"),
         TrustedPublicSource("mongodb.com", "Technology • Official documentation", "MongoDB", "https://mongodb.com/"),
         TrustedPublicSource("postgresql.org", "Technology • Official documentation", "PostgreSQL", "https://postgresql.org/"),
         TrustedPublicSource("redis.io", "Technology • Official documentation", "Redis", "https://redis.io/"),
@@ -253,10 +250,8 @@ internal object TrustedPublicSources {
         TrustedPublicSource("gradle.org", "Technology • Official documentation", "Gradle", "https://gradle.org/"),
         TrustedPublicSource("maven.apache.org", "Technology • Official documentation", "Apache Maven", "https://maven.apache.org/"),
         TrustedPublicSource("cmake.org", "Technology • Official documentation", "CMake", "https://cmake.org/"),
-        TrustedPublicSource("cmake.org/documentation", "Technology • Official documentation", "CMake Documentation", "https://cmake.org/documentation/"),
         TrustedPublicSource("junit.org", "Technology • Official documentation", "JUnit", "https://junit.org/"),
         TrustedPublicSource("pytest.org", "Technology • Official documentation", "pytest", "https://pytest.org/"),
-        TrustedPublicSource("junit.org/junit5", "Technology • Official documentation", "JUnit 5", "https://junit.org/junit5/"),
         TrustedPublicSource("selenium.dev", "Technology • Official documentation", "Selenium", "https://selenium.dev/"),
         TrustedPublicSource("playwright.dev", "Technology • Official documentation", "Playwright", "https://playwright.dev/"),
         TrustedPublicSource("appium.io", "Technology • Official documentation", "Appium", "https://appium.io/"),
@@ -266,11 +261,16 @@ internal object TrustedPublicSources {
         TrustedPublicSource("nvd.nist.gov", "Technology • Official documentation", "NIST Vulnerability Database", "https://nvd.nist.gov/"),
         TrustedPublicSource("csrc.nist.gov", "Technology • Official documentation", "NIST Cybersecurity", "https://csrc.nist.gov/"),
         TrustedPublicSource("sans.org", "Technology • Official documentation", "SANS Institute", "https://sans.org/"),
-        TrustedPublicSource("krebsonsecurity.com", "Technology • Official documentation", "Krebs on Security", "https://krebsonsecurity.com/")
+        TrustedPublicSource("krebsonsecurity.com", "Technology • Official documentation", "Krebs on Security", "https://krebsonsecurity.com/"),
+        TrustedPublicSource("mit.edu", "Education • University", "Massachusetts Institute of Technology", "https://mit.edu/"),
+        TrustedPublicSource("harvard.edu", "Education • University", "Harvard University", "https://www.harvard.edu/"),
+        TrustedPublicSource("stanford.edu", "Education • University", "Stanford University", "https://www.stanford.edu/"),
+        TrustedPublicSource("ox.ac.uk", "Education • University", "University of Oxford", "https://www.ox.ac.uk/"),
+        TrustedPublicSource("cam.ac.uk", "Education • University", "University of Cambridge", "https://www.cam.ac.uk/"),
+        TrustedPublicSource("berkeley.edu", "Education • University", "University of California Berkeley", "https://www.berkeley.edu/")
     )
 
     val all: List<TrustedPublicSource> = core + additional
-
 
     init {
         require(all.size >= 250) { "Trusted public source directory must contain at least 250 entries." }
