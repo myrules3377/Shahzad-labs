@@ -174,6 +174,7 @@ private object OfflineKnowledgeBase {
         var normalized = value.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9\\s]"), " ")
             .replace(Regex("\\s+"), " ")
+            .replace(Regex("\\s+(?:my\\s+)?(?:api\\s*key|password|secret|token)\\s+is\\s+.*$"), "")
             .trim()
         val prefixes = listOf(
             "what is ", "what are ", "who is ", "who are ",
