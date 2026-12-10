@@ -2016,9 +2016,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             // Reuse the public research already fetched for this question;
                                             // the local algorithm summarizes retrieved evidence without an LLM.
                                             visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                            val adminDisabledWebResearch = research.warnings.any {
-                                                it.contains("Admin ne Web Research", ignoreCase = true)
-                                            }
                                             val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
                                                 ?: BrainAnswerPipeline.answerFromSources(
                                                     submittedPrompt, research.onlineSources, requestedLanguage
