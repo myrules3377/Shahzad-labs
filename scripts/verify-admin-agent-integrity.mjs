@@ -237,11 +237,11 @@ check("24/24 — chat is online-only with selectable live research tiers",
   mainActivity.includes('LaunchedEffect(Unit) { vault.put("chat_execution_mode", "AUTO") }') &&
   mainActivity.includes('Text("Live Web Research"') &&
   mainActivity.includes('"Pro" -> "50 websites"') &&
-  mainActivity.includes('"Deep Research" -> "100 websites"') &&
-  mainActivity.includes('"Maximum" -> "200 websites"') &&
+  mainActivity.includes('"Advanced Pro" -> "100 websites"') &&
+  mainActivity.includes('"Custom" -> "200 websites"') &&
   mainActivity.includes('"Custom"') &&
   !mainActivity.includes('ChatEngineModeSelector('),
-  "Chat must remain in online AUTO mode, expose Normal/Advanced/Pro/Deep Research/Maximum/Custom targets, and not expose an offline algorithm selector.");
+  "Chat must remain in online AUTO mode, expose Normal/Advanced/Pro/Advanced Pro/Custom targets, and not expose an offline algorithm selector.");
 
 check("22/22 — offline chat mode and selector are removed",
   !mainActivity.includes('chatMode') &&
