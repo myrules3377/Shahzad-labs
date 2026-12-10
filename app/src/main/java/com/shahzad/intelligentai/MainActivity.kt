@@ -172,6 +172,8 @@ private fun ShahzadApp(
         else -> "Home"
     }) }
     var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
+    var policyGateError by remember { mutableStateOf("") }
+    var policyCheckAttempt by remember { mutableIntStateOf(0) }
     var settingsReturnPage by remember { mutableStateOf("Home") }
     var settingsReturnChatId by remember { mutableStateOf<String?>(null) }
     var languageStyle by remember { mutableStateOf(vault.get("language_style") ?: "Professional") }
@@ -225,7 +227,7 @@ private fun ShahzadApp(
             showWelcomeSplash = false
         }
     }
-    LaunchedEffect(session?.userId, session?.accessToken) {
+    LaunchedEffect(session?.userId, session?.accessToken, policyCheckAttempt) {
         val active = session ?: return@LaunchedEffect
         val token = active.accessToken ?: vault.get("session_access_token").orEmpty()
         if (token.isNotBlank()) {
@@ -237,9 +239,12 @@ private fun ShahzadApp(
                 else HubApi.policyStatus(vault.backendBaseUrl(), token)
             }
                 .onSuccess { status ->
+                    policyGateError = ""
                     if (active.role == AppRole.USER && status.optBoolean("requiresAcceptance", false) && page != "HubPolicy") {
-                        policyReturnPage = page
+                        if (page != "PolicyChecking") policyReturnPage = page
                         page = "HubPolicy"
+                    } else if (page == "PolicyChecking") {
+                        page = policyReturnPage
                     }
                 }
                 .onFailure { failure ->
@@ -249,10 +254,14 @@ private fun ShahzadApp(
                         showWelcomeSplash = false
                         unlocked = true
                         page = "Home"
+                    } else {
+                        if (page != "PolicyChecking") policyReturnPage = page
+                        policyGateError = failure.message ?: "Policy status could not be verified. Check your connection and retry."
+                        page = "PolicyChecking"
                     }
                 }
         }
-        if (!notificationChatId.isNullOrBlank()) page = "Hub"
+        if (!notificationChatId.isNullOrBlank() && page != "PolicyChecking") page = "Hub"
     }
     LaunchedEffect(session?.userId, session?.accessToken, wallpapersEnabled, wallpaperOverride) {
         if (decoyUnlocked) return@LaunchedEffect
@@ -449,8 +458,25 @@ private fun ShahzadApp(
                                     manualSectionId = null
                                     manualToolId = null
                                 }
-                                "PolicyChecking" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
+                                "PolicyChecking" -> Column(
+                                    Modifier.fillMaxSize().padding(24.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Policy verification required", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Accent)
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(policyGateError.ifBlank { "Checking the latest policy status…" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.height(16.dp))
+                                    Button(onClick = { policyGateError = ""; policyCheckAttempt++ }) {
+                                        Text("Retry policy check")
+                                    }
+                                    TextButton(onClick = {
+                                        LocalAuthStore.logout(vault)
+                                        session = null
+                                        showWelcomeSplash = false
+                                        unlocked = true
+                                        page = "Home"
+                                    }) { Text("Sign out") }
                                 }
                                 "HubPolicy" -> PolicyConsentScreen(
                                     baseUrl = vault.backendBaseUrl(),
