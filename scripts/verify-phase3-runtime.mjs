@@ -93,6 +93,17 @@ const answerPipelineSource = await (await import("node:fs/promises")).readFile(
 );
 assert.match(answerPipelineSource, /Research is supplemental/);
 assert.match(answerPipelineSource, /public website retrieval is mandatory for factual and general-knowledge questions/);\nassert.match(answerPipelineSource, /never substitute model memory or local-library content/);
+const publicHtmlSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
+);
+assert.match(publicHtmlSource, /www\\.bing\\.com\\/search\\?format=rss/);
+assert.match(publicHtmlSource, /overview examples key facts/);
+assert.match(publicHtmlSource, /take\\(5000\\)/);
+const researchPolicySource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
+);
+assert.match(researchPolicySource, /NORMAL_MAX_SOURCES = 12/);
+assert.match(researchPolicySource, /ADVANCED_MAX_SOURCES = 24/);
 const appBuilderSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
