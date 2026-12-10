@@ -16,6 +16,8 @@ class PublicResearchIntentTest {
     fun romanUrduFactualQuestionsUsePublicResearch() {
         assertTrue(PublicResearchIntent.shouldSearchPublicly("algorithm kya hai"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("internet kaise kaam karta hai"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("Pakistan ka constitution kaise kaam karta hai"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("AI ke latest models kya hain"))
     }
 
     @Test
