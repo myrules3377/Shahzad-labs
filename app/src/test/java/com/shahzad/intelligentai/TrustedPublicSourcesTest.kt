@@ -7,9 +7,9 @@ import org.junit.Test
 
 class TrustedPublicSourcesTest {
     @Test
-    fun directoryContainsExactlyFiftyUniquePublicSites() {
-        assertEquals(50, TrustedPublicSources.all.size)
-        assertEquals(50, TrustedPublicSources.all.map { it.domain }.distinct().size)
+    fun directoryContainsAtLeast250UniquePublicSites() {
+        assertEquals(true, TrustedPublicSources.all.size >= 250)
+        assertEquals(TrustedPublicSources.all.size, TrustedPublicSources.all.map { it.domain }.distinct().size)
     }
 
     @Test
