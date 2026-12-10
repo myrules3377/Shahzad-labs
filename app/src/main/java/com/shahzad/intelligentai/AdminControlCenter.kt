@@ -356,6 +356,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var users by remember { mutableStateOf(JSONArray()) }
     var analytics by remember { mutableStateOf(JSONObject()) }
     var selectedUser by remember { mutableStateOf("") }
+    var selectedUserMessagesEnabled by remember { mutableStateOf(true) }
+    var userMessageToggleBusy by remember { mutableStateOf(false) }
     var selectedUserSelfAwareness by remember { mutableStateOf<JSONObject?>(null) }
     var selfAwarenessAllowedFields by remember { mutableStateOf(setOf("likes","listensTo","dislikes","communicationPreferences","learningPreferences","interests","selfDescription")) }
     var selfAwarenessPolicyNotice by remember { mutableStateOf("Policy not loaded yet.") }
@@ -1474,6 +1476,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     Surface(
                         modifier = Modifier.fillMaxWidth().clickable {
                             selectedUser = id
+                            selectedUserMessagesEnabled = row.optBoolean("messagesEnabled", true)
                             activity = null
                             selectedUserSelfAwareness = null
                             selectedUserMessages = emptyList()
@@ -1509,6 +1512,32 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 Text("SELECTED USER CHAT HISTORY", Modifier.onGloballyPositioned { sectionOffsets["history"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 HorizontalDivider()
                 Text("Selected user: $selectedUser", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("User messaging: " + if (selectedUserMessagesEnabled) "ON" else "OFF",
+                            fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                            color = if (selectedUserMessagesEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                        Text("OFF karne par user ka agla message server par reject hoga.", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(enabled = !userMessageToggleBusy, onClick = {
+                        scope.launch {
+                            userMessageToggleBusy = true
+                            runCatching {
+                                HubApi.setAdminUserMessagesEnabled(baseUrl, adminAccessToken, selectedUser, !selectedUserMessagesEnabled)
+                            }.onSuccess { result ->
+                                selectedUserMessagesEnabled = result.optBoolean("messagesEnabled", !selectedUserMessagesEnabled)
+                                for (index in 0 until users.length()) {
+                                    val userRow = users.optJSONObject(index) ?: continue
+                                    if (userRow.optString("userId") == selectedUser) userRow.put("messagesEnabled", selectedUserMessagesEnabled)
+                                }
+                                notice = if (selectedUserMessagesEnabled) "User messaging ON ho gayi." else "User messaging OFF ho gayi."
+                            }.onFailure { failure ->
+                                error = failure.message ?: "User messaging setting update nahi ho saki."
+                            }
+                            userMessageToggleBusy = false
+                        }
+                    }) { Text(if (selectedUserMessagesEnabled) "Turn OFF" else "Turn ON") }
+                }
                 selectedUserSelfAwareness?.let { insight ->
                     Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
