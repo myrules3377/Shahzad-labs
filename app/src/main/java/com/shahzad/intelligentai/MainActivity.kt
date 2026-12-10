@@ -1682,13 +1682,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     return@launch
                                 }
                                 if (chatMode == "ALGORITHM" && !appBuilderRequest) {
-                                    try {
-                                        authorizeRoutedTool(tool.number)
-                                    } catch (permissionFailure: Exception) {
-                                        error = permissionFailure.message ?: "Admin ne is tool ko disable kiya hai."
-                                        busy = false
-                                        return@launch
-                                    }
+                                    // Local Algorithm mode is independent of managed AI tool authorization.
                                     AdminAuditStore.log(vault, userId, "tool_use", tool.id,
                                         "[local algorithm mode; prompt content omitted; chars=${submittedPrompt.length}]")
                                     try {
