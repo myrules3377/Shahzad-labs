@@ -5,6 +5,16 @@ import org.junit.Test
 
 class ReasoningToolEngineTest {
     @Test
+    fun everyRegisteredReasoningToolHasAWorkingOfflineAdapter() {
+        for (number in 86..104) {
+            val input = if (number == 94) "three switches and three bulbs" else "Example topic: logic, assumptions, steps, and evidence. Sequence: 2, 4, 6, 8."
+            val result = runCatching { ReasoningToolEngine.run(number, input) }
+                .getOrElse { throw AssertionError("Reasoning tool $number failed: ${it.message}", it) }
+            assertTrue("Reasoning tool $number returned an empty result", result.isNotBlank())
+        }
+    }
+
+    @Test
     fun arithmeticSequenceComputesNextTerm() {
         val result = ReasoningToolEngine.run(96, "2, 4, 6, 8")
         assertTrue(result.contains("constant difference of 2"))
