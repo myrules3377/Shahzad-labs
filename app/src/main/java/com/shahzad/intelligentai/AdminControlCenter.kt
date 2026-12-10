@@ -575,18 +575,15 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
 
     fun save(changes: JSONObject) {
         val updated = JSONObject(config.toString())
-        if (changes.has("toolsMasterEnabled")) {
-            val masterEnabled = changes.optBoolean("toolsMasterEnabled")
-            updated.put("toolsMasterEnabled", masterEnabled)
-            // One visible master switch owns the complete Agent AI feature set.
-            // Keep the local draft consistent in both directions (ON and OFF).
-            val enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
-                .put("chat_ai_tools", masterEnabled)
-            updated.put("features", enabledFeatures)
-            val enabledTools = JSONObject(updated.optJSONObject("tools")?.toString() ?: "{}")
-            for (number in 1..104) enabledTools.put(number.toString(), masterEnabled)
-            updated.put("tools", enabledTools)
-        }
+        // Master is intentionally locked ON. Study requests use local Algorithm mode;
+        // keeping the registry enabled does not mean every message consumes AI credits.
+        updated.put("toolsMasterEnabled", true)
+        val enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
+            .put("chat_ai_tools", true)
+        updated.put("features", enabledFeatures)
+        val enabledTools = JSONObject(updated.optJSONObject("tools")?.toString() ?: "{}")
+        for (number in 1..104) enabledTools.put(number.toString(), true)
+        updated.put("tools", enabledTools)
         changes.optJSONObject("features")?.let { patch ->
             val merged = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
             val keys = patch.keys()
@@ -617,10 +614,13 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         scope.launch {
             saving = true
             try {
+                val payloadFeatures = JSONObject(features.toString()).put("chat_ai_tools", true)
+                val payloadTools = JSONObject(tools.toString())
+                for (number in 1..104) payloadTools.put(number.toString(), true)
                 val payload = JSONObject()
-                    .put("toolsMasterEnabled", config.optBoolean("toolsMasterEnabled", false))
-                    .put("features", JSONObject(features.toString()))
-                    .put("tools", JSONObject(tools.toString()))
+                    .put("toolsMasterEnabled", true)
+                    .put("features", payloadFeatures)
+                    .put("tools", payloadTools)
                 HubApi.updateAdminConfig(baseUrl, adminAccessToken, payload)
                 val updated = HubApi.adminConfig(baseUrl, adminAccessToken)
                 config = updated
@@ -1022,13 +1022,13 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("All Agent AI Tools", Modifier.onGloballyPositioned { sectionOffsets["agent"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.SemiBold)
-                    Text(if (config.optBoolean("toolsMasterEnabled", false)) "Master switch: ON" else "Master switch: OFF",
+                    Text("Master switch: ON • locked (all 104 tools enabled)",
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
-                    checked = config.optBoolean("toolsMasterEnabled", false),
-                    enabled = !saving && !loading,
-                    onCheckedChange = { save(JSONObject().put("toolsMasterEnabled", it)) }
+                    checked = true,
+                    enabled = false,
+                    onCheckedChange = { }
                 )
             }
             HorizontalDivider()
