@@ -1,22 +1,21 @@
 package com.shahzad.intelligentai
 
-/** Explicit live-web research tiers. Counts are retrieval targets, not guarantees that sites respond. */
+/** Live unique-website retrieval targets pursued until reached or the bounded retry window ends. */
 internal object AdvancedResearchPolicy {
     const val NORMAL_MAX_SOURCES = 12
     const val ADVANCED_MAX_SOURCES = 24
     const val PRO_MAX_SOURCES = 50
-    const val DEEP_RESEARCH_MAX_SOURCES = 100
-    const val MAXIMUM_MAX_SOURCES = 200
-    const val MAX_TOTAL_RESEARCH_SECONDS = 180L
+    const val ADVANCED_PRO_MAX_SOURCES = 100
+    const val CUSTOM_MAX_SOURCES = 200
+    const val MAX_TOTAL_RESEARCH_SECONDS = 600L
 
-    val modes = listOf("Normal", "Advanced", "Pro", "Deep Research", "Maximum", "Custom")
+    val modes = listOf("Normal", "Advanced", "Pro", "Advanced Pro", "Custom")
 
-    fun maxSources(mode: String, custom: Int = NORMAL_MAX_SOURCES): Int = when (mode) {
+    fun maxSources(mode: String, @Suppress("UNUSED_PARAMETER") custom: Int = CUSTOM_MAX_SOURCES): Int = when (mode) {
         "Advanced" -> ADVANCED_MAX_SOURCES
         "Pro" -> PRO_MAX_SOURCES
-        "Deep Research" -> DEEP_RESEARCH_MAX_SOURCES
-        "Maximum" -> MAXIMUM_MAX_SOURCES
-        "Custom" -> custom.coerceIn(1, MAXIMUM_MAX_SOURCES)
+        "Advanced Pro" -> ADVANCED_PRO_MAX_SOURCES
+        "Custom" -> CUSTOM_MAX_SOURCES
         else -> NORMAL_MAX_SOURCES
     }
 
