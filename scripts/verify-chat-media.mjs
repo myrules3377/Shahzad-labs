@@ -10,7 +10,7 @@ const [worker, api, crypto, hub, main, migration] = await Promise.all([
   read("migrations/0024_channel_media_attachments.sql")
 ]);
 
-// AI Agent image attachments: dedicated screenshot picker, image-only send, and explicit mode limitation.
+// AI Agent image attachments: dedicated screenshot picker and online-only AI processing.
 assert.match(main, /Text\("Screenshot \/ Image"\)/);
 assert.match(main, /contentPicker\.launch\(arrayOf\("image\/\*"\)\)/);
 assert.match(main, /prompt\.isBlank\(\) && contentBytes == null && contentText\.isBlank\(\)/);
@@ -19,7 +19,8 @@ assert.match(main, /Selected screenshot preview/);
 assert.match(main, /contentUri = uri/);
 assert.match(main, /A completed answer consumes the selected attachment/);
 assert.match(main, /contentBytes = null/);
-assert.match(main, /Algorithm mode image vision analysis support nahi karta/);
+assert.ok(!main.includes('chatMode == "ALGORITHM"'));
+assert.ok(!main.includes("ChatEngineModeSelector"));
 const attachmentProviderPolicy = await read("app/src/main/java/com/shahzad/intelligentai/AttachmentProviderKeyPolicy.kt");
 assert.match(main, /AttachmentProviderKeyPolicy\.keyNameFor\(/);
 assert.match(main, /hasImageAttachment = contentBytes != null && contentMime\.startsWith\("image\/"\)/);
