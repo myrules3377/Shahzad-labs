@@ -16,8 +16,9 @@ class GeneralKnowledgeEngineTest {
     fun correctsGovernorGeneralMisconceptionAboutUnitedStates() {
         val answer = GeneralKnowledgeEngine.answer("Who is the first general governor of America?", "English")
         assertNotNull(answer)
-        assertTrue(answer!!.contains("does not have a Governor-General"))
-        assertTrue(answer.contains("George Washington"))
+        val text = answer.orEmpty()
+        assertTrue(text.contains("does not have a Governor-General"))
+        assertTrue(text.contains("George Washington"))
     }
 
     @Test
