@@ -26,6 +26,9 @@ object PublicHtmlSearch {
     fun search(rawQuery: String, maxResults: Int = 5): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
+        // One bounded end-to-end deadline covers provider discovery and page retrieval.
+        // Failed hosts are skipped and the candidate queue continues to the next website.
+        val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
         // Run a broad public search plus a domain-scoped search against the most relevant
         // curated primary sources. The directory is a discovery guide, not a claim that
@@ -39,9 +42,13 @@ object PublicHtmlSearch {
                 add("$query types causes effects applications")
             }
             // Add focused searches for the strongest relevant primary domains.
-            preferredDomains.take(7).forEach { domain -> add("$query site:$domain") }
-        }.distinct().take(10)
+            preferredDomains.take(15).forEach { domain -> add("$query site:$domain") }
+            add("$query official sources")
+            add("$query research report")
+            add("$query examples and applications")
+        }.distinct().take(24)
         searchQueries.forEach { searchQuery ->
+            if (System.nanoTime() >= deadlineNanos) return@forEach
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
             val search = fetch(searchUrl, 500_000)
             if (search != null && search.status in 200..299) {
@@ -59,22 +66,26 @@ object PublicHtmlSearch {
             }
         }
 
-        // Independent Bing RSS search adds a second provider so one search index cannot dominate.
-        val bingUrl = URL(
-            "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(query, "UTF-8")
-        )
-        val bing = fetch(bingUrl, 500_000)
-        if (bing != null && bing.status in 200..299) {
-            runCatching {
-                val feed = Jsoup.parse(bing.body, "", Parser.xmlParser())
-                feed.select("item").forEach { item ->
-                    val title = item.selectFirst("title")?.text()?.trim().orEmpty()
-                    val href = item.selectFirst("link")?.text()?.trim().orEmpty()
-                    val snippet = item.selectFirst("description")?.text()?.trim().orEmpty()
-                    if (title.isBlank() || href.isBlank()) return@forEach
-                    val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
-                    if (target.protocol == "https:" && isPublicHost(target.host)) {
-                        candidates.putIfAbsent(target.toString(), title to snippet)
+        // Retry discovery through Bing with several query angles; failures do not
+        // stop later queries or the Wikipedia fallback.
+        searchQueries.take(12).forEach { searchQuery ->
+            if (System.nanoTime() >= deadlineNanos) return@forEach
+            val bingUrl = URL(
+                "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(searchQuery, "UTF-8")
+            )
+            val bing = fetch(bingUrl, 500_000)
+            if (bing != null && bing.status in 200..299) {
+                runCatching {
+                    val feed = Jsoup.parse(bing.body, "", Parser.xmlParser())
+                    feed.select("item").forEach { item ->
+                        val title = item.selectFirst("title")?.text()?.trim().orEmpty()
+                        val href = item.selectFirst("link")?.text()?.trim().orEmpty()
+                        val snippet = item.selectFirst("description")?.text()?.trim().orEmpty()
+                        if (title.isBlank() || href.isBlank()) return@forEach
+                        val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
+                        if (target.protocol == "https:" && isPublicHost(target.host)) {
+                            candidates.putIfAbsent(target.toString(), title to snippet)
+                        }
                     }
                 }
             }
@@ -133,8 +144,7 @@ object PublicHtmlSearch {
 
         val results = mutableListOf<PublicPage>()
         val robotsCache = mutableMapOf<String, String?>()
-        val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES)
-        val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
+        val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
         // Prefer results from the curated 500-source directory, then retain useful open-web results.
         val orderedCandidates = candidates.entries.sortedWith(
             compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
