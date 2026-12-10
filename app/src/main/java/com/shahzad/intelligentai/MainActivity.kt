@@ -37,6 +37,8 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -475,6 +477,7 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
@@ -505,6 +508,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var lastSubmittedPrompt by remember { mutableStateOf("") }
     var lastQuizReply by remember { mutableStateOf("") }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var messageMenuId by remember { mutableStateOf<String?>(null) }
     var editedMessageText by remember { mutableStateOf("") }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
@@ -644,8 +648,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         LazyColumn(
             state = chatListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
         item {
             Text("AI CHAT", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
@@ -654,12 +658,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         items(chatHistory.dropLast(if (reply.isNotBlank() && chatHistory.lastOrNull()?.role == "assistant") 1 else 0).takeLast(40), key = { it.id }) { message ->
             Surface(
                 color = if (message.role == "user") Color(0xFF17372F) else MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (message.role == "user") Teal.copy(alpha = 0.45f) else Accent.copy(alpha = 0.25f)),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(0.7.dp, if (message.role == "user") Teal.copy(alpha = 0.30f) else Accent.copy(alpha = 0.16f)),
+                modifier = Modifier.fillMaxWidth().combinedClickable(
+                    onClick = {},
+                    onLongClick = { messageMenuId = message.id }
+                )
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (message.role == "user") "YOU" else "SHAHZAD PRIME", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
+                Column(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (editingMessageId == message.id) {
                         OutlinedTextField(
                             value = editedMessageText,
@@ -680,37 +686,27 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         }
                     } else {
                         if (message.role == "assistant") AgentFormattedAnswer(message.text)
-                        else Text(ChatAnswerSanitizer.clean(message.text), color = Color(0xFFFFFFFF), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        if (message.role == "assistant") AgentSpeechButton(activeSpeechId == message.id) { speakAgentMessage(message.id, message.text) }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = {
-                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text))
-                            }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Copy", fontSize = 10.sp)
+                        else Text(ChatAnswerSanitizer.clean(message.text), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Normal)
+                        DropdownMenu(
+                            expanded = messageMenuId == message.id,
+                            onDismissRequest = { messageMenuId = null }
+                        ) {
+                            DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text)); messageMenuId = null })
+                            if (message.role == "assistant") {
+                                DropdownMenuItem(text = { Text(if (activeSpeechId == message.id) "Stop voice" else "Listen") },
+                                    leadingIcon = { Icon(Icons.Default.VolumeUp, null) },
+                                    onClick = { speakAgentMessage(message.id, message.text); messageMenuId = null })
+                            } else {
+                                DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                    onClick = { editingMessageId = message.id; editedMessageText = message.text; messageMenuId = null })
                             }
-                        }
-                        if (message.role == "assistant") {
-                            ChatFeedbackCard(vault, userId, message.text, serverUrl, chatAccessToken)
-                        }
-                        if (message.role == "user") {
-                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                                TextButton(onClick = { editingMessageId = message.id; editedMessageText = message.text }) {
-                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Edit", fontSize = 11.sp)
-                                }
-                                TextButton(onClick = {
+                            DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null) },
+                                onClick = {
                                     ChatHistoryStore.delete(vault, userId, message.id)
                                     chatHistory = ChatHistoryStore.load(vault, userId)
-                                    if (editingMessageId == message.id) editingMessageId = null
-                                }) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Delete", fontSize = 11.sp)
-                                }
-                            }
+                                    messageMenuId = null
+                                })
                         }
                     }
                 }
@@ -777,17 +773,24 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
 
         if (reply.isNotBlank() || error.isNotBlank()) {
             item {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    Modifier.fillMaxWidth().combinedClickable(
+                        onClick = {},
+                        onLongClick = { messageMenuId = "agent-current-reply" }
+                    ).padding(horizontal = 4.dp, vertical = 3.dp)
                 ) {
-                    Column(Modifier.padding(15.dp)) {
+                    Column(Modifier.padding(horizontal = 7.dp, vertical = 4.dp)) {
                         if (reply.isNotBlank()) AgentFormattedAnswer(reply)
-                        if (reply.isNotBlank()) AgentSpeechButton(activeSpeechId == "agent-current-reply") { speakAgentMessage("agent-current-reply", reply) }
                         if (error.isNotBlank()) Text(ChatAnswerSanitizer.clean(error), color = MaterialTheme.colorScheme.error)
-                        if (reply.isNotBlank()) ChatFeedbackCard(vault, userId, reply, serverUrl, chatAccessToken)
+                        DropdownMenu(
+                            expanded = messageMenuId == "agent-current-reply",
+                            onDismissRequest = { messageMenuId = null }
+                        ) {
+                            DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(reply)); messageMenuId = null })
+                            if (reply.isNotBlank()) DropdownMenuItem(text = { Text("Listen") }, leadingIcon = { Icon(Icons.Default.VolumeUp, null) },
+                                onClick = { speakAgentMessage("agent-current-reply", reply); messageMenuId = null })
+                        }
                     }
                 }
             }
@@ -1097,6 +1100,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
 
 
     }
+        }
         val totalItems = chatListState.layoutInfo.totalItemsCount
         val lastVisible = chatListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
         if (totalItems > 0 && lastVisible < totalItems - 1) {
@@ -1111,7 +1115,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         }
     }
 }
-
+}
 
 @Composable
 private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit, compact: Boolean = false) {
