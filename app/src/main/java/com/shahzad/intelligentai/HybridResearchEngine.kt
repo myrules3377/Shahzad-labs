@@ -174,7 +174,7 @@ object HybridResearchEngine {
             val directHead = directSources.take(maxOnlineSources - connectedHead.size)
             online = (connectedHead + directHead +
                 connectedSources.drop(connectedHead.size) + directSources.drop(directHead.size))
-                .distinctBy { it.location }
+                .distinctBy { runCatching { java.net.URI(it.location).host?.removePrefix("www.") }.getOrNull() ?: it.location }
                 .take(maxOnlineSources)
             if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. No offline answer will be substituted in Internet mode."
         }
