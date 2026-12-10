@@ -1140,7 +1140,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         LazyColumn(
             state = chatListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 480.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
         item {
@@ -1451,7 +1451,19 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             }
         }
 
-        item {
+
+
+
+    }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .imePadding()
+                .heightIn(max = 440.dp)
+                .verticalScroll(rememberScrollState())
+                .background(AdvanceChatTheme.Card)
+        ) {
             SectionTitle("AI AGENT CHAT")
             OutlinedTextField(
                 value = prompt,
@@ -2158,9 +2170,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             }
             if (busy) Text("Deep Research", fontSize = 11.sp, color = Teal, fontWeight = FontWeight.SemiBold)
         }
-
-
-    }
         val totalItems = chatListState.layoutInfo.totalItemsCount
         val lastVisible = chatListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
         if (totalItems > 0 && lastVisible < totalItems - 1) {
