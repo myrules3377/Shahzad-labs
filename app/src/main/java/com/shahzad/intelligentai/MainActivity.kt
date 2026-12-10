@@ -894,7 +894,17 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var chatMode by remember {
-        mutableStateOf(vault.get("chat_execution_mode")?.takeIf { it == "AUTO" || it == "ALGORITHM" } ?: "AUTO")
+        mutableStateOf(run {
+            // One-time migration: users previously defaulted to AUTO (online AI).
+            // Start them in local Algorithm mode to avoid provider usage for study.
+            if (vault.get("chat_execution_mode_algorithm_default_v1") != "true") {
+                vault.put("chat_execution_mode", "ALGORITHM")
+                vault.put("chat_execution_mode_algorithm_default_v1", "true")
+                "ALGORITHM"
+            } else {
+                vault.get("chat_execution_mode")?.takeIf { it == "AUTO" || it == "ALGORITHM" } ?: "ALGORITHM"
+            }
+        })
     }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
