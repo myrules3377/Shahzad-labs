@@ -110,6 +110,28 @@ const allowed = await request("/v1/tools/authorize", "POST", { toolNumber: 5 }, 
 assert.equal(allowed.status, 200, "user tool authorization must succeed after Deploy");
 assert.equal(allowed.data.allowed, true);
 
+// Recover an older deployment where the single master switch is ON but one
+// individual tool was left OFF by a previous partial configuration.
+db.settings.set("tool_enabled_6", "false");
+db.settings.set("feature_enabled_chat_ai_tools", "false");
+const legacyConfig = await request("/v1/admin/config");
+assert.equal(legacyConfig.data.toolsMasterEnabled, true);
+assert.equal(legacyConfig.data.features.chat_ai_tools, true,
+  "the single Agent AI master switch must repair the legacy AI feature flag");
+assert.equal(legacyConfig.data.tools["6"], true,
+  "the single Agent AI master switch must repair legacy per-tool flags in the deploy draft");
+assert.equal(legacyConfig.data.hasUndeployedChanges, true,
+  "legacy partial Agent AI configuration must be surfaced as pending deployment");
+const repairedDeploy = await request("/v1/admin/config/deploy", "POST", {});
+assert.equal(repairedDeploy.status, 200);
+assert.equal(repairedDeploy.data.deployed, true);
+assert.equal(db.settings.get("tool_enabled_6"), "true",
+  "Deploy must enable every registered tool when the master switch is ON");
+assert.equal(db.settings.get("feature_enabled_chat_ai_tools"), "true");
+const repairedTool = await request("/v1/tools/authorize", "POST", { toolNumber: 6 }, userToken);
+assert.equal(repairedTool.status, 200,
+  "a tool blocked by stale legacy flags must become available after Admin deploy");
+
 // A corrupted first-provider secret must not abort the provider chain.
 db.settings.set("ai_key_gemini_enc", "broken-ciphertext");
 const recovered = await request("/v1/ai/tool", "POST", { prompt: "Reply OK", toolNumber: 5 }, userToken);
