@@ -106,7 +106,8 @@ object HybridResearchEngine {
         serverUrl: String = "",
         accessToken: String? = null,
         researchMode: String = if (Regex("(?i)\\b(ziauddin|zauddin)\\b").containsMatchIn(question)) "ziauddin_board" else "web",
-        allowOnlineSearch: Boolean = true
+        allowOnlineSearch: Boolean = true,
+        sourceLimit: Int = AdvancedResearchPolicy.NORMAL_MAX_SOURCES
     ): HybridResearchResult = withContext(Dispatchers.IO) {
         val cleanQuestion = QuestionText.extract(question).trim().take(1000)
         val local = if (allowOnlineSearch) emptyList() else searchLocalLibrary(vault, cleanQuestion)
@@ -117,7 +118,7 @@ object HybridResearchEngine {
             return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, true, warnings)
         }
 
-        val maxOnlineSources = AdvancedResearchPolicy.maxSources(vault.get("advanced_web_research_enabled") == "true")
+        val maxOnlineSources = sourceLimit.coerceIn(1, AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES)
         var attempted = false
         var online = emptyList<ResearchSource>()
         var adminDisabledResearch = false
@@ -227,7 +228,7 @@ object HybridResearchEngine {
 
     private fun parseServerResults(array: JSONArray?, maxSources: Int): List<ResearchSource> {
         if (array == null) return emptyList()
-        return (0 until minOf(array.length(), maxSources.coerceIn(1, AdvancedResearchPolicy.ADVANCED_MAX_SOURCES))).mapNotNull { index ->
+        return (0 until minOf(array.length(), maxSources.coerceIn(1, AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES))).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val title = item.optString("title").ifBlank { "Public web result" }
             val url = item.optString("url")
