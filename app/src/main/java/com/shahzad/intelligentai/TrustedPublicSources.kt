@@ -660,7 +660,7 @@ internal object TrustedPublicSources {
     val all: List<TrustedPublicSource> = (core + additional + expanded + megaAgent).distinctBy { it.domain }
 
     init {
-        require(all.size >= 250) { "Trusted public source directory must contain at least 500 entries." }
+        require(all.size >= 500) { "Trusted public source directory must contain at least 500 entries." }
         require(all.map { it.domain }.distinct().size == all.size) { "Trusted public source domains must be unique." }
     }
 
