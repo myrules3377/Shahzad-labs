@@ -55,4 +55,43 @@ class AttachmentProviderKeyPolicyTest {
             )
         )
     }
+
+    @Test
+    fun screenshotUsesConfiguredImageModelWithDedicatedImageKey() {
+        assertEquals(
+            "gemini-vision-custom",
+            AttachmentProviderKeyPolicy.modelNameFor(
+                hasImageAttachment = true,
+                selectedKeyName = "image_key",
+                imageModel = "gemini-vision-custom",
+                agentModel = "gemini-text-custom"
+            )
+        )
+    }
+
+    @Test
+    fun screenshotFallsBackToAgentModelWhenImageModelIsNotConfigured() {
+        assertEquals(
+            "gemini-text-custom",
+            AttachmentProviderKeyPolicy.modelNameFor(
+                hasImageAttachment = true,
+                selectedKeyName = "image_key",
+                imageModel = " ",
+                agentModel = "gemini-text-custom"
+            )
+        )
+    }
+
+    @Test
+    fun textRequestDoesNotUseImageModel() {
+        assertEquals(
+            "gemini-text-custom",
+            AttachmentProviderKeyPolicy.modelNameFor(
+                hasImageAttachment = false,
+                selectedKeyName = "image_key",
+                imageModel = "gemini-vision-custom",
+                agentModel = "gemini-text-custom"
+            )
+        )
+    }
 }
