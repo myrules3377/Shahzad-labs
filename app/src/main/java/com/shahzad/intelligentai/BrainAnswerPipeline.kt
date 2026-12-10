@@ -19,7 +19,10 @@ object BrainAnswerPipeline {
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
         if (!PublicWebClient.canSearchPublicly(question)) {
-            return offlineOrUnavailable(question, responseLanguage)
+            // Sensitive input must never be sent to public search. A clean, stable local
+            // definition may still be returned without echoing the private value.
+            return GeneralKnowledgeEngine.answer(query, responseLanguage)
+                ?: offlineOrUnavailable(query, responseLanguage)
         }
 
         // Brain stage 2-3: collect two independent public-source candidates.
