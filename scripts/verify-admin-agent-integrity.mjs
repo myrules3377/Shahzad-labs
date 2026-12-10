@@ -83,7 +83,8 @@ check("8/18 — horizontal boxed Admin and Algorithms UI",
   registry.includes('ToolSection("algorithms", "Algorithms & Logic"'),
   "Admin sections must use horizontal boxed navigation; Algorithms & Logic must use two-column boxed cards and local dispatch.");
 check("9/18 — mobile performance safeguards",
-  mainActivity.includes("LaunchedEffect(session?.userId, session?.accessToken) {") &&
+  (mainActivity.includes("LaunchedEffect(session?.userId, session?.accessToken) {") ||
+    mainActivity.includes("LaunchedEffect(session?.userId, session?.accessToken, policyCheckAttempt) {")) &&
   !mainActivity.includes("LaunchedEffect(session?.userId, session?.accessToken, decoyUnlocked, page)") &&
   mainActivity.includes("ChatHistoryStore.loadRecent(vault, userId, 40)") &&
   mainActivity.includes("kotlinx.coroutines.Dispatchers.IO") &&
