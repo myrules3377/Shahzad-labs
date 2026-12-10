@@ -96,9 +96,9 @@ assert.match(answerPipelineSource, /never substitute model memory or local-libra
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
-assert.match(publicHtmlSource, /www\\.bing\\.com\\/search\\?format=rss/);
+assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 assert.match(publicHtmlSource, /overview examples key facts/);
-assert.match(publicHtmlSource, /take\\(5000\\)/);
+assert.match(publicHtmlSource, /take\(5000\)/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
