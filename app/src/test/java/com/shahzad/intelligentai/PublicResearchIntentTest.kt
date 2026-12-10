@@ -10,6 +10,9 @@ class PublicResearchIntentTest {
         assertTrue(PublicResearchIntent.shouldSearchPublicly("what is police"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("How does the internet work?"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("Explain photosynthesis"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("tell me full name of Pakistan"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("what is the official name of Pakistan"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("write an easy paragraph about Pakistan in Urdu"))
     }
 
     @Test
@@ -31,6 +34,7 @@ class PublicResearchIntentTest {
         assertFalse(PublicResearchIntent.shouldSearchPublicly("hello"))
         assertFalse(PublicResearchIntent.shouldSearchPublicly("how are you?"))
         assertFalse(PublicResearchIntent.shouldSearchPublicly("thank you"))
+        assertFalse(PublicResearchIntent.shouldSearchPublicly("write an easy message in Urdu"))
     }
 
     @Test
