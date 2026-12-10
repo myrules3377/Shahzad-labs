@@ -24,7 +24,7 @@ class BrainAnswerPipelineApiFreeTest {
     fun unknownOfflineTopicIsNotPresentedAsVerifiedFact() {
         val result = BrainAnswerPipeline.answerOffline("What is quantum police law?", "English")
 
-        assertTrue(result.contains("could not retrieve a relevant public source"))
+        assertTrue(result.contains("could not retrieve a relevant live website source"))
         assertTrue(result.contains("quantum police law"))
         assertTrue(!result.contains("\nPolice\n"))
     }
