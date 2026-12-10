@@ -2029,7 +2029,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 attachmentBytes = contentBytes,
                                                 gatewayBaseUrl = serverUrl,
                                                 gatewayToken = chatAccessToken,
-                                                toolNumber = tool.number
+                                                toolNumber = tool.number,
+                                                allowPublicWebFallback = false,
+                                                retrievedSources = research.onlineSources
                                             )
                                             reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
                                                 LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
