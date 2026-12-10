@@ -1381,8 +1381,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text("Research status", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 Text(
-                                    if (visibleResearchAttempted) "Public pages retrieved: ${visibleResearchSources.size}"
-                                    else "Public web search was not attempted.",
+                                    if (visibleResearchAttempted && visibleResearchSources.isNotEmpty())
+                                        "Live online research completed: ${visibleResearchSources.size} public pages retrieved."
+                                    else if (visibleResearchAttempted)
+                                        "Live online research attempted, but no readable relevant public page was retrieved."
+                                    else "Live public web research was not attempted.",
                                     fontSize = 12.sp
                                 )
                                 Text("Directories: ${TrustedPublicSources.all.size} curated sources + ${PublicSourceRegistry.domainCount} submitted domains. Relevant pages only are fetched for each question.", fontSize = 11.sp)
@@ -1826,18 +1829,17 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         val mathAnswer = MathQuestionSolver.solve(submittedPrompt, selectedLanguage)
                                         val answer = when {
                                             localToolAnswer != null && research.onlineSources.isNotEmpty() ->
-                                                localToolAnswer + "\n\nLatest public research evidence:\n" + research.toVisibleEvidence()
-                                            localToolAnswer != null -> localToolAnswer
+                                                localToolAnswer + "\n\nLatest live public research evidence:\n" + research.toVisibleEvidence()
+                                            localToolAnswer != null ->
+                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), selectedLanguage)
                                             mathAnswer != null -> mathAnswer
                                             research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
                                                 submittedPrompt, research.onlineSources, selectedLanguage
                                             )
-                                            adminDisabledWebResearch -> BrainAnswerPipeline.answerOffline(
-                                                submittedPrompt, selectedLanguage
-                                            )
-                                            else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                BrainAnswerPipeline.answer(submittedPrompt, selectedLanguage)
-                                            }
+                                            adminDisabledWebResearch ->
+                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), selectedLanguage)
+                                            else ->
+                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), selectedLanguage)
                                         }
                                         routedSection = "Algorithm + Internet"
                                         reply = ChatAnswerSanitizer.clean(answer)
