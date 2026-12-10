@@ -3,8 +3,8 @@ package com.shahzad.intelligentai
 import java.util.Locale
 
 /**
- * Offline-first coordinator used only after every configured AI model fails.
- * It performs a question-first lookup, gathers independent public sources,
+ * Live-web-first coordinator used only after every configured AI model fails.
+ * It requires retrieved public-web evidence and never substitutes the offline knowledge base,
  * checks relevance, synthesizes the main points and cleans the final answer.
  * It never claims that an unavailable source was checked.
  */
@@ -14,7 +14,6 @@ object BrainAnswerPipeline {
     fun answer(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
-        GeneralKnowledgeEngine.answer(question, responseLanguage)?.let { return it }
 
         // Brain stage 1: identify the user's real subject and avoid leaking private inputs.
         val query = InternetAssistant.cleanQuery(question).take(200)
@@ -75,7 +74,6 @@ object BrainAnswerPipeline {
     ): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
-        GeneralKnowledgeEngine.answer(question, responseLanguage)?.let { return it }
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
         val candidates = sources.map { source ->
@@ -128,13 +126,11 @@ object BrainAnswerPipeline {
     }
 
     private fun offlineOrUnavailable(question: String, language: String): String {
-        val local = OfflineKnowledgeBase.answer(question)
-        if (local != null) return localize(local, language)
         val safeTopic = question.replace(Regex("\\s+"), " ").take(180)
         return if (language.equals("English", true)) {
-            "I understood your question about: $safeTopic. I could not retrieve a relevant public source, so I will not invent facts. The useful next step is to check an official or primary source for this exact topic."
+            "I understood your question about: $safeTopic. I could not retrieve a relevant live website source, so I will not use offline knowledge as a substitute or invent facts. Please try again when public websites are reachable."
         } else {
-            "Aapka sawal samajh aa gaya: $safeTopic. Relevant online source available nahi mila, is liye main ghair-tasdeeq-shuda facts nahi banaunga. Is topic ka sahi jawab official ya primary source se verify karna zaroori hai."
+            "Aapka sawal samajh aa gaya: $safeTopic. Live website se relevant maloomat retrieve nahi hui, is liye main offline knowledge ko website ka badal bana kar jawab nahi dunga. Public websites available hon to dobara try karein."
         }
     }
 
