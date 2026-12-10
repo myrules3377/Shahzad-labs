@@ -53,7 +53,7 @@ fun UserAuthScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ADVANCE CHAT", color = AuthColors.PrimaryInk,
+                Text("SHAHZAD PREMIUM", color = AuthColors.PrimaryInk,
                     style = MaterialTheme.typography.headlineSmall)
                 Text("Your private AI conversations", color = AuthColors.SecondaryInk,
                     style = MaterialTheme.typography.bodyMedium)

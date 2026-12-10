@@ -47,7 +47,7 @@ fun AdminAuthScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "ADVANCE CHAT",
+                    text = "SHAHZAD PREMIUM",
                     color = AuthColors.PrimaryInk,
                     style = MaterialTheme.typography.headlineSmall
                 )
