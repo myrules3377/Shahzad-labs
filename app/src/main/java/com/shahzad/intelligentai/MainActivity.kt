@@ -1390,26 +1390,52 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     vault.put("chat_execution_mode", selectedMode)
                 }
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                    Icon(Icons.Default.AttachFile, contentDescription = null)
-                    Spacer(Modifier.width(5.dp))
-                    Text("Content")
-                }
-                OutlinedButton(onClick = { contentPicker.launch(arrayOf("image/*")) }, enabled = !busy) {
-                    Icon(Icons.Default.Image, contentDescription = null)
-                    Spacer(Modifier.width(5.dp))
-                    Text("Screenshot / Image")
-                }
-                OutlinedButton(onClick = { cameraPicker.launch(null) }, enabled = !busy) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = "Capture with camera")
-                    Spacer(Modifier.width(5.dp))
-                    Text("Camera")
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("Content")
+                    }
+                    OutlinedButton(onClick = { contentPicker.launch(arrayOf("image/*")) }, enabled = !busy) {
+                        Icon(Icons.Default.Image, contentDescription = null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("Screenshot / Image")
+                    }
+                    OutlinedButton(onClick = { cameraPicker.launch(null) }, enabled = !busy) {
+                        Icon(Icons.Default.PhotoCamera, contentDescription = "Capture with camera")
+                        Spacer(Modifier.width(5.dp))
+                        Text("Camera")
+                    }
                 }
                 if (contentName.isNotBlank()) {
-                    Text(contentName.take(28), modifier = Modifier.weight(1f), fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-                    TextButton(onClick = { contentName = ""; contentMime = ""; contentUri = null; contentPreviewBitmap = null; contentBytes = null; contentText = "" }) { Text("Remove") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            contentName,
+                            modifier = Modifier.weight(1f),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1
+                        )
+                        TextButton(onClick = {
+                            contentName = ""
+                            contentMime = ""
+                            contentUri = null
+                            contentPreviewBitmap = null
+                            contentBytes = null
+                            contentText = ""
+                        }) { Text("Remove") }
+                    }
                 }
                 if (contentMime.startsWith("image/") && (contentUri != null || contentPreviewBitmap != null)) {
                     AsyncImage(
