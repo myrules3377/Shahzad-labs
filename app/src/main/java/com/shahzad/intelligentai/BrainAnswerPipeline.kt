@@ -43,7 +43,7 @@ object BrainAnswerPipeline {
                     .map { it.trim() }
                     .filter { it.length > 18 && !it.startsWith("Source:", true) }
                     .distinct()
-                    .take(if (index == 0) 4 else 2)
+                    .take(if (index == 0) 5 else 3)
                 append(if (index == 0) "\n" else "\n\nCross-check: ")
                 if (index > 0) append(source.title.ifBlank { source.url }).append(" — ")
                 append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
@@ -83,7 +83,7 @@ object BrainAnswerPipeline {
         if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
         val answer = buildString {
             append(relevant.first().title.ifBlank { query })
-            relevant.take(3).forEachIndexed { index, source ->
+            relevant.take(AdvancedResearchPolicy.NORMAL_MAX_SOURCES).forEachIndexed { index, source ->
                 val sentences = source.text
                     .split(Regex("(?<=[.!?])\\s+|\n+"))
                     .map { it.trim() }
@@ -95,7 +95,7 @@ object BrainAnswerPipeline {
                 append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
             }
             append("\n\nSources checked:")
-            relevant.take(3).forEach { source ->
+            relevant.take(AdvancedResearchPolicy.NORMAL_MAX_SOURCES).forEach { source ->
                 if (source.url.isNotBlank()) append("\n- ").append(source.title).append(": ").append(source.url)
             }
             append("\n\nNote: Yeh jawab retrieved public sources par mabni hai; source ki date aur context ko check karein.")
@@ -122,7 +122,8 @@ object BrainAnswerPipeline {
         if (terms.isEmpty()) return true
         val haystack = (source.title + " " + source.text.take(1600)).lowercase(Locale.ROOT)
         val matched = terms.count { haystack.contains(it) }
-        return matched >= if (terms.size <= 2) terms.size else (terms.size + 1) / 2
+        val required = if (terms.size <= 2) 1 else (terms.size + 1) / 2
+        return matched >= required
     }
 
     private fun offlineOrUnavailable(question: String, language: String): String {
