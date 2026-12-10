@@ -90,7 +90,8 @@ object PublicResearchIntent {
         return explicitResearch.containsMatchIn(question) ||
             timeSensitive.containsMatchIn(question) ||
             studentResourceIntent.containsMatchIn(question) ||
-            generalKnowledgeQuestion.containsMatchIn(question) ||\n            broaderInformationIntent.containsMatchIn(question)
+            generalKnowledgeQuestion.containsMatchIn(question) ||
+            broaderInformationIntent.containsMatchIn(question)
     }
 }
 
