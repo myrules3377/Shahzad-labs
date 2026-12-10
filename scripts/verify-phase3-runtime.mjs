@@ -84,7 +84,7 @@ const hybridSource = await (await import("node:fs/promises")).readFile(
 );
 assert.match(hybridSource, /PublicHtmlSearch\.search/);
 assert.match(hybridSource, /if \(!allowOnlineSearch\) return/);
-assert.match(hybridSource, /if \(online\.isEmpty\(\) && !adminDisabledResearch\)/);
+assert.match(hybridSource, /if \(!adminDisabledResearch\)/);
 assert.match(hybridSource, /PublicWebClient\.canSearchPublicly\(cleanQuestion\)/);
 assert.match(hybridSource, /not a reason to refuse a stable general-knowledge question/);
 assert.match(hybridSource, /Do not answer from model memory, local library, or offline knowledge in Internet mode/);
