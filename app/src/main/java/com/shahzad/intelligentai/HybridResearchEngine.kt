@@ -78,6 +78,9 @@ object PublicResearchIntent {
     private val generalKnowledgeQuestion = Regex(
         "(?i)\\b(what is|what are|who is|who are|where is|where are|when did|when was|why does|why do|how does|how do|explain|define|describe|tell me about|kya hai|kaun hai|kaun tha|kyun|kaise|samjhao|batao)\\b"
     )
+    private val broaderInformationIntent = Regex(
+        "(?i)\\b(information|details|history|meaning|difference|compare|benefits|causes|types|examples|guide|learn|maloomat|tafseel|wazahat|farq|faide|tareekh|bata dein|samjha dein|mujhe batao|ke bare mein)\\b"
+    )
     private val casualOrPersonal = Regex(
         "(?i)^\\s*(hi|hello|hey|salam|assalamualaikum|thanks|thank you|good morning|good afternoon|good evening|how are you|aap kaise hain|kya haal hai)[.!? ]*\\s*$"
     )
@@ -87,7 +90,7 @@ object PublicResearchIntent {
         return explicitResearch.containsMatchIn(question) ||
             timeSensitive.containsMatchIn(question) ||
             studentResourceIntent.containsMatchIn(question) ||
-            generalKnowledgeQuestion.containsMatchIn(question)
+            generalKnowledgeQuestion.containsMatchIn(question) ||\n            broaderInformationIntent.containsMatchIn(question)
     }
 }
 
