@@ -17,4 +17,11 @@ class BrainAnswerPipelineTest {
         assertTrue(answer.contains("Government", ignoreCase = true))
         assertTrue(answer.contains("qawaneen", ignoreCase = true))
     }
+    @Test
+    fun internetSourcePipelineDoesNotSubstituteOfflineGovernmentKnowledge() {
+        val answer = BrainAnswerPipeline.answerFromSources("what is government", emptyList(), "English")
+        assertTrue(answer.contains("live website source", ignoreCase = true))
+        assertTrue(!answer.contains("Government ya hukumat woh idaraati", ignoreCase = true))
+    }
+
 }
