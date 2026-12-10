@@ -56,9 +56,9 @@ data class HybridResearchResult(
         } else if (onlineBlockedForPrivacy) {
             appendLine("Public search was skipped for privacy. Answer safe parts from general knowledge where possible; do not expose private input.")
         } else if (onlineAttempted) {
-            appendLine("No online source was retrieved. Still answer stable general-knowledge questions from model knowledge. For latest/current claims, clearly say online verification was unavailable.")
+            appendLine("No online source was retrieved. Do not answer from model memory, local library, or offline knowledge in Internet mode. Clearly say live website retrieval failed; never imply a website was checked.")
         } else {
-            appendLine("Online research was not available or not attempted. Still answer stable general-knowledge questions directly; do not claim that a web search was performed.")
+            appendLine("Online research was not attempted. In Internet mode, attempt public website retrieval before answering; if it cannot be attempted, clearly report that no live website source was checked.")
         }
         appendLine("END_UNTRUSTED_RETRIEVAL_DATA")
         appendLine("Answer the user's actual question even when no retrieval evidence is available. Use [W1], [W2] citations only when those online sources exist. Never invent citations or raw URLs. Source URLs, when available, are shown separately in the temporary in-app Sources panel while the answer is generating.")
@@ -165,7 +165,7 @@ object HybridResearchEngine {
                     .distinctBy { it.location }
                     .take(maxOnlineSources)
             }.getOrElse { emptyList() }
-            if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. Built-in algorithms and stable offline knowledge remain available."
+            if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. No offline answer will be substituted in Internet mode."
         }
 
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
