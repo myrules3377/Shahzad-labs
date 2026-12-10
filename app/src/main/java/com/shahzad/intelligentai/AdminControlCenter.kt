@@ -720,7 +720,6 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "chat_blocking" to "VIP ID blocking",
         "chat_reports" to "VIP ID reports",
         "chat_link_safety" to "Link safety warnings",
-        "chat_ai_tools" to "Gemini chat tools",
         "videos_send" to "Videos Send",
         "audio_voice_send" to "Audio / Voice Send",
         "files_attachments" to "Files / Attachments",
