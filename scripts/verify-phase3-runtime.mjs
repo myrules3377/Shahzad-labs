@@ -110,9 +110,7 @@ assert.match(researchPolicySource, /PRO_MAX_SOURCES = 50/);
 assert.match(researchPolicySource, /ADVANCED_PRO_MAX_SOURCES = 100/);
 assert.match(researchPolicySource, /CUSTOM_MAX_SOURCES = 200/);
 assert.match(researchPolicySource, /MAX_TOTAL_RESEARCH_SECONDS = 1800L/);
-assert.match(researchPolicySource, /PRO_MAX_SOURCES = 50/);
-assert.match(researchPolicySource, /DEEP_RESEARCH_MAX_SOURCES = 100/);
-assert.match(researchPolicySource, /MAXIMUM_MAX_SOURCES = 200/);
+
 const mainActivitySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
@@ -126,6 +124,9 @@ assert.ok(hybridSource.includes("connectedHead + directHead"));
 assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
 assert.ok(publicHtmlSource.includes("acceptedPagesPerDomain"));
+assert.ok(publicHtmlSource.includes("searchQueries.take(12)"));
+assert.ok(mainActivitySource.includes('"Advanced Pro" -> "100 websites"'));
+assert.ok(mainActivitySource.includes('"Custom" -> "200 websites"'));
 
 const appBuilderSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
