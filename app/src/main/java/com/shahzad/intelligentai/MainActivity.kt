@@ -1012,8 +1012,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             val enabled = HubApi.userMessagingEnabled(vault.backendBaseUrl(), policyToken)
             check(enabled) { "Admin ne is account ki messaging OFF kar di hai. Aap abhi message nahi bhej sakte." }
         }
-        // Algorithm-only execution uses local tools and public research, not managed AI permissions.
-        if (chatMode == "ALGORITHM") return
         if (policyToken.isNullOrBlank()) return
         try {
             HubApi.authorizeTool(vault.backendBaseUrl(), policyToken, toolNumber)
@@ -1817,70 +1815,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         busy = false
                                         return@launch
                                     }
-                                }
-                                if (contentBytes != null && contentMime.startsWith("image/") && chatMode == "ALGORITHM") {
-                                    error = "Screenshot analysis ke liye Online AI • Auto fallback select karein. Algorithm mode image vision analysis support nahi karta."
-                                    busy = false
-                                    return@launch
-                                }
-                                if (chatMode == "ALGORITHM" && !appBuilderRequest) {
-                                    // Check the Admin's per-user message switch, but do not require AI tool authorization.
-                                    try {
-                                        val policyToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
-                                        if (!policyToken.isNullOrBlank()) {
-                                            check(HubApi.userMessagingEnabled(vault.backendBaseUrl(), policyToken)) {
-                                                "Admin ne is account ki messaging OFF kar di hai. Aap abhi message nahi bhej sakte."
-                                            }
-                                        }
-                                    } catch (blocked: Exception) {
-                                        error = blocked.message ?: "Admin ne is account ki messaging OFF kar di hai."
-                                        busy = false
-                                        return@launch
-                                    }
-                                    AdminAuditStore.log(vault, userId, "tool_use", tool.id,
-                                        "[local algorithm mode; prompt content omitted; chars=${submittedPrompt.length}]")
-                                    try {
-                                        val selectedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
-                                        val localToolAnswer = if (tool.localOnly) {
-                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                                                runLocalTool(tool, submittedPrompt, vault)
-                                            }
-                                        } else null
-                                        val research = HybridResearchEngine.research(
-                                            submittedPrompt, vault, serverUrl, chatAccessToken,
-                                            allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt),
-                                            sourceLimit = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
-                                        )
-                                        visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
-                                        visibleResearchWarnings = research.warnings
-                                        visibleResearchAttempted = research.onlineAttempted
-                                        val adminDisabledWebResearch = research.warnings.any {
-                                            it.contains("Admin ne Web Research", ignoreCase = true)
-                                        }
-                                        val mathAnswer = MathQuestionSolver.solve(submittedPrompt, selectedLanguage)
-                                        val answer = when {
-                                            localToolAnswer != null && research.onlineSources.isNotEmpty() ->
-                                                localToolAnswer + "\n\nLatest live public research evidence:\n" + research.toVisibleEvidence()
-                                            localToolAnswer != null ->
-                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), selectedLanguage)
-                                            mathAnswer != null -> mathAnswer
-                                            research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
-                                                submittedPrompt, research.onlineSources, selectedLanguage
-                                            )
-                                            adminDisabledWebResearch ->
-                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), selectedLanguage)
-                                            else ->
-                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), selectedLanguage)
-                                        }
-                                        routedSection = "Algorithm + Internet"
-                                        reply = ChatAnswerSanitizer.clean(answer)
-                                    } catch (e: Exception) {
-                                        error = "Algorithm mode filhal jawab nahi de saka. Internet connection check karke dobara try karein."
-                                    } finally {
-                                        busy = false
-                                    }
-                                    return@launch
                                 }
                                 try {
                                     if (!appBuilderRequest) authorizeRoutedTool(tool.number)
