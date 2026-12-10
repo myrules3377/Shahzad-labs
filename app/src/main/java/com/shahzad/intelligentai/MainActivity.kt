@@ -1925,6 +1925,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                                visibleResearchWarnings = research.warnings
+                                                visibleResearchAttempted = research.onlineAttempted
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
                                                 val polished = GeminiClient.ask(
                                                     localKey,
@@ -1956,6 +1958,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                                visibleResearchWarnings = research.warnings
+                                                visibleResearchAttempted = research.onlineAttempted
                                                 val evidence = research.toVisibleEvidence()
                                                 val mediaNote = if (contentBytes != null) "\n\nNote: Gemini/API connected nahi hai, is liye attached media ka direct visual/audio analysis available nahi. Written instruction, local library aur public research se madad ki gayi." else ""
                                                 val combinedAnswer = localAnswer + (if (evidence.isBlank()) "" else "\n\n" + evidence) + mediaNote
@@ -1974,6 +1978,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                                visibleResearchWarnings = research.warnings
+                                                visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
                                             reply = ChatAnswerSanitizer.clean(
                                                 "Local library mein relevant passage retrieve nahi ho saka." +
@@ -1989,6 +1995,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                                visibleResearchWarnings = research.warnings
+                                                visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
                                             error = if (evidence.isBlank()) "Yeh tool filhal mukammal nahi ho saka. Sawal dobara bhejein."
                                                 else "Tool adapter unavailable. Retrieved evidence:\n$evidence"
@@ -2006,6 +2014,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     try {
                                         val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                                visibleResearchWarnings = research.warnings
+                                                visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val configuredKey = vault.get(keyName).orEmpty()
                                         if (ApiKeyFreeFallbackPolicy.shouldUseAlgorithms(
@@ -2016,6 +2026,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             // Reuse the public research already fetched for this question;
                                             // the local algorithm summarizes retrieved evidence without an LLM.
                                             visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                            visibleResearchWarnings = research.warnings
+                                            visibleResearchAttempted = research.onlineAttempted
                                             val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
                                                 ?: BrainAnswerPipeline.answerFromSources(
                                                     submittedPrompt, research.onlineSources, requestedLanguage
