@@ -130,6 +130,15 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
         Text("PRIVACY POLICY EDITOR", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         Text("Editable policy text for the whole app and its services. Draft changes autosave to Worker/D1; users see the published version after you publish it. Review every statement before publishing.",
             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val policyValidation = when {
+            pages.isEmpty() -> "Add at least one policy page before saving or publishing."
+            pages.size > 100 -> "Policy can contain no more than 100 pages."
+            pages.any { it.id.isBlank() || it.title.isBlank() || it.content.isBlank() } -> "Every policy page needs a non-empty unique ID, title and content."
+            pages.map { it.id }.distinct().size != pages.size -> "Policy page IDs must be unique."
+            pages.any { it.content.length > 30_000 } -> "Each policy page must be 30,000 characters or fewer."
+            pages.sumOf { it.content.length } > 250_000 -> "Policy text exceeds the 250,000-character total limit."
+            else -> ""
+        }
         val publishedDateLabel = remember(publishedAt) {
             if (publishedAt.isBlank()) "Not published yet" else runCatching {
                 java.time.Instant.parse(publishedAt).atZone(java.time.ZoneId.systemDefault())
@@ -145,16 +154,6 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
             OutlinedButton(enabled = loaded && !saving && policyValidation.isBlank(), onClick = {
                 scope.launch { persistDraft(manual = true) }
             }) { Text("Save Draft") }
-            val policyValidation = when {
-                pages.isEmpty() -> "Add at least one policy page before saving or publishing."
-                pages.size > 100 -> "Policy can contain no more than 100 pages."
-                pages.any { it.id.isBlank() || it.title.isBlank() || it.content.isBlank() } -> "Every policy page needs a non-empty unique ID, title and content."
-                pages.map { it.id }.distinct().size != pages.size -> "Policy page IDs must be unique."
-                pages.any { it.content.length > 30_000 } -> "Each policy page must be 30,000 characters or fewer."
-                pages.sumOf { it.content.length } > 250_000 -> "Policy text exceeds the 250,000-character total limit."
-                else -> ""
-            }
-            if (policyValidation.isNotBlank()) Text(policyValidation, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             Button(enabled = loaded && !saving && policyValidation.isBlank(), onClick = {
                 scope.launch {
                     policySaveMutex.lock()
