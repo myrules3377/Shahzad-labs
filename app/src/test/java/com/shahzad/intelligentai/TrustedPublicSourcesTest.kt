@@ -8,8 +8,8 @@ import org.junit.Test
 
 class TrustedPublicSourcesTest {
     @Test
-    fun directoryContainsAtLeast250UniquePublicSites() {
-        assertTrue(TrustedPublicSources.all.size >= 250)
+    fun directoryContainsAtLeast500UniquePublicSites() {
+        assertTrue(TrustedPublicSources.all.size >= 500)
         assertEquals(TrustedPublicSources.all.size, TrustedPublicSources.all.map { it.domain }.distinct().size)
     }
 
