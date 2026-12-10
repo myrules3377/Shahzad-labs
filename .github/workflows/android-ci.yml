@@ -1,5 +1,6 @@
 name: Android CI
 # Comprehensive feature fixes are built and tested on the isolated fix branch.
+# Re-run after the policy-gate, image-validation, and theme updates.
 
 on:
   push:
