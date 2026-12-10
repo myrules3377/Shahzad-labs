@@ -54,8 +54,8 @@ object PublicHtmlSearch {
             }
         }
 
-        // Independent no-key fallback: Wikipedia's public search page is used only
-        // when the primary search provider is unavailable or returns no candidates.
+        // HTML fallback for the case where the primary search provider returns no candidates.
+        // A structured Wikipedia API fallback is also queried below, regardless of this result.
         if (candidates.isEmpty()) {
             val wikiUrl = URL("https://en.wikipedia.org/w/index.php?search=" + URLEncoder.encode(query, "UTF-8"))
             val wiki = fetch(wikiUrl, 500_000)
