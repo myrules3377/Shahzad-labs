@@ -1368,7 +1368,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     else "Public web search was not attempted.",
                                     fontSize = 12.sp
                                 )
-                                Text("Curated directory: 50 public websites (not all are checked for every question).", fontSize = 11.sp)
+                                Text("Curated directory: ${TrustedPublicSources.all.size} public websites (not all are checked for every question).", fontSize = 11.sp)
                                 visibleResearchWarnings.forEach { warning ->
                                     Text("Warning: $warning", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -1391,7 +1391,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     ) {
                         Icon(Icons.Default.Language, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (showTrustedSources) "Hide 50 trusted websites" else "50 trusted public websites")
+                        Text(if (showTrustedSources) "Hide trusted websites" else "${TrustedPublicSources.all.size} trusted public websites")
                     }
                     if (showTrustedSources) {
                         Surface(
