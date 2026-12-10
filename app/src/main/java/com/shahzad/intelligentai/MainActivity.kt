@@ -2180,7 +2180,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         if (totalItems > 0 && lastVisible < totalItems - 1) {
             FloatingActionButton(
                 onClick = { scope.launch { chatListState.animateScrollToItem(totalItems - 1) } },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 460.dp),
                 containerColor = Teal,
                 contentColor = Color.White
             ) {
