@@ -576,16 +576,14 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         if (changes.has("toolsMasterEnabled")) {
             val masterEnabled = changes.optBoolean("toolsMasterEnabled")
             updated.put("toolsMasterEnabled", masterEnabled)
-            // The Admin UI intentionally exposes one master switch, not hidden per-tool controls.
-            // Turning it ON must therefore enable the AI feature and all registered tools in the draft.
-            if (masterEnabled) {
-                val enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
-                    .put("chat_ai_tools", true)
-                updated.put("features", enabledFeatures)
-                val enabledTools = JSONObject(updated.optJSONObject("tools")?.toString() ?: "{}")
-                for (number in 1..104) enabledTools.put(number.toString(), true)
-                updated.put("tools", enabledTools)
-            }
+            // One visible master switch owns the complete Agent AI feature set.
+            // Keep the local draft consistent in both directions (ON and OFF).
+            val enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
+                .put("chat_ai_tools", masterEnabled)
+            updated.put("features", enabledFeatures)
+            val enabledTools = JSONObject(updated.optJSONObject("tools")?.toString() ?: "{}")
+            for (number in 1..104) enabledTools.put(number.toString(), masterEnabled)
+            updated.put("tools", enabledTools)
         }
         changes.optJSONObject("features")?.let { patch ->
             val merged = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
