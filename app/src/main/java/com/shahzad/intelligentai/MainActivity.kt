@@ -897,7 +897,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
-    var researchMode by remember { mutableStateOf(vault.get("research_mode") ?: "Normal") }
+    var researchMode by remember { mutableStateOf((vault.get("research_mode") ?: "Normal").takeIf { it in AdvancedResearchPolicy.modes } ?: "Normal") }
     var researchModeExpanded by remember { mutableStateOf(false) }
     var visibleResearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var visibleResearchAttempted by remember { mutableStateOf(false) }
@@ -1499,8 +1499,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 text = { Text(mode + " — " + when (mode) {
                                     "Advanced" -> "24 websites"
                                     "Pro" -> "50 websites"
-                                    "Deep Research" -> "100 websites"
-                                    "Maximum" -> "200 websites"
                                     "Custom" -> "200 websites"
                                     else -> "12 websites"
                                 }) },
