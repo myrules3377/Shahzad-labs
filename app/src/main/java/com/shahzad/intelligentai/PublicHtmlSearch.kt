@@ -43,7 +43,8 @@ object PublicHtmlSearch {
         }
 
         val results = mutableListOf<PublicPage>()
-        for ((address, metadata) in candidates) {
+        val orderedCandidates = candidates.entries.sortedBy { PublicSourceRegistry.searchPriority(it.key) }
+        for ((address, metadata) in orderedCandidates.map { it.key to it.value }) {
             if (results.size >= maxResults.coerceIn(1, 5)) break
             val target = runCatching { URL(address) }.getOrNull() ?: continue
             if (!robotsAllows(target)) continue
