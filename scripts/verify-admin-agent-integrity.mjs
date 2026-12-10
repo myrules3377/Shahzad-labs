@@ -217,6 +217,8 @@ check("21/21 — Admin can disable messaging for one user without changing other
   worker.includes('user_messages_enabled:"+row.userId') &&
   worker.includes('path.match(/^\\/v1\\/admin\\/users\\/(\\d{7})\\/messages$/)') &&
   worker.includes('Messaging has been disabled for this account by Admin') &&
+  worker.includes('path==="/v1/user/messaging-status"') &&
+  mainActivity.includes('HubApi.userMessagingEnabled') &&
   admin.includes('HubApi.setAdminUserMessagesEnabled') &&
   admin.includes('selectedUserMessagesEnabled'),
   "Per-user messaging OFF must be enforced by the Worker for encrypted chat and AI chat, with an Admin ON/OFF control; existing summary and adaptive quota policies remain untouched.");
