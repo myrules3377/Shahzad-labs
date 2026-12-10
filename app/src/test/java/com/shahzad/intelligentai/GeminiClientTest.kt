@@ -111,13 +111,14 @@ class GeminiClientTest {
     }
 
     @Test
-    fun offlineBrainUsesLocalKnowledgeWithoutSendingPrivateCredentials() {
+    fun privatePromptIsNotSearchedOrEchoedAndDoesNotUseOfflineKnowledge() {
         val answer = BrainAnswerPipeline.answer(
             "What is ethical hacking? My API key is private-demo-value",
             "Roman Urdu"
         )
-        assertTrue(answer.contains("authorized permission", ignoreCase = true))
+        assertTrue(answer.contains("Privacy", ignoreCase = true))
         assertFalse(answer.contains("private-demo-value"))
+        assertFalse(answer.contains("authorized permission", ignoreCase = true))
     }
 
     @Test
