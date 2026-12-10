@@ -1244,7 +1244,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     Text("Screenshot protection (block capture)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                     Text(
                         (if (screenshotProtectionEnabled) "ON • Android FLAG_SECURE enabled app-wide" else "OFF • screenshots and screen recording may be allowed") +
-                            "\\nThis blocks capture; it does not take screenshots or save screenshot history.",
+                            "\nThis blocks capture; it does not take screenshots or save screenshot history.",
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
