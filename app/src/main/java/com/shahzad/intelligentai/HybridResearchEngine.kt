@@ -89,13 +89,10 @@ object PublicResearchIntent {
     )
 
     fun shouldSearchPublicly(question: String): Boolean {
-        if (question.isBlank() || casualOrPersonal.matches(question)) return false
-        return explicitResearch.containsMatchIn(question) ||
-            timeSensitive.containsMatchIn(question) ||
-            studentResourceIntent.containsMatchIn(question) ||
-            generalKnowledgeQuestion.containsMatchIn(question) ||
-            factualWritingIntent.containsMatchIn(question) ||
-            broaderInformationIntent.containsMatchIn(question)
+        // Internet mode is web-first for every substantive question, including unusual
+        // wording and difficult topics that do not match a predefined intent phrase.
+        if (question.isBlank()) return false
+        return !casualOrPersonal.matches(question)
     }
 }
 
