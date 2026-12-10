@@ -993,7 +993,7 @@ async function handle(req,env) {
   if(path==="/v1/admin/policy" && method==="PATCH") {
     adminOnly();
     const b=await bodyJson(req), pages=Array.isArray(b.pages)?b.pages:[];
-    if(pages.length<15 || pages.length>100) fail("Policy must contain at least 15 pages and no more than 100 pages.",400);
+    if(pages.length<1 || pages.length>100) fail("Policy must contain at least one page and no more than 100 pages.",400);
     const clean=[], ids=new Set(); let total=0;
     for(let i=0;i<pages.length;i++) {
       const p=pages[i] || {}, id=String(p.id || "page-"+(i+1)).slice(0,80);
