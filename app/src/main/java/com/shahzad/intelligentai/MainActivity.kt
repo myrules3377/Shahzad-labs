@@ -893,19 +893,7 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
 @Composable
 private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
-    var chatMode by remember {
-        mutableStateOf(run {
-            // Normal chat starts with Online AI and automatic fallback.
-            // Algorithm-only mode remains available as an explicit user choice.
-            if (vault.get("chat_execution_mode_auto_default_v2") != "true") {
-                vault.put("chat_execution_mode", "AUTO")
-                vault.put("chat_execution_mode_auto_default_v2", "true")
-                "AUTO"
-            } else {
-                vault.get("chat_execution_mode")?.takeIf { it == "AUTO" || it == "ALGORITHM" } ?: "AUTO"
-            }
-        })
-    }
+    var chatMode by remember { mutableStateOf("AUTO") }
     var praise by remember { mutableStateOf("Bohat acha sawal!") }
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -975,7 +963,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var agentSearchQuery by remember { mutableStateOf("") }
     var showAgentSearch by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
-    var showEngineSelector by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vault.put("chat_execution_mode", "AUTO") }
     LaunchedEffect(reply) {
         if (reply.isNotBlank() && reply != lastSavedReply) {
             val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1177,8 +1165,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 onClick = { showChatMenu = false; showTrustedSources = true })
                             DropdownMenuItem(text = { Text("Research sources") }, leadingIcon = { Icon(Icons.Default.Language, null) },
                                 onClick = { showChatMenu = false; showResearchSources = true })
-                            DropdownMenuItem(text = { Text("Response engine") }, leadingIcon = { Icon(Icons.Default.Tune, null) },
-                                onClick = { showChatMenu = false; showEngineSelector = !showEngineSelector })
                         }
                     }
                     Surface(shape = RoundedCornerShape(50), color = AdvanceChatTheme.PillBackground,
@@ -1497,15 +1483,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
-            if (showEngineSelector) {
-                ChatEngineModeSelector(
-                    selectedMode = chatMode,
-                    onModeSelected = { selectedMode ->
-                        chatMode = selectedMode
-                        vault.put("chat_execution_mode", selectedMode)
-                    }
-                )
-            }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Live Web Research", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AdvanceChatTheme.GoldHighlight)
                 Box {
