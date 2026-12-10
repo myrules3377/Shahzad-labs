@@ -4,6 +4,9 @@ import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.net.InetAddress
 import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.net.URLDecoder
 import java.net.UnknownHostException
 import okhttp3.Dns
@@ -143,51 +146,63 @@ object PublicHtmlSearch {
         if (candidates.isEmpty()) return emptyList()
 
         val results = mutableListOf<PublicPage>()
-        val robotsCache = mutableMapOf<String, String?>()
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
-        // Prefer results from the curated 500-source directory, then retain useful open-web results.
-        val orderedCandidates = candidates.entries.sortedWith(
+        // Keep one candidate per hostname. Failed/unreadable hosts do not consume the target.
+        val seenHosts = mutableSetOf<String>()
+        val uniqueCandidates = candidates.entries.sortedWith(
             compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
                 .thenBy { PublicSourceRegistry.searchPriority(it.key) }
-        )
-        val acceptedPagesPerDomain = mutableMapOf<String, Int>()
-        for (entry in orderedCandidates) {
-            val address = entry.key
-            val metadata = entry.value
-            if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
-            val target = runCatching { URL(address) }.getOrNull() ?: continue
-            val domain = target.host.lowercase().removePrefix("www.")
-            // Count one successfully retrieved page per hostname so the target represents
-            // independent websites rather than multiple pages from the same site.
-            if ((acceptedPagesPerDomain[domain] ?: 0) >= 1) continue
-            if (!robotsAllows(target, robotsCache)) continue
-            val page = fetch(target, 600_000) ?: continue
-            if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) continue
-            // Redirects remain same-host only; re-check the final path against robots rules.
-            if (!robotsAllows(page.finalUrl, robotsCache)) continue
-            val html = Jsoup.parse(page.body, page.finalUrl.toString())
-            html.select("script,style,nav,footer,header,form,iframe,noscript,svg").remove()
-            val extract = html.selectFirst("main")?.text()?.takeIf { it.isNotBlank() }
-                ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
-                ?: html.body()?.text().orEmpty()
-            val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(5000)
-            if (cleaned.length < 80) continue
-            // Do not let the first six merely-readable but unrelated pages crowd out
-            // a later relevant result from the independent provider.
-            if (!isRelevantPage(query, metadata.first, metadata.second, cleaned)) continue
-            val publishedOrUpdated = sequenceOf(
-                html.selectFirst("meta[property=article:published_time]")?.attr("content"),
-                html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
-                html.selectFirst("meta[name=date]")?.attr("content"),
-                html.selectFirst("meta[name=pubdate]")?.attr("content"),
-                html.selectFirst("time[datetime]")?.attr("datetime")
-            ).firstOrNull { !it.isNullOrBlank() }?.trim()
-            val datedExtract = if (publishedOrUpdated.isNullOrBlank()) cleaned
-                else "Page published/updated date (site metadata; not independently verified): $publishedOrUpdated. $cleaned"
-            results += PublicPage(metadata.first, page.finalUrl.toString(), metadata.second, datedExtract)
-            acceptedPagesPerDomain[domain] = (acceptedPagesPerDomain[domain] ?: 0) + 1
+        ).mapNotNull { entry ->
+            val target = runCatching { URL(entry.key) }.getOrNull() ?: return@mapNotNull null
+            val host = target.host.lowercase().removePrefix("www.")
+            if (!seenHosts.add(host)) null else Triple(target, entry.value.first, entry.value.second)
+        }
+        // Bounded parallel batches let larger tiers progress quickly without hammering one host.
+        val executor = Executors.newFixedThreadPool(12)
+        try {
+            val batchSize = 12
+            for (batch in uniqueCandidates.chunked(batchSize)) {
+                if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
+                val tasks = batch.map { candidate ->
+                    Callable { fetchRelevantPage(candidate.first, candidate.second, candidate.third, query) }
+                }
+                val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
+                val futures = executor.invokeAll(tasks, remainingNanos, TimeUnit.NANOSECONDS)
+                for (future in futures) {
+                    if (results.size >= sourceLimit) break
+                    if (!future.isCancelled) runCatching { future.get() }.getOrNull()?.let(results::add)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
         }
         return results
+    }
+
+    private fun fetchRelevantPage(target: URL, title: String, snippet: String, query: String): PublicPage? {
+        val robotsCache = mutableMapOf<String, String?>()
+        if (!robotsAllows(target, robotsCache)) return null
+        val page = fetch(target, 600_000) ?: return null
+        if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) return null
+        // Redirects remain same-host only; re-check the final path against robots rules.
+        if (!robotsAllows(page.finalUrl, robotsCache)) return null
+        val html = Jsoup.parse(page.body, page.finalUrl.toString())
+        html.select("script,style,nav,footer,header,form,iframe,noscript,svg").remove()
+        val extract = html.selectFirst("main")?.text()?.takeIf { it.isNotBlank() }
+            ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
+            ?: html.body()?.text().orEmpty()
+        val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(5000)
+        if (cleaned.length < 80 || !isRelevantPage(query, title, snippet, cleaned)) return null
+        val publishedOrUpdated = sequenceOf(
+            html.selectFirst("meta[property=article:published_time]")?.attr("content"),
+            html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
+            html.selectFirst("meta[name=date]")?.attr("content"),
+            html.selectFirst("meta[name=pubdate]")?.attr("content"),
+            html.selectFirst("time[datetime]")?.attr("datetime")
+        ).firstOrNull { !it.isNullOrBlank() }?.trim()
+        val datedExtract = if (publishedOrUpdated.isNullOrBlank()) cleaned
+            else "Page published/updated date (site metadata; not independently verified): $publishedOrUpdated. $cleaned"
+        return PublicPage(title, page.finalUrl.toString(), snippet, datedExtract)
     }
 
     private fun isRelevantPage(query: String, title: String, snippet: String, extract: String): Boolean {
