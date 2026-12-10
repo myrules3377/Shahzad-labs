@@ -83,6 +83,14 @@ class GeminiClientTest {
     }
 
     @Test
+    fun commonGreetingsReturnLocallyWithoutWaitingForAnAiProvider() = runBlocking {
+        val answer = GeminiClient.ask("", "", "hi how are you", "English")
+        assertTrue(answer.contains("I'm doing well"))
+        val romanAnswer = GeminiClient.ask("", "", "haye kaise ho", "Roman Urdu")
+        assertTrue(romanAnswer.contains("Main theek hoon"))
+    }
+
+    @Test
     fun publicResearchIncludesGeneralKnowledgeAndTimeSensitiveQuestions() {
         assertTrue(PublicResearchIntent.shouldSearchPublicly("what is police"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("explain photosynthesis"))
