@@ -26,19 +26,31 @@ object PublicHtmlSearch {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
         val candidates = linkedMapOf<String, Pair<String, String>>()
-        val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"))
-        val search = fetch(searchUrl, 500_000)
-        if (search != null && search.status in 200..299) {
-            val document = Jsoup.parse(search.body, search.finalUrl.toString())
-            document.select(".result").forEach { result ->
-                val anchor = result.selectFirst("a.result__a") ?: return@forEach
-                val title = anchor.text().trim()
-                val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
-                val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
-                if (title.isBlank() || href.isBlank()) return@forEach
-                val target = unwrapSearchRedirect(href) ?: return@forEach
-                if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
-                candidates.putIfAbsent(target.toString(), title to snippet)
+        // Run a broad public search plus a domain-scoped search against the most relevant
+        // curated primary sources. The directory is a discovery guide, not a claim that
+        // every listed website was crawled for this question.
+        val preferredDomains = TrustedPublicSources.relevantDomains(query)
+        val searchQueries = buildList {
+            add(query)
+            if (preferredDomains.isNotEmpty()) {
+                add("$query (${preferredDomains.joinToString(" OR ") { "site:$it" }})")
+            }
+        }
+        searchQueries.forEach { searchQuery ->
+            val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
+            val search = fetch(searchUrl, 500_000)
+            if (search != null && search.status in 200..299) {
+                val document = Jsoup.parse(search.body, search.finalUrl.toString())
+                document.select(".result").forEach { result ->
+                    val anchor = result.selectFirst("a.result__a") ?: return@forEach
+                    val title = anchor.text().trim()
+                    val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
+                    val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
+                    if (title.isBlank() || href.isBlank()) return@forEach
+                    val target = unwrapSearchRedirect(href) ?: return@forEach
+                    if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
+                    candidates.putIfAbsent(target.toString(), title to snippet)
+                }
             }
         }
 
@@ -86,7 +98,16 @@ object PublicHtmlSearch {
                 ?: html.body()?.text().orEmpty()
             val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(2400)
             if (cleaned.length < 80) continue
-            results += PublicPage(metadata.first, page.finalUrl.toString(), metadata.second, cleaned)
+            val publishedOrUpdated = sequenceOf(
+                html.selectFirst("meta[property=article:published_time]")?.attr("content"),
+                html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
+                html.selectFirst("meta[name=date]")?.attr("content"),
+                html.selectFirst("meta[name=pubdate]")?.attr("content"),
+                html.selectFirst("time[datetime]")?.attr("datetime")
+            ).firstOrNull { !it.isNullOrBlank() }?.trim()
+            val datedExtract = if (publishedOrUpdated.isNullOrBlank()) cleaned
+                else "Page published/updated date (site metadata; not independently verified): $publishedOrUpdated. $cleaned"
+            results += PublicPage(metadata.first, page.finalUrl.toString(), metadata.second, datedExtract)
         }
         return results
     }
