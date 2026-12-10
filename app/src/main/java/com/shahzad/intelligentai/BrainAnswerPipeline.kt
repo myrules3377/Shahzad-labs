@@ -21,7 +21,7 @@ object BrainAnswerPipeline {
         if (!PublicWebClient.canSearchPublicly(question)) {
             // Sensitive input must never be sent to public search. Internet mode has
             // no offline knowledge fallback, so report that live research was blocked.
-            return offlineOrUnavailable(query, responseLanguage)
+            return privacyBlocked(responseLanguage)
         }
 
         // Brain stage 2-3: collect two independent public-source candidates.
@@ -127,14 +127,19 @@ object BrainAnswerPipeline {
         return matched >= required
     }
 
-    private fun offlineOrUnavailable(question: String, language: String): String {
-        val safeTopic = question.replace(Regex("\\s+"), " ").take(180)
-        return if (language.equals("English", true)) {
-            "I understood your question about: $safeTopic. I could not retrieve a relevant live website source, so I will not use offline knowledge as a substitute or invent facts. Please try again when public websites are reachable."
+    private fun privacyBlocked(language: String): String =
+        if (language.equals("English", true)) {
+            "For privacy, public website research was not attempted because the message may contain sensitive information. Remove passwords, API keys, and personal identifiers, then try again."
         } else {
-            "Aapka sawal samajh aa gaya: $safeTopic. Live website se relevant maloomat retrieve nahi hui, is liye main offline knowledge ko website ka badal bana kar jawab nahi dunga. Public websites available hon to dobara try karein."
+            "Privacy ki wajah se public website research nahi ki gayi kyun ke message mein sensitive maloomat ho sakti hai. Passwords, API keys aur personal identifiers hata kar dobara try karein."
         }
-    }
+
+    private fun offlineOrUnavailable(question: String, language: String): String =
+        if (language.equals("English", true)) {
+            "I could not retrieve a relevant live website source. I will not use offline knowledge as a substitute or invent facts. Please retry when public websites are reachable."
+        } else {
+            "Live website se relevant maloomat retrieve nahi hui. Main offline knowledge ko website ka badal bana kar jawab nahi dunga. Public websites available hon to dobara try karein."
+        }
 
     private fun unavailable(language: String) =
         if (language.equals("English", true)) "Please enter a complete question so I can identify its topic."
