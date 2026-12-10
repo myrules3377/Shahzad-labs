@@ -232,11 +232,16 @@ check("23/23 — Admin exposes one locked-ON Agent AI master switch",
   admin.includes('"Master switch: ON • locked (all 104 tools enabled)"'),
   "The duplicate Gemini chat tools row must be absent and the one master switch must remain ON.");
 
-check("24/24 — first-run chat defaults to automatic AI with local fallback",
-  mainActivity.includes('chat_execution_mode_auto_default_v2') &&
-  mainActivity.includes('vault.put("chat_execution_mode", "AUTO")') &&
-  mainActivity.includes('"AUTO"'),
-  "Normal chat should start with online AI and automatic fallback; users can explicitly choose local Algorithm mode.");
+check("24/24 — chat is online-only with selectable live research tiers",
+  mainActivity.includes('var chatMode by remember { mutableStateOf("AUTO") }') &&
+  mainActivity.includes('LaunchedEffect(Unit) { vault.put("chat_execution_mode", "AUTO") }') &&
+  mainActivity.includes('Text("Live Web Research"') &&
+  mainActivity.includes('"Pro" -> "50 websites"') &&
+  mainActivity.includes('"Deep Research" -> "100 websites"') &&
+  mainActivity.includes('"Maximum" -> "200 websites"') &&
+  mainActivity.includes('"Custom"') &&
+  !mainActivity.includes('ChatEngineModeSelector('),
+  "Chat must remain in online AUTO mode, expose Normal/Advanced/Pro/Deep Research/Maximum/Custom targets, and not expose an offline algorithm selector.");
 
 const localAlgorithmGateStart = mainActivity.indexOf('if (chatMode == "ALGORITHM" && !appBuilderRequest) {');
 const localAlgorithmGate = localAlgorithmGateStart >= 0
