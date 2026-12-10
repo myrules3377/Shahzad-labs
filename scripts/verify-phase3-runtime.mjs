@@ -112,6 +112,9 @@ assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
 assert.ok(mainActivitySource.includes("Live online research completed"));
 assert.ok(hybridSource.includes("connectedHead + directHead"));
 assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
+assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
+assert.ok(publicHtmlSource.includes("acceptedPagesPerDomain"));
+
 const appBuilderSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
