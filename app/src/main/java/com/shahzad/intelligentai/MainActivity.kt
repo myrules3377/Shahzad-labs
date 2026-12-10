@@ -912,12 +912,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
     var showResearchSources by remember { mutableStateOf(false) }
 
-    LaunchedEffect(busy) {
-        if (!busy) {
-            visibleResearchSources = emptyList()
-            showResearchSources = false
-        }
-    }
     var videoUrl by remember { mutableStateOf("") }
     var contentName by remember { mutableStateOf("") }
     var contentMime by remember { mutableStateOf("") }
@@ -1319,7 +1313,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             }
         }
 
-        if (busy && visibleResearchSources.isNotEmpty()) {
+        if (!busy && reply.isNotBlank() && visibleResearchSources.isNotEmpty()) {
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
