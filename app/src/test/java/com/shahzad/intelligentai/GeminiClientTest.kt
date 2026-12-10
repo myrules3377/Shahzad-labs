@@ -141,6 +141,16 @@ class GeminiClientTest {
     }
 
     @Test
+    fun personalAiCanUseAuthenticatedGatewayWithoutASeparateUserApiKey() {
+        assertTrue(GeminiClient.shouldUseManagedGateway(
+            apiKey = "",
+            hasAttachment = false,
+            gatewayBaseUrl = "https://worker.example",
+            gatewayToken = "admin-session"
+        ))
+    }
+
+    @Test
     fun directProviderWorksWithoutManagedSession() {
         assertFalse(GeminiClient.shouldUseManagedGateway(
             apiKey = "user-key",
