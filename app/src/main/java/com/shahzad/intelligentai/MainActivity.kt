@@ -21,7 +21,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Bitmap
-import java.io.ByteArrayOutputStream
 import android.os.Bundle
 import android.app.Activity
 import android.view.WindowManager
@@ -1070,14 +1069,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
         if (bitmap != null) {
             runCatching {
-                val output = ByteArrayOutputStream()
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
-                    "Camera image encode nahi ho saki."
-                }
-                val bytes = output.toByteArray()
-                require(bytes.isNotEmpty() && bytes.size <= 15 * 1024 * 1024) {
-                    "Camera image 15 MB limit se bari hai. Dobara chhoti image capture karein."
-                }
+                val bytes = CameraAttachmentEncoder.encodeJpeg(bitmap)
                 contentName = "Camera capture.jpg"
                 contentMime = "image/jpeg"
                 contentUri = null
