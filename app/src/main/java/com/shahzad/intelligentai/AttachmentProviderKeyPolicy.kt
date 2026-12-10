@@ -16,4 +16,16 @@ internal object AttachmentProviderKeyPolicy {
         hasImageAttachment && hasAgentKey -> "agent_key"
         else -> toolRequiredVaultKey ?: "agent_key"
     }
+
+    fun modelNameFor(
+        hasImageAttachment: Boolean,
+        selectedKeyName: String,
+        imageModel: String?,
+        agentModel: String?
+    ): String {
+        val selected = if (hasImageAttachment && selectedKeyName == "image_key") imageModel else null
+        return selected?.takeIf { it.isNotBlank() }
+            ?: agentModel?.takeIf { it.isNotBlank() }
+            ?: "gemini-3.5-flash-lite"
+    }
 }
