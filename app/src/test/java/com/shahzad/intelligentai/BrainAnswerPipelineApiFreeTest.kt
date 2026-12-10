@@ -5,19 +5,18 @@ import org.junit.Test
 
 class BrainAnswerPipelineApiFreeTest {
     @Test
-    fun adminDisabledResearchUsesBundledOfflineKnowledgeOnly() {
+    fun adminDisabledResearchDoesNotUseBundledOfflineKnowledge() {
         val result = BrainAnswerPipeline.answerOffline("What is an algorithm?", "English")
-        assertTrue(result.contains("ordered instructions"))
-        assertTrue(result.contains("Algorithm"))
+        assertTrue(result.contains("could not retrieve a relevant live website source"))
+        assertTrue(!result.contains("ordered instructions"))
     }
 
     @Test
-    fun answersCommonPoliceQuestionFromOfflineKnowledgeWithoutInventingCurrentDetails() {
+    fun commonPoliceQuestionDoesNotUseOfflineKnowledge() {
         val result = BrainAnswerPipeline.answerOffline("What is police?", "English")
 
-        assertTrue(result.contains("Police"))
-        assertTrue(result.contains("law-enforcement"))
-        assertTrue(result.contains("official rules"))
+        assertTrue(result.contains("could not retrieve a relevant live website source"))
+        assertTrue(!result.contains("law-enforcement"))
     }
 
     @Test
