@@ -147,8 +147,9 @@ object PublicHtmlSearch {
             if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
             val target = runCatching { URL(address) }.getOrNull() ?: continue
             val domain = target.host.lowercase().removePrefix("www.")
-            // Prefer independent sites; relax the cap near the end if more sources are needed.
-            if (results.size < sourceLimit - 2 && (acceptedPagesPerDomain[domain] ?: 0) >= 2) continue
+            // Count one successfully retrieved page per hostname so the target represents
+            // independent websites rather than multiple pages from the same site.
+            if ((acceptedPagesPerDomain[domain] ?: 0) >= 1) continue
             if (!robotsAllows(target, robotsCache)) continue
             val page = fetch(target, 600_000) ?: continue
             if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) continue
