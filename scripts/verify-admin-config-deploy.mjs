@@ -21,6 +21,7 @@ class MockStatement {
       const value = this.db.settings.get(String(this.values[0]));
       return value === undefined ? null : { value };
     }
+    if (this.sql.includes("SELECT 1 AS yes FROM users WHERE user_id=?")) return { yes: 1 };
     if (this.sql.startsWith("INSERT INTO api_rate_limits")) return { request_count: 1 };
     return null;
   }
@@ -68,6 +69,20 @@ assert.equal(initial.data.features.web_research, true, "General Web Research mus
 assert.equal(initial.data.hasUndeployedChanges, false, "initial active and draft config must match");
 const aiBlockedByDefault = await request("/v1/ai/chat", "POST", { prompt: "hello" }, userToken);
 assert.equal(aiBlockedByDefault.status, 403, "missing AI feature setting must respect its secure OFF default");
+
+// Admin can disable one account's messaging independently of every AI quota policy.
+const messagingOff = await request("/v1/admin/users/1234567/messages", "PATCH", { enabled: false }, adminToken);
+assert.equal(messagingOff.status, 200, "Admin must be able to disable messaging for one user");
+assert.equal(messagingOff.data.messagesEnabled, false);
+const messagingStatus = await request("/v1/user/messaging-status", "GET", undefined, userToken);
+assert.equal(messagingStatus.status, 200);
+assert.equal(messagingStatus.data.enabled, false, "user messaging status must reflect the Admin switch");
+const aiChatBlockedByAdmin = await request("/v1/ai/chat", "POST", { prompt: "hello" }, userToken);
+assert.equal(aiChatBlockedByAdmin.status, 403, "Admin messaging OFF must block AI chat before provider authorization");
+assert.match(aiChatBlockedByAdmin.data.error, /messaging has been disabled/i);
+const messagingOn = await request("/v1/admin/users/1234567/messages", "PATCH", { enabled: true }, adminToken);
+assert.equal(messagingOn.status, 200, "Admin must be able to restore messaging");
+assert.equal((await request("/v1/user/messaging-status", "GET", undefined, userToken)).data.enabled, true);
 
 // A stale acceptance must be blocked at the API boundary, while policy recovery routes stay reachable.
 db.settings.set("policy_acceptance:1234567", JSON.stringify({ version: 0 }));
