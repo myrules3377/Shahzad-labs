@@ -261,6 +261,8 @@ private fun ShahzadApp(
                                     manualToolId = null
                                 }
                                 "HubPolicy" -> AdvanceChatPolicyScreen(
+                                    baseUrl = vault.get("hub_backend_url").orEmpty().ifBlank { "https://restless-star-1b06.myrules3377.workers.dev" },
+                                    token = current.accessToken ?: vault.get("session_access_token").orEmpty(),
                                     onBack = { page = "Home" },
                                     onAgree = { vault.put("advance_chat_policy_version_${current.userId}", ADVANCE_CHAT_POLICY_CONSENT_VERSION); page = "Hub" }
                                 )
