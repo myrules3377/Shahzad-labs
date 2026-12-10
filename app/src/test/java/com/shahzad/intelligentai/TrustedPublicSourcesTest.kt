@@ -3,12 +3,13 @@ package com.shahzad.intelligentai
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrustedPublicSourcesTest {
     @Test
     fun directoryContainsAtLeast250UniquePublicSites() {
-        assertEquals(true, TrustedPublicSources.all.size >= 250)
+        assertTrue(TrustedPublicSources.all.size >= 250)
         assertEquals(TrustedPublicSources.all.size, TrustedPublicSources.all.map { it.domain }.distinct().size)
     }
 
