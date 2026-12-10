@@ -28,7 +28,7 @@ data class HybridResearchResult(
         }
         if (onlineSources.isNotEmpty()) {
             appendLine("Online sources checked:")
-            onlineSources.take(AdvancedResearchPolicy.ADVANCED_MAX_SOURCES).forEachIndexed { index, source -> appendLine("- [W${index + 1}] ${source.title}: ${source.excerpt.take(1200)}") }
+            onlineSources.take(AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES).forEachIndexed { index, source -> appendLine("- [W${index + 1}] ${source.title}: ${source.excerpt.take(1200)}") }
         }
         if (onlineBlockedForPrivacy) appendLine("Online search was skipped to protect private information.")
         warnings.forEach { appendLine("Note: $it") }
@@ -42,7 +42,7 @@ data class HybridResearchResult(
             appendLine("LOCAL DEVICE LIBRARY:")
             localSources.forEachIndexed { index, source ->
                 appendLine("[L${index + 1}] ${source.title} — ${source.location}")
-                appendLine(source.excerpt)
+                appendLine(source.excerpt.take(1200))
             }
         } else {
             appendLine("No local-library content is supplied in Internet mode; factual answers must rely only on retrieved live public-web sources.")
