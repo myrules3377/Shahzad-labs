@@ -668,6 +668,9 @@ object HubApi {
         request(baseUrl, token, "POST", "/v1/app-builder/confirm",
             JSONObject(plan.toString()).put("confirmed", true))
 
+    suspend fun userMessagingEnabled(baseUrl: String, token: String): Boolean =
+        request(baseUrl, token, "GET", "/v1/user/messaging-status").optBoolean("enabled", false)
+
     suspend fun authorizeTool(baseUrl: String, token: String, toolNumber: Int): Boolean =
         request(baseUrl, token, "POST", "/v1/tools/authorize",
             JSONObject().put("toolNumber", toolNumber)).optBoolean("allowed", false)
