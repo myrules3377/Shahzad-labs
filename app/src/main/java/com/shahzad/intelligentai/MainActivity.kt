@@ -910,6 +910,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
+    var researchMode by remember { mutableStateOf(vault.get("research_mode") ?: "Normal") }
+    var customResearchTarget by remember { mutableStateOf(vault.get("research_custom_target") ?: "30") }
+    var researchModeExpanded by remember { mutableStateOf(false) }
     var visibleResearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var visibleResearchAttempted by remember { mutableStateOf(false) }
     var showResearchSources by remember { mutableStateOf(false) }
@@ -1501,6 +1504,55 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         vault.put("chat_execution_mode", selectedMode)
                     }
                 )
+            }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Live Web Research", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AdvanceChatTheme.GoldHighlight)
+                Box {
+                    OutlinedButton(onClick = { researchModeExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+                        Text("Research mode: $researchMode  •  " + when (researchMode) {
+                            "Advanced" -> "24 websites"
+                            "Pro" -> "50 websites"
+                            "Deep Research" -> "100 websites"
+                            "Maximum" -> "200 websites"
+                            "Custom" -> "${customResearchTarget.toIntOrNull()?.coerceIn(1, 200) ?: 30} websites"
+                            else -> "12 websites"
+                        })
+                        Icon(Icons.Default.ExpandMore, contentDescription = "Choose research mode")
+                    }
+                    DropdownMenu(expanded = researchModeExpanded, onDismissRequest = { researchModeExpanded = false }) {
+                        AdvancedResearchPolicy.modes.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(mode + " — " + when (mode) {
+                                    "Advanced" -> "24 websites"
+                                    "Pro" -> "50 websites"
+                                    "Deep Research" -> "100 websites"
+                                    "Maximum" -> "200 websites"
+                                    "Custom" -> "Choose 1–200 websites"
+                                    else -> "12 websites"
+                                }) },
+                                onClick = {
+                                    researchMode = mode
+                                    vault.put("research_mode", mode)
+                                    researchModeExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (researchMode == "Custom") {
+                    OutlinedTextField(
+                        value = customResearchTarget,
+                        onValueChange = { value ->
+                            customResearchTarget = value.filter(Char::isDigit).take(3)
+                            vault.put("research_custom_target", customResearchTarget)
+                        },
+                        label = { Text("Custom website target (1–200)") },
+                        supportingText = { Text("Target: ${customResearchTarget.toIntOrNull()?.coerceIn(1, 200) ?: 30} pages") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
             Column(
                 modifier = Modifier.fillMaxWidth(),
