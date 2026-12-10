@@ -21,6 +21,12 @@ class PublicResearchIntentTest {
     }
 
     @Test
+    fun broaderInformationRequestsUsePublicResearch() {
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("AI ke bare mein complete information chahiye"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("Pakistan ki history aur details batao"))
+    }
+
+    @Test
     fun greetingsAndCasualMessagesDoNotTriggerPublicSearch() {
         assertFalse(PublicResearchIntent.shouldSearchPublicly("hello"))
         assertFalse(PublicResearchIntent.shouldSearchPublicly("how are you?"))
