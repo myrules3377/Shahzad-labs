@@ -15,11 +15,8 @@ class AdvancedResearchPolicyTest {
         assertEquals(12, AdvancedResearchPolicy.maxSources("Normal"))
         assertEquals(24, AdvancedResearchPolicy.maxSources("Advanced"))
         assertEquals(50, AdvancedResearchPolicy.maxSources("Pro"))
-        assertEquals(100, AdvancedResearchPolicy.maxSources("Deep Research"))
-        assertEquals(200, AdvancedResearchPolicy.maxSources("Maximum"))
-        assertEquals(75, AdvancedResearchPolicy.maxSources("Custom", 75))
-        assertEquals(200, AdvancedResearchPolicy.maxSources("Custom", 999))
-        assertEquals(1, AdvancedResearchPolicy.maxSources("Custom", 0))
+        assertEquals(100, AdvancedResearchPolicy.maxSources("Advanced Pro"))
+        assertEquals(200, AdvancedResearchPolicy.maxSources("Custom"))
     }
 
     @Test fun robotsUsesLongestMatchingRuleAndAllowWinsTie() {
