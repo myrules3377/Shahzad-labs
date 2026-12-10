@@ -112,6 +112,7 @@ const mainActivitySource = await (await import("node:fs/promises")).readFile(
 assert.ok(mainActivitySource.includes("allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly"));
 assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
 assert.ok(mainActivitySource.includes("Live online research completed"));
+assert.ok(mainActivitySource.includes("research.onlineSources.isEmpty()"));
 assert.ok(hybridSource.includes("connectedHead + directHead"));
 assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
