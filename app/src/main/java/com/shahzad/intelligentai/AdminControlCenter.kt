@@ -142,10 +142,20 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
             OutlinedButton(enabled = loaded && !saving, onClick = {
                 pages = pages + PolicyEditorPage("policy-page-${System.currentTimeMillis()}", "New policy page", "Write the policy content here.")
             }) { Text("Add page") }
-            OutlinedButton(enabled = loaded && !saving && pages.isNotEmpty(), onClick = {
+            OutlinedButton(enabled = loaded && !saving && policyValidation.isBlank(), onClick = {
                 scope.launch { persistDraft(manual = true) }
             }) { Text("Save Draft") }
-            Button(enabled = loaded && !saving && pages.size >= 15, onClick = {
+            val policyValidation = when {
+                pages.isEmpty() -> "Add at least one policy page before saving or publishing."
+                pages.size > 100 -> "Policy can contain no more than 100 pages."
+                pages.any { it.id.isBlank() || it.title.isBlank() || it.content.isBlank() } -> "Every policy page needs a non-empty unique ID, title and content."
+                pages.map { it.id }.distinct().size != pages.size -> "Policy page IDs must be unique."
+                pages.any { it.content.length > 30_000 } -> "Each policy page must be 30,000 characters or fewer."
+                pages.sumOf { it.content.length } > 250_000 -> "Policy text exceeds the 250,000-character total limit."
+                else -> ""
+            }
+            if (policyValidation.isNotBlank()) Text(policyValidation, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            Button(enabled = loaded && !saving && policyValidation.isBlank(), onClick = {
                 scope.launch {
                     policySaveMutex.lock()
                     try {
@@ -566,7 +576,20 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
 
     fun save(changes: JSONObject) {
         val updated = JSONObject(config.toString())
-        if (changes.has("toolsMasterEnabled")) updated.put("toolsMasterEnabled", changes.optBoolean("toolsMasterEnabled"))
+        if (changes.has("toolsMasterEnabled")) {
+            val masterEnabled = changes.optBoolean("toolsMasterEnabled")
+            updated.put("toolsMasterEnabled", masterEnabled)
+            // The Admin UI intentionally exposes one master switch, not hidden per-tool controls.
+            // Turning it ON must therefore enable the AI feature and all registered tools in the draft.
+            if (masterEnabled) {
+                val enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
+                    .put("chat_ai_tools", true)
+                updated.put("features", enabledFeatures)
+                val enabledTools = JSONObject(updated.optJSONObject("tools")?.toString() ?: "{}")
+                for (number in 1..104) enabledTools.put(number.toString(), true)
+                updated.put("tools", enabledTools)
+            }
+        }
         changes.optJSONObject("features")?.let { patch ->
             val merged = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")
             val keys = patch.keys()
