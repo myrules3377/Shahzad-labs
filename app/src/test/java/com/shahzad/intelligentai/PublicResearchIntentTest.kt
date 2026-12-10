@@ -8,6 +8,8 @@ class PublicResearchIntentTest {
     @Test
     fun ordinaryFactualQuestionsUsePublicResearchWithoutAiKey() {
         assertTrue(PublicResearchIntent.shouldSearchPublicly("what is police"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("what is government"))
+        assertTrue(PublicResearchIntent.shouldSearchPublicly("explain democracy in simple words"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("How does the internet work?"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("Explain photosynthesis"))
         assertTrue(PublicResearchIntent.shouldSearchPublicly("tell me full name of Pakistan"))
