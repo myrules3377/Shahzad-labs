@@ -208,8 +208,8 @@ check("19/19 — Admin Personal AI voice diagnostics and natural response style"
 
 check("20/20 — Agent AI master switch activates the complete tool set and common greetings stay local",
   admin.includes('enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")') &&
-  admin.includes('.put("chat_ai_tools", true)') &&
-  admin.includes('for (number in 1..104) enabledTools.put(number.toString(), true)') &&
+  admin.includes('.put("chat_ai_tools", masterEnabled)') &&
+  admin.includes('for (number in 1..104) enabledTools.put(number.toString(), masterEnabled)') &&
   personalAi.includes('"hi how are you"') &&
   personalAi.includes('"how are you doing"'),
   "Turning on the visible All Agent AI Tools switch must also enable the managed AI feature and all 104 tools in the saved draft; common voice greetings must not wait on remote AI.");
