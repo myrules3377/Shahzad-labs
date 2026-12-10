@@ -1241,9 +1241,13 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Red Room screenshot protection", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    Text(if (screenshotProtectionEnabled) "ON • Android FLAG_SECURE enabled app-wide" else "OFF • screenshots and screen recording may be allowed",
-                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Screenshot protection (block capture)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text(
+                        (if (screenshotProtectionEnabled) "ON • Android FLAG_SECURE enabled app-wide" else "OFF • screenshots and screen recording may be allowed") +
+                            "\\nThis blocks capture; it does not take screenshots or save screenshot history.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Switch(checked = screenshotProtectionEnabled, onCheckedChange = {
                     screenshotProtectionEnabled = it
