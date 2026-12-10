@@ -329,6 +329,10 @@ async function handle(req,env) {
     if(Number.isFinite(Number(b.messageSpacing))) next.messageSpacing=Math.max(2,Math.min(16,Math.round(Number(b.messageSpacing))));
     if(Number.isFinite(Number(b.iconVerticalOffset))) next.iconVerticalOffset=Math.max(-12,Math.min(12,Math.round(Number(b.iconVerticalOffset))));
     for(const key of ["showSenderName","showTimestamps","showDeliveryStatus"]) if(typeof b[key]==="boolean") next[key]=b[key];
+    if(Array.isArray(b.advancePolicyPages) && b.advancePolicyPages.length>=1 && b.advancePolicyPages.length<=100 &&
+      b.advancePolicyPages.every(page=>typeof page==="string" && page.length<=12000)) {
+      next.advancePolicyPages=b.advancePolicyPages.map(page=>page.trim());
+    }
     await putSetting(db,"admin_ui_config",JSON.stringify(next));
     await audit(db,user.sub,"admin_ui_config_updated",null,"Shared chat appearance and gender defaults updated","admin-ui");
     return json({saved:true,uiConfig:next});
