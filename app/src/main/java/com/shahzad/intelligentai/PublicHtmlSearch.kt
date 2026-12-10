@@ -131,6 +131,9 @@ object PublicHtmlSearch {
                 ?: html.body()?.text().orEmpty()
             val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(2400)
             if (cleaned.length < 80) continue
+            // Do not let the first six merely-readable but unrelated pages crowd out
+            // a later relevant result from the independent provider.
+            if (!isRelevantPage(query, metadata.first, metadata.second, cleaned)) continue
             val publishedOrUpdated = sequenceOf(
                 html.selectFirst("meta[property=article:published_time]")?.attr("content"),
                 html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
@@ -143,6 +146,22 @@ object PublicHtmlSearch {
             results += PublicPage(metadata.first, page.finalUrl.toString(), metadata.second, datedExtract)
         }
         return results
+    }
+
+    private fun isRelevantPage(query: String, title: String, snippet: String, extract: String): Boolean {
+        val stop = setOf(
+            "what", "when", "where", "which", "who", "why", "how", "does", "mean",
+            "meant", "about", "explain", "define", "please", "tell", "give", "with",
+            "from", "into", "that", "this", "the", "and", "for", "kya", "kaise",
+            "kahan", "kyun", "batao", "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke"
+        )
+        val terms = Regex("[a-z0-9]{3,}").findAll(query.lowercase())
+            .map { it.value }.filterNot { it in stop }.toSet()
+        if (terms.isEmpty()) return true
+        val text = "$title $snippet $extract".lowercase()
+        val matches = terms.count { text.contains(it) }
+        val required = if (terms.size <= 2) 1 else (terms.size + 1) / 2
+        return matches >= required
     }
 
     private fun unwrapSearchRedirect(raw: String): URL? = runCatching {
