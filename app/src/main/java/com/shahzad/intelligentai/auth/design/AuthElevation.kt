@@ -1,0 +1,23 @@
+package com.shahzad.intelligentai.auth.design
+
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CardElevation
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** Restrained layered depth; avoid broad, muddy shadows. */
+object AuthElevation {
+    val Card: CardElevation = CardDefaults.cardElevation(
+        defaultElevation = 16.dp,
+        pressedElevation = 12.dp,
+        focusedElevation = 18.dp,
+        hoveredElevation = 18.dp
+    )
+    val RaisedCard: CardElevation = CardDefaults.cardElevation(
+        defaultElevation = 20.dp,
+        pressedElevation = 14.dp
+    )
+    val Input: Dp = 4.dp
+    val Button: Dp = 6.dp
+    val Bevel: Dp = 1.dp
+}
