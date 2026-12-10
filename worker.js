@@ -1552,7 +1552,7 @@ async function handle(req,env) {
     }
     return json({users});
   }
-  const userMessagesControl=path.match(/^\\/v1\\/admin\\/users\\/(\\d{7})\\/messages$/);
+  const userMessagesControl=path.match(/^\/v1\/admin\/users\/(\d{7})\/messages$/);
   if(userMessagesControl && method==="PATCH") {
     adminOnly();
     const target=userMessagesControl[1], body=await bodyJson(req);
