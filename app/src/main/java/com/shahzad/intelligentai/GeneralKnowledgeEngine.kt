@@ -62,7 +62,7 @@ object GeneralKnowledgeEngine {
         }
 
         // Catch the common mistaken wording without inventing a non-existent US office.
-        if (q.contains("governor general") && (q.contains("america") || q.contains("united states") || q.contains("usa"))) {
+        if ((q.contains("governor general") || q.contains("general governor")) && (q.contains("america") || q.contains("united states") || q.contains("usa"))) {
             return if (language.equals("English", true)) {
                 "The United States does not have a Governor-General; that is not a US constitutional office. If you meant the first US President, it was **George Washington** (1789)."
             } else {
