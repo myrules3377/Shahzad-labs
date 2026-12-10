@@ -3,7 +3,7 @@ package com.shahzad.intelligentai
 import java.net.URL
 
 /**
- * Curated directory of 250 public, established sources and discovery indexes.
+ * Curated directory of 500 public, established sources and discovery indexes.
  * These are discovery priorities, not a claim that every site was visited for each question.
  */
 internal data class TrustedPublicSource(
@@ -544,17 +544,17 @@ internal object TrustedPublicSources {
     fun relevantDomains(query: String): List<String> {
         val q = query.lowercase()
         val categories = when {
-            listOf("health", "medical", "medicine", "disease", "doctor", "hospital", "biology", "medicine").any(q::contains) ->
+            listOf("health", "medical", "medicine", "disease", "doctor", "hospital", "biology", "medicine").any { q.contains(it) } ->
                 setOf("Science • Research & medicine", "Health • Research", "Health • Public health", "Health • Education")
-            listOf("education", "school", "university", "course", "textbook", "study", "student", "exam").any(q::contains) ->
+            listOf("education", "school", "university", "course", "textbook", "study", "student", "exam").any { q.contains(it) } ->
                 setOf("Asia • Education & official institutions", "Education • Textbooks", "Education • Learning", "Education • Courses & universities", "Education • University")
-            listOf("artificial intelligence", " ai ", "machine learning", "deep learning", "neural", "llm", "model").any(q::contains) ->
+            listOf("artificial intelligence", " ai ", "machine learning", "deep learning", "neural", "llm", "model").any { q.contains(it) } ->
                 setOf("Technology • Official documentation", "Research • Papers", "Academic • Discovery & repositories")
-            listOf("program", "coding", "software", "android", "flutter", "python", "javascript", "database", "api", "computer", "cyber", "security", "network").any(q::contains) ->
+            listOf("program", "coding", "software", "android", "flutter", "python", "javascript", "database", "api", "computer", "cyber", "security", "network").any { q.contains(it) } ->
                 setOf("Technology • Official documentation", "Cybersecurity • Standards", "Cybersecurity • Government")
-            listOf("history", "historical", "archive", "culture", "heritage", "ancient").any(q::contains) ->
+            listOf("history", "historical", "archive", "culture", "heritage", "ancient").any { q.contains(it) } ->
                 setOf("Digital libraries • Archives & museums", "Digital libraries & archives", "United Kingdom • History", "United States • History")
-            listOf("pakistan", "sindh", "karachi", "sukkur", "constitution", "government", "law", "election").any(q::contains) ->
+            listOf("pakistan", "sindh", "karachi", "sukkur", "constitution", "government", "law", "election").any { q.contains(it) } ->
                 setOf("Pakistan • Government", "Pakistan • Law", "Pakistan • Education", "Asia • Education & official institutions")
             else -> setOf("Research • Papers", "Reference • Encyclopedia", "Education • Learning", "International • Government", "Academic • Discovery & repositories")
         }
