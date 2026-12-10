@@ -213,5 +213,19 @@ check("20/20 — Agent AI master switch activates the complete tool set and comm
   personalAi.includes('"hi how are you"') &&
   personalAi.includes('"how are you doing"'),
   "Turning on the visible All Agent AI Tools switch must also enable the managed AI feature and all 104 tools in the saved draft; common voice greetings must not wait on remote AI.");
+check("21/21 — Admin can disable messaging for one user without changing other quotas",
+  worker.includes('user_messages_enabled:"+row.userId') &&
+  worker.includes('path.match(/^\\/v1\\/admin\\/users\\/(\\d{7})\\/messages$/)') &&
+  worker.includes('Messaging has been disabled for this account by Admin') &&
+  admin.includes('HubApi.setAdminUserMessagesEnabled') &&
+  admin.includes('selectedUserMessagesEnabled'),
+  "Per-user messaging OFF must be enforced by the Worker for encrypted chat and AI chat, with an Admin ON/OFF control; existing summary and adaptive quota policies remain untouched.");
+
+check("22/22 — local Algorithm mode does not require managed AI authorization",
+  mainActivity.includes("// Local Algorithm mode is independent of managed AI tool authorization.") &&
+  !mainActivity.slice(mainActivity.indexOf('if (chatMode == "ALGORITHM" && !appBuilderRequest)'),
+    mainActivity.indexOf('AdminAuditStore.log(vault, userId, "tool_use", tool.id,')).includes("authorizeRoutedTool"),
+  "Algorithm-only local execution must not be blocked by managed AI tool flags.");
+
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All twenty source-integrity checks passed.");
+console.log("All twenty-two source-integrity checks passed.");
