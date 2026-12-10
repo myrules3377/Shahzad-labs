@@ -910,7 +910,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
+    var visibleResearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
+    var visibleResearchAttempted by remember { mutableStateOf(false) }
     var showResearchSources by remember { mutableStateOf(false) }
+    var showTrustedSources by remember { mutableStateOf(false) }
 
     var videoUrl by remember { mutableStateOf("") }
     var contentName by remember { mutableStateOf("") }
@@ -1313,7 +1316,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             }
         }
 
-        if (!busy && reply.isNotBlank() && visibleResearchSources.isNotEmpty()) {
+        if (!busy && reply.isNotBlank() && (visibleResearchSources.isNotEmpty() || visibleResearchAttempted || visibleResearchWarnings.isNotEmpty())) {
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1339,8 +1342,73 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         Text("${index + 1}. ${source.title}",
                                             color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                        // Plain text by design: source references must never launch a browser.
-                                        Text(source.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                        TextButton(onClick = {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.location))) }
+                                        }) {
+                                            Text(source.location, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                                if (visibleResearchSources.isEmpty()) {
+                                    Text("Is jawab ke liye koi readable public page retrieve nahi hua.")
+                                }
+                            }
+                        }
+                    }
+                    if (visibleResearchAttempted || visibleResearchWarnings.isNotEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Research status", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(
+                                    if (visibleResearchAttempted) "Public pages retrieved: ${visibleResearchSources.size}"
+                                    else "Public web search was not attempted.",
+                                    fontSize = 12.sp
+                                )
+                                Text("Curated directory: 50 public websites (not all are checked for every question).", fontSize = 11.sp)
+                                visibleResearchWarnings.forEach { warning ->
+                                    Text("Warning: $warning", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (visibleResearchAttempted && visibleResearchSources.isEmpty()) {
+                                    Text("Is jawab ko live web sources se verify nahi kiya ja saka.", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!busy && reply.isNotBlank()) {
+            item {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { showTrustedSources = !showTrustedSources },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Language, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (showTrustedSources) "Hide 50 trusted websites" else "50 trusted public websites")
+                    }
+                    if (showTrustedSources) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TrustedPublicSources.all.forEachIndexed { index, site ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("${index + 1}. ${site.description}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        Text(site.category, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        TextButton(onClick = {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site.homepage))) }
+                                        }) {
+                                            Text(site.homepage, fontSize = 11.sp)
+                                        }
                                     }
                                 }
                             }
@@ -1719,6 +1787,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt)
                                         )
                                         visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchWarnings = research.warnings
+                                        visibleResearchAttempted = research.onlineAttempted
                                         val adminDisabledWebResearch = research.warnings.any {
                                             it.contains("Admin ne Web Research", ignoreCase = true)
                                         }
