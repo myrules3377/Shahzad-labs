@@ -207,9 +207,19 @@ Verified answer: $answer
         }
         val ownership = Regex(".*\\b(who is your owner|who is your ower|who is your creator|who is your maker|who is maker|who owns you|who made you|who created you|tumhara owner kaun|tumhara creator kaun|owner kaun hai|creator kaun hai|maker kaun hai)\\b.*")
         if (ownership.matches(input)) return "Owner Shahzad hain."
-        if (input in setOf("hi", "hello", "hey", "salam", "assalamualaikum", "good morning", "good afternoon", "good evening")) {
-            return if (roman) "Assalam-o-alaikum! Main Shahzad premium hoon. Aap kis cheez mein madad chahte hain?"
-            else "Hello! I am Shahzad premium. How can I help you?"
+        if (input in setOf(
+                "hi", "hello", "hey", "salam", "assalamualaikum",
+                "good morning", "good afternoon", "good evening",
+                "hi how are you", "hello how are you", "hey how are you",
+                "how are you", "how are you doing", "how is it going",
+                "kaise ho", "kaise hain", "kaisay ho", "haye kaise ho",
+                "hi kaise ho", "hello kaise ho", "kya haal hai"
+            )) {
+            return if (roman || input.contains("kaise") || input.contains("kaisay") || input.contains("haal hai")) {
+                "Main theek hoon aur aapki madad ke liye tayyar hoon. Aap sunayein, kya haal hai?"
+            } else {
+                "Hello! I'm doing well and ready to help. How are you?"
+            }
         }
         val terms = listOf("about this app", "about app", "what is this app", "what does this app", "who owns this app", "who is the owner", "who made this app", "how this app works", "app ke bare", "app kya hai", "owner kaun", "is app mein kya", "app features")
         return if (terms.any { input.contains(it) }) InternetAssistant.appGuide() else null
