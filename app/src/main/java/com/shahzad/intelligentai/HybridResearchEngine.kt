@@ -87,12 +87,15 @@ object PublicResearchIntent {
     private val casualOrPersonal = Regex(
         "(?i)^\\s*(hi|hello|hey|salam|assalamualaikum|thanks|thank you|good morning|good afternoon|good evening|how are you|aap kaise hain|kya haal hai)[.!? ]*\\s*$"
     )
+    private val creativeWritingRequest = Regex(
+        "(?i)^\\s*(write|draft|compose|make)\\b.{0,100}\\b(message|poem|story|letter|email|caption|greeting)\\b"
+    )
 
     fun shouldSearchPublicly(question: String): Boolean {
         // Internet mode is web-first for every substantive question, including unusual
         // wording and difficult topics that do not match a predefined intent phrase.
         if (question.isBlank()) return false
-        return !casualOrPersonal.matches(question)
+        return !casualOrPersonal.matches(question) && !creativeWritingRequest.containsMatchIn(question)
     }
 }
 
