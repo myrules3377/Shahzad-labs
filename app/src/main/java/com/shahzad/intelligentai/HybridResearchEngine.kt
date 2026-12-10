@@ -76,7 +76,10 @@ object PublicResearchIntent {
         "(?i)\\b(latest|current|currently|today|yesterday|this week|this month|recent|newest|updated|price|prices|exchange rate|weather|news|schedule|score|results|release date|new version|admission deadline|election|market rate|availability|live status)\\b"
     )
     private val generalKnowledgeQuestion = Regex(
-        "(?i)\\b(what is|what are|who is|who are|where is|where are|when did|when was|why does|why do|how does|how do|explain|define|describe|tell me about|kya hai|kaun hai|kaun tha|kyun|kaise|samjhao|batao)\\b"
+        "(?i)\\b(what is|what are|who is|who are|where is|where are|when did|when was|why does|why do|how does|how do|explain|define|describe|tell me about|tell me (?:the )?(?:(?:full|official|complete|long) )?name of|(?:full|official|complete) name of|full form of|capital of|population of|currency of|national language of|official language of|kya hai|kaun hai|kaun tha|kyun|kaise|samjhao|batao)\\b"
+    )
+    private val factualWritingIntent = Regex(
+        "(?i)\\b(write|draft|prepare|make)\\b.{0,70}\\b(essay|paragraph|short note|article|speech|report|summary)\\b.{0,70}\\b(about|on|regarding|ke bare mein|par)\\b"
     )
     private val broaderInformationIntent = Regex(
         "(?i)\\b(information|details|history|meaning|difference|compare|benefits|causes|types|examples|guide|learn|maloomat|tafseel|wazahat|farq|faide|tareekh|bata dein|samjha dein|mujhe batao|ke bare mein)\\b"
@@ -91,6 +94,7 @@ object PublicResearchIntent {
             timeSensitive.containsMatchIn(question) ||
             studentResourceIntent.containsMatchIn(question) ||
             generalKnowledgeQuestion.containsMatchIn(question) ||
+            factualWritingIntent.containsMatchIn(question) ||
             broaderInformationIntent.containsMatchIn(question)
     }
 }
