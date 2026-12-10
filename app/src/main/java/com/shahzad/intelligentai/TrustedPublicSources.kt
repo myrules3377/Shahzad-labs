@@ -548,7 +548,7 @@ internal object TrustedPublicSources {
                 setOf("Science • Research & medicine", "Health • Research", "Health • Public health", "Health • Education")
             listOf("education", "school", "university", "course", "textbook", "study", "student", "exam").any { q.contains(it) } ->
                 setOf("Asia • Education & official institutions", "Education • Textbooks", "Education • Learning", "Education • Courses & universities", "Education • University")
-            listOf("artificial intelligence", " ai ", "machine learning", "deep learning", "neural", "llm", "model").any { q.contains(it) } ->
+            listOf("artificial intelligence", "machine learning", "deep learning", "neural", "llm", "model").any { q.contains(it) } || Regex("\\bai\\b").containsMatchIn(q) ->
                 setOf("Technology • Official documentation", "Research • Papers", "Academic • Discovery & repositories")
             listOf("program", "coding", "software", "android", "flutter", "python", "javascript", "database", "api", "computer", "cyber", "security", "network").any { q.contains(it) } ->
                 setOf("Technology • Official documentation", "Cybersecurity • Standards", "Cybersecurity • Government")
