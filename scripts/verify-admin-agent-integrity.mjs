@@ -233,7 +233,7 @@ check("23/23 — Admin exposes one locked-ON Agent AI master switch",
   "The duplicate Gemini chat tools row must be absent and the one master switch must remain ON.");
 
 check("24/24 — chat is online-only with selectable live research tiers",
-  mainActivity.includes('var chatMode by remember { mutableStateOf("AUTO") }') &&
+  !mainActivity.includes('chatMode') &&
   mainActivity.includes('LaunchedEffect(Unit) { vault.put("chat_execution_mode", "AUTO") }') &&
   mainActivity.includes('Text("Live Web Research"') &&
   mainActivity.includes('"Pro" -> "50 websites"') &&
@@ -244,7 +244,7 @@ check("24/24 — chat is online-only with selectable live research tiers",
   "Chat must remain in online AUTO mode, expose Normal/Advanced/Pro/Deep Research/Maximum/Custom targets, and not expose an offline algorithm selector.");
 
 check("22/22 — offline chat mode and selector are removed",
-  mainActivity.includes('var chatMode by remember { mutableStateOf("AUTO") }') &&
+  !mainActivity.includes('chatMode') &&
   !mainActivity.includes('chatMode == "ALGORITHM"') &&
   !mainActivity.includes('ChatEngineModeSelector('),
   "Chat must not expose or execute an offline Algorithm-only conversation mode.");
