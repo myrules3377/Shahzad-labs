@@ -206,13 +206,15 @@ check("19/19 — Admin Personal AI voice diagnostics and natural response style"
   answerPipeline.includes("rather than robotic"),
   "Voice failures must show actionable device-specific guidance and retry only recoverable errors; general AI replies must use natural, non-robotic language.");
 
-check("20/20 — Agent AI master switch activates the complete tool set and common greetings stay local",
-  admin.includes('enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")') &&
-  admin.includes('.put("chat_ai_tools", masterEnabled)') &&
-  admin.includes('for (number in 1..104) enabledTools.put(number.toString(), masterEnabled)') &&
+check("20/20 — Agent AI master is locked ON for the complete tool set and common greetings stay local",
+  admin.includes('val enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")') &&
+  admin.includes('.put("chat_ai_tools", true)') &&
+  admin.includes('for (number in 1..104) enabledTools.put(number.toString(), true)') &&
+  admin.includes('val payloadFeatures = JSONObject(features.toString()).put("chat_ai_tools", true)') &&
+  admin.includes('for (number in 1..104) payloadTools.put(number.toString(), true)') &&
   personalAi.includes('"hi how are you"') &&
   personalAi.includes('"how are you doing"'),
-  "Turning on the visible All Agent AI Tools switch must also enable the managed AI feature and all 104 tools in the saved draft; common voice greetings must not wait on remote AI.");
+  "The locked master must persist ON with all 104 tools; common voice greetings must not wait on remote AI.");
 check("21/21 — Admin can disable messaging for one user without changing other quotas",
   worker.includes('user_messages_enabled:"+row.userId') &&
   worker.includes('path.match(/^\\/v1\\/admin\\/users\\/(\\d{7})\\/messages$/)') &&
