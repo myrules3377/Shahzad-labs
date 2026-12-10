@@ -87,12 +87,12 @@ assert.match(hybridSource, /if \(!allowOnlineSearch\) return/);
 assert.match(hybridSource, /if \(online\.isEmpty\(\) && !adminDisabledResearch\)/);
 assert.match(hybridSource, /PublicWebClient\.canSearchPublicly\(cleanQuestion\)/);
 assert.match(hybridSource, /not a reason to refuse a stable general-knowledge question/);
-assert.match(hybridSource, /Still answer stable general-knowledge questions from model knowledge/);
+assert.match(hybridSource, /Do not answer from model memory, local library, or offline knowledge in Internet mode/);
 const answerPipelineSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AnswerPipeline.kt", import.meta.url), "utf8"
 );
 assert.match(answerPipelineSource, /Research is supplemental/);
-assert.match(answerPipelineSource, /still answer stable general-knowledge questions directly/);
+assert.match(answerPipelineSource, /public website retrieval is mandatory for factual and general-knowledge questions/);\nassert.match(answerPipelineSource, /never substitute model memory or local-library content/);
 const appBuilderSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
