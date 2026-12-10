@@ -33,12 +33,14 @@ object PublicHtmlSearch {
         val preferredDomains = TrustedPublicSources.relevantDomains(query)
         val searchQueries = buildList {
             add(query)
-            // A second query angle helps surface definitions, examples and related concepts.
-            if (query.split(Regex("\\s+")).size >= 2) add("$query overview examples key facts")
-            if (preferredDomains.isNotEmpty()) {
-                add("$query (${preferredDomains.joinToString(" OR ") { "site:$it" }})")
+            // Related angles surface overview, examples, types, causes, effects and applications.
+            if (query.split(Regex("\\s+")).size >= 2) {
+                add("$query overview examples key facts")
+                add("$query types causes effects applications")
             }
-        }.distinct().take(3)
+            // Add focused searches for the strongest relevant primary domains.
+            preferredDomains.take(2).forEach { domain -> add("$query site:$domain") }
+        }.distinct().take(5)
         searchQueries.forEach { searchQuery ->
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
             val search = fetch(searchUrl, 500_000)
