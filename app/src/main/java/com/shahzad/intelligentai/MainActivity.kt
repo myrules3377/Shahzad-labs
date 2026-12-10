@@ -1115,7 +1115,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         }
     }
 }
-}
 
 @Composable
 private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit, compact: Boolean = false) {
