@@ -34,6 +34,30 @@ object GeneralKnowledgeEngine {
             "Pakistan ke pehle President **Iskander Mirza** thay. Pakistan 1956 mein republic bana tha.",
             "The first President of Pakistan was **Iskander Mirza**. Pakistan became a republic in 1956."
         )
+,        Fact(
+            setOf("algorithm", "what is algorithm"),
+            "Algorithm",
+            "Algorithm kisi problem ko solve karne ke liye clear aur ordered instructions ka set hota hai.",
+            "An algorithm is a set of clear, ordered instructions used to solve a problem or complete a task."
+        ),
+        Fact(
+            setOf("police", "what is police"),
+            "Police",
+            "Police aik public law-enforcement service hoti hai jo qanoon par amal, aman-o-aman aur public safety mein madad karti hai.",
+            "Police are a public law-enforcement service responsible for enforcing laws, maintaining public order, responding to emergencies, and helping protect people. Their powers must follow applicable laws and official rules."
+        ),
+        Fact(
+            setOf("government", "what is government", "hukumat kya hai"),
+            "Government",
+            "Government ya hukumat woh nizaam hai jo mulk ko chalata hai. Is ke kaamon mein qawaneen banana, public services dena aur public resources ka intizam shamil hai.",
+            "A government is the system or group of institutions that runs a country or region. Its responsibilities include making and applying laws, providing public services, maintaining public administration, and managing public resources."
+        ),
+        Fact(
+            setOf("ethical hacking", "what is ethical hacking"),
+            "Ethical Hacking",
+            "Ethical hacking mein sirf authorized permission ke saath systems ki security test ki jati hai taa-ke weaknesses ko responsibly fix kiya ja sake.",
+            "Ethical hacking is the authorized testing of computer systems to identify security weaknesses so the owner can fix them. Testing must be performed only with explicit permission."
+        )
     )
 
     fun answer(raw: String, language: String = ""): String? {
