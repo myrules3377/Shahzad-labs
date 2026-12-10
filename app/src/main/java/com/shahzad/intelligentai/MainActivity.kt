@@ -2067,8 +2067,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     }
                 },
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 9.dp, pressedElevation = 2.dp, disabledElevation = 0.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087F8C), contentColor = Color.White)
             ) {
                 if (busy) Text("Deep Research", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 else {
