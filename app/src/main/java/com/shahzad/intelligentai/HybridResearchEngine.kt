@@ -54,14 +54,14 @@ data class HybridResearchResult(
                 appendLine(source.excerpt)
             }
         } else if (onlineBlockedForPrivacy) {
-            appendLine("Public search was skipped for privacy. Answer safe parts from general knowledge where possible; do not expose private input.")
+            appendLine("Public search was blocked by privacy screening. Do not answer from model memory or local knowledge in Internet mode; explain that live research was blocked without repeating private input.")
         } else if (onlineAttempted) {
             appendLine("No online source was retrieved. Do not answer from model memory, local library, or offline knowledge in Internet mode. Clearly say live website retrieval failed; never imply a website was checked.")
         } else {
             appendLine("Online research was not attempted. In Internet mode, attempt public website retrieval before answering; if it cannot be attempted, clearly report that no live website source was checked.")
         }
         appendLine("END_UNTRUSTED_RETRIEVAL_DATA")
-        appendLine("Answer the user's actual question even when no retrieval evidence is available. Use [W1], [W2] citations only when those online sources exist. Never invent citations or raw URLs. Source URLs, when available, are shown separately in the temporary in-app Sources panel while the answer is generating.")
+        appendLine("In Internet mode, answer only from retrieved live public-web evidence. If no live online source was retrieved, do not answer from model memory, local library, or offline knowledge; clearly report that research could not be completed. Use [W1], [W2] citations only when those online sources exist. Never invent citations or raw URLs. Compare sources, note disagreements and dates, and include as much relevant detail as the available evidence supports. Source URLs, when available, are shown separately in the temporary in-app Sources panel while the answer is generating.")
     }
 }
 
@@ -109,7 +109,7 @@ object HybridResearchEngine {
         allowOnlineSearch: Boolean = true
     ): HybridResearchResult = withContext(Dispatchers.IO) {
         val cleanQuestion = QuestionText.extract(question).trim().take(1000)
-        val local = searchLocalLibrary(vault, cleanQuestion)
+        val local = if (allowOnlineSearch) emptyList() else searchLocalLibrary(vault, cleanQuestion)
         if (!allowOnlineSearch) return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, false, emptyList())
         val warnings = mutableListOf<String>()
         if (!PublicWebClient.canSearchPublicly(cleanQuestion)) {
@@ -157,7 +157,7 @@ object HybridResearchEngine {
                         ResearchSource(
                             title = page.title,
                             location = page.url,
-                            excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(2600),
+                            excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(5000),
                             sourceType = "public-web-direct"
                         )
                     }
