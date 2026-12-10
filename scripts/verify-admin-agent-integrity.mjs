@@ -228,11 +228,14 @@ check("23/23 — Admin exposes one Agent AI master switch",
   admin.includes('"toolsMasterEnabled"'),
   "The duplicate Gemini chat tools feature row must not compete with the single Agent AI master switch.");
 
+const localAlgorithmGateStart = mainActivity.indexOf('if (chatMode == "ALGORITHM" && !appBuilderRequest) {');
+const localAlgorithmGate = localAlgorithmGateStart >= 0
+  ? mainActivity.slice(localAlgorithmGateStart, localAlgorithmGateStart + 1600)
+  : "";
 check("22/22 — local Algorithm mode does not require managed AI authorization",
-  mainActivity.includes("// Local Algorithm mode is independent of managed AI tool authorization.") &&
-  !mainActivity.slice(mainActivity.indexOf('if (chatMode == "ALGORITHM" && !appBuilderRequest)'),
-    mainActivity.indexOf('AdminAuditStore.log(vault, userId, "tool_use", tool.id,')).includes("authorizeRoutedTool"),
-  "Algorithm-only local execution must not be blocked by managed AI tool flags.");
+  localAlgorithmGate.includes("HubApi.userMessagingEnabled") &&
+  !localAlgorithmGate.includes("authorizeRoutedTool"),
+  "Algorithm-only local execution must check the per-user messaging switch without requiring managed AI tool authorization.");
 
 if (process.exitCode) process.exit(process.exitCode);
 console.log("All twenty-three source-integrity checks passed.");
