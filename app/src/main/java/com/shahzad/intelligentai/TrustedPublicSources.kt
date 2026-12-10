@@ -704,7 +704,7 @@ internal object TrustedPublicSources {
         }
         return (preferredDomains.filter { preferred -> all.any { it.domain == preferred } } + categoryMatches)
             .distinct()
-            .take(6)
+            .take(25)
     }
 
     fun find(url: String): TrustedPublicSource? {
