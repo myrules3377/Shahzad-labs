@@ -39,8 +39,8 @@ object PublicHtmlSearch {
                 add("$query types causes effects applications")
             }
             // Add focused searches for the strongest relevant primary domains.
-            preferredDomains.take(2).forEach { domain -> add("$query site:$domain") }
-        }.distinct().take(5)
+            preferredDomains.take(7).forEach { domain -> add("$query site:$domain") }
+        }.distinct().take(10)
         searchQueries.forEach { searchQuery ->
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
             val search = fetch(searchUrl, 500_000)
@@ -61,7 +61,7 @@ object PublicHtmlSearch {
 
         // Independent Bing RSS search adds a second provider so one search index cannot dominate.
         val bingUrl = URL(
-            "https://www.bing.com/search?format=rss&q=" + URLEncoder.encode(query, "UTF-8")
+            "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(query, "UTF-8")
         )
         val bing = fetch(bingUrl, 500_000)
         if (bing != null && bing.status in 200..299) {
@@ -105,7 +105,7 @@ object PublicHtmlSearch {
         val wikiApiUrl = URL(
             "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
                 URLEncoder.encode(query, "UTF-8") +
-                "&format=json&utf8=1&srlimit=8"
+                "&format=json&utf8=1&srlimit=50"
         )
         if (robotsAllows(wikiApiUrl, mutableMapOf())) {
             val wikiApi = fetch(wikiApiUrl, 500_000)
