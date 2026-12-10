@@ -12,8 +12,10 @@ object AuthShapes {
     val Button: Shape = RoundedCornerShape(16.dp)
     val Badge: Shape = RoundedCornerShape(999.dp)
 
-    /** Fine 1dp edge used as the visual bevel/highlight boundary. */
+    /** One-dp metallic edge; render its highlight along a 45-degree bevel. */
     val BevelWidth: Dp = 1.dp
+    const val BevelAngleDegrees: Float = 45f
+
     val CardRadius: Dp = 30.dp
     val InputRadius: Dp = 15.dp
     val ButtonRadius: Dp = 16.dp

@@ -5,7 +5,7 @@ import androidx.compose.material3.CardElevation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Restrained layered depth; avoid broad, muddy shadows. */
+/** Restrained layered depth; avoid broad, muddy shadows and text-area blur. */
 object AuthElevation {
     val Card: CardElevation = CardDefaults.cardElevation(
         defaultElevation = 16.dp,
@@ -17,7 +17,12 @@ object AuthElevation {
         defaultElevation = 20.dp,
         pressedElevation = 14.dp
     )
+
+    /** Physical depth tokens for custom layered surfaces. */
     val Input: Dp = 4.dp
     val Button: Dp = 6.dp
     val Bevel: Dp = 1.dp
+    val SpecularEdge: Dp = 1.dp
+    val CardAmbientDepth: Dp = 12.dp
+    val CardSpotDepth: Dp = 20.dp
 }
