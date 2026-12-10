@@ -146,12 +146,13 @@ object HybridResearchEngine {
             warnings += "No AI API key or authenticated research service is required for public web lookup."
         }
 
-        // API-key-free fallback: retrieve public HTML pages directly over the user's
-        // internet connection. This is separate from the paid/managed AI model path.
+        // Always add independent direct public-web research to any connected-server
+        // results. This broadens coverage and cross-checks the managed research source.
         // Respect an explicit Admin OFF policy; do not bypass a 403 authorization.
-        if (online.isEmpty() && !adminDisabledResearch) {
+        if (!adminDisabledResearch) {
             attempted = true
-            online = runCatching {
+            val connectedSources = online
+            val directSources = runCatching {
                 PublicHtmlSearch.search(InternetAssistant.cleanQuery(cleanQuestion), maxResults = maxOnlineSources)
                     .map { page ->
                         ResearchSource(
@@ -164,7 +165,13 @@ object HybridResearchEngine {
                     .filter { it.excerpt.isNotBlank() && it.location.startsWith("https://", true) }
                     .distinctBy { it.location }
                     .take(maxOnlineSources)
-            }.getOrElse { emptyList() }
+            }.getOrElse {
+                warnings += "Direct public-web search could not add sources; any connected research results remain available."
+                emptyList()
+            }
+            online = (connectedSources + directSources)
+                .distinctBy { it.location }
+                .take(maxOnlineSources)
             if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. No offline answer will be substituted in Internet mode."
         }
 
