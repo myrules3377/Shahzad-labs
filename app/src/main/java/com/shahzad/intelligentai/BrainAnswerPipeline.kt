@@ -14,6 +14,7 @@ object BrainAnswerPipeline {
     fun answer(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        GeneralKnowledgeEngine.answer(question, responseLanguage)?.let { return it }
 
         // Brain stage 1: identify the user's real subject and avoid leaking private inputs.
         val query = InternetAssistant.cleanQuery(question).take(200)
@@ -62,6 +63,7 @@ object BrainAnswerPipeline {
     fun answerOffline(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        GeneralKnowledgeEngine.answer(question, responseLanguage)?.let { return it }
         return offlineOrUnavailable(question, responseLanguage)
     }
 
@@ -73,6 +75,7 @@ object BrainAnswerPipeline {
     ): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        GeneralKnowledgeEngine.answer(question, responseLanguage)?.let { return it }
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
         val candidates = sources.map { source ->
