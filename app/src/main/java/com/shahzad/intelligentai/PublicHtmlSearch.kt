@@ -80,7 +80,10 @@ object PublicHtmlSearch {
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.ADVANCED_MAX_SOURCES)
         val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
         // Prefer results from the curated 500-source directory, then retain useful open-web results.
-        val orderedCandidates = candidates.entries.sortedByDescending { TrustedPublicSources.rank(it.key) }
+        val orderedCandidates = candidates.entries.sortedWith(
+            compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
+                .thenBy { PublicSourceRegistry.searchPriority(it.key) }
+        )
         for (entry in orderedCandidates) {
             val address = entry.key
             val metadata = entry.value
