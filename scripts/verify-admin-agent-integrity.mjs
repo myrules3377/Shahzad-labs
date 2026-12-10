@@ -243,14 +243,11 @@ check("24/24 — chat is online-only with selectable live research tiers",
   !mainActivity.includes('ChatEngineModeSelector('),
   "Chat must remain in online AUTO mode, expose Normal/Advanced/Pro/Deep Research/Maximum/Custom targets, and not expose an offline algorithm selector.");
 
-const localAlgorithmGateStart = mainActivity.indexOf('if (chatMode == "ALGORITHM" && !appBuilderRequest) {');
-const localAlgorithmGate = localAlgorithmGateStart >= 0
-  ? mainActivity.slice(localAlgorithmGateStart, localAlgorithmGateStart + 1600)
-  : "";
-check("22/22 — local Algorithm mode does not require managed AI authorization",
-  localAlgorithmGate.includes("HubApi.userMessagingEnabled") &&
-  !localAlgorithmGate.includes("authorizeRoutedTool"),
-  "Algorithm-only local execution must check the per-user messaging switch without requiring managed AI tool authorization.");
+check("22/22 — offline chat mode and selector are removed",
+  mainActivity.includes('var chatMode by remember { mutableStateOf("AUTO") }') &&
+  !mainActivity.includes('chatMode == "ALGORITHM"') &&
+  !mainActivity.includes('ChatEngineModeSelector('),
+  "Chat must not expose or execute an offline Algorithm-only conversation mode.");
 
 if (process.exitCode) process.exit(process.exitCode);
 console.log("All twenty-four source-integrity checks passed.");
