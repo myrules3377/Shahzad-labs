@@ -106,12 +106,17 @@ const researchPolicySource = await (await import("node:fs/promises")).readFile(
 );
 assert.match(researchPolicySource, /NORMAL_MAX_SOURCES = 12/);
 assert.match(researchPolicySource, /ADVANCED_MAX_SOURCES = 24/);
+assert.match(researchPolicySource, /PRO_MAX_SOURCES = 50/);
+assert.match(researchPolicySource, /DEEP_RESEARCH_MAX_SOURCES = 100/);
+assert.match(researchPolicySource, /MAXIMUM_MAX_SOURCES = 200/);
 const mainActivitySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
 assert.ok(mainActivitySource.includes("allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly"));
 assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
-assert.ok(mainActivitySource.includes("Live online research completed"));
+assert.ok(mainActivitySource.includes("Live research target completed"));
+assert.ok(mainActivitySource.includes("Live research incomplete"));
+assert.ok(mainActivitySource.includes("Live Web Research"));
 assert.ok(mainActivitySource.includes("research.onlineSources.isEmpty()"));
 assert.ok(hybridSource.includes("connectedHead + directHead"));
 assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
