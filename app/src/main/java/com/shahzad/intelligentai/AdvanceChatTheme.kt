@@ -9,25 +9,25 @@ import androidx.compose.ui.unit.dp
  * Keep all shared visual values here to prevent inconsistent screens.
  */
 internal object AdvanceChatTheme {
-    val BackgroundTop = Color(0xFF071A11)
-    val BackgroundBottom = Color(0xFF0C261A)
-    val ChatBackground = Color(0xFF081B12)
-    val Card = Color(0xFF0F2E1E)
-    val SearchBackground = Color(0xFF0A2216)
-    val Gold = Color(0xFFD4AF37)
-    val GoldHighlight = Color(0xFFE8C55A)
+    val BackgroundTop = Color(0xFF061525)
+    val BackgroundBottom = Color(0xFF0A2A3C)
+    val ChatBackground = Color(0xFF071827)
+    val Card = Color(0xFF102C40)
+    val SearchBackground = Color(0xFF0B2335)
+    val Gold = Color(0xFFFFC857)
+    val GoldHighlight = Color(0xFFFFDA7A)
     val White = Color(0xFFFFFFFF)
-    val SecondaryText = Color(0xFFA8C2B3)
+    val SecondaryText = Color(0xFFB8D8E8)
 
-    val OutgoingBubble = Color(0xFF264D24)
-    val OutgoingBorder = Color(0xFF4E7A42)
-    val IncomingBubble = Color(0xFF163325)
-    val IncomingBorder = Color(0xFF244D39)
+    val OutgoingBubble = Color(0xFF164A65)
+    val OutgoingBorder = Color(0xFF2D8DB0)
+    val IncomingBubble = Color(0xFF132F48)
+    val IncomingBorder = Color(0xFF28607C)
 
     val AiBadge = Gold
     val TranslationBadge = Color(0xFF2E8B57)
     val SafeBadge = Color(0xFF2563EB)
-    val PillBackground = Color(0xFF0D2B1D)
+    val PillBackground = Color(0xFF12334A)
     val VoicePlay = Color(0xFF2563EB)
     val DocumentBlue = Color(0xFF2563EB)
 
