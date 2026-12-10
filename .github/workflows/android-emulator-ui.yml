@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - fix/admin-ai-persistence-and-chat-creation
+      - fix/comprehensive-feature-reliability
   pull_request:
     branches:
       - fix/admin-ai-persistence-and-chat-creation
