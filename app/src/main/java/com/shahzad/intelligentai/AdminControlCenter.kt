@@ -147,42 +147,40 @@ private fun AdminPolicyEditor(vault: SecureVault, baseUrl: String, token: String
         }
         Text("Published version: ${if (!loaded && status.contains("failed", true)) "Unknown (load failed)" else if (publishedVersion > 0) publishedVersion else if (loaded) "Not published" else "Loading…"} • Date: $publishedDateLabel • ${if (saving) "Saving…" else status}",
             fontSize = 10.sp, color = if (status.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(enabled = loaded && !saving, onClick = {
                 pages = pages + PolicyEditorPage("policy-page-${System.currentTimeMillis()}", "New policy page", "Write the policy content here.")
-            }) { Text("Add page") }
-            OutlinedButton(enabled = loaded && !saving && policyValidation.isBlank(), onClick = {
-                scope.launch { persistDraft(manual = true) }
-            }) { Text("Save Draft") }
-            Button(enabled = loaded && !saving && policyValidation.isBlank(), onClick = {
-                scope.launch {
-                    policySaveMutex.lock()
-                    try {
-                        saving = true
-                        val json = JSONArray()
-                        val snapshot = pages.toList()
-                        snapshot.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
-                        val saved = HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json)
-                        if (!saved.optBoolean("saved", false)) error("Server did not confirm the draft save.")
-                        val response = HubApi.publishAdminPolicy(baseUrl, activeToken)
-                        if (!response.optBoolean("published", false)) error("Server did not confirm policy publication.")
-                        val published = response.optJSONObject("policy") ?: error("Published policy version missing from server response.")
-                        publishedVersion = published.optInt("version", 0)
-                        publishedAt = published.optString("publishedAt").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-                        if (publishedVersion < 1) error("Server returned an invalid published version.")
-                        status = "Published version ${publishedVersion} confirmed by server"
-                    } catch (failure: Throwable) {
-                        status = "Publish failed: ${failure.message ?: "unknown error"}"
-                        if ((failure as? HubApiException)?.statusCode == 401) showReauth = true
-                    } finally {
-                        saving = false
-                        policySaveMutex.unlock()
-                    }
-                }
-            }) { Text("Publish policy") }
-            OutlinedButton(enabled = loaded && !saving && publishedVersion > 0, onClick = { confirmDeletePolicy = true }) {
-                Text("Delete Published Policy")
-            }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Add page") }
+                        Button(enabled = loaded && !saving && policyValidation.isBlank(), onClick = {
+                            scope.launch {
+                                policySaveMutex.lock()
+                                try {
+                                    saving = true
+                                    val json = JSONArray()
+                                    val snapshot = pages.toList()
+                                    snapshot.forEach { json.put(JSONObject().put("id", it.id).put("title", it.title).put("content", it.content)) }
+                                    val saved = HubApi.saveAdminPolicyDraft(baseUrl, activeToken, json)
+                                    if (!saved.optBoolean("saved", false)) error("Server did not confirm the draft save.")
+                                    val response = HubApi.publishAdminPolicy(baseUrl, activeToken)
+                                    if (!response.optBoolean("published", false)) error("Server did not confirm policy publication.")
+                                    val published = response.optJSONObject("policy") ?: error("Published policy version missing from server response.")
+                                    publishedVersion = published.optInt("version", 0)
+                                    publishedAt = published.optString("publishedAt").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                                    if (publishedVersion < 1) error("Server returned an invalid published version.")
+                                    status = "Published version ${publishedVersion} confirmed by server"
+                                } catch (failure: Throwable) {
+                                    status = "Publish failed: ${failure.message ?: "unknown error"}"
+                                    if ((failure as? HubApiException)?.statusCode == 401) showReauth = true
+                                } finally {
+                                    saving = false
+                                    policySaveMutex.unlock()
+                                }
+                            }
+                        }) { Text("Publish Version") }
+            
+                        OutlinedButton(enabled = loaded && !saving && publishedVersion > 0, onClick = { confirmDeletePolicy = true }) {
+                            Text("Delete Published Policy")
+                        }
         }
         pages.forEachIndexed { index, page ->
             Card(shape = RoundedCornerShape(12.dp)) {
