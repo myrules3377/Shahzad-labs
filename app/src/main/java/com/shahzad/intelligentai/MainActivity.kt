@@ -2020,17 +2020,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 it.contains("Admin ne Web Research", ignoreCase = true)
                                             }
                                             val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
-                                                ?: when {
-                                                    research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
-                                                        submittedPrompt, research.onlineSources, requestedLanguage
-                                                    )
-                                                    adminDisabledWebResearch -> BrainAnswerPipeline.answerOffline(
-                                                        submittedPrompt, requestedLanguage
-                                                    )
-                                                    else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                        BrainAnswerPipeline.answer(submittedPrompt, requestedLanguage)
-                                                    }
-                                                }
+                                                ?: BrainAnswerPipeline.answerFromSources(
+                                                    submittedPrompt, research.onlineSources, requestedLanguage
+                                                )
                                             val attachmentNote = if (contentBytes != null) {
                                                 "\n\nNote: API key set nahi hai, is liye attached image/audio/video ka AI visual analysis available nahi. Text question aur public web research se madad ki gayi."
                                             } else ""
