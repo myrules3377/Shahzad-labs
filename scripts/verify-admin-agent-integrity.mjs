@@ -206,5 +206,12 @@ check("19/19 — Admin Personal AI voice diagnostics and natural response style"
   answerPipeline.includes("rather than robotic"),
   "Voice failures must show actionable device-specific guidance and retry only recoverable errors; general AI replies must use natural, non-robotic language.");
 
+check("20/20 — Agent AI master switch activates the complete tool set and common greetings stay local",
+  admin.includes('enabledFeatures = JSONObject(updated.optJSONObject("features")?.toString() ?: "{}")') &&
+  admin.includes('.put("chat_ai_tools", true)') &&
+  admin.includes('for (number in 1..104) enabledTools.put(number.toString(), true)') &&
+  personalAi.includes('"hi how are you"') &&
+  personalAi.includes('"how are you doing"'),
+  "Turning on the visible All Agent AI Tools switch must also enable the managed AI feature and all 104 tools in the saved draft; common voice greetings must not wait on remote AI.");
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All nineteen source-integrity checks passed.");
+console.log("All twenty source-integrity checks passed.");
