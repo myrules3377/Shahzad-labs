@@ -1807,7 +1807,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         val mathAnswer = MathQuestionSolver.solve(submittedPrompt, selectedLanguage)
                                         val answer = when {
                                             localToolAnswer != null && research.onlineSources.isNotEmpty() ->
-                                                localToolAnswer + "\\n\\nLatest public research evidence:\\n" + research.toVisibleEvidence()
+                                                localToolAnswer + "\n\nLatest public research evidence:\n" + research.toVisibleEvidence()
                                             localToolAnswer != null -> localToolAnswer
                                             mathAnswer != null -> mathAnswer
                                             research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
