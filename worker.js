@@ -1213,6 +1213,11 @@ async function handle(req,env) {
         }
       } catch {}
     }
+    // The Admin UI has one Agent AI master switch, not per-tool switches.
+    // Canonicalize the draft so legacy partial tool settings cannot leave
+    // the master visibly ON while individual Agent tools remain disabled.
+    draft.features.chat_ai_tools=draft.toolsMasterEnabled===true;
+    for(let i=1;i<=104;i++) draft.tools[String(i)]=draft.toolsMasterEnabled===true;
     return {active,draft,hasUndeployedChanges:JSON.stringify(active)!==JSON.stringify(draft)};
   }
   if(path==="/v1/app-builder/status" && method==="GET") {
@@ -1475,7 +1480,11 @@ async function handle(req,env) {
     const b=await bodyJson(req);
     const state=await readAdminConfigState();
     const draft=state.draft;
-    if(typeof b.toolsMasterEnabled==="boolean") draft.toolsMasterEnabled=b.toolsMasterEnabled;
+    if(typeof b.toolsMasterEnabled==="boolean") {
+      draft.toolsMasterEnabled=b.toolsMasterEnabled;
+      draft.features.chat_ai_tools=b.toolsMasterEnabled;
+      for(let i=1;i<=104;i++) draft.tools[String(i)]=b.toolsMasterEnabled;
+    }
     if(b.features && typeof b.features==="object" && !Array.isArray(b.features)) {
       for(const name of Object.keys(featureDefaults)) if(typeof b.features[name]==="boolean") draft.features[name]=b.features[name];
     }
@@ -1496,9 +1505,14 @@ async function handle(req,env) {
     const draft=state.draft;
     const updates=[];
     const addSetting=(key,value)=>updates.push(db.prepare("INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(key,String(value)));
-    for(const name of Object.keys(featureDefaults)) addSetting("feature_enabled_"+name,draft.features[name]===true);
-    addSetting("tools_master_enabled",draft.toolsMasterEnabled===true);
-    for(let i=1;i<=104;i++) addSetting("tool_enabled_"+i,draft.tools[String(i)]!==false);
+    for(const name of Object.keys(featureDefaults)) {
+      const enabled=name==="chat_ai_tools" ? draft.toolsMasterEnabled===true : draft.features[name]===true;
+      addSetting("feature_enabled_"+name,enabled);
+    }
+    const agentToolsEnabled=draft.toolsMasterEnabled===true;
+    addSetting("tools_master_enabled",agentToolsEnabled);
+    // One master switch controls the complete registered tool set.
+    for(let i=1;i<=104;i++) addSetting("tool_enabled_"+i,agentToolsEnabled);
     const deployedAt=new Date().toISOString();
     addSetting("admin_config_published",JSON.stringify({deployedAt,config:draft}));
     await db.batch(updates);
