@@ -217,7 +217,7 @@ private fun ShahzadApp(
                     Box(Modifier.fillMaxSize().padding(padding)) {
                         VipWallpaperBackground(Modifier.fillMaxSize(), wallpaperId, vault)
                         Column(Modifier.fillMaxSize()) {
-                            if (page != "Hub") TopBar(
+                            if (page != "Hub" && page != "Chat") TopBar(
                                 vault = vault,
                                 dark = dark,
                                 toggleTheme = { dark = !dark },
@@ -485,6 +485,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var contentMime by remember { mutableStateOf("") }
     var contentBytes by remember { mutableStateOf<ByteArray?>(null) }
     var contentText by remember { mutableStateOf("") }
+    var attachmentMenuExpanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var routedTool by remember { mutableStateOf<ToolDefinition?>(null) }
     var routedSection by remember { mutableStateOf("") }
@@ -589,6 +590,20 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 error = ""
                 Toast.makeText(context, "Content attached: $name", Toast.LENGTH_SHORT).show()
             }.onFailure { error = it.message ?: "Content attach nahi ho saka." }
+        }
+    }
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            runCatching {
+                val output = java.io.ByteArrayOutputStream()
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, output)
+                contentName = "camera-photo.jpg"
+                contentMime = "image/jpeg"
+                contentBytes = output.toByteArray()
+                contentText = ""
+                error = ""
+                Toast.makeText(context, "Photo attached", Toast.LENGTH_SHORT).show()
+            }.onFailure { error = "Camera photo attach nahi ho saki." }
         }
     }
     var activeSpeechId by remember { mutableStateOf<String?>(null) }
@@ -779,28 +794,51 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         }
 
         item {
-            SectionTitle("AI AGENT CHAT")
-            OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                placeholder = { Text("Ask Shahzad Prime...") },
-                shape = RoundedCornerShape(18.dp)
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                    Icon(Icons.Default.AttachFile, contentDescription = null)
-                    Spacer(Modifier.width(5.dp))
-                    Text("Content")
-                }
-                if (contentName.isNotBlank()) {
-                    Text(contentName.take(28), modifier = Modifier.weight(1f), fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-                    TextButton(onClick = { contentName = ""; contentMime = ""; contentBytes = null; contentText = "" }) { Text("Remove") }
-                }
-            }
-            AgentVoiceInput(value = prompt, onValueChange = { prompt = it })
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.65f)),
+                shadowElevation = 8.dp
+            ) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box {
+                            IconButton(onClick = { attachmentMenuExpanded = true }, enabled = !busy) {
+                                Icon(Icons.Default.Add, contentDescription = "Add attachment", tint = Accent)
+                            }
+                            DropdownMenu(expanded = attachmentMenuExpanded, onDismissRequest = { attachmentMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Camera") }, leadingIcon = { Icon(Icons.Default.CameraAlt, null) },
+                                    onClick = { attachmentMenuExpanded = false; cameraPicker.launch(null) })
+                                DropdownMenuItem(text = { Text("Photos") }, leadingIcon = { Icon(Icons.Default.Photo, null) },
+                                    onClick = { attachmentMenuExpanded = false; contentPicker.launch(arrayOf("image/*")) })
+                                DropdownMenuItem(text = { Text("Videos") }, leadingIcon = { Icon(Icons.Default.Videocam, null) },
+                                    onClick = { attachmentMenuExpanded = false; contentPicker.launch(arrayOf("video/*")) })
+                                DropdownMenuItem(text = { Text("Documents") }, leadingIcon = { Icon(Icons.Default.Description, null) },
+                                    onClick = { attachmentMenuExpanded = false; contentPicker.launch(arrayOf("*/*")) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = prompt,
+                            onValueChange = { prompt = it },
+                            modifier = Modifier.weight(1f),
+                            minLines = 1,
+                            maxLines = 5,
+                            placeholder = { Text("Message Shahzad premium...") },
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                        AgentVoiceInput(value = prompt, onValueChange = { prompt = it }, compact = true)
+                    }
+                    if (contentName.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AttachFile, null, tint = Teal, modifier = Modifier.size(14.dp))
+                            Text(contentName.take(34), modifier = Modifier.weight(1f), fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+                            TextButton(onClick = { contentName = ""; contentMime = ""; contentBytes = null; contentText = "" }) {
+                                Text("Remove", fontSize = 10.sp)
+                            }
+                        }
+                    }
             if (grammarSuggestion != null) {
                 Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -831,7 +869,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             Spacer(Modifier.height(8.dp))
-            Button(
+            IconButton(
                 onClick = {
                     val grammarCheck = if (prompt == approvedGrammarText || awaitingCustomCorrection) null else InputSpellingGrammarChecker.check(prompt)
                     if (grammarCheck != null) {
@@ -1037,15 +1075,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     }
                 },
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                modifier = Modifier.align(Alignment.End).size(46.dp)
             ) {
-                if (busy) Text("Deep Research", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                else {
-                    Icon(Icons.Default.Send, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Send message")
-                }
+                Icon(if (busy) Icons.Default.HourglassTop else Icons.Default.Send,
+                    contentDescription = "Send message", tint = Accent)
             }
             if (privacyPending.isNotBlank()) {
                 AlertDialog(
@@ -1059,7 +1092,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 )
             }
             if (busy) Text("Deep Research", fontSize = 11.sp, color = Teal, fontWeight = FontWeight.SemiBold)
-        }
+                }
+            }
 
 
     }
@@ -1080,7 +1114,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
 
 
 @Composable
-private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
+private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit, compact: Boolean = false) {
     val context = LocalContext.current
     var language by remember { mutableStateOf("ur-PK") }
     var languageMenu by remember { mutableStateOf(false) }
@@ -1136,11 +1170,13 @@ private fun AgentVoiceInput(value: String, onValueChange: (String) -> Unit) {
         else Toast.makeText(context, "Voice input ke liye microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-        Box {
-            TextButton(onClick = { languageMenu = true }) { Text(when(language) { "ur-PK" -> "Urdu"; "hi-IN" -> "Hindi"; else -> "English" }) }
-            DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
-                listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (tag,label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { language = tag; languageMenu = false })
+        if (!compact) {
+            Box {
+                TextButton(onClick = { languageMenu = true }) { Text(when(language) { "ur-PK" -> "Urdu"; "hi-IN" -> "Hindi"; else -> "English" }) }
+                DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                    listOf("ur-PK" to "Urdu", "hi-IN" to "Hindi", "en-US" to "English").forEach { (tag,label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = { language = tag; languageMenu = false })
+                    }
                 }
             }
         }
