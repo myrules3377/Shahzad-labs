@@ -540,6 +540,32 @@ internal object TrustedPublicSources {
         require(all.map { it.domain }.distinct().size == all.size) { "Trusted public source domains must be unique." }
     }
 
+    /** Selects a small set of trusted domains to steer each query toward primary sources. */
+    fun relevantDomains(query: String): List<String> {
+        val q = query.lowercase()
+        val categories = when {
+            listOf("health", "medical", "medicine", "disease", "doctor", "hospital", "biology", "medicine").any(q::contains) ->
+                setOf("Science • Research & medicine", "Health • Research", "Health • Public health", "Health • Education")
+            listOf("education", "school", "university", "course", "textbook", "study", "student", "exam").any(q::contains) ->
+                setOf("Asia • Education & official institutions", "Education • Textbooks", "Education • Learning", "Education • Courses & universities", "Education • University")
+            listOf("artificial intelligence", " ai ", "machine learning", "deep learning", "neural", "llm", "model").any(q::contains) ->
+                setOf("Technology • Official documentation", "Research • Papers", "Academic • Discovery & repositories")
+            listOf("program", "coding", "software", "android", "flutter", "python", "javascript", "database", "api", "computer", "cyber", "security", "network").any(q::contains) ->
+                setOf("Technology • Official documentation", "Cybersecurity • Standards", "Cybersecurity • Government")
+            listOf("history", "historical", "archive", "culture", "heritage", "ancient").any(q::contains) ->
+                setOf("Digital libraries • Archives & museums", "Digital libraries & archives", "United Kingdom • History", "United States • History")
+            listOf("pakistan", "sindh", "karachi", "sukkur", "constitution", "government", "law", "election").any(q::contains) ->
+                setOf("Pakistan • Government", "Pakistan • Law", "Pakistan • Education", "Asia • Education & official institutions")
+            else -> setOf("Research • Papers", "Reference • Encyclopedia", "Education • Learning", "International • Government", "Academic • Discovery & repositories")
+        }
+        return all.asSequence()
+            .filter { it.category in categories }
+            .map { it.domain }
+            .distinct()
+            .take(6)
+            .toList()
+    }
+
     fun find(url: String): TrustedPublicSource? {
         val host = runCatching { URL(url).host.lowercase() }.getOrNull() ?: return null
         return all.firstOrNull { host == it.domain || host.endsWith(".${it.domain}") }
