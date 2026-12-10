@@ -1006,9 +1006,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     suspend fun authorizeRoutedTool(toolNumber: Int) {
+        val policyToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
+        if (!policyToken.isNullOrBlank()) {
+            val enabled = HubApi.userMessagingEnabled(vault.backendBaseUrl(), policyToken)
+            check(enabled) { "Admin ne is account ki messaging OFF kar di hai. Aap abhi message nahi bhej sakte." }
+        }
         // Algorithm-only execution uses local tools and public research, not managed AI permissions.
         if (chatMode == "ALGORITHM") return
-        val policyToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
         if (policyToken.isNullOrBlank()) return
         try {
             HubApi.authorizeTool(vault.backendBaseUrl(), policyToken, toolNumber)
@@ -1684,7 +1688,19 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     return@launch
                                 }
                                 if (chatMode == "ALGORITHM" && !appBuilderRequest) {
-                                    // Local Algorithm mode is independent of managed AI tool authorization.
+                                    // Check the Admin's per-user message switch, but do not require AI tool authorization.
+                                    try {
+                                        val policyToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
+                                        if (!policyToken.isNullOrBlank()) {
+                                            check(HubApi.userMessagingEnabled(vault.backendBaseUrl(), policyToken)) {
+                                                "Admin ne is account ki messaging OFF kar di hai. Aap abhi message nahi bhej sakte."
+                                            }
+                                        }
+                                    } catch (blocked: Exception) {
+                                        error = blocked.message ?: "Admin ne is account ki messaging OFF kar di hai."
+                                        busy = false
+                                        return@launch
+                                    }
                                     AdminAuditStore.log(vault, userId, "tool_use", tool.id,
                                         "[local algorithm mode; prompt content omitted; chars=${submittedPrompt.length}]")
                                     try {
