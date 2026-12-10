@@ -1,6 +1,7 @@
 package com.shahzad.intelligentai
 
 import org.jsoup.Jsoup
+import org.jsoup.parser.Parser
 import java.net.InetAddress
 import java.net.URL
 import java.net.URLDecoder
@@ -32,10 +33,12 @@ object PublicHtmlSearch {
         val preferredDomains = TrustedPublicSources.relevantDomains(query)
         val searchQueries = buildList {
             add(query)
+            // A second query angle helps surface definitions, examples and related concepts.
+            if (query.split(Regex("\\s+")).size >= 2) add("$query overview examples key facts")
             if (preferredDomains.isNotEmpty()) {
                 add("$query (${preferredDomains.joinToString(" OR ") { "site:$it" }})")
             }
-        }
+        }.distinct().take(3)
         searchQueries.forEach { searchQuery ->
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
             val search = fetch(searchUrl, 500_000)
@@ -50,6 +53,27 @@ object PublicHtmlSearch {
                     val target = unwrapSearchRedirect(href) ?: return@forEach
                     if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
                     candidates.putIfAbsent(target.toString(), title to snippet)
+                }
+            }
+        }
+
+        // Independent Bing RSS search adds a second provider so one search index cannot dominate.
+        val bingUrl = URL(
+            "https://www.bing.com/search?format=rss&q=" + URLEncoder.encode(query, "UTF-8")
+        )
+        val bing = fetch(bingUrl, 500_000)
+        if (bing != null && bing.status in 200..299) {
+            runCatching {
+                val feed = Jsoup.parse(bing.body, "", Parser.xmlParser())
+                feed.select("item").forEach { item ->
+                    val title = item.selectFirst("title")?.text()?.trim().orEmpty()
+                    val href = item.selectFirst("link")?.text()?.trim().orEmpty()
+                    val snippet = item.selectFirst("description")?.text()?.trim().orEmpty()
+                    if (title.isBlank() || href.isBlank()) return@forEach
+                    val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
+                    if (target.protocol == "https:" && isPublicHost(target.host)) {
+                        candidates.putIfAbsent(target.toString(), title to snippet)
+                    }
                 }
             }
         }
@@ -129,7 +153,7 @@ object PublicHtmlSearch {
             val extract = html.selectFirst("main")?.text()?.takeIf { it.isNotBlank() }
                 ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
                 ?: html.body()?.text().orEmpty()
-            val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(2400)
+            val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(5000)
             if (cleaned.length < 80) continue
             // Do not let the first six merely-readable but unrelated pages crowd out
             // a later relevant result from the independent provider.
@@ -206,14 +230,14 @@ object PublicHtmlSearch {
             })
             .followRedirects(false)
             .followSslRedirects(false)
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
-            .callTimeout(12, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
             .build()
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "ShahzadPremiumResearchBot/1.0 (+respect robots.txt)")
-            .header("Accept", "text/html,text/plain")
+            .header("Accept", "text/html,text/plain,application/json,application/rss+xml,application/xml,text/xml")
             .get()
             .build()
         return try {
@@ -227,7 +251,9 @@ object PublicHtmlSearch {
                 val body = response.body
                 val type = body?.contentType()?.toString().orEmpty()
                 if (response.code !in 200..299) return PageResponse(response.code, "", type, url)
-                if (!type.contains("text/html", true) && !type.contains("text/plain", true) && !type.contains("application/json", true)) return null
+                if (!type.contains("text/html", true) && !type.contains("text/plain", true) &&
+                    !type.contains("application/json", true) && !type.contains("application/rss+xml", true) &&
+                    !type.contains("application/xml", true) && !type.contains("text/xml", true)) return null
                 val stream = body?.byteStream() ?: return null
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
