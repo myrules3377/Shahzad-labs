@@ -67,7 +67,7 @@ object PublicHtmlSearch {
         val robotsCache = mutableMapOf<String, String?>()
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.ADVANCED_MAX_SOURCES)
         val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
-        // Prefer results from the curated 50-site directory, then retain useful open-web results.
+        // Prefer results from the curated 250-site directory, then retain useful open-web results.
         val orderedCandidates = candidates.entries.sortedByDescending { TrustedPublicSources.rank(it.key) }
         for (entry in orderedCandidates) {
             val address = entry.key
