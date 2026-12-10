@@ -7,8 +7,8 @@ import org.junit.Test
 
 class AdvancedResearchPolicyTest {
     @Test fun normalAndAdvancedLimitsAreBounded() {
-        assertEquals(8, AdvancedResearchPolicy.maxSources(false))
-        assertEquals(24, AdvancedResearchPolicy.maxSources(true))
+        assertEquals(6, AdvancedResearchPolicy.maxSources(false))
+        assertEquals(16, AdvancedResearchPolicy.maxSources(true))
     }
 
     @Test fun robotsUsesLongestMatchingRuleAndAllowWinsTie() {
