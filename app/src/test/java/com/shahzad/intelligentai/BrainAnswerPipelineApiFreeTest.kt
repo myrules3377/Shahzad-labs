@@ -25,7 +25,8 @@ class BrainAnswerPipelineApiFreeTest {
         val result = BrainAnswerPipeline.answerOffline("What is quantum police law?", "English")
 
         assertTrue(result.contains("could not retrieve a relevant public source"))
-        assertTrue(!result.contains("Police is a system"))
+        assertTrue(result.contains("quantum police law"))
+        assertTrue(!result.contains("\nPolice\n"))
     }
 
     @Test
