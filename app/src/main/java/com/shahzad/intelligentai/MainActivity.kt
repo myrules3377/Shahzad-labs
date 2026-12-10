@@ -915,6 +915,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var researchModeExpanded by remember { mutableStateOf(false) }
     var visibleResearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var visibleResearchAttempted by remember { mutableStateOf(false) }
+    var visibleResearchTarget by remember { mutableIntStateOf(12) }
     var showResearchSources by remember { mutableStateOf(false) }
     var showTrustedSources by remember { mutableStateOf(false) }
 
@@ -1384,10 +1385,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text("Research status", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 Text(
-                                    if (visibleResearchAttempted && visibleResearchSources.isNotEmpty())
-                                        "Live online research completed: ${visibleResearchSources.size} public pages retrieved."
+                                    if (visibleResearchAttempted && visibleResearchSources.size >= visibleResearchTarget)
+                                        "Live research target completed: ${visibleResearchSources.size}/${visibleResearchTarget} pages retrieved."
                                     else if (visibleResearchAttempted)
-                                        "Live online research attempted, but no readable relevant public page was retrieved."
+                                        "Live research incomplete: ${visibleResearchSources.size}/${visibleResearchTarget} pages retrieved. Unavailable sites were skipped; no offline answer was substituted."
                                     else "Live public web research was not attempted.",
                                     fontSize = 12.sp
                                 )
@@ -1517,7 +1518,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             "Custom" -> "${customResearchTarget.toIntOrNull()?.coerceIn(1, 200) ?: 30} websites"
                             else -> "12 websites"
                         })
-                        Icon(Icons.Default.ExpandMore, contentDescription = "Choose research mode")
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose research mode")
                     }
                     DropdownMenu(expanded = researchModeExpanded, onDismissRequest = { researchModeExpanded = false }) {
                         AdvancedResearchPolicy.modes.forEach { mode ->
@@ -1543,7 +1544,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     OutlinedTextField(
                         value = customResearchTarget,
                         onValueChange = { value ->
-                            customResearchTarget = value.filter(Char::isDigit).take(3)
+                            customResearchTarget = value.filter { it.isDigit() }.take(3)
                             vault.put("research_custom_target", customResearchTarget)
                         },
                         label = { Text("Custom website target (1–200)") },
@@ -1874,6 +1875,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             sourceLimit = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                         )
                                         visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                         visibleResearchWarnings = research.warnings
                                         visibleResearchAttempted = research.onlineAttempted
                                         val adminDisabledWebResearch = research.warnings.any {
@@ -1979,6 +1981,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
@@ -2012,6 +2015,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                                 val evidence = research.toVisibleEvidence()
@@ -2032,6 +2036,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
@@ -2049,6 +2054,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
@@ -2068,6 +2074,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     try {
                                         val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
@@ -2090,6 +2097,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             // Reuse the public research already fetched for this question;
                                             // the local algorithm summarizes retrieved evidence without an LLM.
                                             visibleResearchSources = research.onlineSources.distinctBy { it.location }
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
                                             visibleResearchWarnings = research.warnings
                                             visibleResearchAttempted = research.onlineAttempted
                                             val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
