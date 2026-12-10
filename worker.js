@@ -1447,6 +1447,10 @@ async function handle(req,env) {
     const individual=await setting(db,"tool_enabled_"+number);
     return master==="true" && (individual===null || individual==="true");
   }
+  if(path==="/v1/user/messaging-status" && method==="GET") {
+    const enabled=(await setting(db,"user_messages_enabled:"+user.sub))!=="false";
+    return json({enabled});
+  }
   if(path==="/v1/features" && method==="GET") {
     const features={};
     for(const name of Object.keys(featureDefaults)) features[name]=await featureEnabled(name);
