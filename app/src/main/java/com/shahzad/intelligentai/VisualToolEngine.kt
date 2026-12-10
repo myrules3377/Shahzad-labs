@@ -7,6 +7,11 @@ import java.util.Locale
  * These helpers create text plans only; they do not render or edit image files.
  */
 object VisualToolEngine {
+    fun validateImageAttachment(mimeType: String?, byteCount: Int) {
+        require(mimeType?.startsWith("image/") == true) { "Image analysis ke liye image file attach karein." }
+        require(byteCount in 1..(15 * 1024 * 1024)) { "Image attachment 15 MB ya us se chhoti honi chahiye." }
+    }
+
     fun buildImagePrompt(input: String): String {
         val subject = required(input)
         return """IMAGE GENERATION PROMPT
