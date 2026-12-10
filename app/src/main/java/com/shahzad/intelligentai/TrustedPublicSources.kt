@@ -558,12 +558,24 @@ internal object TrustedPublicSources {
                 setOf("Pakistan • Government", "Pakistan • Law", "Pakistan • Education", "Asia • Education & official institutions")
             else -> setOf("Research • Papers", "Reference • Encyclopedia", "Education • Learning", "International • Government", "Academic • Discovery & repositories")
         }
-        return all.asSequence()
+        val categoryMatches = all.asSequence()
             .filter { it.category in categories }
             .map { it.domain }
             .distinct()
-            .take(6)
             .toList()
+
+        // Prefer directly relevant Pakistani institutions before the broader regional directory.
+        val preferredDomains = when {
+            listOf("pakistan", "sindh", "karachi", "sukkur").any { q.contains(it) } &&
+                listOf("education", "school", "university", "course", "textbook", "study", "student", "exam").any { q.contains(it) } ->
+                listOf("sukkur-iba.edu.pk", "iba-suk.edu.pk", "hec.gov.pk", "lums.edu.pk", "nust.edu.pk", "aku.edu")
+            listOf("pakistan", "sindh", "karachi", "sukkur").any { q.contains(it) } ->
+                listOf("pakistan.gov.pk", "na.gov.pk", "senate.gov.pk", "hec.gov.pk", "pbs.gov.pk", "sbp.org.pk")
+            else -> emptyList()
+        }
+        return (preferredDomains.filter { preferred -> all.any { it.domain == preferred } } + categoryMatches)
+            .distinct()
+            .take(6)
     }
 
     fun find(url: String): TrustedPublicSource? {
