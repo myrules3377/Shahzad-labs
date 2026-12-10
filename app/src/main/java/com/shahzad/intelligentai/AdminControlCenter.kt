@@ -82,6 +82,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
         "features" to "User Features",
         "chat" to "Chat & Search",
         "ui" to "UI / Icon Sync",
+        "policy" to "Policy Editor",
         "moderation" to "Moderation",
         "integrations" to "Integrations",
         "analytics" to "Analytics",
@@ -127,6 +128,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var showSenderName by remember { mutableStateOf(true) }
     var showTimestamps by remember { mutableStateOf(true) }
     var showDeliveryStatus by remember { mutableStateOf(true) }
+    var policyPages by remember { mutableStateOf(AdvanceChatPolicyContent.defaults) }
+    var policyPageCount by remember { mutableStateOf(AdvanceChatPolicyContent.defaults.size.toString()) }
     var driveStatus by remember { mutableStateOf(JSONObject()) }
     val uriHandler = LocalUriHandler.current
     var moderationVipId by remember { mutableStateOf("") }
@@ -170,6 +173,11 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 showSenderName = sharedUi.optBoolean("showSenderName", true)
                 showTimestamps = sharedUi.optBoolean("showTimestamps", true)
                 showDeliveryStatus = sharedUi.optBoolean("showDeliveryStatus", true)
+                val savedPolicy = sharedUi.optJSONArray("advancePolicyPages")
+                policyPages = if (savedPolicy != null && savedPolicy.length() in 1..100)
+                    (0 until savedPolicy.length()).map { savedPolicy.optString(it) }
+                else AdvanceChatPolicyContent.defaults
+                policyPageCount = policyPages.size.toString()
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "Admin settings load nahi huin."
@@ -556,6 +564,52 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Button(onClick = { saveUiConfig() }, enabled = !saving && !loading, modifier = Modifier.fillMaxWidth()) {
                 Text("Save & Sync Live UI")
             }
+            HorizontalDivider()
+            Text("ADVANCE CHAT POLICY BUILDER",
+                Modifier.onGloballyPositioned { sectionOffsets["policy"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value },
+                fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("Policy ke pages 1 se 100 tak set karein. Har page ka text edit karke publish karein; published pages user ke consent form mein load honge.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = policyPageCount,
+                onValueChange = { policyPageCount = it.filter(Char::isDigit).take(3) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Policy page count (1–100)") },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+            )
+            OutlinedButton(onClick = {
+                val count = policyPageCount.toIntOrNull()?.coerceIn(1, 100) ?: policyPages.size
+                policyPages = if (count > policyPages.size)
+                    policyPages + (policyPages.size until count).map { "Page ${it + 1}\\nAdd your policy text here." }
+                else policyPages.take(count)
+                policyPageCount = policyPages.size.toString()
+            }, modifier = Modifier.fillMaxWidth()) { Text("Apply page count") }
+            policyPages.forEachIndexed { index, pageText ->
+                OutlinedTextField(
+                    value = pageText,
+                    onValueChange = { updated -> policyPages = policyPages.toMutableList().also { it[index] = updated } },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3, maxLines = 10,
+                    label = { Text("Policy page ${index + 1}") }
+                )
+            }
+            Button(
+                onClick = {
+                    scope.launch {
+                        saving = true
+                        try {
+                            val pageArray = JSONArray()
+                            policyPages.take(100).forEach { pageArray.put(it.take(12000)) }
+                            val result = HubApi.updateAdminUiConfig(baseUrl, token, JSONObject().put("advancePolicyPages", pageArray))
+                            if (result.optBoolean("saved")) notice = "Policy published to the user consent form. ${policyPages.size} pages live."
+                            else error = "Policy publish confirm nahi hua."
+                        } catch (e: Exception) { error = e.message ?: "Policy publish nahi hui." }
+                        finally { saving = false }
+                    }
+                },
+                enabled = !saving && !loading && policyPages.isNotEmpty() && policyPages.size <= 100,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (saving) "Publishing…" else "Publish Policy to User Consent Form") }
             HorizontalDivider()
             Text("VIP WARNING & BAN CONTROL", Modifier.onGloballyPositioned { sectionOffsets["moderation"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             OutlinedTextField(moderationVipId, { moderationVipId = it.filter(Char::isDigit).take(7) },
