@@ -23,6 +23,29 @@ class ToolRegistryCoverageTest {
     }
 
     @Test
+    fun everyToolBelongsToADeclaredSectionAndHasUniqueParameterNames() {
+        val sectionIds = ToolRegistry.sections.map { it.id }.toSet()
+        ToolRegistry.allTools.forEach { tool ->
+            assertTrue("Tool ${tool.number} references unknown section ${tool.sectionId}", tool.sectionId in sectionIds)
+            val names = tool.parameters.map { it.name }
+            assertTrue("Tool ${tool.number} has a blank parameter name", names.all { it.isNotBlank() })
+            assertEquals("Tool ${tool.number} has duplicate parameter names", names.size, names.distinct().size)
+        }
+    }
+
+    @Test
+    fun everyNonLocalToolDeclaresItsProviderRequirement() {
+        ToolRegistry.allTools.filterNot { it.localOnly }.forEach { tool ->
+            val effectiveKey = tool.requiredVaultKey
+                ?: if (tool.sectionId == "study" || tool.sectionId == "code") "agent_key" else null
+            assertTrue(
+                "Tool ${tool.number} (${tool.name}) is provider-backed but has no provider key contract",
+                !effectiveKey.isNullOrBlank()
+            )
+        }
+    }
+
+    @Test
     fun advancedReasoningToolsUseTheAiExecutionPath() {
         val advanced = setOf(89, 92, 93, 95, 97, 98, 99, 100, 101, 103, 104)
         advanced.forEach { number ->
