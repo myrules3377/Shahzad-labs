@@ -1804,19 +1804,22 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         val adminDisabledWebResearch = research.warnings.any {
                                             it.contains("Admin ne Web Research", ignoreCase = true)
                                         }
-                                        val answer = localToolAnswer
-                                            ?: MathQuestionSolver.solve(submittedPrompt, selectedLanguage)
-                                            ?: when {
-                                                research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
-                                                    submittedPrompt, research.onlineSources, selectedLanguage
-                                                )
-                                                adminDisabledWebResearch -> BrainAnswerPipeline.answerOffline(
-                                                    submittedPrompt, selectedLanguage
-                                                )
-                                                else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                    BrainAnswerPipeline.answer(submittedPrompt, selectedLanguage)
-                                                }
+                                        val mathAnswer = MathQuestionSolver.solve(submittedPrompt, selectedLanguage)
+                                        val answer = when {
+                                            localToolAnswer != null && research.onlineSources.isNotEmpty() ->
+                                                localToolAnswer + "\\n\\nLatest public research evidence:\\n" + research.toVisibleEvidence()
+                                            localToolAnswer != null -> localToolAnswer
+                                            mathAnswer != null -> mathAnswer
+                                            research.onlineSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(
+                                                submittedPrompt, research.onlineSources, selectedLanguage
+                                            )
+                                            adminDisabledWebResearch -> BrainAnswerPipeline.answerOffline(
+                                                submittedPrompt, selectedLanguage
+                                            )
+                                            else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                BrainAnswerPipeline.answer(submittedPrompt, selectedLanguage)
                                             }
+                                        }
                                         routedSection = "Algorithm + Internet"
                                         reply = ChatAnswerSanitizer.clean(answer)
                                     } catch (e: Exception) {
