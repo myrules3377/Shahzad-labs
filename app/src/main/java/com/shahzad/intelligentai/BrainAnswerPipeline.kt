@@ -162,8 +162,28 @@ private object OfflineKnowledgeBase {
     )
 
     fun answer(question: String): String? {
-        val q = question.lowercase(Locale.ROOT)
-        val entry = entries.firstOrNull { (keys, _, _) -> keys.any { key -> if (key == "ai") Regex("(?i)\\bai\\b").containsMatchIn(q) else q.contains(key) } } ?: return null
+        val q = normalizeTopic(question)
+        val entry = entries.firstOrNull { (keys, _, _) ->
+            keys.any { key -> normalizeTopic(key) == q }
+        } ?: return null
         return entry.second + "\n" + entry.third + "\n\nYeh bunyadi offline explanation hai; specific ya current details ke liye authoritative source check karein."
+    }
+
+    // Match the whole requested topic, not a word buried inside an unrelated question.
+    private fun normalizeTopic(value: String): String {
+        var normalized = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val prefixes = listOf(
+            "what is ", "what are ", "who is ", "who are ",
+            "explain ", "define ", "tell me about ", "meaning of ",
+            "kya hai ", "ka matlab kya hai "
+        )
+        prefixes.firstOrNull { normalized.startsWith(it) }?.let {
+            normalized = normalized.removePrefix(it).trim()
+        }
+        normalized = normalized.removePrefix("a ").removePrefix("an ").removePrefix("the ").trim()
+        return normalized
     }
 }
