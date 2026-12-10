@@ -14,6 +14,12 @@ class TrustedPublicSourcesTest {
     }
 
     @Test
+    fun queryRoutingSelectsRelevantPrimarySourceDomains() {
+        assertTrue(TrustedPublicSources.relevantDomains("AI machine learning models").any { it == "ai.google.dev" })
+        assertTrue(TrustedPublicSources.relevantDomains("Pakistan university education").any { it == "sukkur-iba.edu.pk" })
+    }
+
+    @Test
     fun recognizesTrustedDomainsAndTheirSubdomains() {
         assertNotNull(TrustedPublicSources.find("https://www.who.int/news-room"))
         assertNotNull(TrustedPublicSources.find("https://plato.stanford.edu/entries/democracy/"))
