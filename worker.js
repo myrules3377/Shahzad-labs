@@ -827,6 +827,9 @@ async function handle(req,env) {
   }
 
   if((path==="/v1/ai/chat" || path==="/v1/ai/tool" || path==="/v1/ai/summarize" || path==="/v1/ai/attachment") && method==="POST") {
+    if(path==="/v1/ai/chat" && (await setting(db,"user_messages_enabled:"+user.sub))==="false") {
+      fail("Messaging has been disabled for this account by Admin. Contact support if you think this is a mistake.",403);
+    }
     const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
     if(aiFeature!=="true") failNoLocalFallback("AI tools are currently disabled by the administrator.",403);
     let b, attachment=null;
