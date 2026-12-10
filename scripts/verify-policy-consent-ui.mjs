@@ -32,7 +32,9 @@ for (const [start, end] of [
 }
 
 assert.match(adminUi, /"policy" to "Add Policy"/, "Admin horizontal section bar must expose Add Policy.");
-assert.match(adminUi, /Text\("Save Draft"\)/, "Admin must have an explicit Save Draft action.");
+assert.match(adminUi, /Text\("Publish Version"\)/, "Admin must expose the requested Publish Version action.");
+assert.doesNotMatch(adminUi, /Text\("Save Draft"\)/, "The retired Save Draft button must not remain in the Admin policy editor.");
+assert.match(adminUi, /HubApi\.saveAdminPolicyDraft/, "Publishing must persist the latest edited policy before publication.");
 assert.match(adminUi, /HubApi\.publishAdminPolicy/, "Admin editor must publish the saved policy.");
 const retiredLabel = new RegExp(["Advance", "Chat"].join(" "), "i");
 assert.doesNotMatch(adminUi, retiredLabel, "Retired module label must not appear in the policy section.");
