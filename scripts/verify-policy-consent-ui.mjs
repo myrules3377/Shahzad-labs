@@ -150,7 +150,10 @@ assert.match(deleteRoute, /policy_rejection:%/);
 assert.match(deleteRoute, /policy_deleted/);
 
 
-console.log("Policy consent verification PASS: Admin-only editing, published policy rendering, explicit user consent, version re-acceptance, and legacy label exclusion.");
+assert.match(worker, /pages\.length<1 \|\| pages\.length>100/, "Admin policy drafts must accept 1–100 complete pages rather than silently enforcing an arbitrary 15-page minimum.");
+assert.match(adminUi, /pages\.isEmpty\(\) -> "Add at least one policy page before saving or publishing\."/);
+assert.match(adminUi, /policyValidation\.isBlank\(\)/, "Admin policy Save and Publish controls must be gated by visible validation.");
+console.log("Policy consent verification PASS: Admin-only editing, complete policy rendering, explicit consent, version re-acceptance, and actionable form validation.");
 
 assert.match(mainActivity, /BackHandler\(enabled = session != null/, "Signed-in Back presses must be handled by the app.");
 assert.match(mainActivity, /"Home", "Admin" -> Toast\.makeText/, "A single Back press at root must not silently close the workspace.");
