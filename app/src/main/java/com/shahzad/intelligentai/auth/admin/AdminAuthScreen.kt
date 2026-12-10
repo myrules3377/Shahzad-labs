@@ -62,7 +62,7 @@ fun AdminAuthScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AuthShapes.Card,
                 colors = CardDefaults.cardColors(containerColor = AuthColors.Surface),
-                elevation = AuthElevation.Card
+                elevation = AuthElevation.card()
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),

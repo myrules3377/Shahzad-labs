@@ -2,18 +2,23 @@ package com.shahzad.intelligentai.auth.design
 
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CardElevation
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Restrained layered depth; avoid broad, muddy shadows and text-area blur. */
 object AuthElevation {
-    val Card: CardElevation = CardDefaults.cardElevation(
+    /** Material 3 elevation factories are composable in the current dependency. */
+    @Composable
+    fun card(): CardElevation = CardDefaults.cardElevation(
         defaultElevation = 16.dp,
         pressedElevation = 12.dp,
         focusedElevation = 18.dp,
         hoveredElevation = 18.dp
     )
-    val RaisedCard: CardElevation = CardDefaults.cardElevation(
+
+    @Composable
+    fun raisedCard(): CardElevation = CardDefaults.cardElevation(
         defaultElevation = 20.dp,
         pressedElevation = 14.dp
     )

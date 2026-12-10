@@ -232,10 +232,11 @@ check("23/23 — Admin exposes one locked-ON Agent AI master switch",
   admin.includes('"Master switch: ON • locked (all 104 tools enabled)"'),
   "The duplicate Gemini chat tools row must be absent and the one master switch must remain ON.");
 
-check("24/24 — first-run chat defaults to local Algorithm mode",
-  mainActivity.includes('chat_execution_mode_algorithm_default_v1') &&
-  mainActivity.includes('vault.put("chat_execution_mode", "ALGORITHM")'),
-  "Users should start in local Algorithm mode to avoid unnecessary AI provider usage.");
+check("24/24 — first-run chat defaults to automatic AI with local fallback",
+  mainActivity.includes('chat_execution_mode_auto_default_v2') &&
+  mainActivity.includes('vault.put("chat_execution_mode", "AUTO")') &&
+  mainActivity.includes('"AUTO"'),
+  "Normal chat should start with online AI and automatic fallback; users can explicitly choose local Algorithm mode.");
 
 const localAlgorithmGateStart = mainActivity.indexOf('if (chatMode == "ALGORITHM" && !appBuilderRequest) {');
 const localAlgorithmGate = localAlgorithmGateStart >= 0
