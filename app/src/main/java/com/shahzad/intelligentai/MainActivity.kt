@@ -1852,6 +1852,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val researchDeferred = scope.async {
                                 HybridResearchEngine.research(
                                     submittedPrompt, vault, serverUrl, chatAccessToken,
+                                    researchMode = researchMode,
                                     allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt),
                                             sourceLimit = AdvancedResearchPolicy.maxSources(researchMode)
                                 )
@@ -1875,7 +1876,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
@@ -1909,7 +1910,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                                 val evidence = research.toVisibleEvidence()
@@ -1930,7 +1931,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
@@ -1948,7 +1949,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
@@ -1968,7 +1969,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     try {
                                         val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
@@ -1991,7 +1992,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             // Reuse the public research already fetched for this question;
                                             // the local algorithm summarizes retrieved evidence without an LLM.
                                             visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode, customResearchTarget.toIntOrNull() ?: 30)
+                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
                                             visibleResearchWarnings = research.warnings
                                             visibleResearchAttempted = research.onlineAttempted
                                             val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
