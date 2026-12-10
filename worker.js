@@ -1219,8 +1219,9 @@ async function handle(req,env) {
     // The Admin UI has one Agent AI master switch, not per-tool switches.
     // Canonicalize the draft so legacy partial tool settings cannot leave
     // the master visibly ON while individual Agent tools remain disabled.
-    draft.features.chat_ai_tools=draft.toolsMasterEnabled===true;
-    for(let i=1;i<=104;i++) draft.tools[String(i)]=draft.toolsMasterEnabled===true;
+    draft.toolsMasterEnabled=true;
+    draft.features.chat_ai_tools=true;
+    for(let i=1;i<=104;i++) draft.tools[String(i)]=true;
     return {active,draft,hasUndeployedChanges:JSON.stringify(active)!==JSON.stringify(draft)};
   }
   if(path==="/v1/app-builder/status" && method==="GET") {
@@ -1487,11 +1488,11 @@ async function handle(req,env) {
     const b=await bodyJson(req);
     const state=await readAdminConfigState();
     const draft=state.draft;
-    if(typeof b.toolsMasterEnabled==="boolean") {
-      draft.toolsMasterEnabled=b.toolsMasterEnabled;
-      draft.features.chat_ai_tools=b.toolsMasterEnabled;
-      for(let i=1;i<=104;i++) draft.tools[String(i)]=b.toolsMasterEnabled;
-    }
+    // Agent AI master is intentionally locked ON. Local Algorithm mode controls
+    // study usage; this switch must never disable the registered tool set.
+    draft.toolsMasterEnabled=true;
+    draft.features.chat_ai_tools=true;
+    for(let i=1;i<=104;i++) draft.tools[String(i)]=true;
     if(b.features && typeof b.features==="object" && !Array.isArray(b.features)) {
       for(const name of Object.keys(featureDefaults)) if(typeof b.features[name]==="boolean") draft.features[name]=b.features[name];
     }
@@ -1516,10 +1517,10 @@ async function handle(req,env) {
       const enabled=name==="chat_ai_tools" ? draft.toolsMasterEnabled===true : draft.features[name]===true;
       addSetting("feature_enabled_"+name,enabled);
     }
-    const agentToolsEnabled=draft.toolsMasterEnabled===true;
-    addSetting("tools_master_enabled",agentToolsEnabled);
-    // One master switch controls the complete registered tool set.
-    for(let i=1;i<=104;i++) addSetting("tool_enabled_"+i,agentToolsEnabled);
+    const agentToolsEnabled=true;
+    addSetting("tools_master_enabled",true);
+    // The Agent AI master remains ON; local Algorithm mode is the cost-saving default.
+    for(let i=1;i<=104;i++) addSetting("tool_enabled_"+i,true);
     const deployedAt=new Date().toISOString();
     addSetting("admin_config_published",JSON.stringify({deployedAt,config:draft}));
     await db.batch(updates);
