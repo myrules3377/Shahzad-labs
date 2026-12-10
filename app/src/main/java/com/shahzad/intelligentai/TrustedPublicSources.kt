@@ -571,6 +571,9 @@ internal object TrustedPublicSources {
                 listOf("sukkur-iba.edu.pk", "iba-suk.edu.pk", "hec.gov.pk", "lums.edu.pk", "nust.edu.pk", "aku.edu")
             listOf("pakistan", "sindh", "karachi", "sukkur").any { q.contains(it) } ->
                 listOf("pakistan.gov.pk", "na.gov.pk", "senate.gov.pk", "hec.gov.pk", "pbs.gov.pk", "sbp.org.pk")
+            listOf("artificial intelligence", "machine learning", "deep learning", "neural", "llm", "model").any { q.contains(it) } ||
+                Regex("\\bai\\b").containsMatchIn(q) ->
+                listOf("ai.google.dev", "deepmind.google", "openai.com", "platform.openai.com", "anthropic.com", "huggingface.co")
             else -> emptyList()
         }
         return (preferredDomains.filter { preferred -> all.any { it.domain == preferred } } + categoryMatches)
