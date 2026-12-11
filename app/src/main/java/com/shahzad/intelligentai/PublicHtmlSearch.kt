@@ -151,7 +151,7 @@ object PublicHtmlSearch {
             for (rawDocument in possibleDocuments) {
                 if (System.nanoTime() >= deadlineNanos || candidates.size >= 80) return
                 val documentUrl = runCatching { URL(rawDocument) }.getOrNull() ?: continue
-                if (documentUrl.protocol != "https:" || documentUrl.toURI().userInfo != null ||
+                if (documentUrl.protocol != "https:" || !runCatching { documentUrl.toURI().userInfo == null }.getOrDefault(false) ||
                     (documentUrl.port != -1 && documentUrl.port != 443) ||
                     !documentUrl.host.equals(seed.host, true) ||
                     !PublicSourceRegistry.contains(documentUrl.host) ||
@@ -184,7 +184,7 @@ object PublicHtmlSearch {
                 val raw = element.attr("href").ifBlank { element.text().trim() }
                 if (raw.isBlank()) null else runCatching { URL(baseUrl, raw) }.getOrNull()
             }
-            .filter { it.protocol == "https:" && it.host.equals(baseUrl.host, true) && it.toURI().userInfo == null && (it.port == -1 || it.port == 443) }
+            .filter { it.protocol == "https:" && it.host.equals(baseUrl.host, true) && runCatching { it.toURI().userInfo == null }.getOrDefault(false) && (it.port == -1 || it.port == 443) }
             .distinctBy { it.toString() }
             .take(60)
     }
