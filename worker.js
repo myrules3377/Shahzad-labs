@@ -1,5 +1,6 @@
 import { QuotaCoordinator } from "./quota-coordinator.js";
 import { callDynamicProvider, validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "./dynamic-ai-router.js";
+import { callWorkersAiProvider } from "./workers-ai-provider.js";
 import { searchPublicWeb } from "./public-research.js";
 export { QuotaCoordinator };
 
