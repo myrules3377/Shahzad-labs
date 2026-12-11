@@ -1412,16 +1412,16 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     if (visibleResearchAttempted && visibleResearchSources.size >= visibleResearchTarget)
                                         "Live research target completed: ${visibleResearchSources.size}/${visibleResearchTarget} websites retrieved."
                                     else if (visibleResearchAttempted)
-                                        "Live research incomplete: ${visibleResearchSources.size}/${visibleResearchTarget} websites retrieved. AI will still answer using available verified sources or model knowledge; the selected source target is not complete."
+                                        "Live research incomplete: ${visibleResearchSources.size}/${visibleResearchTarget} selected websites retrieved. Only readable pages from your selected websites count as evidence."
                                     else "Live public web research was not attempted.",
                                     fontSize = 12.sp
                                 )
-                                Text("Directories: ${TrustedPublicSources.all.size} curated sources + ${PublicSourceRegistry.domainCount} submitted domains. Relevant pages only are fetched for each question.", fontSize = 11.sp)
+                                Text("Allowed website domains: ${PublicSourceRegistry.domainCount}. Only these selected domains can provide research evidence.", fontSize = 11.sp)
                                 visibleResearchWarnings.forEach { warning ->
                                     Text("Warning: $warning", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (visibleResearchAttempted && visibleResearchSources.isEmpty()) {
-                                    Text("Is jawab ko live web sources se verify nahi kiya ja saka; AI model knowledge se jawab diya jayega.", fontSize = 11.sp)
+                                    Text("Selected websites se readable data retrieve nahi hua. Is sawal ka live-verified jawab available nahi hai.", fontSize = 11.sp)
                                 }
                             }
                         }
@@ -1560,7 +1560,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         "Pro" -> "50 websites"
                                         "Advanced Pro" -> "100 websites"
                                         "Custom" -> "200 websites"
-                                        else -> "3 websites"
+                                        else -> "12 websites"
                                     }) },
                                     onClick = {
                                         researchMode = mode
