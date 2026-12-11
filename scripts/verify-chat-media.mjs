@@ -12,9 +12,8 @@ const [worker, api, crypto, hub, main, migration] = await Promise.all([
 
 // AI Agent image attachments: dedicated screenshot picker and online-only AI processing.
 assert.match(main, /Text\("Photos \/ Images"\)/);
-assert.match(main, /Add attachments or research option|Add attachment or research option/);
+assert.match(main, /Add files, photos, camera or research options/);
 assert.match(main, /showAgentAttachmentMenu/);
-assert.match(main, /contentPicker\\.launch\\(arrayOf\\("image\\/\\*"\\)\\)/);
 assert.match(main, /contentPicker\.launch\(arrayOf\("image\/\*"\)\)/);
 assert.match(main, /prompt\.isBlank\(\) && contentBytes == null && contentText\.isBlank\(\)/);
 assert.match(main, /Please analyze the attached image/);
