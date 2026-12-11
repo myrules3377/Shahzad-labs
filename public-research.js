@@ -292,7 +292,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   const fallbackOutcomes = await Promise.all([
     (async () => {
       try {
-        const results = await searchDuckDuckGo(fallbackQuery, options, maxResults, fallbackWindowMs);
+        const results = await searchDuckDuckGo(researchPlan.query, options, maxResults, fallbackWindowMs);
         return { provider: "duckduckgo-html", results, status: results.length ? "success" : "empty" };
       } catch (error) {
         const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
@@ -303,7 +303,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
     })(),
     (async () => {
       try {
-        const results = await searchBing(fallbackQuery, options, maxResults, fallbackWindowMs);
+        const results = await searchBing(researchPlan.query, options, maxResults, fallbackWindowMs);
         return { provider: "bing-rss", results, status: results.length ? "success" : "empty" };
       } catch (error) {
         const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
