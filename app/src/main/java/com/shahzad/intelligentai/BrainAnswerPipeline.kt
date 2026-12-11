@@ -133,9 +133,19 @@ object BrainAnswerPipeline {
             append("This summary is based only on ").append(relevant.size)
                 .append(" successfully retrieved, relevant public website sources.")
             append("\n\nMain information:")
-            selected.forEach { evidence ->
-                append("\n- ").append(evidence.text)
-                    .append(" [W").append(evidence.sourceIndex + 1).append("]")
+            if (selected.isNotEmpty()) {
+                selected.forEach { evidence ->
+                    append("\n- ").append(evidence.text)
+                        .append(" [W").append(evidence.sourceIndex + 1).append("]")
+                }
+            } else {
+                // Search summaries can be one short sentence; do not discard them merely
+                // because they are shorter than the full-page sentence threshold.
+                relevant.forEachIndexed { index, source ->
+                    val excerpt = source.text.replace(Regex("\\s+"), " ").trim().take(650)
+                    if (excerpt.isNotBlank()) append("\n- ").append(excerpt).append(" [W").append(index + 1).append("]")
+                }
+            }
             }
             if (relevant.size > 1) {
                 append("\n\nCross-check: The points above were compared across ")
