@@ -44,4 +44,24 @@ class PublicHtmlSearchTest {
         assertTrue(PublicRobotsPolicy.allows(robots, "/wiki/Pakistan"))
         assertFalse(PublicRobotsPolicy.allows(robots, "/w/api.php?action=query"))
     }
+
+    @Test
+    fun robotsPolicyNormalizesEncodedUnreservedPathCharacters() {
+        val robots = """
+            User-agent: *
+            Disallow: /private
+        """.trimIndent()
+        assertFalse(PublicRobotsPolicy.allows(robots, "/%70rivate/account"))
+    }
+
+    @Test
+    fun robotsPolicyKeepsEncodedReservedCharactersEncoded() {
+        val robots = """
+            User-agent: *
+            Disallow: /private%2Fadmin
+        """.trimIndent()
+        assertFalse(PublicRobotsPolicy.allows(robots, "/private%2fadmin/settings"))
+        assertTrue(PublicRobotsPolicy.allows(robots, "/private/admin/settings"))
+    }
+
 }
