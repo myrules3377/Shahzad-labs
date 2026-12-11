@@ -16,7 +16,7 @@ The normal optional AI-provider feature elsewhere in the app is a separate capab
 6. Treat homepages, internal links, RSS/Atom feeds, and sitemap entries as discovery leads only.
 7. Count a source only after readable page content is fetched and relevance is established from the page title/body, not a search-result snippet.
 8. Deduplicate by host and share one bounded wall-clock budget across query angles.
-9. Never bypass login, access controls, bot blocks, or site restrictions. The direct crawler uses up to 25 relevant seed hosts per query angle.
+9. Never bypass login, access controls, bot blocks, or site restrictions. The direct crawler uses up to 50 relevant seed hosts per query angle, rotated across the curated directory.
 
 ## Phase 3 — local evidence answer engine
 
