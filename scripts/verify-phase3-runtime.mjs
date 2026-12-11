@@ -219,7 +219,7 @@ assert.ok(mainActivitySource.includes("strictResearchTargetForThisPrompt"));
 assert.ok(mainActivitySource.includes("if (!aiModeEnabled)"));
 assert.ok(!mainActivitySource.includes("research.onlineSources.isEmpty() &&"));
 assert.ok(mainActivitySource.includes("preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()"));
-assert.ok(mainActivitySource.includes("Live website sources could not be verified"));
+assert.ok(mainActivitySource.includes("Selected-site research could not be completed"));
 assert.ok(mainActivitySource.includes("AdvancedResearchPolicy.effectiveMode(requestedResearchMode, submittedPrompt)"));
 assert.ok(mainActivitySource.includes("researchTargetIncomplete"));
 assert.ok(!mainActivitySource.includes("I will not provide a partial answer"));
