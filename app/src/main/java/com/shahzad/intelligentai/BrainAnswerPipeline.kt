@@ -38,7 +38,17 @@ object BrainAnswerPipeline {
         }.distinctBy { it.url }
 
         // Reject unrelated pages and only summarize facts present in the retrieved sources.
+        val rankingTerms = Regex("[a-z0-9]{3,}").findAll(query.lowercase(Locale.ROOT))
+            .map { it.value }.filterNot { it in setOf("what", "when", "where", "which", "who", "why", "how", "about", "explain", "define", "please", "tell", "with", "from", "that", "this", "the", "and", "for") }
+            .distinct().toList()
         val relevant = candidates.filter { isRelevant(query, it) }
+            .sortedWith(
+                compareByDescending<Source> { TrustedPublicSources.rank(it.url) }
+                    .thenByDescending { source ->
+                        val text = (source.title + " " + source.text).lowercase(Locale.ROOT)
+                        rankingTerms.count { text.contains(it) }
+                    }
+            )
         if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
 
         val answer = buildString {
@@ -107,7 +117,7 @@ object BrainAnswerPipeline {
         val terms = Regex("[a-z0-9]{3,}").findAll(query.lowercase(Locale.ROOT))
             .map { it.value }.filterNot { it in stop }.distinct().toList()
 
-        data class EvidenceSentence(val sourceIndex: Int, val text: String, val score: Int)
+        data class EvidenceSentence(val sourceIndex: Int, val text: String, val score: Int, val corroboratingSources: Int)
         val perSource = relevant.mapIndexed { index, source ->
             val sentences = source.text
                 .split(Regex("(?<=[.!?])\\s+|\\n+"))
@@ -118,7 +128,7 @@ object BrainAnswerPipeline {
                 val normalized = sentence.lowercase(Locale.ROOT)
                 val score = terms.count { normalized.contains(it) } * 3 +
                     source.title.lowercase(Locale.ROOT).let { title -> terms.count { title.contains(it) } * 2 }
-                EvidenceSentence(index, sentence, score)
+                EvidenceSentence(index, sentence, score, ResearchEvidenceVerifier.corroboratingSourceCount(sentence, index, relevant.map { it.text }))
             }
         }
         val selected = perSource.flatten()
@@ -135,6 +145,10 @@ object BrainAnswerPipeline {
                 selected.forEach { evidence ->
                     append("\n- ").append(evidence.text)
                         .append(" [W").append(evidence.sourceIndex + 1).append("]")
+                    if (evidence.corroboratingSources > 0) {
+                        append(" (matching text in ").append(evidence.corroboratingSources)
+                            .append(" other independent website(s))")
+                    }
                 }
             } else {
                 // Search summaries can be one short sentence; do not discard them merely
@@ -145,8 +159,10 @@ object BrainAnswerPipeline {
                 }
             }
             if (relevant.size > 1) {
-                append("\n\nCross-check: The points above were compared across ")
-                    .append(relevant.size).append(" distinct source items. Differences in dates, definitions, or reported figures should be checked against the cited source.")
+                val corroborated = selected.count { it.corroboratingSources > 0 }
+                append("\n\nEvidence cross-check: ")
+                    .append(corroborated).append(" of ").append(selected.size)
+                    .append(" selected statements showed matching wording in another distinct website. This automated text-overlap signal is not proof of correctness; verify important facts against the cited pages.")
             }
             append("\n\nSources used:")
             relevant.forEachIndexed { index, source ->
