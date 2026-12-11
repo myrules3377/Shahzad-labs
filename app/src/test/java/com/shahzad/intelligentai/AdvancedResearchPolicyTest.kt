@@ -19,6 +19,14 @@ class AdvancedResearchPolicyTest {
         assertFalse(AdvancedResearchPolicy.shouldRunResearch(true, "hello"))
     }
 
+    @Test fun shortFactualQuestionsUseNormalTierEvenWhenAdvancedTierWasSelected() {
+        assertEquals("Normal", AdvancedResearchPolicy.effectiveMode("Custom", "what is Pakistan?"))
+        assertEquals("Normal", AdvancedResearchPolicy.effectiveMode("Advanced Pro", "what is police"))
+        assertEquals("Normal", AdvancedResearchPolicy.effectiveMode("Pro", "Pakistan kya hai?"))
+        assertEquals("Custom", AdvancedResearchPolicy.effectiveMode("Custom", "deep research the historical impact of AI on education"))
+        assertEquals("Advanced", AdvancedResearchPolicy.effectiveMode("Advanced", "compare the causes and effects of two education policies in detail"))
+    }
+
     @Test fun normalInternetModeDoesNotRequireAllTwelveSitesBeforeAnswering() {
         assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(false, "Normal"))
         assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(true, "Normal"))
