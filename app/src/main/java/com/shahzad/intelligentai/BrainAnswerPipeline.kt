@@ -89,6 +89,11 @@ object BrainAnswerPipeline {
         // by URL. The research engine already deduplicates hosts before this stage.
         val candidates = sources.map { source ->
             Source(source.title, source.excerpt, source.location, source.sourceType)
+        }.filter { source ->
+            val uri = runCatching { java.net.URI(source.url) }.getOrNull()
+            source.sourceType == "public-web-verified" &&
+                uri != null && uri.scheme.equals("https", true) &&
+                !uri.host.isNullOrBlank() && PublicSourceRegistry.contains(uri.host)
         }.distinctBy { it.url }
         val relevant = candidates.filter { isRelevant(query, it) }
         if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
