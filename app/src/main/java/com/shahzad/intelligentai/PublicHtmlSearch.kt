@@ -41,6 +41,47 @@ object PublicHtmlSearch {
                 candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
             }
         }
+        // Open Worker-supplied candidate URLs before making more discovery requests.
+        if (candidates.isNotEmpty()) {
+            val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, deadlineNanos)
+            if (suppliedPages.isNotEmpty()) return suppliedPages
+        }
+
+        // No-cost encyclopedia fast path for short factual topics. The API result is
+        // discovery only: the article must still pass the same selected-domain, HTTPS,
+        // public-IP, robots.txt, readability and relevance checks before it is evidence.
+        val wikiCandidates = linkedMapOf<String, Pair<String, String>>()
+        val fastWikiApiUrl = URL(
+            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
+                URLEncoder.encode(query, "UTF-8") +
+                "&format=json&utf8=1&srlimit=10"
+        )
+        if (PublicSourceRegistry.contains("en.wikipedia.org") &&
+            robotsAllows(fastWikiApiUrl, mutableMapOf())) {
+            val fastWikiApi = fetch(fastWikiApiUrl, 300_000, callTimeoutSeconds = 3)
+            if (fastWikiApi != null && fastWikiApi.status in 200..299) {
+                runCatching {
+                    val searchItems = org.json.JSONObject(fastWikiApi.body)
+                        .optJSONObject("query")?.optJSONArray("search")
+                    if (searchItems != null) {
+                        for (index in 0 until minOf(searchItems.length(), 10)) {
+                            val item = searchItems.optJSONObject(index) ?: continue
+                            val title = item.optString("title").trim()
+                            if (title.isBlank()) continue
+                            val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
+                            val target = URL("https://en.wikipedia.org/wiki/$slug")
+                            val snippet = Jsoup.parse(item.optString("snippet")).text()
+                            if (PublicSourceRegistry.contains(target.host) && isPublicHost(target.host)) {
+                                wikiCandidates.putIfAbsent(target.toString(), title to snippet)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val fastWikiPages = fetchCandidatePages(wikiCandidates, query, sourceLimit, deadlineNanos)
+        if (fastWikiPages.isNotEmpty()) return fastWikiPages
+
         // Run a broad public search plus a domain-scoped search against the most relevant
         // curated primary sources. The directory is a discovery guide, not a claim that
         // every listed website was crawled for this question.
@@ -173,47 +214,56 @@ object PublicHtmlSearch {
             }
         }
         if (candidates.isEmpty()) return emptyList()
+        return fetchCandidatePages(candidates, query, sourceLimit, deadlineNanos)
+    }
 
-        val results = mutableListOf<PublicPage>()
-        // Group candidates by canonical host, but retain all candidate URLs for each host.
-        // If its first result is stale/blocked/unreadable, try another URL on that same host
-        // before moving on. A host is counted only once, after one page is actually read.
-        val candidatesByHost = linkedMapOf<String, MutableList<Triple<URL, String, String>>>()
-        candidates.entries.sortedWith(
-            compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
-                .thenBy { PublicSourceRegistry.searchPriority(it.key) }
-        ).forEach { entry ->
-            val target = runCatching { URL(entry.key) }.getOrNull() ?: return@forEach
-            val host = target.host.lowercase(java.util.Locale.ROOT).removePrefix("www.").trimEnd('.')
-            if (host.isNotBlank()) {
-                candidatesByHost.getOrPut(host) { mutableListOf() }
-                    .add(Triple(target, entry.value.first, entry.value.second))
+    private fun fetchCandidatePages(
+        candidates: Map<String, Pair<String, String>>,
+        query: String,
+        sourceLimit: Int,
+        deadlineNanos: Long
+    ): List<PublicPage> {
+        if (candidates.isEmpty() || System.nanoTime() >= deadlineNanos) return emptyList()
+            val results = mutableListOf<PublicPage>()
+            // Group candidates by canonical host, but retain all candidate URLs for each host.
+            // If its first result is stale/blocked/unreadable, try another URL on that same host
+            // before moving on. A host is counted only once, after one page is actually read.
+            val candidatesByHost = linkedMapOf<String, MutableList<Triple<URL, String, String>>>()
+            candidates.entries.sortedWith(
+                compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
+                    .thenBy { PublicSourceRegistry.searchPriority(it.key) }
+            ).forEach { entry ->
+                val target = runCatching { URL(entry.key) }.getOrNull() ?: return@forEach
+                val host = target.host.lowercase(java.util.Locale.ROOT).removePrefix("www.").trimEnd('.')
+                if (host.isNotBlank()) {
+                    candidatesByHost.getOrPut(host) { mutableListOf() }
+                        .add(Triple(target, entry.value.first, entry.value.second))
+                }
             }
-        }
-        val uniqueCandidates = candidatesByHost.values.toList()
-        // Bounded parallel batches let larger tiers progress quickly without hammering one host.
-        val executor = Executors.newFixedThreadPool(12)
-        try {
-            val batchSize = 12
-            for (batch in uniqueCandidates.chunked(batchSize)) {
-                if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
-                val tasks = batch.map { hostCandidates ->
-                    Callable {
-                        hostCandidates.firstNotNullOfOrNull { candidate ->
-                            fetchRelevantPage(candidate.first, candidate.second, candidate.third, query)
+            val uniqueCandidates = candidatesByHost.values.toList()
+            // Bounded parallel batches let larger tiers progress quickly without hammering one host.
+            val executor = Executors.newFixedThreadPool(12)
+            try {
+                val batchSize = 12
+                for (batch in uniqueCandidates.chunked(batchSize)) {
+                    if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
+                    val tasks = batch.map { hostCandidates ->
+                        Callable {
+                            hostCandidates.firstNotNullOfOrNull { candidate ->
+                                fetchRelevantPage(candidate.first, candidate.second, candidate.third, query)
+                            }
                         }
                     }
+                    val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
+                    val futures = executor.invokeAll(tasks, remainingNanos, TimeUnit.NANOSECONDS)
+                    for (future in futures) {
+                        if (results.size >= sourceLimit) break
+                        if (!future.isCancelled) runCatching { future.get() }.getOrNull()?.let(results::add)
+                    }
                 }
-                val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
-                val futures = executor.invokeAll(tasks, remainingNanos, TimeUnit.NANOSECONDS)
-                for (future in futures) {
-                    if (results.size >= sourceLimit) break
-                    if (!future.isCancelled) runCatching { future.get() }.getOrNull()?.let(results::add)
-                }
+            } finally {
+                executor.shutdownNow()
             }
-        } finally {
-            executor.shutdownNow()
-        }
         return results
     }
 
