@@ -1712,7 +1712,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             submittedPrompt
                         )
                         val strictResearchTargetForThisPrompt = AdvancedResearchPolicy.requiresCompleteTarget(
-                            explicitResearchModeForThisPrompt,
+                            runResearchForThisPrompt,
                             selectedResearchMode
                         )
                         researchRequested = false
