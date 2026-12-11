@@ -5,6 +5,7 @@ on:
     branches:
       - feature/phase2-preview-gates
       - fix/admin-policy-wallpaper-capture
+      - fix/ai-agent-public-research-resilience
   pull_request:
     branches:
       - main
