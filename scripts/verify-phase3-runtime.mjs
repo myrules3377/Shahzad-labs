@@ -4,7 +4,8 @@ import { searchPublicWeb, sanitizeResearchQuery } from "../public-research.js";
 const privateCases = [
   "My email is student@example.com, find this online",
   "My API key: sk-123456789012345678901234",
-  "My CNIC is 12345-1234567-1"
+  "My CNIC is 12345-1234567-1",
+  "Bearer eyJabcdefghijk.abcdefghijk.abcdefghijk"
 ];
 for (const query of privateCases) assert.equal(sanitizeResearchQuery(query).blocked, true);
 
