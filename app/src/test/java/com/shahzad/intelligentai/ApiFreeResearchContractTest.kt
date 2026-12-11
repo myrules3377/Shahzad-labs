@@ -37,6 +37,7 @@ class ApiFreeResearchContractTest {
     fun curatedSourceDiscoveryUsesTheExpandedPublicPageAllowlist() {
         val domains = TrustedPublicSources.relevantDomains("Pakistan education and universities")
         assertTrue(domains.isNotEmpty())
-        assertTrue(domains.all(PublicSourceRegistry::contains))\n        assertTrue(PublicSourceRegistry.domainCount >= 500)
+        assertTrue(domains.all(PublicSourceRegistry::contains))
+        assertTrue(PublicSourceRegistry.domainCount >= 500)
     }
 }
