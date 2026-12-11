@@ -29,7 +29,7 @@ object BrainAnswerPipeline {
         }
 
         // Brain stage 2-3: collect two independent public-source candidates.
-        val candidates = PublicHtmlSearch.search(query, maxResults = AdvancedResearchPolicy.NORMAL_MAX_SOURCES).map { page ->
+        val candidates = PublicHtmlSearch.searchMany(ResearchQueryPlanner.plan(query).queries, maxResults = AdvancedResearchPolicy.NORMAL_MAX_SOURCES).map { page ->
             Source(
                 title = page.title,
                 text = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" "),
