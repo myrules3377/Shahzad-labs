@@ -112,7 +112,7 @@ const oversized = await searchPublicWeb("test", {
   maxBytes: 4
 });
 assert.equal(oversized.results.length, 0);
-assert.equal(oversized.providerAttempts[0].status, "response_too_large");
+assert.equal(oversized.providerAttempts.find(item => item.provider === "duckduckgo-html").status, "response_too_large");
 
 const unsupportedType = await searchPublicWeb("test", {
   fetchImpl: async () => new Response("{}", {
@@ -120,7 +120,7 @@ const unsupportedType = await searchPublicWeb("test", {
   })
 });
 assert.equal(unsupportedType.results.length, 0);
-assert.equal(unsupportedType.providerAttempts[0].status, "unsupported_content_type");
+assert.equal(unsupportedType.providerAttempts.find(item => item.provider === "duckduckgo-html").status, "unsupported_content_type");
 
 const workerSource = await (await import("node:fs/promises")).readFile(new URL("../worker.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes('path==="/v1/app-builder/confirm" && method==="POST"'));
