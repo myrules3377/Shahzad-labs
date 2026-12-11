@@ -1,4 +1,4 @@
-import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
+import { buildStudentSearchQuery } from "./student-source-catalog.js";
 
 const MAX_QUERY_LENGTH = 500;
 
