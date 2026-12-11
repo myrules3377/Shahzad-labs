@@ -4,11 +4,11 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * Curated domain hints supplied for public-web fallback research.
+ * Explicit user-supplied domain allowlist for public-web research.
  *
- * These are search preferences, not API endpoints, endorsements, or guarantees
- * that a site is reachable or that its content is authoritative. Unknown
- * domains remain eligible so the registry never blocks useful search results.
+ * These domains are eligible source hosts, not API endpoints, endorsements, or
+ * guarantees that a site is reachable or that its content is authoritative.
+ * Unlisted domains must never be used as evidence.
  */
 object PublicSourceRegistry {
     private val allDomains = setOf(
@@ -1121,7 +1121,7 @@ object PublicSourceRegistry {
         return allDomains.any { normalized == it || normalized.endsWith(".$it") }
     }
 
-    /** Lower values are preferred. Unlisted hosts remain valid candidates. */
+    /** Lower values are preferred; unlisted hosts are rejected by the research pipeline. */
     fun searchPriority(url: String): Int {
         val host = runCatching { normalizeHost(URI(url).host.orEmpty()) }.getOrDefault("")
         if (host.isBlank()) return 3
