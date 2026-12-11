@@ -105,19 +105,22 @@ const blocked = await searchPublicWeb("my password is secret123", {
 assert.equal(blocked.blockedForPrivacy, true);
 assert.equal(blocked.results.length, 0);
 
-await assert.rejects(
-  searchPublicWeb("test", { fetchImpl: async () => new Response("too long", {
+const oversized = await searchPublicWeb("test", {
+  fetchImpl: async () => new Response("too long", {
     status: 200, headers: { "content-type": "text/html", "content-length": "8" }
-  }), maxBytes: 4 }),
-  /RESEARCH_RESPONSE_TOO_LARGE/
-);
+  }),
+  maxBytes: 4
+});
+assert.equal(oversized.results.length, 0);
+assert.equal(oversized.providerAttempts[0].status, "response_too_large");
 
-await assert.rejects(
-  searchPublicWeb("test", { fetchImpl: async () => new Response("{}", {
+const unsupportedType = await searchPublicWeb("test", {
+  fetchImpl: async () => new Response("{}", {
     status: 200, headers: { "content-type": "application/json" }
-  }) }),
-  /RESEARCH_CONTENT_TYPE_UNSUPPORTED/
-);
+  })
+});
+assert.equal(unsupportedType.results.length, 0);
+assert.equal(unsupportedType.providerAttempts[0].status, "unsupported_content_type");
 
 const workerSource = await (await import("node:fs/promises")).readFile(new URL("../worker.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes('path==="/v1/app-builder/confirm" && method==="POST"'));
