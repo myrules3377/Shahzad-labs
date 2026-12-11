@@ -4,11 +4,11 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * Explicit user-supplied domain allowlist for public-web research.
+ * Public-page allowlist for API-free web research.
  *
- * These domains are eligible source hosts, not API endpoints, endorsements, or
- * guarantees that a site is reachable or that its content is authoritative.
- * Unlisted domains must never be used as evidence.
+ * It combines the user's supplied domains with the curated public-source directory.
+ * Hosts are eligible for ordinary HTTPS page retrieval only; they are not API endpoints,
+ * endorsements, or guarantees that a site is reachable or authoritative.
  */
 object PublicSourceRegistry {
     private val allDomains = setOf(
@@ -1114,11 +1114,14 @@ object PublicSourceRegistry {
         "51.la"
     )
 
-    val domainCount: Int get() = allDomains.size
+    private val curatedDomains: Set<String> by lazy { TrustedPublicSources.all.map { it.domain }.toSet() }
+    private val allowedDomains: Set<String> by lazy { allDomains + curatedDomains }
+
+    val domainCount: Int get() = allowedDomains.size
 
     fun contains(host: String): Boolean {
         val normalized = normalizeHost(host)
-        return allDomains.any { normalized == it || normalized.endsWith(".$it") }
+        return allowedDomains.any { normalized == it || normalized.endsWith(".$it") }
     }
 
     /** Lower values are preferred; unlisted hosts are rejected by the research pipeline. */
@@ -1128,12 +1131,12 @@ object PublicSourceRegistry {
         return when {
             primaryEvidenceDomains.any { host == it || host.endsWith(".$it") } -> 0
             infrastructureDomains.any { host == it || host.endsWith(".$it") } -> 2
-            allDomains.any { host == it || host.endsWith(".$it") } -> 1
+            allowedDomains.any { host == it || host.endsWith(".$it") } -> 1
             else -> 3
         }
     }
 
-    fun domains(): Set<String> = allDomains.toSet()
+    fun domains(): Set<String> = allowedDomains.toSet()
 
     private fun normalizeHost(host: String): String =
         host.trim().trimEnd('.').lowercase(Locale.ROOT)
