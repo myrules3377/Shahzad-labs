@@ -77,29 +77,68 @@ object BrainAnswerPipeline {
         if (question.isBlank()) return unavailable(responseLanguage)
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
+
+        // Keep only pages with evidence related to the actual question, then deduplicate
+        // by URL. The research engine already deduplicates hosts before this stage.
         val candidates = sources.map { source ->
             Source(source.title, source.excerpt, source.location)
         }.distinctBy { it.url }
         val relevant = candidates.filter { isRelevant(query, it) }
         if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
+
+        val stop = setOf(
+            "what", "when", "where", "which", "who", "why", "how", "does", "mean", "meant",
+            "about", "explain", "define", "please", "tell", "give", "with", "from", "into",
+            "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao",
+            "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke"
+        )
+        val terms = Regex("[a-z0-9]{3,}").findAll(query.lowercase(Locale.ROOT))
+            .map { it.value }.filterNot { it in stop }.distinct().toList()
+
+        data class EvidenceSentence(val sourceIndex: Int, val text: String, val score: Int)
+        val perSource = relevant.mapIndexed { index, source ->
+            val sentences = source.text
+                .split(Regex("(?<=[.!?])\\\\s+|\\\\n+"))
+                .map { it.replace(Regex("\\\\s+"), " ").trim() }
+                .filter { it.length in 35..650 && !it.startsWith("Source:", true) }
+                .distinctBy { it.lowercase(Locale.ROOT) }
+            sentences.map { sentence ->
+                val normalized = sentence.lowercase(Locale.ROOT)
+                val score = terms.count { normalized.contains(it) } * 3 +
+                    source.title.lowercase(Locale.ROOT).let { title -> terms.count { title.contains(it) } * 2 }
+                EvidenceSentence(index, sentence, score)
+            }
+        }
+        val selected = perSource.flatten()
+            .distinctBy { it.text.lowercase(Locale.ROOT) }
+            .sortedWith(compareByDescending<EvidenceSentence> { it.score }.thenBy { it.sourceIndex })
+            .groupBy { it.sourceIndex }
+            .flatMap { (_, items) -> items.take(2) }
+            .take(18)
+
         val answer = buildString {
-            append(relevant.first().title.ifBlank { query })
-            relevant.take(AdvancedResearchPolicy.CUSTOM_MAX_SOURCES).forEachIndexed { index, source ->
-                val sentences = source.text
-                    .split(Regex("(?<=[.!?])\\s+|\n+"))
-                    .map { it.trim() }
-                    .filter { it.length > 18 && !it.startsWith("Source:", true) }
-                    .distinct()
-                    .take(if (index == 0) 4 else 2)
-                append(if (index == 0) "\n" else "\n\nCross-check: ")
-                if (index > 0) append(source.title.ifBlank { source.url }).append(" — ")
-                append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
+            append("Research summary for: ").append(query)
+            append("\\n\\n")
+            append("This summary is based only on ").append(relevant.size)
+                .append(" successfully retrieved, relevant public website sources.")
+            append("\\n\\nMain information:")
+            selected.forEach { evidence ->
+                append("\\n- ").append(evidence.text)
+                    .append(" [W").append(evidence.sourceIndex + 1).append("]")
             }
-            append("\n\nSources checked:")
-            relevant.take(AdvancedResearchPolicy.CUSTOM_MAX_SOURCES).forEach { source ->
-                if (source.url.isNotBlank()) append("\n- ").append(source.title).append(": ").append(source.url)
+            if (relevant.size > 1) {
+                append("\\n\\nCross-check: The points above were compared across ")
+                    .append(relevant.size).append(" distinct source pages. Differences in dates, definitions, or reported figures should be checked against the cited page.")
             }
-            append("\n\nNote: Yeh jawab retrieved public sources par mabni hai; source ki date aur context ko check karein.")
+            append("\\n\\nSources checked:")
+            relevant.forEachIndexed { index, source ->
+                if (source.url.isNotBlank()) {
+                    append("\\n[W").append(index + 1).append("] ")
+                        .append(source.title.ifBlank { "Public website" })
+                        .append(": ").append(source.url)
+                }
+            }
+            append("\\n\\nNote: Only retrieved website content is used here. If fewer sources than the selected mode's target were retrieved, the app must show the actual count and research warning rather than claim the target was met.")
         }.trim()
         return localize(answer, responseLanguage)
     }
