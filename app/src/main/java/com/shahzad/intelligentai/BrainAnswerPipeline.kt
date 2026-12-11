@@ -128,10 +128,16 @@ object BrainAnswerPipeline {
             .take(18)
 
         val answer = buildString {
+        val summaryOnlyCount = relevant.count { it.sourceType == "public-web-search-snippet" }
+        val verifiedPageCount = relevant.count { it.sourceType == "public-web-verified" }
+        val otherSourceCount = (relevant.size - summaryOnlyCount - verifiedPageCount).coerceAtLeast(0)
+        val answer = buildString {
             append("Research summary for: ").append(query)
-            append("\n\n")
-            append("This summary is based only on ").append(relevant.size)
-                .append(" successfully retrieved, relevant public website sources.")
+            append("\n\nEvidence items: ").append(relevant.size)
+            append(". Full pages verified: ").append(verifiedPageCount)
+            append("; search-provider summaries: ").append(summaryOnlyCount)
+            if (otherSourceCount > 0) append("; other source entries: ").append(otherSourceCount)
+            append(".")
             append("\n\nMain information:")
             if (selected.isNotEmpty()) {
                 selected.forEach { evidence ->
@@ -146,12 +152,11 @@ object BrainAnswerPipeline {
                     if (excerpt.isNotBlank()) append("\n- ").append(excerpt).append(" [W").append(index + 1).append("]")
                 }
             }
-            }
             if (relevant.size > 1) {
                 append("\n\nCross-check: The points above were compared across ")
-                    .append(relevant.size).append(" distinct source pages. Differences in dates, definitions, or reported figures should be checked against the cited page.")
+                    .append(relevant.size).append(" distinct source items. Differences in dates, definitions, or reported figures should be checked against the cited source.")
             }
-            append("\n\nSources checked:")
+            append("\n\nSources used:")
             relevant.forEachIndexed { index, source ->
                 if (source.url.isNotBlank()) {
                     append("\n[W").append(index + 1).append("] ")
@@ -159,12 +164,12 @@ object BrainAnswerPipeline {
                         .append(": ").append(source.url)
                 }
             }
-            val summaryOnlyCount = relevant.count { it.sourceType == "public-web-search-snippet" }
             if (summaryOnlyCount > 0) {
                 append("\n\nEvidence limitation: ").append(summaryOnlyCount)
-                    .append(" source(s) are search-provider summaries; their full pages could not be independently retrieved. Treat these points as preliminary and open the cited pages to verify details.")
+                    .append(" source(s) are search-provider summaries; their full pages were not independently retrieved. Treat these points as preliminary and open the cited pages to verify details.")
             }
             append("\n\nNote: Only retrieved website content or clearly labelled search-provider summaries are used here. The app must show the actual full-page count and research warning rather than claim the target was met.")
+        }.trim()
         }.trim()
         return localize(answer, responseLanguage)
     }
