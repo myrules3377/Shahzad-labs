@@ -48,13 +48,15 @@ object HubApi {
         token: String,
         method: String,
         path: String,
-        body: JSONObject? = null
+        body: JSONObject? = null,
+        connectTimeoutMs: Int = 10_000,
+        readTimeoutMs: Int = 30_000
     ): JSONObject = withContext(Dispatchers.IO) {
         val connection = endpoint(baseUrl, path).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 30_000
+            connection.connectTimeout = connectTimeoutMs.coerceIn(1_000, 30_000)
+            connection.readTimeout = readTimeoutMs.coerceIn(1_000, 30_000)
             connection.setRequestProperty("Authorization", "Bearer $token")
             connection.setRequestProperty("Accept", "application/json")
             if (body != null) {

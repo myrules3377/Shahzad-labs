@@ -137,6 +137,8 @@ object HybridResearchEngine {
         }
 
         val maxOnlineSources = sourceLimit.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
+        val researchDeadlineNanos = System.nanoTime() +
+            AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
         var attempted = false
         var online = emptyList<ResearchSource>()
         var adminDisabledResearch = false
@@ -145,7 +147,9 @@ object HybridResearchEngine {
             attempted = true
             try {
                 val response = HubApi.request(serverUrl, accessToken, "POST", "/v1/research",
-                    JSONObject().put("query", cleanQuestion).put("mode", researchMode))
+                    JSONObject().put("query", cleanQuestion).put("mode", researchMode),
+                    connectTimeoutMs = 4_000,
+                    readTimeoutMs = 8_000)
                 if (response.optBoolean("blockedForPrivacy")) {
                     warnings += "Connected research server blocked this query for privacy; no public-search fallback was attempted."
                     return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), true, true, warnings)
@@ -170,24 +174,26 @@ object HybridResearchEngine {
         // Respect an explicit Admin OFF policy; do not bypass a 403 authorization.
         if (!adminDisabledResearch) {
             attempted = true
-            // The connected Worker currently returns search-engine result snippets, not
-            // independently fetched page bodies. Use those results only as discovery leads.
-            // PublicHtmlSearch must open each candidate, obey robots.txt, extract page text,
-            // and validate relevance before the website is eligible for the source count.
+            // Worker search results are discovery leads only, never evidence.
+            // Open each candidate and collect readable content from registered domains.
             val connectedCandidates = online
+            val remainingMs = ((researchDeadlineNanos - System.nanoTime()) / 1_000_000L)
+                .coerceIn(1_000L, AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L)
+                .toInt()
             val verifiedPages = runCatching {
                 PublicHtmlSearch.search(
                     InternetAssistant.cleanQuery(cleanQuestion),
                     maxResults = maxOnlineSources,
                     additionalCandidates = connectedCandidates.map { source ->
                         PublicPage(source.title, source.location, source.excerpt, "")
-                    }
+                    },
+                    timeoutMs = remainingMs
                 )
             }.getOrElse {
                 warnings += "Direct public-web search could not add verified pages."
                 emptyList()
             }
-            online = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
+            val verifiedSources = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
                 ResearchSource(
                     title = page.title,
                     location = page.url,
@@ -195,13 +201,19 @@ object HybridResearchEngine {
                     sourceType = "public-web-verified"
                 )
             }).take(maxOnlineSources)
-            if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. Search snippets alone are not counted; no offline answer will be substituted in Internet mode."
+            // Count only pages whose actual readable content was retrieved and validated.
+            // Search-result snippets, directory entries and failed pages never count as evidence.
+            online = verifiedSources
+            if (online.isEmpty()) {
+                warnings += "No readable, relevant page from the selected websites could be verified. Search snippets were not used as evidence."
+            }
         }
 
-        if (online.size >= maxOnlineSources) {
-            warnings += "Research target reached: ${online.size}/${maxOnlineSources} unique, relevant, readable public websites."
+        val verifiedCount = online.count { it.sourceType == "public-web-verified" }
+        if (verifiedCount >= maxOnlineSources) {
+            warnings += "Full-page research target reached: ${verifiedCount}/${maxOnlineSources} unique, relevant, readable public websites."
         } else {
-            warnings += "Research target not reached: ${online.size}/${maxOnlineSources} unique, relevant, readable public websites. Failed, duplicate, blocked, and irrelevant pages are not counted; do not label this research as complete."
+            warnings += "Full-page research target not reached: ${verifiedCount}/${maxOnlineSources}. Only readable selected-site pages count; search snippets and directory listings are excluded."
         }
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
     }
@@ -259,7 +271,7 @@ object HybridResearchEngine {
             val excerpt = listOf(item.optString("snippet"), item.optString("extract"))
                 .filter { it.isNotBlank() }.joinToString(" ").take(2600)
             if (excerpt.isBlank() || ResearchSourceIdentity.hostKey(url) == null) null
-            else ResearchSource(title, url, excerpt, "public-web-discovery-only")
+            else ResearchSource(title, url, excerpt, "public-web-search-snippet")
         }
     }
 }

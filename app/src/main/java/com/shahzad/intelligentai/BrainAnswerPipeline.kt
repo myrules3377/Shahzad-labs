@@ -3,13 +3,17 @@ package com.shahzad.intelligentai
 import java.util.Locale
 
 /**
- * Live-web-first coordinator used only after every configured AI model fails.
- * It requires retrieved public-web evidence and never substitutes the offline knowledge base,
- * checks relevance, synthesizes the main points and cleans the final answer.
- * It never claims that an unavailable source was checked.
+ * Public-web coordinator for Internet-enabled, AI-off answers.
+ * It uses only readable pages from the registered website allowlist and never
+ * substitutes built-in knowledge when live research was requested.
  */
 object BrainAnswerPipeline {
-    private data class Source(val title: String, val text: String, val url: String)
+    private data class Source(
+        val title: String,
+        val text: String,
+        val url: String,
+        val sourceType: String = ""
+    )
 
     fun answer(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
@@ -60,10 +64,12 @@ object BrainAnswerPipeline {
         return localize(answer, responseLanguage)
     }
 
-    /** Legacy compatibility entry point: offline factual answering is intentionally disabled. */
+    /** Compatibility entry point: offline knowledge is deliberately disabled in this app mode. */
     fun answerOffline(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        if (!PublicWebClient.canSearchPublicly(question)) return privacyBlocked(responseLanguage)
+        // Internet mode must never answer from bundled/offline knowledge.
         return offlineOrUnavailable(question, responseLanguage)
     }
 
@@ -75,19 +81,25 @@ object BrainAnswerPipeline {
     ): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        if (!PublicWebClient.canSearchPublicly(question)) return privacyBlocked(responseLanguage)
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
 
         // Keep only pages with evidence related to the actual question, then deduplicate
         // by URL. The research engine already deduplicates hosts before this stage.
         val candidates = sources.map { source ->
-            Source(source.title, source.excerpt, source.location)
+            Source(source.title, source.excerpt, source.location, source.sourceType)
+        }.filter { source ->
+            val uri = runCatching { java.net.URI(source.url) }.getOrNull()
+            source.sourceType == "public-web-verified" &&
+                uri != null && uri.scheme.equals("https", true) &&
+                !uri.host.isNullOrBlank() && PublicSourceRegistry.contains(uri.host)
         }.distinctBy { it.url }
         val relevant = candidates.filter { isRelevant(query, it) }
         if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
 
         val stop = setOf(
-            "what", "when", "where", "which", "who", "why", "how", "does", "mean", "meant",
+            "what", "when", "where", "which", "who", "why", "how", "does", "mean", "means", "meaning", "meant",
             "about", "explain", "define", "please", "tell", "give", "with", "from", "into",
             "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao",
             "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke"
@@ -117,20 +129,26 @@ object BrainAnswerPipeline {
             .take(18)
 
         val answer = buildString {
-            append("Research summary for: ").append(query)
-            append("\n\n")
-            append("This summary is based only on ").append(relevant.size)
-                .append(" successfully retrieved, relevant public website sources.")
+            append(if (responseLanguage.equals("English", true)) "According to the selected websites: " else "Selected websites ke mutabiq: ").append(query)
             append("\n\nMain information:")
-            selected.forEach { evidence ->
-                append("\n- ").append(evidence.text)
-                    .append(" [W").append(evidence.sourceIndex + 1).append("]")
+            if (selected.isNotEmpty()) {
+                selected.forEach { evidence ->
+                    append("\n- ").append(evidence.text)
+                        .append(" [W").append(evidence.sourceIndex + 1).append("]")
+                }
+            } else {
+                // Search summaries can be one short sentence; do not discard them merely
+                // because they are shorter than the full-page sentence threshold.
+                relevant.forEachIndexed { index, source ->
+                    val excerpt = source.text.replace(Regex("\\s+"), " ").trim().take(650)
+                    if (excerpt.isNotBlank()) append("\n- ").append(excerpt).append(" [W").append(index + 1).append("]")
+                }
             }
             if (relevant.size > 1) {
                 append("\n\nCross-check: The points above were compared across ")
-                    .append(relevant.size).append(" distinct source pages. Differences in dates, definitions, or reported figures should be checked against the cited page.")
+                    .append(relevant.size).append(" distinct source items. Differences in dates, definitions, or reported figures should be checked against the cited source.")
             }
-            append("\n\nSources checked:")
+            append("\n\nSources used:")
             relevant.forEachIndexed { index, source ->
                 if (source.url.isNotBlank()) {
                     append("\n[W").append(index + 1).append("] ")
@@ -138,7 +156,7 @@ object BrainAnswerPipeline {
                         .append(": ").append(source.url)
                 }
             }
-            append("\n\nNote: Only retrieved website content is used here. If fewer sources than the selected mode's target were retrieved, the app must show the actual count and research warning rather than claim the target was met.")
+            append(if (responseLanguage.equals("English", true)) "\n\nNote: This answer is based only on readable page content from selected websites." else "\n\nNote: Yeh jawab sirf selected websites ke readable page content par mabni hai.")
         }.trim()
         return localize(answer, responseLanguage)
     }
@@ -156,7 +174,7 @@ object BrainAnswerPipeline {
     }
 
     private fun isRelevant(query: String, source: Source): Boolean {
-        val stop = setOf("what", "when", "where", "which", "who", "why", "how", "does", "mean", "meant", "about", "explain", "define", "please", "tell", "give", "with", "from", "into", "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao", "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke")
+        val stop = setOf("what", "when", "where", "which", "who", "why", "how", "does", "mean", "means", "meaning", "meant", "about", "explain", "define", "please", "tell", "give", "with", "from", "into", "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao", "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke")
         val terms = Regex("[a-z0-9]{3,}").findAll(query.lowercase(Locale.ROOT))
             .map { it.value }.filterNot { it in stop }.toSet()
         if (terms.isEmpty()) return true

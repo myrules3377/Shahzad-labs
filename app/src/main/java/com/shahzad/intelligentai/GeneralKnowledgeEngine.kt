@@ -17,6 +17,18 @@ object GeneralKnowledgeEngine {
             "Pakistan is a country in South Asia. Its capital is Islamabad. It became independent on 14 August 1947, and its official name is the Islamic Republic of Pakistan. Urdu is the national language, while English is also widely used in government and administration."
         ),
         Fact(
+            setOf("pakistan means", "pakistan meaning", "meaning of pakistan", "what is the meaning of pakistan", "what does pakistan mean", "pakistan ka matlab", "pakistan means in urdu"),
+            "Meaning of Pakistan",
+            "Pakistan ke naam ka aam matlab **'Pak logon ki sarzameen' ya 'Land of the Pure'** samjha jata hai. Yeh Persian/Urdu ke lafz **pak** (paak ya saaf) aur **-stan** (sarzameen ya jagah) se mil kar bana hai. Choudhry Rahmat Ali ne 1933 mein is naam ko apne pamphlet mein pesh kiya tha.",
+            "Pakistan is commonly interpreted as **'Land of the Pure'**, combining the Persian/Urdu word **pak** (pure) with **-stan** (land or place). Choudhry Rahmat Ali proposed the name in his 1933 pamphlet."
+        ),
+        Fact(
+            setOf("science", "what is science", "whats science", "science kya hai", "science means", "meaning of science"),
+            "Science",
+            "Science ya science ka matlab qudrati duniya ko observation, evidence aur experiments ke zariye samajhne ka munazzam tareeqa hai. Misal ke taur par, science mein hum sawal karte hain, test karte hain aur evidence ki bunyaad par natija nikalte hain.",
+            "Science is the systematic study of the natural world through observation, evidence, testing and experimentation. It helps us develop and revise explanations based on evidence."
+        ),
+        Fact(
             setOf("first prime minister of pakistan", "who was the first prime minister of pakistan", "pakistan first prime minister"),
             "Liaquat Ali Khan",
             "Pakistan ke pehle Prime Minister **Liaquat Ali Khan** thay. Unhon ne 15 August 1947 ko ohda sambhala aur 1951 tak Prime Minister rahe.",
@@ -88,7 +100,12 @@ object GeneralKnowledgeEngine {
         val fact = facts.firstOrNull { item -> item.keys.any { normalize(it) == q } }
         if (fact != null) {
             val body = if (language.equals("English", true)) fact.english else fact.romanUrdu
-            return "${fact.title}\n\n$body\n\nSource note: Yeh stable historical fact hai. Detailed study ke liye reliable history reference se cross-check kar sakte hain."
+            val note = if (language.equals("English", true)) {
+                "Built-in knowledge note: This is a concise general-knowledge answer. Check reliable current sources for detailed or changing information."
+            } else {
+                "Built-in knowledge note: Yeh mukhtasar aam maloomat hai. Tafseeli ya tabdeel hone wali maloomat ke liye reliable current sources check karein."
+            }
+            return "${fact.title}\n\n$body\n\n$note"
         }
 
         // Catch the common mistaken wording without inventing a non-existent US office.
@@ -116,14 +133,16 @@ object GeneralKnowledgeEngine {
     }
 
     private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
+        .replace(Regex("\\bwhat['’]s\\b"), "what is")
+        .replace(Regex("\\bwhats\\b"), "what is")
         .replace(Regex("[^a-z0-9\\s]"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
+        .removePrefix("please tell me ")
         .removePrefix("who is ")
         .removePrefix("who was ")
         .removePrefix("what is ")
         .removePrefix("tell me ")
-        .removePrefix("please tell me ")
         .removePrefix("the ")
         .trim()
 }

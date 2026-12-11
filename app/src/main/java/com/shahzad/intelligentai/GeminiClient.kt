@@ -52,6 +52,11 @@ object GeminiClient {
         retrievedSources: List<ResearchSource> = emptyList(),
         preferRetrievedSources: Boolean = false
     ): String = withContext(Dispatchers.IO) {
+        // Live-research mode requires actual retrieved website evidence. Never answer
+        // from a model's general knowledge or bundled offline facts when none was found.
+        if (preferRetrievedSources && retrievedSources.isEmpty()) {
+            return@withContext BrainAnswerPipeline.answerFromSources(prompt, emptyList(), responseLanguage)
+        }
         if (attachmentBytes == null && !preferRetrievedSources &&
             apiKey.isBlank() && (gatewayBaseUrl.isNullOrBlank() || gatewayToken.isNullOrBlank())
         ) {

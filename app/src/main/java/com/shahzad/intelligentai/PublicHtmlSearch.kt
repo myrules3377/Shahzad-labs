@@ -1,13 +1,11 @@
 package com.shahzad.intelligentai
 
 import org.jsoup.Jsoup
-import org.jsoup.parser.Parser
 import java.net.InetAddress
 import java.net.URL
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.net.URLDecoder
 import java.net.UnknownHostException
 import okhttp3.Dns
 import okhttp3.OkHttpClient
@@ -21,162 +19,69 @@ data class PublicPage(
     val extract: String
 )
 
-/** Best-effort public HTML research: HTTPS only, public IPs only, bounded downloads, robots.txt respected. */
+/** Selected-domain-only HTML research: HTTPS/public IP checks, bounded downloads, relevance checks and robots.txt compliance. */
 object PublicHtmlSearch {
     private data class PageResponse(val status: Int, val body: String, val contentType: String, val finalUrl: URL)
 
-    fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList()): List<PublicPage> {
+    fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList(), timeoutMs: Int = 22_000): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
-        // Keep ordinary Internet mode responsive while preserving longer windows for explicitly selected tiers.
+        // Every research tier shares the user's hard 22-second response budget.
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
-        val researchWindowSeconds = when {
-            sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES -> 120L
-            sourceLimit <= AdvancedResearchPolicy.ADVANCED_MAX_SOURCES -> 240L
-            sourceLimit <= AdvancedResearchPolicy.PRO_MAX_SOURCES -> 420L
-            sourceLimit <= AdvancedResearchPolicy.ADVANCED_PRO_MAX_SOURCES -> 900L
-            else -> AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS
-        }
-        val deadlineNanos = System.nanoTime() + researchWindowSeconds * 1_000_000_000L
+        val boundedTimeoutMs = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
+        val deadlineNanos = System.nanoTime() + boundedTimeoutMs * 1_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
         // Connected search services may return search-result snippets only. Treat them strictly
         // as discovery leads: every candidate is opened and validated below before it can count.
         additionalCandidates.forEach { candidate ->
             val target = runCatching { URL(candidate.url) }.getOrNull() ?: return@forEach
-            if (target.protocol == "https:" && isPublicHost(target.host) && candidate.title.isNotBlank()) {
+            if (target.protocol == "https:" && PublicSourceRegistry.contains(target.host) && isPublicHost(target.host) && candidate.title.isNotBlank()) {
                 candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
             }
         }
-        // Run a broad public search plus a domain-scoped search against the most relevant
-        // curated primary sources. The directory is a discovery guide, not a claim that
-        // every listed website was crawled for this question.
-        val preferredDomains = TrustedPublicSources.relevantDomains(query)
-        // Build question-specific discovery queries for every topic, including very short
-        // questions such as "Pakistan" or "photosynthesis". These are search angles, not
-        // a fixed website list: each query is derived from the user's actual subject.
-        // Directory and scholarly-index discovery hubs expose topic-specific links.
-        // They are leads only; every candidate must still pass HTTPS, robots and content checks.
-        val discoveryDirectories = listOf(
-            "curlie.org",
-            "core.ac.uk",
-            "doaj.org",
-            "doabooks.org",
-            "opendoar.org",
-            "base-search.net",
-            "openalex.org",
-            "oercommons.org",
-            "merlot.org",
-            "pressbooks.directory",
-            "re3data.org",
-            "zenodo.org",
-            "figshare.com",
-            "osf.io"
-        )
-        val searchQueries = buildList {
-            add(query)
-            add("$query overview key facts")
-            add("$query official facts")
-            add("$query history geography economy")
-            add("$query academic research")
-            preferredDomains.take(4).forEach { domain -> add("$query site:$domain") }
-            discoveryDirectories.take(3).forEach { domain -> add("$query site:$domain") }
-            add("$query data statistics")
-        }.distinct().take(14)
-        searchQueries.forEach { searchQuery ->
-            if (System.nanoTime() >= deadlineNanos) return@forEach
-            val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
-            val search = fetch(searchUrl, 500_000)
-            if (search != null && search.status in 200..299) {
-                val document = Jsoup.parse(search.body, search.finalUrl.toString())
-                document.select(".result").forEach { result ->
-                    val anchor = result.selectFirst("a.result__a") ?: return@forEach
-                    val title = anchor.text().trim()
-                    val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
-                    val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
-                    if (title.isBlank() || href.isBlank()) return@forEach
-                    val target = unwrapSearchRedirect(href) ?: return@forEach
-                    if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
-                    candidates.putIfAbsent(target.toString(), title to snippet)
-                }
-            }
+        // Open Worker-supplied candidate URLs before making more discovery requests.
+        if (candidates.isNotEmpty()) {
+            // Give Worker-supplied URLs a bounded first pass, but reserve time for the
+            // direct subject-article fallback if those candidates are blocked or stale.
+            val suppliedDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
+            val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, suppliedDeadlineNanos)
+            if (suppliedPages.isNotEmpty()) return suppliedPages
         }
 
-        // Use Bing only when DuckDuckGo did not provide enough candidate hosts.
-        // This avoids dozens of redundant search requests for ordinary questions.
-        if (candidates.size < sourceLimit * 2) searchQueries.take(6).forEach { searchQuery ->
-            if (System.nanoTime() >= deadlineNanos) return@forEach
-            val bingUrl = URL(
-                "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(searchQuery, "UTF-8")
-            )
-            val bing = fetch(bingUrl, 500_000)
-            if (bing != null && bing.status in 200..299) {
-                runCatching {
-                    val feed = Jsoup.parse(bing.body, "", Parser.xmlParser())
-                    feed.select("item").forEach { item ->
-                        val title = item.selectFirst("title")?.text()?.trim().orEmpty()
-                        val href = item.selectFirst("link")?.text()?.trim().orEmpty()
-                        val snippet = item.selectFirst("description")?.text()?.trim().orEmpty()
-                        if (title.isBlank() || href.isBlank()) return@forEach
-                        val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
-                        if (target.protocol == "https:" && isPublicHost(target.host)) {
-                            candidates.putIfAbsent(target.toString(), title to snippet)
-                        }
-                    }
-                }
-            }
+        // For short subject prompts, try the corresponding public article URL directly.
+        // This avoids a separate search-provider round trip. The guessed URL is never
+        // accepted as evidence unless the real page passes robots, HTTPS, public-IP,
+        // readability and relevance validation in fetchCandidatePages.
+        val wikiCandidates = linkedMapOf<String, Pair<String, String>>()
+        directArticleUrl(query)?.takeIf { PublicSourceRegistry.contains(it.host) }?.let { articleUrl ->
+            wikiCandidates[articleUrl.toString()] = query to ""
         }
+        val fastWikiPages = fetchCandidatePages(wikiCandidates, query, sourceLimit, deadlineNanos)
+        if (fastWikiPages.isNotEmpty()) return fastWikiPages
 
-        // HTML fallback for the case where the primary search provider returns no candidates.
-        // A structured Wikipedia API fallback is also queried below, regardless of this result.
-        if (candidates.isEmpty()) {
-            val wikiUrl = URL("https://en.wikipedia.org/w/index.php?search=" + URLEncoder.encode(query, "UTF-8"))
-            val wiki = fetch(wikiUrl, 500_000)
-            if (wiki != null && wiki.status in 200..299) {
-                val wikiDocument = Jsoup.parse(wiki.body, wiki.finalUrl.toString())
-                wikiDocument.select(".mw-search-result-heading a, .mw-search-result a").forEach { anchor ->
-                    val title = anchor.text().trim()
-                    val href = anchor.absUrl("href")
-                    val snippet = anchor.parent()?.parent()?.selectFirst(".searchresult")?.text().orEmpty()
-                    if (title.isBlank() || href.isBlank()) return@forEach
-                    val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
-                    if (target.protocol != "https:" || !target.host.equals("en.wikipedia.org", true) ||
-                        !isPublicHost(target.host)) return@forEach
-                    candidates.putIfAbsent(target.toString(), title to snippet)
-                }
-            }
-        }
-        // Always add an independent Wikipedia API candidate set, even when DuckDuckGo
-        // returned links. Search-result links can be blocked, stale, or unreadable; a
-        // second provider must still be tried after those pages fail to open.
-        val wikiApiUrl = URL(
-            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
-                URLEncoder.encode(query, "UTF-8") +
-                "&format=json&utf8=1&srlimit=50"
-        )
-        if (robotsAllows(wikiApiUrl, mutableMapOf())) {
-            val wikiApi = fetch(wikiApiUrl, 500_000)
-            if (wikiApi != null && wikiApi.status in 200..299) {
-                runCatching {
-                    val searchItems = org.json.JSONObject(wikiApi.body)
-                        .optJSONObject("query")?.optJSONArray("search")
-                    if (searchItems != null) {
-                        for (index in 0 until searchItems.length()) {
-                            val item = searchItems.optJSONObject(index) ?: continue
-                            val title = item.optString("title").trim()
-                            if (title.isBlank()) continue
-                            val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
-                            val target = URL("https://en.wikipedia.org/wiki/$slug")
-                            val snippet = Jsoup.parse(item.optString("snippet")).text()
-                            if (isPublicHost(target.host)) {
-                                candidates.putIfAbsent(target.toString(), title to snippet)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (candidates.isEmpty()) return emptyList()
+        // No supported search provider or readable direct article was available.
+        return emptyList()
+    }
 
+    internal fun directArticleUrl(rawQuery: String): URL? {
+        val topic = InternetAssistant.cleanQuery(rawQuery)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (topic.isBlank() || topic.length > 100 || topic.split(Regex("\\s+")).size > 4) return null
+        val slug = URLEncoder.encode(topic.replace(Regex("\\s+"), "_"), "UTF-8")
+        return runCatching { URL("https://en.wikipedia.org/wiki/$slug") }.getOrNull()
+    }
+
+    /** Robots rules match the URL path, not its query string. */
+    internal fun robotsPath(target: URL): String = target.path.ifBlank { "/" }
+
+    private fun fetchCandidatePages(
+        candidates: Map<String, Pair<String, String>>,
+        query: String,
+        sourceLimit: Int,
+        deadlineNanos: Long
+    ): List<PublicPage> {
+        if (candidates.isEmpty() || System.nanoTime() >= deadlineNanos) return emptyList()
         val results = mutableListOf<PublicPage>()
         // Group candidates by canonical host, but retain all candidate URLs for each host.
         // If its first result is stale/blocked/unreadable, try another URL on that same host
@@ -223,7 +128,7 @@ object PublicHtmlSearch {
     private fun fetchRelevantPage(target: URL, title: String, snippet: String, query: String): PublicPage? {
         val robotsCache = mutableMapOf<String, String?>()
         if (!robotsAllows(target, robotsCache)) return null
-        val page = fetch(target, 600_000) ?: return null
+        val page = fetch(target, 600_000, callTimeoutSeconds = 6) ?: return null
         if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) return null
         // Redirects remain same-host only; re-check the final path against robots rules.
         if (!robotsAllows(page.finalUrl, robotsCache)) return null
@@ -233,7 +138,13 @@ object PublicHtmlSearch {
             ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
             ?: html.body()?.text().orEmpty()
         val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(5000)
-        if (cleaned.length < 30 || !isRelevantPage(query, title, snippet, cleaned)) return null
+        val hasReadableSentence = cleaned.split(Regex("(?<=[.!?])\\s+"))
+            .any { sentence ->
+                sentence.trim().length >= 25 && sentence.count { it.isLetter() } >= 18
+            }
+        if (cleaned.length < 30 || !hasReadableSentence ||
+            !Regex("[.!?](\\s|$)").containsMatchIn(cleaned) ||
+            !isRelevantPage(query, title, snippet, cleaned)) return null
         val publishedOrUpdated = sequenceOf(
             html.selectFirst("meta[property=article:published_time]")?.attr("content"),
             html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
@@ -262,23 +173,11 @@ object PublicHtmlSearch {
         return matches >= required
     }
 
-    private fun unwrapSearchRedirect(raw: String): URL? = runCatching {
-        val parsed = URL(raw)
-        if (parsed.host.endsWith("duckduckgo.com", true)) {
-            val query = parsed.query.orEmpty().split("&").mapNotNull { part ->
-                val pair = part.split("=", limit = 2)
-                if (pair.size != 2) null else pair[0] to pair[1]
-            }.toMap()
-            val target = query["uddg"]?.let { URLDecoder.decode(it, "UTF-8") } ?: return null
-            URL(target)
-        } else parsed
-    }.getOrNull()
-
     private fun robotsAllows(target: URL, cache: MutableMap<String, String?>): Boolean {
         val cacheKey = "${target.host.lowercase()}:${target.port}"
         val rules = if (cache.containsKey(cacheKey)) cache[cacheKey] else {
             val robotsUrl = URL(target.protocol, target.host, target.port, "/robots.txt")
-            val response = fetch(robotsUrl, 100_000)
+            val response = fetch(robotsUrl, 100_000, callTimeoutSeconds = 3)
             val text = when {
                 response == null -> null
                 response.status == 404 || response.status == 410 -> ""
@@ -289,10 +188,10 @@ object PublicHtmlSearch {
             text
         } ?: return false // Fail closed when robots policy cannot be checked.
         if (rules.isEmpty()) return true
-        return PublicRobotsPolicy.allows(rules, target.file.ifBlank { "/" })
+        return PublicRobotsPolicy.allows(rules, robotsPath(target))
     }
 
-    private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0): PageResponse? {
+    private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0, callTimeoutSeconds: Int = 8): PageResponse? {
         if (redirects > 4 || url.protocol != "https:") return null
         val pinnedAddresses = resolvePublicAddresses(url.host) ?: return null
         val client = OkHttpClient.Builder()
@@ -306,7 +205,7 @@ object PublicHtmlSearch {
             .followSslRedirects(false)
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
-            .callTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(callTimeoutSeconds.toLong().coerceIn(1L, 8L), TimeUnit.SECONDS)
             .build()
         val request = Request.Builder()
             .url(url)
@@ -320,7 +219,7 @@ object PublicHtmlSearch {
                     val location = response.header("Location") ?: return null
                     val next = URL(url, location)
                     if (next.protocol != "https:" || !next.host.equals(url.host, true)) return null
-                    return fetch(next, maxBytes, redirects + 1)
+                    return fetch(next, maxBytes, redirects + 1, callTimeoutSeconds)
                 }
                 val body = response.body
                 val type = body?.contentType()?.toString().orEmpty()

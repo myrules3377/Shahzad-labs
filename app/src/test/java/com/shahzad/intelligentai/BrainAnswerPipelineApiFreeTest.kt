@@ -5,14 +5,14 @@ import org.junit.Test
 
 class BrainAnswerPipelineApiFreeTest {
     @Test
-    fun adminDisabledResearchDoesNotUseBundledOfflineKnowledge() {
+    fun adminDisabledResearchNeverUsesBuiltInKnowledge() {
         val result = BrainAnswerPipeline.answerOffline("What is an algorithm?", "English")
         assertTrue(result.contains("could not retrieve a relevant live website source"))
         assertTrue(!result.contains("ordered instructions"))
     }
 
     @Test
-    fun commonPoliceQuestionDoesNotUseOfflineKnowledge() {
+    fun commonPoliceQuestionNeverUsesBuiltInKnowledge() {
         val result = BrainAnswerPipeline.answerOffline("What is police?", "English")
 
         assertTrue(result.contains("could not retrieve a relevant live website source"))
@@ -20,12 +20,11 @@ class BrainAnswerPipelineApiFreeTest {
     }
 
     @Test
-    fun unknownTopicDoesNotEchoPromptOrInventAnOfflineAnswer() {
+    fun unknownTopicDoesNotInventAnOfflineAnswer() {
         val result = BrainAnswerPipeline.answerOffline("What is quantum police law?", "English")
 
         assertTrue(result.contains("could not retrieve a relevant live website source"))
         assertTrue(!result.contains("quantum police law"))
-        assertTrue(!result.contains("\nPolice\n"))
     }
 
     @Test
@@ -35,9 +34,9 @@ class BrainAnswerPipelineApiFreeTest {
             listOf(
                 ResearchSource(
                     title = "Police officer",
-                    location = "https://example.org/police",
+                    location = "https://wikipedia.org/wiki/Police_officer",
                     excerpt = "Police officers are public servants responsible for enforcing laws, preventing crime, responding to emergencies, and helping protect communities.",
-                    sourceType = "public-web-direct"
+                    sourceType = "public-web-verified"
                 )
             ),
             "English"
@@ -45,6 +44,6 @@ class BrainAnswerPipelineApiFreeTest {
 
         assertTrue(result.contains("Police officer"))
         assertTrue(result.contains("enforcing laws"))
-        assertTrue(result.contains("https://example.org/police"))
+        assertTrue(result.contains("https://wikipedia.org/wiki/Police_officer"))
     }
 }

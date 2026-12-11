@@ -58,7 +58,7 @@ class GeminiClientTest {
             retrievedSources = listOf(
                 ResearchSource(
                     title = "Verified Pakistan profile",
-                    location = "https://example.org/pakistan",
+                    location = "https://wikipedia.org/wiki/Pakistan",
                     excerpt = "Pakistan is a country in South Asia with a diverse geography and a parliamentary system. This verified source explains the country's location and government.",
                     sourceType = "public-web-verified"
                 )
@@ -67,7 +67,7 @@ class GeminiClientTest {
         )
         assertTrue(answer.contains("Verified Pakistan profile"))
         assertTrue(answer.contains("parliamentary system"))
-        assertTrue(answer.contains("https://example.org/pakistan"))
+        assertTrue(answer.contains("https://wikipedia.org/wiki/Pakistan"))
     }
 
     @Test

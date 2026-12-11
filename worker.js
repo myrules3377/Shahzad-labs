@@ -1293,13 +1293,14 @@ async function handle(req,env) {
     await requireFeature("web_research");
     if(mode==="ziauddin_board") await requireFeature("ziauddin_academic_research");
     try {
-      const result=await searchPublicWeb(query,{maxResults:8,timeoutMs:5000,maxBytes:1000000});
+      const result=await searchPublicWeb(query,{maxResults:8,timeoutMs:6500,aiBinding:env.AI,gatewayId:"default"});
       await audit(db,user.sub,mode==="ziauddin_board"?"ziauddin_academic_research":"public_web_research",null,"Public research request","research");
       return json({...result,researchMode:mode});
     } catch(error) {
       const code=String(error?.message || "");
-      const safeCode=["RESEARCH_TIMEOUT","RESEARCH_CONTENT_TYPE_UNSUPPORTED","RESEARCH_RESPONSE_TOO_LARGE"].includes(code) ? code : "RESEARCH_UPSTREAM_UNAVAILABLE";
-      return json({results:[],blockedForPrivacy:false,errorCode:safeCode,searchProvider:"DuckDuckGo",researchMode:mode},503);
+      const safeCode=["RESEARCH_TIMEOUT","RESEARCH_CONTENT_TYPE_UNSUPPORTED","RESEARCH_RESPONSE_TOO_LARGE","RESEARCH_QUERY_REQUIRED"].includes(code) ? code : "RESEARCH_UPSTREAM_UNAVAILABLE";
+      console.error(JSON.stringify({event:"public_research_error",code:safeCode,cloudflareSearchBinding:typeof env.AI?.websearch==="function"}));
+      return json({results:[],blockedForPrivacy:false,errorCode:safeCode,searchProvider:"none",researchMode:mode},503);
     }
   }
   // Function declaration is hoisted because Admin provider routes call this

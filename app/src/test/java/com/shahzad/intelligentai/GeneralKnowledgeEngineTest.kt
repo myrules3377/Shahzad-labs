@@ -14,6 +14,47 @@ class GeneralKnowledgeEngineTest {
     }
 
     @Test
+    fun understandsPakistanAsAStandalonePrompt() {
+        val answer = GeneralKnowledgeEngine.answer("Pakistan", "English")
+        assertNotNull(answer)
+        assertTrue(answer!!.contains("country in South Asia"))
+    }
+
+    @Test
+    fun understandsPakistanMeansAsANameMeaningRequest() {
+        val answer = GeneralKnowledgeEngine.answer("Pakistan means", "English")
+        assertNotNull(answer)
+        assertTrue(answer!!.contains("Land of the Pure"))
+    }
+
+    @Test
+    fun understandsRomanUrduPakistanMeaningPrompt() {
+        val answer = GeneralKnowledgeEngine.answer("Pakistan ka matlab", "English")
+        assertNotNull(answer)
+        assertTrue(answer!!.contains("Land of the Pure"))
+    }
+
+    @Test
+    fun normalizesContractionsForPublicSearch() {
+        assertTrue(InternetAssistant.cleanQuery("what's Science?").equals("Science", ignoreCase = true))
+        assertTrue(InternetAssistant.cleanQuery("what is Pakistan?").equals("Pakistan", ignoreCase = true))
+    }
+
+    @Test
+    fun understandsWhatsScienceWithContraction() {
+        val answer = GeneralKnowledgeEngine.answer("what's Science?", "English")
+        assertNotNull(answer)
+        assertTrue(answer!!.contains("systematic study"))
+    }
+
+    @Test
+    fun understandsScienceAsAStandalonePrompt() {
+        val answer = GeneralKnowledgeEngine.answer("Science", "English")
+        assertNotNull(answer)
+        assertTrue(answer!!.contains("observation"))
+    }
+
+    @Test
     fun answersFirstPrimeMinisterOfPakistanOffline() {
         val answer = GeneralKnowledgeEngine.answer("Who is the first prime minister of Pakistan?", "English")
         assertNotNull(answer)
