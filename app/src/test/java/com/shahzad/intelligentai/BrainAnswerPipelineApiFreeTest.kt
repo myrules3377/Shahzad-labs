@@ -5,18 +5,18 @@ import org.junit.Test
 
 class BrainAnswerPipelineApiFreeTest {
     @Test
-    fun adminDisabledResearchCanUseClearlyLabelledBuiltInKnowledge() {
+    fun adminDisabledResearchNeverUsesBuiltInKnowledge() {
         val result = BrainAnswerPipeline.answerOffline("What is an algorithm?", "English")
-        assertTrue(result.contains("ordered instructions"))
-        assertTrue(result.contains("not been live-verified"))
+        assertTrue(result.contains("could not retrieve a relevant live website source"))
+        assertTrue(!result.contains("ordered instructions"))
     }
 
     @Test
-    fun commonPoliceQuestionUsesBuiltInKnowledgeWithoutAnApiKey() {
+    fun commonPoliceQuestionNeverUsesBuiltInKnowledge() {
         val result = BrainAnswerPipeline.answerOffline("What is police?", "English")
 
-        assertTrue(result.contains("law-enforcement"))
-        assertTrue(result.contains("not been live-verified"))
+        assertTrue(result.contains("could not retrieve a relevant live website source"))
+        assertTrue(!result.contains("law-enforcement"))
     }
 
     @Test
