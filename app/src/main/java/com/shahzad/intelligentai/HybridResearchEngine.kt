@@ -147,7 +147,11 @@ object HybridResearchEngine {
             attempted = true
             try {
                 val response = HubApi.request(serverUrl, accessToken, "POST", "/v1/research",
-                    JSONObject().put("query", cleanQuestion).put("mode", researchMode),
+                    JSONObject().put("query", cleanQuestion)
+                        .put("queries", JSONArray().apply {
+                            ResearchQueryPlanner.plan(cleanQuestion).queries.forEach { put(it) }
+                        })
+                        .put("mode", researchMode),
                     connectTimeoutMs = 4_000,
                     readTimeoutMs = 8_000)
                 if (response.optBoolean("blockedForPrivacy")) {
