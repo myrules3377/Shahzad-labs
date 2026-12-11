@@ -18,6 +18,6 @@ assert.match(brain, /PublicHtmlSearch\.searchMany/);
 assert.doesNotMatch(internet, /api\.mymemory\.translated\.net/);
 assert.doesNotMatch(gemini, /api\.mymemory\.translated\.net/);
 assert.match(internet, /No external translation API was contacted/);
-assert.match(gemini, /No third-party translation endpoint is used/);
+assert.match(gemini, /Offline translation model is not installed/);\nassert.match(gemini, /translationIntent/);
 
 console.log("API-free public research and local fallback contract checks passed.");
