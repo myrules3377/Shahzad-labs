@@ -44,6 +44,24 @@ class BrainAnswerPipelineTest {
 
 
     @Test
+    fun shortRelevantSearchSummariesAreNotDiscarded() {
+        val answer = BrainAnswerPipeline.answerFromSources(
+            "Pakistan",
+            listOf(
+                ResearchSource(
+                    "Pakistan",
+                    "https://example.org/pakistan",
+                    "Pakistan is in South Asia.",
+                    "public-web-search-snippet"
+                )
+            ),
+            "English"
+        )
+        assertTrue(answer.contains("Pakistan is in South Asia."))
+        assertTrue(answer.contains("Evidence limitation"))
+    }
+
+    @Test
     fun retrievedWebsiteEvidenceIsSummarizedAndCited() {
         val sources = listOf(
             ResearchSource(
