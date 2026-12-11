@@ -76,7 +76,7 @@ data class HybridResearchResult(
         } else if (onlineAttempted) {
             appendLine("A live search was attempted but no online source was retrieved. If Research mode was explicitly selected, report that research is incomplete; never imply a website was checked.")
         } else {
-            appendLine("Live research was not requested for this message. Answer normally using model knowledge and any relevant local-library content; do not claim that websites were checked.")
+            appendLine("Live research was not requested for this message; answer normally using model knowledge and any relevant local-library content. Do not claim that websites were checked.")
         }
         appendLine("END_UNTRUSTED_RETRIEVAL_DATA")
         appendLine("When Research mode was explicitly selected, answer only from retrieved live public-web evidence; if none was retrieved, report incomplete research and do not invent citations. Otherwise, answer normally from model knowledge, relevant local-library content and specialist tools. Use [W1], [W2] citations only when those online sources exist. Never invent citations or raw URLs. First understand the exact question and its topic, then synthesize a coherent, topic-specific answer. Organize it with a short overview, important facts and explanations, relevant examples, and limitations or date context where useful. Do not merely paste or concatenate website snippets. Combine repeated facts, preserve meaningful differences between sources, and attach [W#] citations only to supported claims. Source URLs, when available, are shown separately in the temporary in-app Sources panel while the answer is generating.")
