@@ -9,7 +9,12 @@ import java.util.Locale
  * It never claims that an unavailable source was checked.
  */
 object BrainAnswerPipeline {
-    private data class Source(val title: String, val text: String, val url: String)
+    private data class Source(
+        val title: String,
+        val text: String,
+        val url: String,
+        val sourceType: String = ""
+    )
 
     fun answer(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
@@ -86,7 +91,7 @@ object BrainAnswerPipeline {
         // Keep only pages with evidence related to the actual question, then deduplicate
         // by URL. The research engine already deduplicates hosts before this stage.
         val candidates = sources.map { source ->
-            Source(source.title, source.excerpt, source.location)
+            Source(source.title, source.excerpt, source.location, source.sourceType)
         }.distinctBy { it.url }
         val relevant = candidates.filter { isRelevant(query, it) }
         if (relevant.isEmpty()) return offlineKnowledgeFallback(question, responseLanguage)
