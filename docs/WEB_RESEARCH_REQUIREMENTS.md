@@ -50,6 +50,14 @@ This file is the durable project handoff for the web-research requirements discu
 - `BrainAnswerPipeline.kt` creates a source-linked research summary from retrieved evidence.
 - Research has a bounded maximum session time of 30 minutes. This is a safety/resource limit, not a guarantee that every tier can always be completed.
 
+## Additional audit fixes in this revision
+
+- The connected Worker /v1/research endpoint currently returns DuckDuckGo search-result snippets; those are now discovery leads only and are not counted as researched websites.
+- Every connected result is passed into the direct reader as a candidate URL. It counts only after HTTPS/public-host checks, robots.txt permission, successful HTML retrieval, readable page extraction, and relevance validation.
+- Candidate URLs are grouped by normalized host. If one result URL on a host fails, other candidate URLs for that same host are tried before the host is discarded. A host can still count only once.
+- Final source identity is case-insensitive, strips a leading www., requires HTTPS, and counts one source per unique host.
+- This does not guarantee every mode target can be reached; the existing 30-minute deadline and external site/provider availability still apply.
+
 ## Verification still required
 
 - Add/update automated tests for directory discovery queries.
