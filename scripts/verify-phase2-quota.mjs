@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { QuotaCoordinator } from "../quota-coordinator.js";
 import { validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "../dynamic-ai-router.js";
+import { callWorkersAiProvider } from "../worker.js";
 
 class MockStorage {
   constructor() { this.values = new Map(); this.queue = Promise.resolve(); }
@@ -138,4 +139,26 @@ for (const [url, protocol, allowlist] of [
   assert.throws(() => validateAiAttachment("application/pdf", "%%%not-base64%%%", 1024));
 }
 
-console.log("Phase 2 quota/router checks passed.");
+{
+  const calls = [];
+  const result = await callWorkersAiProvider({
+    async run(model, input) {
+      calls.push({ model, input });
+      return { response: "READY", usage: { total_tokens: 44 } };
+    }
+  }, "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "What is Pakistan?");
+  assert.equal(result.text, "READY");
+  assert.equal(result.tokens, 44);
+  assert.equal(calls[0].model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+  assert.equal(calls[0].input.messages.at(-1).content, "What is Pakistan?");
+  await assert.rejects(
+    () => callWorkersAiProvider(null, "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "test"),
+    /CLOUDFLARE_AI_BINDING_MISSING/
+  );
+  await assert.rejects(
+    () => callWorkersAiProvider({ run: async () => ({ response: " " }) }, "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "test"),
+    /CLOUDFLARE_AI_EMPTY_RESPONSE/
+  );
+}
+
+console.log("Phase 2 quota/router/Workers AI checks passed.");
