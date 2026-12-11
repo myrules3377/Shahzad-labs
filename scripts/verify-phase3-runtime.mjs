@@ -138,7 +138,8 @@ assert.match(brainAnswerSource, /PublicSourceRegistry\.contains\(uri\.host\)/);
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
-assert.ok(publicHtmlSource.includes("https://en.wikipedia.org/wiki/$articleSlug"));
+assert.ok(publicHtmlSource.includes("https://en.wikipedia.org/wiki/$slug"));
+assert.ok(publicHtmlSource.includes("directArticleUrl(query)"));
 assert.ok(publicHtmlSource.includes("fetchCandidatePages"));
 assert.ok(publicHtmlSource.includes("robotsAllows(target, robotsCache)"));
 assert.match(publicHtmlSource, /take\(5000\)/);
