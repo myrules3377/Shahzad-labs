@@ -293,7 +293,10 @@ export async function searchPublicWeb(rawQuery, options = {}) {
       fetchedAt: new Date().toISOString()
     };
   } catch (error) {
-    providerAttempts.push({ provider: "duckduckgo-html", status: error?.message === "RESEARCH_TIMEOUT" ? "timeout" : "unavailable" });
+    const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
+      error?.message === "RESEARCH_RESPONSE_TOO_LARGE" ? "response_too_large" :
+      error?.message === "RESEARCH_CONTENT_TYPE_UNSUPPORTED" ? "unsupported_content_type" : "unavailable";
+    providerAttempts.push({ provider: "duckduckgo-html", status });
   }
 
   try {
@@ -307,7 +310,10 @@ export async function searchPublicWeb(rawQuery, options = {}) {
       fetchedAt: new Date().toISOString()
     };
   } catch (error) {
-    providerAttempts.push({ provider: "bing-rss", status: error?.message === "RESEARCH_TIMEOUT" ? "timeout" : "unavailable" });
+    const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
+      error?.message === "RESEARCH_RESPONSE_TOO_LARGE" ? "response_too_large" :
+      error?.message === "RESEARCH_CONTENT_TYPE_UNSUPPORTED" ? "unsupported_content_type" : "unavailable";
+    providerAttempts.push({ provider: "bing-rss", status });
   }
 
   return {
