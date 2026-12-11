@@ -48,6 +48,29 @@ class GeminiClientTest {
     }
 
     @Test
+    fun internetModeUsesRetrievedWebsiteEvidenceBeforeLocalKnowledge() = runBlocking {
+        val answer = GeminiClient.ask(
+            apiKey = "",
+            model = "",
+            prompt = "what is Pakistan",
+            responseLanguage = "English",
+            allowPublicWebFallback = false,
+            retrievedSources = listOf(
+                ResearchSource(
+                    title = "Verified Pakistan profile",
+                    location = "https://example.org/pakistan",
+                    excerpt = "Pakistan is a country in South Asia with a diverse geography and a parliamentary system. This verified source explains the country's location and government.",
+                    sourceType = "public-web-verified"
+                )
+            ),
+            preferRetrievedSources = true
+        )
+        assertTrue(answer.contains("Verified Pakistan profile"))
+        assertTrue(answer.contains("parliamentary system"))
+        assertTrue(answer.contains("https://example.org/pakistan"))
+    }
+
+    @Test
     fun commonPakistanQuestionAnswersWithoutLiveWebOrProvider() = runBlocking {
         val answer = GeminiClient.ask("", "", "what is Pakistan", "English")
         assertTrue(answer.contains("country in South Asia"))
@@ -152,8 +175,8 @@ class GeminiClientTest {
     }
 
     @Test
-    fun textRequestsPreferSignedInManagedGateway() {
-        assertTrue(GeminiClient.shouldUseManagedGateway(
+    fun textRequestsPreferUserOwnedKeyWhenPresent() {
+        assertFalse(GeminiClient.shouldUseManagedGateway(
             apiKey = "optional-user-key",
             hasAttachment = false,
             gatewayBaseUrl = "https://worker.example",

@@ -899,6 +899,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
+    var internetModeEnabled by remember { mutableStateOf(vault.get("agent_internet_enabled") == "true") }
+    var aiModeEnabled by remember { mutableStateOf(vault.get("agent_ai_enabled") != "false") }
     var researchMode by remember { mutableStateOf((vault.get("research_mode") ?: "Normal").takeIf { it in AdvancedResearchPolicy.modes } ?: "Normal") }
     var researchRequested by remember { mutableStateOf(false) }
     var activeResearchRun by remember { mutableStateOf(false) }
@@ -1163,6 +1165,26 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             Icon(Icons.Default.MoreVert, contentDescription = "More chat options", tint = AdvanceChatTheme.GoldHighlight)
                         }
                         DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Internet • " + if (internetModeEnabled) "ON" else "OFF") },
+                                leadingIcon = { Icon(Icons.Default.Language, null) },
+                                trailingIcon = { Text(if (internetModeEnabled) "ON" else "OFF", color = if (internetModeEnabled) AdvanceChatTheme.GoldHighlight else AdvanceChatTheme.SecondaryText, fontSize = 10.sp) },
+                                onClick = {
+                                    internetModeEnabled = !internetModeEnabled
+                                    vault.put("agent_internet_enabled", internetModeEnabled.toString())
+                                    showChatMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("AI • " + if (aiModeEnabled) "ON" else "OFF") },
+                                leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
+                                trailingIcon = { Text(if (aiModeEnabled) "ON" else "OFF", color = if (aiModeEnabled) AdvanceChatTheme.GoldHighlight else AdvanceChatTheme.SecondaryText, fontSize = 10.sp) },
+                                onClick = {
+                                    aiModeEnabled = !aiModeEnabled
+                                    vault.put("agent_ai_enabled", aiModeEnabled.toString())
+                                    showChatMenu = false
+                                }
+                            )
                             DropdownMenuItem(text = { Text("Search conversations") }, leadingIcon = { Icon(Icons.Default.Search, null) },
                                 onClick = { showChatMenu = false; showAgentSearch = true })
                             DropdownMenuItem(text = { Text("Trusted websites") }, leadingIcon = { Icon(Icons.Default.Language, null) },
@@ -1175,11 +1197,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.65f))) {
                         Text(
                             when {
-                                busy && activeResearchRun -> "RESEARCHING"
-                                busy -> "THINKING"
-                                vault.entryStatus("agent_key").startsWith("Saved") -> "API KEY SAVED • NOT VERIFIED"
-                                serverUrl.isNotBlank() && chatAccessToken.isNotBlank() -> "CLOUD AI • PROVIDER NOT VERIFIED"
-                                else -> "LOCAL KNOWLEDGE MODE"
+                                busy && activeResearchRun && aiModeEnabled -> "INTERNET + AI"
+                                busy && activeResearchRun -> "INTERNET SEARCH"
+                                busy && aiModeEnabled -> "AI THINKING"
+                                busy -> "LOCAL PROCESSING"
+                                else -> "INTERNET " + (if (internetModeEnabled) "ON" else "OFF") + " • AI " + (if (aiModeEnabled) "ON" else "OFF")
                             },
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold
@@ -1682,10 +1704,15 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 if (contentText.isNotBlank()) append("\n\nExtracted file text:\n").append(contentText)
                             }
                         }
-                        val selectedResearchMode = researchMode
+                        val explicitResearchModeForThisPrompt = researchRequested
+                        val selectedResearchMode = if (explicitResearchModeForThisPrompt) researchMode else "Normal"
                         val runResearchForThisPrompt = AdvancedResearchPolicy.shouldRunResearch(
-                            researchRequested,
+                            internetModeEnabled || explicitResearchModeForThisPrompt,
                             submittedPrompt
+                        )
+                        val strictResearchTargetForThisPrompt = AdvancedResearchPolicy.requiresCompleteTarget(
+                            explicitResearchModeForThisPrompt,
+                            selectedResearchMode
                         )
                         researchRequested = false
                         activeResearchRun = runResearchForThisPrompt
@@ -1900,7 +1927,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 if (localResult.isSuccess) {
                                     val localAnswer = localResult.getOrThrow()
                                     val localKey = vault.get("agent_key").orEmpty()
-                                    if (localKey.isNotBlank() && tool.number !in 81..85) {
+                                    if (aiModeEnabled && localKey.isNotBlank() && tool.number !in 81..85) {
                                         scope.launch {
                                             try {
                                                 val research = researchDeferred.await()
@@ -1930,7 +1957,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     gatewayToken = chatAccessToken,
                                                     toolNumber = tool.number,
                                                     allowPublicWebFallback = false,
-                                                    retrievedSources = research.onlineSources
+                                                    retrievedSources = research.onlineSources,
+                                                    preferRetrievedSources = runResearchForThisPrompt
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -2006,7 +2034,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val requiredResearchTarget = AdvancedResearchPolicy.maxSources(selectedResearchMode)
-                                        if (runResearchForThisPrompt &&
+                                        if (strictResearchTargetForThisPrompt &&
                                             research.onlineSources.size < requiredResearchTarget
                                         ) {
                                             reply = if (requestedLanguage.equals("English", true)) {
@@ -2024,6 +2052,25 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             reply = ChatAnswerSanitizer.clean(
                                                 BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), requestedLanguage)
                                             )
+                                            busy = false
+                                            return@launch
+                                        }
+                                        if (!aiModeEnabled) {
+                                            val nonAiAnswer = if (runResearchForThisPrompt) {
+                                                BrainAnswerPipeline.answerFromSources(
+                                                    submittedPrompt, research.onlineSources, requestedLanguage
+                                                )
+                                            } else {
+                                                MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
+                                                    ?: GeneralKnowledgeEngine.answer(submittedPrompt, requestedLanguage)
+                                                    ?: if (requestedLanguage.equals("English", true)) {
+                                                        "AI mode is OFF. Turn AI on or add a provider key in API Vault for broader answers."
+                                                    } else {
+                                                        "AI mode OFF hai. Mazeed jawab ke liye AI ON karein ya API Vault mein provider key add karein."
+                                                    }
+                                            }
+                                            reply = ChatAnswerSanitizer.clean(nonAiAnswer)
+                                            routedSection = if (runResearchForThisPrompt) "Internet Research • AI Off" else "Local Knowledge • AI Off"
                                             busy = false
                                             return@launch
                                         }
@@ -2083,7 +2130,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 gatewayToken = chatAccessToken,
                                                 toolNumber = tool.number,
                                                 allowPublicWebFallback = false,
-                                                retrievedSources = research.onlineSources
+                                                retrievedSources = research.onlineSources,
+                                                preferRetrievedSources = runResearchForThisPrompt
                                             )
                                             reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
                                                 LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)

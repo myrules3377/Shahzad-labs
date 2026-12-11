@@ -19,6 +19,13 @@ class AdvancedResearchPolicyTest {
         assertFalse(AdvancedResearchPolicy.shouldRunResearch(true, "hello"))
     }
 
+    @Test fun normalInternetModeDoesNotRequireAllTwelveSitesBeforeAnswering() {
+        assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(false, "Normal"))
+        assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(true, "Normal"))
+        assertTrue(AdvancedResearchPolicy.requiresCompleteTarget(true, "Advanced"))
+        assertTrue(AdvancedResearchPolicy.requiresCompleteTarget(true, "Custom"))
+    }
+
     @Test fun allResearchTiersMapToTheirConfiguredTargets() {
         assertEquals(12, AdvancedResearchPolicy.maxSources("Normal"))
         assertEquals(24, AdvancedResearchPolicy.maxSources("Advanced"))

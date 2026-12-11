@@ -24,7 +24,7 @@ object GeminiClient {
         gatewayBaseUrl: String?,
         gatewayToken: String?
     ): Boolean =
-        !(hasAttachment && apiKey.isNotBlank()) &&
+        apiKey.isBlank() &&
             !gatewayBaseUrl.isNullOrBlank() && !gatewayToken.isNullOrBlank()
 
     /** Accepts a model ID or models/<id>; rejects endpoint URLs and malformed values. */
@@ -49,9 +49,10 @@ object GeminiClient {
         gatewayToken: String? = null,
         toolNumber: Int? = null,
         allowPublicWebFallback: Boolean = true,
-        retrievedSources: List<ResearchSource> = emptyList()
+        retrievedSources: List<ResearchSource> = emptyList(),
+        preferRetrievedSources: Boolean = false
     ): String = withContext(Dispatchers.IO) {
-        if (attachmentBytes == null) {
+        if (attachmentBytes == null && !preferRetrievedSources) {
             MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             GeneralKnowledgeEngine.answer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
@@ -87,6 +88,9 @@ object GeminiClient {
                 if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
                 return@withContext answer
             } catch (failure: HubApiException) {
+                if (preferRetrievedSources && retrievedSources.isNotEmpty()) {
+                    return@withContext BrainAnswerPipeline.answerFromSources(prompt, retrievedSources, responseLanguage)
+                }
                 if (failure.quotaEnforced ||
                     (!failure.localFallbackAllowed &&
                         !LocalAlgorithmFallbackPolicy.shouldUseLocalFallback(failure, apiKey.isNotBlank()))
@@ -126,9 +130,9 @@ object GeminiClient {
             allowPublicWebFallback -> BrainAnswerPipeline.answer(prompt, responseLanguage)
             retrievedSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(prompt, retrievedSources, responseLanguage)
             responseLanguage.equals("English", true) ->
-                "The cloud AI provider is not configured. I can answer supported common questions from local knowledge; configure an AI provider for broader questions."
+                "AI provider is not configured. Add a supported API key in API Vault or configure an Admin provider. Internet mode can still answer from retrieved websites."
             else ->
-                "Cloud AI provider configure nahi hai. Main supported aam sawalon ka jawab local knowledge se de sakta hoon; mazeed sawalon ke liye AI provider configure karein."
+                "AI provider configure nahi hai. API Vault mein supported API key add karein ya Admin provider configure karein. Internet mode retrieved websites se jawab de sakta hai."
         }
     }
 

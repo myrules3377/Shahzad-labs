@@ -28,9 +28,16 @@ object PublicHtmlSearch {
     fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList()): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
-        // One bounded end-to-end deadline covers provider discovery and page retrieval.
-        // Failed hosts are skipped and the candidate queue continues to the next website.
-        val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
+        // Keep ordinary Internet mode responsive while preserving longer windows for explicitly selected tiers.
+        val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
+        val researchWindowSeconds = when {
+            sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES -> 120L
+            sourceLimit <= AdvancedResearchPolicy.ADVANCED_MAX_SOURCES -> 240L
+            sourceLimit <= AdvancedResearchPolicy.PRO_MAX_SOURCES -> 420L
+            sourceLimit <= AdvancedResearchPolicy.ADVANCED_PRO_MAX_SOURCES -> 900L
+            else -> AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS
+        }
+        val deadlineNanos = System.nanoTime() + researchWindowSeconds * 1_000_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
         // Connected search services may return search-result snippets only. Treat them strictly
         // as discovery leads: every candidate is opened and validated below before it can count.
@@ -47,32 +54,8 @@ object PublicHtmlSearch {
         // Build question-specific discovery queries for every topic, including very short
         // questions such as "Pakistan" or "photosynthesis". These are search angles, not
         // a fixed website list: each query is derived from the user's actual subject.
-        val topicAngles = listOf(
-            "overview definition background",
-            "key facts and important information",
-            "history origin and development",
-            "types categories and classification",
-            "features structure and components",
-            "how it works process and stages",
-            "causes factors and reasons",
-            "effects impact and consequences",
-            "uses applications and real examples",
-            "benefits limitations and challenges",
-            "statistics data and official reports",
-            "academic research and studies",
-            "expert explanation and analysis",
-            "education learning and textbook explanation",
-            "current developments and recent information",
-            "international and global perspective",
-            "government official information",
-            "society culture and people",
-            "economy geography and demographics",
-            "frequently asked questions and answers"
-        )
-        // Directory and scholarly-index discovery hubs expose many topic-specific
-        // links. Search inside them for the current question, then independently open
-        // and validate each discovered destination; a directory listing is not itself
-        // counted as a researched source unless its own page contains relevant evidence.
+        // Directory and scholarly-index discovery hubs expose topic-specific links.
+        // They are leads only; every candidate must still pass HTTPS, robots and content checks.
         val discoveryDirectories = listOf(
             "curlie.org",
             "core.ac.uk",
@@ -91,20 +74,14 @@ object PublicHtmlSearch {
         )
         val searchQueries = buildList {
             add(query)
-            // Preserve the original high-value query shapes alongside the expanded planner.
-            add("$query overview examples key facts")
-            add("$query types causes effects applications")
-            topicAngles.forEach { angle -> add("$query $angle") }
-            // Domain searches prioritize likely primary sources, but never restrict discovery
-            // to the curated directory; general search results remain eligible.
-            preferredDomains.forEach { domain -> add("$query site:$domain") }
-            discoveryDirectories.forEach { domain -> add("$query site:$domain") }
-            add("$query official sources")
-            add("$query research report")
-            add("$query examples and applications")
-            add("$query independent sources")
+            add("$query overview key facts")
+            add("$query official facts")
+            add("$query history geography economy")
+            add("$query academic research")
+            preferredDomains.take(4).forEach { domain -> add("$query site:$domain") }
+            discoveryDirectories.take(3).forEach { domain -> add("$query site:$domain") }
             add("$query data statistics")
-        }.distinct().take(80)
+        }.distinct().take(14)
         searchQueries.forEach { searchQuery ->
             if (System.nanoTime() >= deadlineNanos) return@forEach
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
@@ -124,10 +101,9 @@ object PublicHtmlSearch {
             }
         }
 
-        // Retry discovery through Bing with several query angles; failures do not
-        // stop later queries or the Wikipedia fallback.
-        // Bing gets a wider fallback batch so failed pages can be replaced by more candidates.
-        searchQueries.take(48).forEach { searchQuery ->
+        // Use Bing only when DuckDuckGo did not provide enough candidate hosts.
+        // This avoids dozens of redundant search requests for ordinary questions.
+        if (candidates.size < sourceLimit * 2) searchQueries.take(6).forEach { searchQuery ->
             if (System.nanoTime() >= deadlineNanos) return@forEach
             val bingUrl = URL(
                 "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(searchQuery, "UTF-8")
@@ -202,7 +178,6 @@ object PublicHtmlSearch {
         if (candidates.isEmpty()) return emptyList()
 
         val results = mutableListOf<PublicPage>()
-        val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
         // Group candidates by canonical host, but retain all candidate URLs for each host.
         // If its first result is stale/blocked/unreadable, try another URL on that same host
         // before moving on. A host is counted only once, after one page is actually read.

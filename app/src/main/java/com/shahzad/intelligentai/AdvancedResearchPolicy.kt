@@ -14,6 +14,9 @@ internal object AdvancedResearchPolicy {
     fun shouldRunResearch(userExplicitlySelected: Boolean, prompt: String): Boolean =
         userExplicitlySelected && PublicResearchIntent.shouldSearchPublicly(prompt)
 
+    fun requiresCompleteTarget(explicitResearchModeSelected: Boolean, mode: String): Boolean =
+        explicitResearchModeSelected && mode != "Normal"
+
     fun maxSources(mode: String, @Suppress("UNUSED_PARAMETER") custom: Int = CUSTOM_MAX_SOURCES): Int = when (mode) {
         "Advanced" -> ADVANCED_MAX_SOURCES
         "Pro" -> PRO_MAX_SOURCES
