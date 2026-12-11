@@ -1973,6 +1973,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
+                                        val requiredResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
+                                        if (PublicResearchIntent.shouldSearchPublicly(submittedPrompt) &&
+                                            research.onlineSources.size < requiredResearchTarget
+                                        ) {
+                                            reply = if (requestedLanguage.equals("English", true)) {
+                                                "Research is not complete: only ${research.onlineSources.size}/${requiredResearchTarget} relevant, readable websites were retrieved. I will not provide a partial answer as if the selected research mode were completed. Please retry when more public sources are reachable."
+                                            } else {
+                                                "Research abhi complete nahi hui: sirf ${research.onlineSources.size}/${requiredResearchTarget} relevant aur readable websites mili hain. Selected mode ka target poora hone se pehle main adhoori research ko final jawab ke taur par nahi dunga. Zyada public websites available hon to dobara try karein."
+                                            }
+                                            busy = false
+                                            return@launch
+                                        }
                                         if (PublicResearchIntent.shouldSearchPublicly(submittedPrompt) &&
                                             research.onlineSources.isEmpty() &&
                                             MathQuestionSolver.solve(submittedPrompt, requestedLanguage) == null
