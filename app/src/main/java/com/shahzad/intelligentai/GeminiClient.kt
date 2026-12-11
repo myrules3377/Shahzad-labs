@@ -107,7 +107,7 @@ object GeminiClient {
                 if (answer.isBlank()) throw IllegalStateException("AI gateway returned an empty answer.")
                 return@withContext answer
             } catch (failure: HubApiException) {
-                if (preferRetrievedSources && retrievedSources.isNotEmpty()) {
+                if (preferRetrievedSources && verifiedRetrievedSources.isNotEmpty()) {
                     return@withContext BrainAnswerPipeline.answerFromSources(prompt, verifiedRetrievedSources, responseLanguage)
                 }
                 if (failure.quotaEnforced ||
@@ -151,8 +151,9 @@ object GeminiClient {
                 ?: appGuideAnswer(prompt, responseLanguage)
         } else null
         when {
+            preferRetrievedSources && verifiedRetrievedSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(prompt, verifiedRetrievedSources, responseLanguage)
             allowPublicWebFallback -> BrainAnswerPipeline.answer(prompt, responseLanguage)
-            retrievedSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(prompt, retrievedSources, responseLanguage)
+            verifiedRetrievedSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(prompt, verifiedRetrievedSources, responseLanguage)
             localKnowledgeFallback != null && responseLanguage.equals("English", true) ->
                 "AI provider is unavailable, so this is a local-knowledge answer:\n\n" + FinalAnswerPolisher.polish(localKnowledgeFallback)
             localKnowledgeFallback != null ->
