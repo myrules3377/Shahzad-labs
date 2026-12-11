@@ -1,4 +1,4 @@
-import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
+import { buildStudentSearchQuery } from "./student-source-catalog.js";
 
 const SEARCH_ENDPOINT = "https://html.duckduckgo.com/html/";
 const MAX_QUERY_LENGTH = 500;
@@ -89,7 +89,7 @@ function extractResultCards(html, maxResults, allowedDomains = []) {
     const href = attrs.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1] || "";
     const url = safeSourceUrl(decodeEntities(href));
     const title = cleanText(match[2], 180);
-    if (url && title && (!allowedDomains.length || isCatalogSource(url, allowedDomains))) anchors.push({ url, title });
+    if (url && title) anchors.push({ url, title });
   }
 
   const snippets = [];
@@ -115,22 +115,70 @@ function extractResultCards(html, maxResults, allowedDomains = []) {
   }));
 }
 
-export async function searchPublicWeb(rawQuery, options = {}) {
-  const safe = sanitizeResearchQuery(rawQuery);
-  if (!safe.query) throw new Error("RESEARCH_QUERY_REQUIRED");
-  if (safe.blocked) return { results: [], blockedForPrivacy: true, searchProvider: "DuckDuckGo", fetchedAt: new Date().toISOString() };
+function structuredResults(items, maxResults) {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set();
+  return items.slice(0, Math.min(10, maxResults)).map(item => {
+    const url = safeSourceUrl(item?.url || "");
+    const title = cleanText(item?.title || "", 180);
+    const snippet = cleanText(item?.description || item?.snippet || "", 1600);
+    if (!url || !title || !snippet) return null;
+    const key = new URL(url).origin + new URL(url).pathname;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    return {
+      title, url, snippet, extract: "",
+      publishedAt: item?.lastModified || item?.publishedAt || null,
+      sourceType: "public-web-search-snippet"
+    };
+  }).filter(Boolean);
+}
 
-  const researchPlan = buildStudentSearchQuery(safe.query);
+function xmlValue(block, tag, limit) {
+  const match = String(block || "").match(new RegExp("<" + tag + "\\b[^>]*>([\\s\\S]*?)<\\/" + tag + ">", "i"));
+  return match ? cleanText(match[1], limit) : "";
+}
+
+function extractBingResults(xml, maxResults) {
+  const results = [];
+  const itemPattern = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let match;
+  while ((match = itemPattern.exec(xml)) !== null && results.length < maxResults) {
+    const url = safeSourceUrl(xmlValue(match[1], "link", 2000));
+    const title = xmlValue(match[1], "title", 180);
+    const snippet = xmlValue(match[1], "description", 1000);
+    if (url && title) results.push({
+      title, url, snippet, extract: "", publishedAt: null,
+      sourceType: "public-search-result"
+    });
+  }
+  return results;
+}
+
+async function bounded(promise, timeoutMs) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("RESEARCH_PROVIDER_TIMEOUT")), timeoutMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function searchDuckDuckGo(query, options, maxResults, timeoutMs) {
   const controller = new AbortController();
-  const timeoutMs = Math.min(5000, Math.max(1000, Number(options.timeoutMs) || 4500));
   const timer = setTimeout(() => controller.abort("research_timeout"), timeoutMs);
   try {
     const endpoint = new URL(SEARCH_ENDPOINT);
-    endpoint.searchParams.set("q", researchPlan.query);
+    endpoint.searchParams.set("q", query);
     const fetchImpl = options.fetchImpl || fetch;
     const response = await fetchImpl(endpoint.toString(), {
       method: "GET",
-      headers: { "accept": "text/html", "user-agent": "ShahzadPremiumResearch/1.0" },
+      headers: { "accept": "text/html", "user-agent": "ShahzadPremiumResearch/2.0" },
       redirect: "error",
       signal: controller.signal
     });
@@ -139,21 +187,135 @@ export async function searchPublicWeb(rawQuery, options = {}) {
       throw new Error("RESEARCH_CONTENT_TYPE_UNSUPPORTED");
     }
     const html = await readBoundedText(response, Math.min(MAX_RESPONSE_BYTES, Number(options.maxBytes) || MAX_RESPONSE_BYTES));
-    const results = extractResultCards(html, Math.min(8, Math.max(1, Number(options.maxResults) || 8)), researchPlan.domains);
-    return {
-      results,
-      blockedForPrivacy: false,
-      searchProvider: "DuckDuckGo",
-      researchCategory: researchPlan.category,
-      trustedSourceDomains: researchPlan.domains,
-      fetchedAt: new Date().toISOString(),
-      warning: results.length ? null : "No usable public search results were returned."
-    };
+    return extractResultCards(html, maxResults);
   } catch (error) {
     if (error?.name === "AbortError") throw new Error("RESEARCH_TIMEOUT");
-    if (["RESEARCH_RESPONSE_TOO_LARGE", "RESEARCH_CONTENT_TYPE_UNSUPPORTED", "RESEARCH_UPSTREAM_UNAVAILABLE"].includes(error?.message)) throw error;
-    throw new Error("RESEARCH_UPSTREAM_UNAVAILABLE");
+    throw error;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function searchBing(query, options, maxResults, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort("research_timeout"), timeoutMs);
+  try {
+    const endpoint = new URL("https://www.bing.com/search");
+    endpoint.searchParams.set("format", "rss");
+    endpoint.searchParams.set("count", String(Math.min(10, maxResults)));
+    endpoint.searchParams.set("q", query);
+    const response = await (options.fetchImpl || fetch)(endpoint.toString(), {
+      method: "GET",
+      headers: { "accept": "application/rss+xml,application/xml,text/xml", "user-agent": "ShahzadPremiumResearch/2.0" },
+      redirect: "error",
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("RESEARCH_UPSTREAM_UNAVAILABLE");
+    const type = String(response.headers.get("content-type") || "").toLowerCase();
+    if (!type.includes("xml") && !type.includes("rss") && !type.includes("text/plain")) {
+      throw new Error("RESEARCH_CONTENT_TYPE_UNSUPPORTED");
+    }
+    const xml = await readBoundedText(response, Math.min(MAX_RESPONSE_BYTES, Number(options.maxBytes) || MAX_RESPONSE_BYTES));
+    return extractBingResults(xml, maxResults);
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("RESEARCH_TIMEOUT");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function searchPublicWeb(rawQuery, options = {}) {
+  const safe = sanitizeResearchQuery(rawQuery);
+  if (!safe.query) throw new Error("RESEARCH_QUERY_REQUIRED");
+  if (safe.blocked) return {
+    results: [], blockedForPrivacy: true, searchProvider: "none",
+    providerAttempts: [], fetchedAt: new Date().toISOString()
+  };
+
+  const researchPlan = buildStudentSearchQuery(safe.query);
+  const maxResults = Math.min(10, Math.max(1, Number(options.maxResults) || 8));
+  const timeoutMs = Math.min(12000, Math.max(1000, Number(options.timeoutMs) || 9000));
+  const providerAttempts = [];
+  const aiBinding = options.aiBinding;
+  const providers = Array.isArray(options.providers) ? options.providers : ["ceramic", "exa", "linkup"];
+
+  // Structured search is the primary route. Providers are attempted sequentially:
+  // stop at the first useful result set to avoid unnecessary paid requests.
+  if (aiBinding && typeof aiBinding.websearch === "function") {
+    for (const provider of providers) {
+      try {
+        const response = await bounded(
+          aiBinding.websearch({
+            gatewayId: String(options.gatewayId || "default"),
+            query: researchPlan.query,
+            provider,
+            limit: maxResults
+          }),
+          Math.min(4000, timeoutMs)
+        );
+        if (!response || response.ok === false) throw new Error("RESEARCH_PROVIDER_UNAVAILABLE");
+        const payload = await response.json();
+        const results = structuredResults(payload?.items, maxResults);
+        providerAttempts.push({ provider, status: results.length ? "success" : "empty" });
+        if (results.length) return {
+          results, blockedForPrivacy: false,
+          searchProvider: "Cloudflare Web Search (" + provider + ")",
+          researchCategory: researchPlan.category,
+          trustedSourceDomains: researchPlan.domains,
+          providerAttempts,
+          fallbackUsed: false,
+          fetchedAt: new Date().toISOString()
+        };
+      } catch (error) {
+        const message = String(error?.message || "");
+        const status = message === "RESEARCH_PROVIDER_TIMEOUT" ? "timeout" :
+          /unsupported_runtime/i.test(message) ? "unsupported_runtime" : "unavailable";
+        providerAttempts.push({ provider, status });
+        if (status === "unsupported_runtime") break;
+      }
+    }
+  } else {
+    providerAttempts.push({ provider: "cloudflare-web-search", status: "binding_unavailable" });
+  }
+
+  // Independent public-search fallbacks. Search snippets remain discovery evidence;
+  // Android still opens candidate pages and enforces HTTPS, public-IP and robots rules.
+  const fallbackQuery = researchPlan.query;
+  try {
+    const results = await searchDuckDuckGo(fallbackQuery, options, maxResults, Math.min(5000, timeoutMs));
+    providerAttempts.push({ provider: "duckduckgo-html", status: results.length ? "success" : "empty" });
+    if (results.length) return {
+      results, blockedForPrivacy: false, searchProvider: "DuckDuckGo",
+      researchCategory: researchPlan.category,
+      trustedSourceDomains: researchPlan.domains,
+      providerAttempts, fallbackUsed: true,
+      fetchedAt: new Date().toISOString()
+    };
+  } catch (error) {
+    providerAttempts.push({ provider: "duckduckgo-html", status: error?.message === "RESEARCH_TIMEOUT" ? "timeout" : "unavailable" });
+  }
+
+  try {
+    const results = await searchBing(fallbackQuery, options, maxResults, Math.min(5000, timeoutMs));
+    providerAttempts.push({ provider: "bing-rss", status: results.length ? "success" : "empty" });
+    if (results.length) return {
+      results, blockedForPrivacy: false, searchProvider: "Bing RSS",
+      researchCategory: researchPlan.category,
+      trustedSourceDomains: researchPlan.domains,
+      providerAttempts, fallbackUsed: true,
+      fetchedAt: new Date().toISOString()
+    };
+  } catch (error) {
+    providerAttempts.push({ provider: "bing-rss", status: error?.message === "RESEARCH_TIMEOUT" ? "timeout" : "unavailable" });
+  }
+
+  return {
+    results: [], blockedForPrivacy: false, searchProvider: "none",
+    researchCategory: researchPlan.category,
+    trustedSourceDomains: researchPlan.domains,
+    providerAttempts, fallbackUsed: true,
+    fetchedAt: new Date().toISOString(),
+    warning: "All configured public-search providers returned no usable results or were unavailable."
+  };
 }
