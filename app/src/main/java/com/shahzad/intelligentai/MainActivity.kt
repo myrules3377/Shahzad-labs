@@ -2248,6 +2248,34 @@ private fun AgentVoiceInput(
     var languageMenu by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var userCancelledThisSession by remember { mutableStateOf(false) }
+    var usage by remember(userId, sessionStartedAt) {
+        mutableStateOf(AdaptiveVoiceWallpaper.loadUsage(vault, userId))
+    }
+    var primaryHidden by remember(userId, sessionStartedAt) { mutableStateOf(usage.primaryWallpaperDeleted) }
+    var selectedWallpaper by remember(userId, sessionStartedAt) {
+        mutableStateOf(AdaptiveVoiceWallpaper.choose(usage, kotlin.random.Random.nextInt(100)))
+    }
+    fun refreshVoiceWallpaperChoice() {
+        usage = AdaptiveVoiceWallpaper.loadUsage(vault, userId)
+        primaryHidden = usage.primaryWallpaperDeleted
+        selectedWallpaper = AdaptiveVoiceWallpaper.choose(usage, kotlin.random.Random.nextInt(100))
+    }
+    var boysFavoriteRemoteId by remember(userId) { mutableStateOf("") }
+    val baseUrl = remember(vault) { vault.backendBaseUrl().trimEnd('/') }
+
+    LaunchedEffect(selectedWallpaper, accessToken, baseUrl) {
+        if (selectedWallpaper == AdaptiveVoiceWallpaper.BOYS_FAVORITE_ID && !accessToken.isNullOrBlank() && baseUrl.isNotBlank()) {
+            runCatching { HubApi.wallpaperCatalog(baseUrl, accessToken) }
+                .onSuccess { catalog ->
+                    val rows = catalog.optJSONArray("wallpapers") ?: JSONArray()
+                    boysFavoriteRemoteId = (0 until rows.length())
+                        .mapNotNull { rows.optJSONObject(it) }
+                        .firstOrNull { it.optString("title").trim().equals("Boys Favorite", ignoreCase = true) }
+                        ?.optString("id").orEmpty()
+                }
+        }
+    }
+
     val recognizer = remember(context) {
         SpeechRecognizerPolicy.create(context)
     }
@@ -2262,6 +2290,7 @@ private fun AgentVoiceInput(
                 listening = false
                 if (!userCancelledThisSession) {
                     AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = false)
+                    refreshVoiceWallpaperChoice()
                 }
                 if (errorCode != SpeechRecognizer.ERROR_NO_MATCH && errorCode != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                     Toast.makeText(context, "On-device speech recognition error ($errorCode).", Toast.LENGTH_SHORT).show()
@@ -2271,6 +2300,7 @@ private fun AgentVoiceInput(
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
                     AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = true)
+                    refreshVoiceWallpaperChoice()
                     onValueChange(spoken)
                 }
             }
@@ -2318,6 +2348,7 @@ private fun AgentVoiceInput(
                 if (listening) {
                     userCancelledThisSession = true
                     AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = false)
+                    refreshVoiceWallpaperChoice()
                     recognizer?.stopListening()
                     listening = false
                 } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()

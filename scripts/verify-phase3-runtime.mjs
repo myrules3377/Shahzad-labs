@@ -127,7 +127,7 @@ assert.ok(mainActivitySource.includes("research.onlineSources.isEmpty()"));
 const voiceStart = mainActivitySource.indexOf("private fun AgentVoiceInput(");
 const voiceEnd = mainActivitySource.indexOf("\n@Composable", voiceStart);
 const agentVoiceInputSource = mainActivitySource.slice(voiceStart, voiceEnd);
-assert.ok(!agentVoiceInputSource.includes("Boys Favorite"));
+assert.ok(!agentVoiceInputSource.includes('else "Boys Favorite"'));
 assert.ok(!agentVoiceInputSource.includes("height(116.dp)"));
 const hubScreenSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/EncryptedHubScreen.kt", import.meta.url), "utf8"

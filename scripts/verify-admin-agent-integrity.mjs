@@ -89,7 +89,7 @@ check("9/18 — mobile performance safeguards",
   mainActivity.includes("ChatHistoryStore.loadRecent(vault, userId, 40)") &&
   mainActivity.includes("kotlinx.coroutines.Dispatchers.IO") &&
   mainActivity.includes("if (unlocked) {") &&
-  mainActivity.includes("PublicResearchIntent.shouldSearchPublicly(submittedPrompt)") &&
+  mainActivity.includes("AdvancedResearchPolicy.shouldRunResearch") &&
   mainActivity.includes("&& quizRequested") &&
   researchEngine.includes("if (!allowOnlineSearch)") &&
   chatHistoryStore.includes("fun loadRecent("),
