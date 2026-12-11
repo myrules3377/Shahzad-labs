@@ -316,6 +316,22 @@ async function quotaCoordinatorCall(env, dayKey, payload) {
   if (!response.ok) return { ...data, ok: false, status: response.status };
   return data;
 }
+export async function callWorkersAiProvider(aiBinding, modelName, prompt) {
+  if (!aiBinding || typeof aiBinding.run !== "function") throw new Error("CLOUDFLARE_AI_BINDING_MISSING");
+  const result = await aiBinding.run(modelName, {
+    messages: [
+      { role: "system", content: "You are a helpful assistant. Answer clearly and accurately. If uncertain, say so. Do not invent citations or claim live web research." },
+      { role: "user", content: String(prompt || "").slice(0, 50000) }
+    ],
+    max_tokens: 2048,
+    temperature: 0.2
+  });
+  const text = String(result?.response || result?.result?.response || result?.choices?.[0]?.message?.content || "").trim();
+  if (!text) throw new Error("CLOUDFLARE_AI_EMPTY_RESPONSE");
+  const tokenCount = Number(result?.usage?.total_tokens ?? result?.result?.usage?.total_tokens);
+  return { text, tokens: Number.isSafeInteger(tokenCount) && tokenCount >= 0 ? tokenCount : undefined };
+}
+
 async function adaptiveAiRequest(db, env, user, prompt, category, attachment = null) {
   if (env.ADAPTIVE_QUOTA_ENABLED !== "true") fail("Adaptive AI routing is not enabled.", 503);
   if (!env.QUOTA_COORDINATOR) fail("Adaptive quota coordinator is not configured.", 503);
@@ -336,9 +352,23 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
       return true;
     } catch { return false; }
   });
-  if (!providers.length) fail("No enabled, healthy AI provider is configured in Admin.", 503);
+  // A bounded text-only Workers AI fallback keeps the managed Agent usable when
+  // no Admin provider has been configured. User-owned providers remain first.
+  const workersAiFallback = !attachment && typeof env.AI?.run === "function" ? {
+    providerId: "cloudflare-workers-ai",
+    displayName: "Cloudflare Workers AI",
+    endpointUrl: "cloudflare://workers-ai",
+    modelName: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    protocol: "CLOUDFLARE_AI",
+    encryptedApiKey: null,
+    requestCapacity: 100,
+    tokenCapacity: 200000,
+    priority: Number.MAX_SAFE_INTEGER
+  } : null;
+  if (!providers.length && !workersAiFallback) fail("No enabled, healthy AI provider is configured in Admin.", 503);
 
-  const totalCapacity = providers.reduce((sum, provider) => sum + Number(provider.requestCapacity || 0), 0);
+  const totalCapacity = providers.reduce((sum, provider) => sum + Number(provider.requestCapacity || 0), 0)
+    + Number(workersAiFallback?.requestCapacity || 0);
   const activeRow = await db.prepare("SELECT COUNT(DISTINCT user_id) AS total FROM adaptive_daily_users WHERE day_key=?").bind(dayKey).first();
   const activeUsers = Math.max(1, Number(activeRow?.total || 0));
   const override = await db.prepare(
@@ -371,9 +401,11 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
     fail("Provider rotation could not be coordinated safely.", 503);
   }
   const selectedProviders = selectRotatingProviders(providers, rotation.offset, 3);
+  if (workersAiFallback) selectedProviders.push(workersAiFallback);
   const attachmentChars = attachment ? Math.ceil(attachment.data.length * 0.75) : 0;
   const estimatedTokens = Math.min(10000000, Math.ceil((prompt.length + attachmentChars) / 2) + 4096);
   for (const provider of selectedProviders) {
+    const isWorkersAiFallback = provider.protocol === "CLOUDFLARE_AI";
     let reserved = false;
     const started = Date.now();
     try {
@@ -384,11 +416,13 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
       });
       if (!providerReservation.ok) continue;
       reserved = true;
-      const apiKey = await decryptProviderSecret(provider.encryptedApiKey, env);
-      if (!apiKey) throw new Error("PROVIDER_KEY_NOT_CONFIGURED");
-      const providerResponse = await callDynamicProvider({
-        endpoint_url: provider.endpointUrl, model_name: provider.modelName, protocol: provider.protocol
-      }, apiKey, prompt, hostAllowlist, attachment);
+      const apiKey = isWorkersAiFallback ? "" : await decryptProviderSecret(provider.encryptedApiKey, env);
+      if (!isWorkersAiFallback && !apiKey) throw new Error("PROVIDER_KEY_NOT_CONFIGURED");
+      const providerResponse = isWorkersAiFallback
+        ? await callWorkersAiProvider(env.AI, provider.modelName, prompt)
+        : await callDynamicProvider({
+            endpoint_url: provider.endpointUrl, model_name: provider.modelName, protocol: provider.protocol
+          }, apiKey, prompt, hostAllowlist, attachment);
       const answer = String(providerResponse?.text || "").trim();
       if (!answer) throw new Error("PROVIDER_EMPTY_RESPONSE");
       const actualTokens = Number.isSafeInteger(providerResponse?.tokens) && providerResponse.tokens >= 0
@@ -398,13 +432,17 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
       });
       if (!committed.committed) throw new Error("PROVIDER_USAGE_COMMIT_FAILED");
 
-      await db.prepare(
-        "INSERT INTO adaptive_provider_usage(day_key,provider_id,requests,tokens,errors,timeouts,updated_at) VALUES(?,?,1,?,0,0,CURRENT_TIMESTAMP) ON CONFLICT(day_key,provider_id) DO UPDATE SET requests=requests+1,tokens=tokens+excluded.tokens,updated_at=CURRENT_TIMESTAMP"
-      ).bind(dayKey, provider.providerId, actualTokens).run();
+      if (!isWorkersAiFallback) {
+        await db.prepare(
+          "INSERT INTO adaptive_provider_usage(day_key,provider_id,requests,tokens,errors,timeouts,updated_at) VALUES(?,?,1,?,0,0,CURRENT_TIMESTAMP) ON CONFLICT(day_key,provider_id) DO UPDATE SET requests=requests+1,tokens=tokens+excluded.tokens,updated_at=CURRENT_TIMESTAMP"
+        ).bind(dayKey, provider.providerId, actualTokens).run();
+      }
       if (user.role !== "ADMIN") await db.prepare("UPDATE adaptive_user_usage SET ai_tokens=ai_tokens+?,updated_at=CURRENT_TIMESTAMP WHERE day_key=? AND user_id=?").bind(actualTokens,dayKey,user.sub).run();
-      await db.prepare(
-        "INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?,'HEALTHY',0,?,NULL,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status='HEALTHY',consecutive_failures=0,last_latency_ms=excluded.last_latency_ms,last_error_code=NULL,last_checked_at=CURRENT_TIMESTAMP,cooldown_until=NULL,updated_at=CURRENT_TIMESTAMP"
-      ).bind(provider.providerId, Date.now() - started).run();
+      if (!isWorkersAiFallback) {
+        await db.prepare(
+          "INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?,'HEALTHY',0,?,NULL,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status='HEALTHY',consecutive_failures=0,last_latency_ms=excluded.last_latency_ms,last_error_code=NULL,last_checked_at=CURRENT_TIMESTAMP,cooldown_until=NULL,updated_at=CURRENT_TIMESTAMP"
+        ).bind(provider.providerId, Date.now() - started).run();
+      }
       await db.prepare(
         "INSERT INTO adaptive_algorithm_events(event_id,day_key,user_id,mode,decision,reason_code,provider_id,latency_ms) VALUES(?,?,?,?,?,?,?,?)"
       ).bind(randomId(), dayKey, user.sub, category, "ALLOW", "PROVIDER_SUCCESS", provider.providerId, Date.now() - started).run();
@@ -418,12 +456,14 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
         }).catch(() => null);
       }
       const latency = Date.now() - started;
-      await db.prepare(
-        "INSERT INTO adaptive_provider_usage(day_key,provider_id,requests,tokens,errors,timeouts,updated_at) VALUES(?,?,0,0,1,?,CURRENT_TIMESTAMP) ON CONFLICT(day_key,provider_id) DO UPDATE SET errors=errors+1,timeouts=timeouts+excluded.timeouts,updated_at=CURRENT_TIMESTAMP"
-      ).bind(dayKey, provider.providerId, latency >= 3900 ? 1 : 0).run();
-      await db.prepare(
-        "INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?, 'DEGRADED',1,?,'PROVIDER_ATTEMPT_FAILED',CURRENT_TIMESTAMP,datetime('now','+60 seconds'),CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status=CASE WHEN consecutive_failures+1>=3 THEN 'UNAVAILABLE' ELSE 'DEGRADED' END,consecutive_failures=consecutive_failures+1,last_latency_ms=excluded.last_latency_ms,last_error_code='PROVIDER_ATTEMPT_FAILED',last_checked_at=CURRENT_TIMESTAMP,cooldown_until=datetime('now','+60 seconds'),updated_at=CURRENT_TIMESTAMP"
-      ).bind(provider.providerId, latency).run();
+      if (!isWorkersAiFallback) {
+        await db.prepare(
+          "INSERT INTO adaptive_provider_usage(day_key,provider_id,requests,tokens,errors,timeouts,updated_at) VALUES(?,?,0,0,1,?,CURRENT_TIMESTAMP) ON CONFLICT(day_key,provider_id) DO UPDATE SET errors=errors+1,timeouts=timeouts+excluded.timeouts,updated_at=CURRENT_TIMESTAMP"
+        ).bind(dayKey, provider.providerId, latency >= 3900 ? 1 : 0).run();
+        await db.prepare(
+          "INSERT INTO adaptive_provider_health(provider_id,status,consecutive_failures,last_latency_ms,last_error_code,last_checked_at,cooldown_until,updated_at) VALUES(?, 'DEGRADED',1,?,'PROVIDER_ATTEMPT_FAILED',CURRENT_TIMESTAMP,datetime('now','+60 seconds'),CURRENT_TIMESTAMP) ON CONFLICT(provider_id) DO UPDATE SET status=CASE WHEN consecutive_failures+1>=3 THEN 'UNAVAILABLE' ELSE 'DEGRADED' END,consecutive_failures=consecutive_failures+1,last_latency_ms=excluded.last_latency_ms,last_error_code='PROVIDER_ATTEMPT_FAILED',last_checked_at=CURRENT_TIMESTAMP,cooldown_until=datetime('now','+60 seconds'),updated_at=CURRENT_TIMESTAMP"
+        ).bind(provider.providerId, latency).run();
+      }
     }
   }
   await db.prepare(
@@ -438,7 +478,16 @@ async function handle(req,env) {
   if(!db) fail("Cloudflare D1 binding dp is missing (legacy DB fallback is supported).",503);
   if(path==="/health" && method==="GET") {
     const row=await db.prepare("SELECT 1 AS ok").first();
-    return json({ok:!!row,service:"Shahzad premium hub",database:"D1",time:new Date().toISOString()});
+    const adminReplyTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='admin_chat_replies'").first();
+    const schemaReady=!!adminReplyTable;
+    return json({
+      ok:!!row && schemaReady,
+      schemaReady,
+      schema:{adminChatReplies:schemaReady},
+      service:"Shahzad premium hub",
+      database:"D1",
+      time:new Date().toISOString()
+    }, schemaReady ? 200 : 503);
   }
   if(path==="/v1/admin/setup/status" && method==="GET") {
     const email=await setting(db,"admin_email");
