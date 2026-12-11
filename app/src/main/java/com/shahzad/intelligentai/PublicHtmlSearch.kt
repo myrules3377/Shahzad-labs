@@ -21,7 +21,7 @@ data class PublicPage(
     val extract: String
 )
 
-/** Best-effort public HTML research: HTTPS only, public IPs only, bounded downloads, robots.txt respected. */
+/** Selected-domain-only HTML research: HTTPS/public IP checks, bounded downloads, relevance checks and robots.txt compliance. */
 object PublicHtmlSearch {
     private data class PageResponse(val status: Int, val body: String, val contentType: String, val finalUrl: URL)
 
