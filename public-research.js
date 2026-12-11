@@ -107,8 +107,7 @@ function extractResultCards(html, maxResults, allowedDomains = []) {
     return true;
   });
   // Prefer trusted student catalog domains, but never exclude other public results.
-  unique.sort((a, b) => Number(isCatalogSource(b.url, allowedDomains)) - Number(isCatalogSource(a.url, allowedDomains)));
-  return unique.slice(0, maxResults).map((item, index) => ({
+  const results = unique.map((item, index) => ({
     title: item.title,
     url: item.url,
     snippet: snippets[index] || "",
@@ -116,6 +115,8 @@ function extractResultCards(html, maxResults, allowedDomains = []) {
     publishedAt: null,
     sourceType: "public-search-result"
   }));
+  results.sort((a, b) => Number(isCatalogSource(b.url, allowedDomains)) - Number(isCatalogSource(a.url, allowedDomains)));
+  return results.slice(0, maxResults);
 }
 
 function structuredResults(items, maxResults) {
