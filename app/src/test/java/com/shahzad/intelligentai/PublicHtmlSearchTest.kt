@@ -14,6 +14,14 @@ class PublicHtmlSearchTest {
             PublicHtmlSearch.directArticleUrl("what is Pakistan?")?.toString()
         )
         assertEquals(
+            "https://en.wikipedia.org/wiki/Pakistan",
+            PublicHtmlSearch.directArticleUrl("Pakistan kya hai?")?.toString()
+        )
+        assertEquals(
+            "https://en.wikipedia.org/wiki/Pakistan",
+            PublicHtmlSearch.directArticleUrl("kya hai Pakistan?")?.toString()
+        )
+        assertEquals(
             "https://en.wikipedia.org/wiki/Computer_Science",
             PublicHtmlSearch.directArticleUrl("Computer Science")?.toString()
         )
