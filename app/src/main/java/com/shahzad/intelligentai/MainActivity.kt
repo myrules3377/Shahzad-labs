@@ -1560,7 +1560,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         "Pro" -> "50 websites"
                                         "Advanced Pro" -> "100 websites"
                                         "Custom" -> "200 websites"
-                                        else -> "12 websites"
+                                        else -> "3 websites"
                                     }) },
                                     onClick = {
                                         researchMode = mode
