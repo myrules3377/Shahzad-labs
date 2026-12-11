@@ -152,7 +152,7 @@ object PublicHtmlSearch {
             for (rawDocument in possibleDocuments) {
                 if (System.nanoTime() >= deadlineNanos || candidates.size >= 240) return
                 val documentUrl = runCatching { URL(rawDocument) }.getOrNull() ?: continue
-                if (documentUrl.protocol != "https:" || !runCatching { documentUrl.toURI().userInfo == null }.getOrDefault(false) ||
+                if (documentUrl.protocol != "https" || !runCatching { documentUrl.toURI().userInfo == null }.getOrDefault(false) ||
                     (documentUrl.port != -1 && documentUrl.port != 443) ||
                     !documentUrl.host.equals(seed.host, true) ||
                     !PublicSourceRegistry.contains(documentUrl.host) ||
@@ -319,7 +319,7 @@ object PublicHtmlSearch {
     }
 
     private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0, callTimeoutSeconds: Int = 8): PageResponse? {
-        if (redirects > 4 || url.protocol != "https:" || (url.port != -1 && url.port != 443)) return null
+        if (redirects > 4 || url.protocol != "https" || (url.port != -1 && url.port != 443)) return null
         val pinnedAddresses = resolvePublicAddresses(url.host) ?: return null
         val client = OkHttpClient.Builder()
             .dns(object : Dns {
@@ -345,7 +345,7 @@ object PublicHtmlSearch {
                 if (response.code in setOf(301, 302, 303, 307, 308)) {
                     val location = response.header("Location") ?: return null
                     val next = URL(url, location)
-                    if (next.protocol != "https:" || !next.host.equals(url.host, true)) return null
+                    if (next.protocol != "https" || !next.host.equals(url.host, true)) return null
                     return fetch(next, maxBytes, redirects + 1, callTimeoutSeconds)
                 }
                 val body = response.body
