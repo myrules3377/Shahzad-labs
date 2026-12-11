@@ -46,6 +46,14 @@ class PublicHtmlSearchTest {
     }
 
     @Test
+    fun robotsMatchingUsesPathWithoutQueryString() {
+        assertEquals(
+            "/private",
+            PublicHtmlSearch.robotsPath(java.net.URL("https://example.org/private?tracking=1"))
+        )
+    }
+
+    @Test
     fun robotsPolicyNormalizesEncodedUnreservedPathCharacters() {
         val robots = """
             User-agent: *
