@@ -139,80 +139,33 @@ object HybridResearchEngine {
         val maxOnlineSources = sourceLimit.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
         val researchDeadlineNanos = System.nanoTime() +
             AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
-        var attempted = false
-        var online = emptyList<ResearchSource>()
-        var adminDisabledResearch = false
+        // API-free research contract: never call a managed search endpoint here.
+        // Search only public HTML pages on the explicit source allowlist.
+        val attempted = true
+        val online = runCatching {
+            PublicHtmlSearch.searchMany(
+                ResearchQueryPlanner.plan(cleanQuestion).queries,
+                maxResults = maxOnlineSources,
+                timeoutMs = ((researchDeadlineNanos - System.nanoTime()) / 1_000_000L)
+                    .coerceIn(1_000L, AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L)
+                    .toInt()
+            )
+        }.getOrElse {
+            warnings += "Direct public-page research failed safely; no external search endpoint was used."
+            emptyList()
+        }.map { page ->
+            ResearchSource(
+                title = page.title,
+                location = page.url,
+                excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(5000),
+                sourceType = "public-web-verified"
+            )
+        }.let(ResearchSourceIdentity::uniqueByHost).take(maxOnlineSources)
 
-        if (serverUrl.isNotBlank() && !accessToken.isNullOrBlank()) {
-            attempted = true
-            try {
-                val response = HubApi.request(serverUrl, accessToken, "POST", "/v1/research",
-                    JSONObject().put("query", cleanQuestion)
-                        .put("queries", JSONArray().apply {
-                            ResearchQueryPlanner.plan(cleanQuestion).queries.forEach { put(it) }
-                        })
-                        .put("mode", researchMode),
-                    connectTimeoutMs = 4_000,
-                    readTimeoutMs = 8_000)
-                if (response.optBoolean("blockedForPrivacy")) {
-                    warnings += "Connected research server blocked this query for privacy; no public-search fallback was attempted."
-                    return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), true, true, warnings)
-                }
-                online = parseServerResults(response.optJSONArray("results"), maxOnlineSources)
-                if (online.isEmpty()) warnings += "The connected research service returned no relevant pages; trying public web search."
-            } catch (e: HubApiException) {
-                adminDisabledResearch = e.statusCode == 403
-                warnings += if (adminDisabledResearch) {
-                    if (researchMode == "ziauddin_board") "Admin ne Web Research ya Ziauddin Board Academic Research OFF ki hui hai." else "Admin ne Web Research Engine OFF kiya hua hai."
-                } else "Connected research service unavailable (${e.statusCode}); trying public web search."
-            } catch (e: Exception) {
-                warnings += "Connected research service unavailable; trying public web search."
-            }
-        } else {
-            attempted = true
-            warnings += "No AI API key or authenticated research service is required for public web lookup."
+        if (online.isEmpty()) {
+            warnings += "No readable, relevant page from the selected public websites could be verified. Search snippets were not used as evidence."
         }
-
-        // Always add independent direct public-web research to any connected-server
-        // results. This broadens coverage and cross-checks the managed research source.
-        // Respect an explicit Admin OFF policy; do not bypass a 403 authorization.
-        if (!adminDisabledResearch) {
-            attempted = true
-            // Worker search results are discovery leads only, never evidence.
-            // Open each candidate and collect readable content from registered domains.
-            val connectedCandidates = online
-            val remainingMs = ((researchDeadlineNanos - System.nanoTime()) / 1_000_000L)
-                .coerceIn(1_000L, AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L)
-                .toInt()
-            val verifiedPages = runCatching {
-                PublicHtmlSearch.search(
-                    InternetAssistant.cleanQuery(cleanQuestion),
-                    maxResults = maxOnlineSources,
-                    additionalCandidates = connectedCandidates.map { source ->
-                        PublicPage(source.title, source.location, source.excerpt, "")
-                    },
-                    timeoutMs = remainingMs
-                )
-            }.getOrElse {
-                warnings += "Direct public-web search could not add verified pages."
-                emptyList()
-            }
-            val verifiedSources = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
-                ResearchSource(
-                    title = page.title,
-                    location = page.url,
-                    excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(5000),
-                    sourceType = "public-web-verified"
-                )
-            }).take(maxOnlineSources)
-            // Count only pages whose actual readable content was retrieved and validated.
-            // Search-result snippets, directory entries and failed pages never count as evidence.
-            online = verifiedSources
-            if (online.isEmpty()) {
-                warnings += "No readable, relevant page from the selected websites could be verified. Search snippets were not used as evidence."
-            }
-        }
-
+        warnings += "API-free mode: direct public HTTPS pages only; search-provider and managed research endpoints are disabled."
         val verifiedCount = online.count { it.sourceType == "public-web-verified" }
         if (verifiedCount >= maxOnlineSources) {
             warnings += "Full-page research target reached: ${verifiedCount}/${maxOnlineSources} unique, relevant, readable public websites."
@@ -266,16 +219,4 @@ object HybridResearchEngine {
             .take(18)
             .toList()
 
-    private fun parseServerResults(array: JSONArray?, maxSources: Int): List<ResearchSource> {
-        if (array == null) return emptyList()
-        return (0 until minOf(array.length(), maxSources.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES))).mapNotNull { index ->
-            val item = array.optJSONObject(index) ?: return@mapNotNull null
-            val title = item.optString("title").ifBlank { "Public web result" }
-            val url = item.optString("url")
-            val excerpt = listOf(item.optString("snippet"), item.optString("extract"))
-                .filter { it.isNotBlank() }.joinToString(" ").take(2600)
-            if (excerpt.isBlank() || ResearchSourceIdentity.hostKey(url) == null) null
-            else ResearchSource(title, url, excerpt, "public-web-search-snippet")
-        }
-    }
 }
