@@ -61,6 +61,26 @@ object PublicHtmlSearch {
             "economy geography and demographics",
             "frequently asked questions and answers"
         )
+        // Directory and scholarly-index discovery hubs expose many topic-specific
+        // links. Search inside them for the current question, then independently open
+        // and validate each discovered destination; a directory listing is not itself
+        // counted as a researched source unless its own page contains relevant evidence.
+        val discoveryDirectories = listOf(
+            "curlie.org",
+            "core.ac.uk",
+            "doaj.org",
+            "doabooks.org",
+            "opendoar.org",
+            "base-search.net",
+            "openalex.org",
+            "oercommons.org",
+            "merlot.org",
+            "pressbooks.directory",
+            "re3data.org",
+            "zenodo.org",
+            "figshare.com",
+            "osf.io"
+        )
         val searchQueries = buildList {
             add(query)
             // Preserve the original high-value query shapes alongside the expanded planner.
@@ -70,6 +90,7 @@ object PublicHtmlSearch {
             // Domain searches prioritize likely primary sources, but never restrict discovery
             // to the curated directory; general search results remain eligible.
             preferredDomains.forEach { domain -> add("$query site:$domain") }
+            discoveryDirectories.forEach { domain -> add("$query site:$domain") }
             add("$query official sources")
             add("$query research report")
             add("$query examples and applications")
@@ -219,7 +240,7 @@ object PublicHtmlSearch {
             ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
             ?: html.body()?.text().orEmpty()
         val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(5000)
-        if (cleaned.length < 80 || !isRelevantPage(query, title, snippet, cleaned)) return null
+        if (cleaned.length < 30 || !isRelevantPage(query, title, snippet, cleaned)) return null
         val publishedOrUpdated = sequenceOf(
             html.selectFirst("meta[property=article:published_time]")?.attr("content"),
             html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
