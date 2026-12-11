@@ -139,6 +139,64 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   }
 
 
+  // Independent, explicitly configured search APIs are a fallback when the
+  // Cloudflare Web Search binding is unavailable or has no usable results.
+  // API keys are Worker secrets and are never returned to Android or logged.
+  const externalKeys = options.searchApiKeys || {};
+  const fetchImpl = options.fetchImpl || fetch;
+  const externalProviders = [
+    { name: "brave", key: externalKeys.brave },
+    { name: "tavily", key: externalKeys.tavily },
+    { name: "exa", key: externalKeys.exa }
+  ];
+  const externalDeadline = Date.now() + timeoutMs;
+  for (let index = 0; index < externalProviders.length; index++) {
+    const provider = externalProviders[index];
+    if (!provider.key) {
+      providerAttempts.push({ provider: provider.name, status: "not_configured" });
+      continue;
+    }
+    const remainingMs = externalDeadline - Date.now();
+    if (remainingMs <= 0) break;
+    const windowMs = Math.max(250, Math.min(2200, Math.floor(remainingMs / (externalProviders.length - index))));
+    try {
+      const endpoint = provider.name === "brave"
+        ? "https://api.search.brave.com/res/v1/web/search?q=" + encodeURIComponent(researchPlan.query) + "&count=" + maxResults
+        : provider.name === "tavily"
+          ? "https://api.tavily.com/search"
+          : "https://api.exa.ai/search";
+      const request = provider.name === "brave"
+        ? { method: "GET", headers: { "Accept": "application/json", "X-Subscription-Token": provider.key } }
+        : provider.name === "tavily"
+          ? { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({ api_key: provider.key, query: researchPlan.query, max_results: maxResults, search_depth: "basic", include_answer: false, include_raw_content: false }) }
+          : { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json", "x-api-key": provider.key },
+              body: JSON.stringify({ query: researchPlan.query, numResults: maxResults, contents: { text: false } }) };
+      const response = await bounded(fetchImpl(endpoint, request), windowMs);
+      if (!response || !response.ok) throw new Error("SEARCH_PROVIDER_HTTP_" + (response?.status || "UNKNOWN"));
+      const payload = await response.json();
+      const rawItems = provider.name === "brave" ? payload?.web?.results
+        : provider.name === "tavily" ? payload?.results
+        : payload?.results;
+      const normalized = (Array.isArray(rawItems) ? rawItems : []).map(item => ({
+        title: item?.title || "",
+        url: item?.url || item?.link || "",
+        description: item?.description || item?.content || item?.snippet || item?.text || "",
+        publishedAt: item?.page_age || item?.published_date || item?.publishedDate || item?.date || null
+      }));
+      const results = structuredResults(normalized, maxResults);
+      providerAttempts.push({ provider: provider.name, status: results.length ? "success" : "empty" });
+      if (results.length) return {
+        results, blockedForPrivacy: false, searchProvider: provider.name,
+        researchCategory: researchPlan.category, trustedSourceDomains: researchPlan.domains,
+        providerAttempts, fallbackUsed: true, fetchedAt: new Date().toISOString()
+      };
+    } catch (error) {
+      const message = String(error?.message || "");
+      providerAttempts.push({ provider: provider.name, status: message === "RESEARCH_PROVIDER_TIMEOUT" ? "timeout" : "unavailable" });
+    }
+  }
+
   // No HTML scraping fallbacks: the public search endpoints previously used here
   // are not supported crawler APIs and may be disallowed by their robots.txt policies.
   // A supported provider must return discovery URLs; Android verifies each real page.
