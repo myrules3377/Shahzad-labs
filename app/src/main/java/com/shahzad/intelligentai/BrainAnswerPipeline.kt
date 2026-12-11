@@ -64,13 +64,13 @@ object BrainAnswerPipeline {
         return localize(answer, responseLanguage)
     }
 
-    /** Use a clearly labelled built-in fallback for supported stable facts when offline. */
+    /** Compatibility entry point: offline knowledge is deliberately disabled in this app mode. */
     fun answerOffline(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
         if (!PublicWebClient.canSearchPublicly(question)) return privacyBlocked(responseLanguage)
-        return offlineKnowledgeFallback(question, responseLanguage)
-            ?: offlineOrUnavailable(question, responseLanguage)
+        // Internet mode must never answer from bundled/offline knowledge.
+        return offlineOrUnavailable(question, responseLanguage)
     }
 
     /** Summarize evidence already retrieved by HybridResearchEngine without calling an AI provider. */
@@ -182,18 +182,6 @@ object BrainAnswerPipeline {
         val matched = terms.count { haystack.contains(it) }
         val required = if (terms.size <= 2) 1 else (terms.size + 1) / 2
         return matched >= required
-    }
-
-    private fun offlineKnowledgeFallback(question: String, language: String): String? {
-        val answer = MathQuestionSolver.solve(question, language)
-            ?: GeneralKnowledgeEngine.answer(question, language)
-            ?: return null
-        val note = if (language.equals("English", true)) {
-            "Live website sources were unavailable or did not match this short prompt. This answer comes from Shahzad premium's built-in knowledge and has not been live-verified."
-        } else {
-            "Live website source available nahi hua ya is mukhtasar prompt se match nahi hua. Yeh jawab Shahzad premium ki built-in knowledge se hai; iski live web verification nahi hui."
-        }
-        return "$answer\n\n$note"
     }
 
     private fun privacyBlocked(language: String): String =
