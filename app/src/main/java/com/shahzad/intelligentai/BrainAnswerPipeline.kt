@@ -32,7 +32,7 @@ object BrainAnswerPipeline {
         val candidates = PublicHtmlSearch.searchMany(ResearchQueryPlanner.plan(query).queries, maxResults = AdvancedResearchPolicy.NORMAL_MAX_SOURCES).map { page ->
             Source(
                 title = page.title,
-                text = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" "),
+                text = page.extract,
                 url = page.url
             )
         }.distinctBy { it.url }
