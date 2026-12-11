@@ -665,7 +665,7 @@ internal object TrustedPublicSources {
     }
 
     /** Selects a small set of trusted domains to steer each query toward primary sources. */
-    fun relevantDomains(query: String): List<String> {
+    fun relevantDomains(query: String, offset: Int = 0, limit: Int = 200): List<String> {
         val q = query.lowercase()
         val categories = when {
             listOf("math", "mathematics", "quadratic", "algebra", "calculus", "equation", "geometry", "logic", "computation").any { q.contains(it) } ->
@@ -702,9 +702,12 @@ internal object TrustedPublicSources {
                 listOf("ai.google.dev", "deepmind.google", "openai.com", "platform.openai.com", "anthropic.com", "huggingface.co")
             else -> emptyList()
         }
-        return (preferredDomains.filter { preferred -> all.any { it.domain == preferred } } + categoryMatches)
+        val ordered = (preferredDomains.filter { preferred -> all.any { it.domain == preferred } } + categoryMatches)
             .distinct()
-            .take(25)
+        if (ordered.isEmpty()) return emptyList()
+        val start = offset.coerceAtLeast(0) % ordered.size
+        val rotated = ordered.drop(start) + ordered.take(start)
+        return rotated.take(limit.coerceIn(1, 200))
     }
 
     fun find(url: String): TrustedPublicSource? {
