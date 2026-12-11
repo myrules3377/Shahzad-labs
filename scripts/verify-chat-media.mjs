@@ -42,6 +42,14 @@ assert.match(main, /VideoPreview\(input\.trim\(\), LocalContext\.current\)/);
 assert.match(main, /filterNot \{ it\.trim\(\)\.startsWith\("Source:"/);
 
 // Chat attachments: encrypted media is downloaded and decrypted into a local preview.
+assert.match(hub, /val localFirstMessages = \(cachedMessages \+ locallyQueuedMessages\)/);
+assert.match(hub, /val successfulPages = pageResults\.mapNotNull/);
+assert.match(hub, /Local messages remain available/);
+assert.match(hub, /messages = localFirstMessages/);
+assert.doesNotMatch(hub, /Text\("My ID: \\$userId"/);
+assert.match(main, /combinedClickable\([\s\S]*onLongClick = \{ activeMessageMenuId = message\.id \}/);
+assert.match(main, /Text\("Files \/ Context"\)/);
+assert.match(main, /heightIn\(max = 300\.dp\)/);
 assert.match(hub, /HubApi\.downloadFile\(baseUrl, token, row\.fileId!!\)/);
 assert.match(hub, /MessageCrypto\.decryptBytes\(vault, userId, envelope\)/);
 assert.match(hub, /attachmentPreviews = attachmentPreviews \+ \(row\.id to preview\.absolutePath\)/);
