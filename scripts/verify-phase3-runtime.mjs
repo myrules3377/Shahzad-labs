@@ -146,9 +146,10 @@ const hybridSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt", import.meta.url), "utf8"
 );
 assert.match(hybridSource, /verifiedSources\.isNotEmpty\(\)/);
-assert.match(hybridSource, /quickSummaryMode/);
-assert.match(hybridSource, /Quick Normal mode used safe search-provider summaries/);
+assert.doesNotMatch(hybridSource, /quickSummaryMode/);
+assert.doesNotMatch(hybridSource, /Quick Normal mode used safe search-provider summaries/);
 assert.match(hybridSource, /Full-page research target not reached/);
+assert.match(hybridSource, /online = verifiedSources/);
 assert.match(hybridSource, /PublicHtmlSearch\.search/);
 assert.match(hybridSource, /if \(!allowOnlineSearch\) return/);
 assert.match(hybridSource, /if \(!adminDisabledResearch\)/);
@@ -167,19 +168,19 @@ const publicHtmlSource = await (await import("node:fs/promises")).readFile(
 assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 assert.match(publicHtmlSource, /overview key facts/);
-assert.ok(publicHtmlSource.includes("history geography economy"));
+assert.ok(publicHtmlSource.includes("selectedEvidenceDomains"));
 assert.ok(publicHtmlSource.includes("preferredDomains.take(4)"));
-assert.ok(publicHtmlSource.includes("discoveryDirectories.take(3)"));
+assert.ok(publicHtmlSource.includes("PublicSourceRegistry.contains(target.host)"));
 assert.match(publicHtmlSource, /take\(5000\)/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
-assert.match(researchPolicySource, /NORMAL_MAX_SOURCES = 3/);
+assert.match(researchPolicySource, /NORMAL_MAX_SOURCES = 12/);
 assert.match(researchPolicySource, /ADVANCED_MAX_SOURCES = 24/);
 assert.match(researchPolicySource, /PRO_MAX_SOURCES = 50/);
 assert.match(researchPolicySource, /ADVANCED_PRO_MAX_SOURCES = 100/);
 assert.match(researchPolicySource, /CUSTOM_MAX_SOURCES = 200/);
-assert.match(researchPolicySource, /MAX_TOTAL_RESEARCH_SECONDS = 1800L/);
+assert.match(researchPolicySource, /MAX_TOTAL_RESEARCH_SECONDS = 22L/);
 
 const mainActivitySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
@@ -230,9 +231,9 @@ assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
 assert.ok(publicHtmlSource.includes("candidatesByHost") && publicHtmlSource.includes("invokeAll"));
 assert.ok(publicHtmlSource.includes("searchQueries.take(bingQueryLimit)"));
-assert.ok(publicHtmlSource.includes("discoveryQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 14"));
+assert.ok(publicHtmlSource.includes("val discoveryQueryLimit = 14"));
 assert.ok(publicHtmlSource.includes("bingQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 6"));
-assert.match(publicHtmlSource, /sourceLimit <= AdvancedResearchPolicy\.NORMAL_MAX_SOURCES -> 25L/);
+assert.match(publicHtmlSource, /MAX_TOTAL_RESEARCH_SECONDS/);
 assert.match(publicHtmlSource, /sourceLimit <= AdvancedResearchPolicy\.NORMAL_MAX_SOURCES -> 25L/);
 assert.match(publicHtmlSource, /additionalCandidates/);
 assert.match(publicHtmlSource, /candidatesByHost/);
