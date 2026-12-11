@@ -1,4 +1,4 @@
-import { buildStudentSearchQuery } from "./student-source-catalog.js";
+import { buildStudentSearchQuery, isCatalogSource } from "./student-source-catalog.js";
 
 const SEARCH_ENDPOINT = "https://html.duckduckgo.com/html/";
 const MAX_QUERY_LENGTH = 500;
@@ -100,12 +100,15 @@ function extractResultCards(html, maxResults, allowedDomains = []) {
   }
 
   const seen = new Set();
-  return anchors.filter(item => {
+  const unique = anchors.filter(item => {
     const key = new URL(item.url).origin + new URL(item.url).pathname;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, maxResults).map((item, index) => ({
+  });
+  // Prefer trusted student catalog domains, but never exclude other public results.
+  unique.sort((a, b) => Number(isCatalogSource(b.url, allowedDomains)) - Number(isCatalogSource(a.url, allowedDomains)));
+  return unique.slice(0, maxResults).map((item, index) => ({
     title: item.title,
     url: item.url,
     snippet: snippets[index] || "",
@@ -234,7 +237,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   };
 
   const researchPlan = buildStudentSearchQuery(safe.query);
-  const maxResults = Math.min(10, Math.max(1, Number(options.maxResults) || 8));
+  const maxResults = Math.min(8, Math.max(1, Number(options.maxResults) || 8));
   const timeoutMs = Math.min(12000, Math.max(1000, Number(options.timeoutMs) || 9000));
   const providerAttempts = [];
   const aiBinding = options.aiBinding;
