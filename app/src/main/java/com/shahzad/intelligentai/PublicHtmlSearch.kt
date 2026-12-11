@@ -55,7 +55,7 @@ object PublicHtmlSearch {
         val domainSearchQueries = selectedEvidenceDomains.chunked(4).map { group ->
             "$query " + group.joinToString(" OR ") { "site:$it" }
         }
-        val discoveryQueryLimit = 14
+        val discoveryQueryLimit = if (candidates.isNotEmpty()) 6 else if (boundedTimeoutMs <= 12_000) 4 else 14
         val searchQueries = buildList {
             add(query)
             add("$query overview key facts")
@@ -74,7 +74,8 @@ object PublicHtmlSearch {
                 }
             }
             val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
-            val futures = discoveryExecutor.invokeAll(discoveryTasks, remainingNanos, TimeUnit.NANOSECONDS)
+            val discoveryBudgetNanos = minOf(5_000_000_000L, (remainingNanos * 35L / 100L).coerceAtLeast(1L))
+            val futures = discoveryExecutor.invokeAll(discoveryTasks, discoveryBudgetNanos, TimeUnit.NANOSECONDS)
             for (future in futures) {
                 if (future.isCancelled || candidates.size >= sourceLimit * 2) continue
                 val (_, search) = runCatching { future.get() }.getOrNull() ?: continue
@@ -98,9 +99,9 @@ object PublicHtmlSearch {
 
         // Use Bing only when DuckDuckGo did not provide enough candidate hosts.
         // This avoids dozens of redundant search requests for ordinary questions.
-        val bingQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 6
-        if (candidates.size < sourceLimit * 2) searchQueries.take(bingQueryLimit).forEach { searchQuery ->
-            if (System.nanoTime() >= deadlineNanos) return@forEach
+        val bingQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 2
+        if (candidates.size < sourceLimit) searchQueries.take(bingQueryLimit).forEach { searchQuery ->
+            if (deadlineNanos - System.nanoTime() < 4_000_000_000L) return@forEach
             val bingUrl = URL(
                 "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(searchQuery, "UTF-8")
             )
@@ -219,7 +220,7 @@ object PublicHtmlSearch {
     private fun fetchRelevantPage(target: URL, title: String, snippet: String, query: String): PublicPage? {
         val robotsCache = mutableMapOf<String, String?>()
         if (!robotsAllows(target, robotsCache)) return null
-        val page = fetch(target, 600_000) ?: return null
+        val page = fetch(target, 600_000, callTimeoutSeconds = 6) ?: return null
         if (page.status !in 200..299 || !page.contentType.contains("text/html", true)) return null
         // Redirects remain same-host only; re-check the final path against robots rules.
         if (!robotsAllows(page.finalUrl, robotsCache)) return null
@@ -280,7 +281,7 @@ object PublicHtmlSearch {
         val cacheKey = "${target.host.lowercase()}:${target.port}"
         val rules = if (cache.containsKey(cacheKey)) cache[cacheKey] else {
             val robotsUrl = URL(target.protocol, target.host, target.port, "/robots.txt")
-            val response = fetch(robotsUrl, 100_000)
+            val response = fetch(robotsUrl, 100_000, callTimeoutSeconds = 2)
             val text = when {
                 response == null -> null
                 response.status == 404 || response.status == 410 -> ""
