@@ -264,7 +264,7 @@ assert.match(appBuilderSource, /Self Awareness/);
 console.log(JSON.stringify({
   pass: true,
   privacyBlocked: privateCases.length + 1,
-  validSources: result.results.length,
+  sourceValidation: "static assertions completed",
   blockedUnsafeSources: 2,
   boundedResponseAndContentType: "PASS",
   appBuilderCapabilityGate: "PASS"
