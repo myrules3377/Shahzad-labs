@@ -44,6 +44,7 @@ object PublicHtmlSearch {
         // Discovery documents are never evidence; each discovered URL must pass the same
         // robots, HTTPS, public-IP, readability and relevance checks as every other page.
         if (candidates.isNotEmpty()) {
+            discoverInternalLinks(candidates, query, deadlineNanos)
             discoverFeedAndSitemapCandidates(candidates, query, deadlineNanos)
             // Give discovered and Worker-supplied URLs a bounded first pass, but reserve
             // time for the direct subject-article fallback if these candidates are stale.
@@ -65,6 +66,57 @@ object PublicHtmlSearch {
 
         // No supported search provider or readable direct article was available.
         return emptyList()
+    }
+
+    /**
+     * Follow a small number of same-host article links from candidate pages.
+     * These links are discovery leads only and are independently fetched later.
+     */
+    private fun discoverInternalLinks(
+        candidates: MutableMap<String, Pair<String, String>>,
+        query: String,
+        deadlineNanos: Long
+    ) {
+        val seedUrls = candidates.keys.mapNotNull { runCatching { URL(it) }.getOrNull() }
+            .distinctBy { it.host.lowercase(java.util.Locale.ROOT) }
+            .take(3)
+        for (seed in seedUrls) {
+            if (System.nanoTime() >= deadlineNanos || candidates.size >= 240) return
+            if (!robotsAllows(seed, mutableMapOf())) continue
+            val response = fetch(seed, 300_000, callTimeoutSeconds = 2) ?: continue
+            if (response.status !in 200..299 || !response.contentType.contains("text/html", true)) continue
+            for (link in parseInternalLinks(response.body, response.finalUrl)) {
+                if (candidates.size >= 240) break
+                val host = link.host.lowercase(java.util.Locale.ROOT)
+                if (!PublicSourceRegistry.contains(host) || !isPublicHost(host) ||
+                    !robotsAllows(link, mutableMapOf())) continue
+                val title = link.path.substringAfterLast('/').ifBlank { host }
+                    .replace(Regex("[-_]+"), " ").take(120)
+                candidates.putIfAbsent(link.toString(), title to query)
+            }
+        }
+    }
+
+    internal fun parseInternalLinks(html: String, baseUrl: URL): List<URL> {
+        val document = runCatching { Jsoup.parse(html, baseUrl.toString()) }.getOrNull()
+            ?: return emptyList()
+        val excludedPath = Regex("(?i)/(login|logout|signin|signup|account|cart|checkout)(/|$)")
+        return document.select("a[href]")
+            .mapNotNull { element ->
+                val raw = element.attr("href").trim()
+                if (raw.isBlank() || raw.startsWith("mailto:", true) ||
+                    raw.startsWith("javascript:", true) || raw.startsWith("tel:", true)) null
+                else runCatching { URL(baseUrl, raw) }.getOrNull()
+            }
+            .onEach { it.hash = "" }
+            .filter {
+                it.protocol == "https:" && it.host.equals(baseUrl.host, true) &&
+                    (it.port == -1 || it.port == 443) &&
+                    !excludedPath.containsMatchIn(it.path) &&
+                    !Regex("(?i)\\.(pdf|zip|rar|7z|jpg|jpeg|png|gif|webp|mp4|mp3|css|js)$").containsMatchIn(it.path)
+            }
+            .distinctBy { it.toString() }
+            .take(20)
     }
 
     /**
