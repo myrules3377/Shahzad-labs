@@ -149,7 +149,7 @@ object PublicHtmlSearch {
                 URL(root, "/atom.xml").toString()
             )).distinct().take(8)
             for (rawDocument in possibleDocuments) {
-                if (System.nanoTime() >= deadlineNanos || candidates.size >= 80) return
+                if (System.nanoTime() >= deadlineNanos || candidates.size >= 240) return
                 val documentUrl = runCatching { URL(rawDocument) }.getOrNull() ?: continue
                 if (documentUrl.protocol != "https:" || !runCatching { documentUrl.toURI().userInfo == null }.getOrDefault(false) ||
                     (documentUrl.port != -1 && documentUrl.port != 443) ||
@@ -163,7 +163,7 @@ object PublicHtmlSearch {
                         response.contentType.contains("atom", true) ||
                         response.body.trimStart().startsWith("<?xml", true))) continue
                 for (discovered in parseDiscoveryDocument(response.body, response.finalUrl)) {
-                    if (candidates.size >= 80) break
+                    if (candidates.size >= 240) break
                     val host = discovered.host.lowercase(java.util.Locale.ROOT)
                     if (host != seed.host.lowercase(java.util.Locale.ROOT) ||
                         !PublicSourceRegistry.contains(host) || !isPublicHost(host) ||
