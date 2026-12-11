@@ -18,60 +18,28 @@ object BrainAnswerPipeline {
     fun answer(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        if (!PublicWebClient.canSearchPublicly(question)) return privacyBlocked(responseLanguage)
 
-        // Brain stage 1: identify the user's real subject and avoid leaking private inputs.
+        // One retrieval route and one final-answer route: do not maintain a separate,
+        // weaker summary implementation that can diverge from the evidence pipeline.
         val query = InternetAssistant.cleanQuery(question).take(200)
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
-        if (!PublicWebClient.canSearchPublicly(question)) {
-            // Sensitive input must never be sent to public search. Internet mode has
-            // no offline knowledge fallback, so report that live research was blocked.
-            return privacyBlocked(responseLanguage)
-        }
+        val pages = runCatching {
+            PublicHtmlSearch.searchMany(
+                ResearchQueryPlanner.plan(query).queries,
+                maxResults = AdvancedResearchPolicy.NORMAL_MAX_SOURCES
+            )
+        }.getOrElse { emptyList() }
 
-        // Brain stage 2-3: collect two independent public-source candidates.
-        val candidates = PublicHtmlSearch.searchMany(ResearchQueryPlanner.plan(query).queries, maxResults = AdvancedResearchPolicy.NORMAL_MAX_SOURCES).map { page ->
-            Source(
+        val sources = pages.map { page ->
+            ResearchSource(
                 title = page.title,
-                text = page.extract,
-                url = page.url
+                location = page.url,
+                excerpt = page.extract,
+                sourceType = "public-web-verified"
             )
-        }.distinctBy { it.url }
-
-        // Reject unrelated pages and only summarize facts present in the retrieved sources.
-        val rankingTerms = Regex("[a-z0-9]{3,}").findAll(query.lowercase(Locale.ROOT))
-            .map { it.value }.filterNot { it in setOf("what", "when", "where", "which", "who", "why", "how", "about", "explain", "define", "please", "tell", "with", "from", "that", "this", "the", "and", "for") }
-            .distinct().toList()
-        val relevant = candidates.filter { isRelevant(query, it) }
-            .sortedWith(
-                compareByDescending<Source> { TrustedPublicSources.rank(it.url) }
-                    .thenByDescending { source ->
-                        val text = (source.title + " " + source.text).lowercase(Locale.ROOT)
-                        rankingTerms.count { text.contains(it) }
-                    }
-            )
-        if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
-
-        val answer = buildString {
-            append(relevant.first().title.ifBlank { query })
-            relevant.take(AdvancedResearchPolicy.CUSTOM_MAX_SOURCES).forEachIndexed { index, source ->
-                val sentences = source.text
-                    .split(Regex("(?<=[.!?])\\s+|\n+"))
-                    .map { it.trim() }
-                    .filter { it.length > 18 && !it.startsWith("Source:", true) }
-                    .distinct()
-                    .take(if (index == 0) 5 else 3)
-                append(if (index == 0) "\n" else "\n\nCross-check: ")
-                if (index > 0) append(source.title.ifBlank { source.url }).append(" — ")
-                append(sentences.joinToString(" ").ifBlank { source.text.take(700) })
-            }
-            append("\n\nSources checked:")
-            relevant.take(AdvancedResearchPolicy.CUSTOM_MAX_SOURCES).forEach { source ->
-                if (source.url.isNotBlank()) append("\n- ").append(source.title).append(": ").append(source.url)
-            }
-            append("\n\nNote: Yeh jawab available public HTML sources par mabni hai; source ki date aur context ko zaroor check karein.")
-        }.trim()
-
-        return localize(answer, responseLanguage)
+        }
+        return answerFromSources(question, sources, responseLanguage)
     }
 
     /** Compatibility entry point: offline knowledge is deliberately disabled in this app mode. */
