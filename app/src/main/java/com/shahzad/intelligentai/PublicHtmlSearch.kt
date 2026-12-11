@@ -44,8 +44,9 @@ object PublicHtmlSearch {
         // Discovery documents are never evidence; each discovered URL must pass the same
         // robots, HTTPS, public-IP, readability and relevance checks as every other page.
         if (candidates.isNotEmpty()) {
-            discoverInternalLinks(candidates, query, deadlineNanos)
-            discoverFeedAndSitemapCandidates(candidates, query, deadlineNanos)
+            val discoveryDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 4_000_000_000L)
+            discoverInternalLinks(candidates, query, discoveryDeadlineNanos)
+            discoverFeedAndSitemapCandidates(candidates, query, discoveryDeadlineNanos)
             // Give discovered and Worker-supplied URLs a bounded first pass, but reserve
             // time for the direct subject-article fallback if these candidates are stale.
             val suppliedDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
