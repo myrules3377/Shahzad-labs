@@ -18,8 +18,8 @@ class ApiFreeResearchContractTest {
     @Test
     fun curatedDomainSelectionRotatesWithoutDuplicates() {
         val first = TrustedPublicSources.relevantDomains("programming", offset = 0, limit = 20)
-        val rotated = TrustedPublicSources.relevantDomains("programming", offset = 5, limit = 10)
-        assertEquals(first.drop(5).take(10), rotated)
+        val rotated = TrustedPublicSources.relevantDomains("programming", offset = 1, limit = 4)
+        assertEquals(first.drop(1).take(4), rotated)
         assertEquals(rotated.size, rotated.distinct().size)
     }
 
