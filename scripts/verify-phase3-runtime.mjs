@@ -11,7 +11,7 @@ const privateCases = [
 for (const query of privateCases) assert.equal(sanitizeResearchQuery(query).blocked, true);
 
 // Without a supported search binding, broad live search must fail honestly and quickly.
-const noSearchBinding = await searchPublicWeb("public research topic");
+const noSearchBinding = await searchPublicWeb("public research topic", { fetchImpl: async () => { throw new Error("test provider failure"); } });
 assert.equal(noSearchBinding.results.length, 0);
 assert.equal(noSearchBinding.searchProvider, "none");
 assert.equal(noSearchBinding.providerAttempts[0].status, "binding_unavailable");
