@@ -98,8 +98,8 @@ object BrainAnswerPipeline {
         data class EvidenceSentence(val sourceIndex: Int, val text: String, val score: Int)
         val perSource = relevant.mapIndexed { index, source ->
             val sentences = source.text
-                .split(Regex("(?<=[.!?])\\\\s+|\\\n+"))
-                .map { it.replace(Regex("\\\\s+"), " ").trim() }
+                .split(Regex("(?<=[.!?])\\s+|\\n+"))
+                .map { it.replace(Regex("\\s+"), " ").trim() }
                 .filter { it.length in 35..650 && !it.startsWith("Source:", true) }
                 .distinctBy { it.lowercase(Locale.ROOT) }
             sentences.map { sentence ->
