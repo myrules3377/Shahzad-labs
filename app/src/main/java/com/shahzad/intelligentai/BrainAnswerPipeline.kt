@@ -102,9 +102,10 @@ object BrainAnswerPipeline {
         }.filter { source ->
             val uri = runCatching { java.net.URI(source.url) }.getOrNull()
             source.sourceType == "public-web-verified" &&
-                uri != null && uri.scheme.equals("https", true) &&
-                !uri.host.isNullOrBlank() && PublicSourceRegistry.contains(uri.host)
-        }.distinctBy { it.url }
+                uri != null && uri.scheme.equals("https", true) && uri.userInfo == null &&
+                uri.port in setOf(-1, 443) && !uri.host.isNullOrBlank() &&
+                PublicSourceRegistry.contains(uri.host) && ResearchSourceIdentity.hostKey(source.url) != null
+        }.distinctBy { ResearchSourceIdentity.hostKey(it.url) }
         val relevant = candidates.filter { isRelevant(query, it) }
         if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
 
