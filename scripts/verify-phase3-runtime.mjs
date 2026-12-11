@@ -311,6 +311,23 @@ assert.match(tavilyRequest.url, /^https:\/\/api\.tavily\.com\//);
 assert.equal(JSON.parse(tavilyRequest.init.body).api_key, "test-tavily-secret");
 assert.ok(!JSON.stringify(tavilyFallback).includes("test-tavily-secret"));
 
+// If the Cloudflare binding exists but every configured provider fails,
+ // the independent provider still receives its reserved share of the same deadline.
+const crossProviderFallback = await searchPublicWeb("Pakistan research", {
+  timeoutMs: 3000,
+  aiBinding: { websearch: async () => new Response("unavailable", { status: 503 }) },
+  searchApiKeys: { brave: "test-brave-secret" },
+  fetchImpl: async () => new Response(JSON.stringify({ web: { results: [{
+    title: "Pakistan research overview",
+    url: "https://www.example.org/pakistan-research",
+    description: "Pakistan research resources describe geography, history and public institutions."
+  }] } }), { status: 200, headers: { "content-type": "application/json" } })
+});
+assert.equal(crossProviderFallback.searchProvider, "brave");
+assert.equal(crossProviderFallback.results.length, 1);
+assert.ok(crossProviderFallback.providerAttempts.some(item => item.provider === "ceramic" && item.status === "unavailable"));
+assert.ok(crossProviderFallback.providerAttempts.some(item => item.provider === "brave" && item.status === "success"));
+
 // An unconfigured provider is reported honestly, without attempting a network call.
 const noExternalKeys = await searchPublicWeb("Pakistan", { fetchImpl: async () => {
   throw new Error("No configured key should mean no request");
