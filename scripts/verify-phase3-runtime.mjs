@@ -64,7 +64,8 @@ assert.equal(structured.results.length, 1);
 assert.equal(structured.results[0].sourceType, "public-web-search-snippet");
 assert.equal(structuredFallbackCalled, false);
 
-// If one Cloudflare provider fails, the next configured provider is attempted.
+// Cloudflare providers are attempted concurrently so one unavailable provider
+// cannot serially consume the Android client's whole research timeout.
 const providerOrder = [];
 const providerFallback = await searchPublicWeb("Pakistan", {
   aiBinding: {
@@ -80,9 +81,9 @@ const providerFallback = await searchPublicWeb("Pakistan", {
   },
   fetchImpl: async () => { throw new Error("HTML fallback should not run"); }
 });
-assert.deepEqual(providerOrder, ["ceramic", "exa"]);
+assert.deepEqual(providerOrder.sort(), ["ceramic", "exa", "linkup"]);
 assert.equal(providerFallback.searchProvider, "Cloudflare Web Search (exa)");
-assert.equal(providerFallback.providerAttempts[0].status, "unavailable");
+assert.equal(providerFallback.providerAttempts.find(item => item.provider === "ceramic").status, "unavailable");
 
 // If structured providers and DuckDuckGo fail, Bing RSS is the independent fallback.
 const bingFallback = await searchPublicWeb("Pakistan", {
