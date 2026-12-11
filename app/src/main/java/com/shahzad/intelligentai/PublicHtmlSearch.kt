@@ -24,6 +24,37 @@ data class PublicPage(
 object PublicHtmlSearch {
     private data class PageResponse(val status: Int, val body: String, val contentType: String, val finalUrl: URL)
 
+    /**
+     * Multi-angle direct-page research. Every query shares one wall-clock budget;
+     * results are deduplicated by host and only fully fetched pages are returned.
+     */
+    fun searchMany(
+        rawQueries: List<String>,
+        maxResults: Int = AdvancedResearchPolicy.NORMAL_MAX_SOURCES,
+        timeoutMs: Int = 22_000
+    ): List<PublicPage> {
+        val queries = rawQueries.map { it.replace(Regex("\\s+"), " ").trim().take(200) }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+            .take(4)
+        if (queries.isEmpty()) return emptyList()
+        val limit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
+        val boundedBudget = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
+        val deadline = System.nanoTime() + boundedBudget * 1_000_000L
+        val byHost = linkedMapOf<String, PublicPage>()
+        for (query in queries) {
+            if (byHost.size >= limit) break
+            val remainingMs = ((deadline - System.nanoTime()) / 1_000_000L).toInt()
+            if (remainingMs < 1_000) break
+            val pages = search(query, maxResults = limit - byHost.size, timeoutMs = remainingMs)
+            pages.forEach { page ->
+                val host = ResearchSourceIdentity.hostKey(page.url) ?: return@forEach
+                byHost.putIfAbsent(host, page)
+            }
+        }
+        return byHost.values.take(limit)
+    }
+
     fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList(), timeoutMs: Int = 22_000): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
@@ -32,6 +63,14 @@ object PublicHtmlSearch {
         val boundedTimeoutMs = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
         val deadlineNanos = System.nanoTime() + boundedTimeoutMs * 1_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
+        // Direct-page discovery: use curated public website homepages as seeds.
+        // This is ordinary HTTPS page access, not a search API or hidden endpoint.
+        TrustedPublicSources.relevantDomains(query).forEach { domain ->
+            if (candidates.size >= 25) return@forEach
+            if (!PublicSourceRegistry.contains(domain)) return@forEach
+            val homepage = "https://$domain/"
+            candidates.putIfAbsent(homepage, TrustedPublicSources.find(homepage)?.description.orEmpty() to "")
+        }
         // Connected search services may return search-result snippets only. Treat them strictly
         // as discovery leads: every candidate is opened and validated below before it can count.
         additionalCandidates.forEach { candidate ->
@@ -271,7 +310,7 @@ object PublicHtmlSearch {
             }
         if (cleaned.length < 30 || !hasReadableSentence ||
             !Regex("[.!?](\\s|$)").containsMatchIn(cleaned) ||
-            !isRelevantPage(query, title, snippet, cleaned)) return null
+            !isRelevantPage(query, title, "", cleaned)) return null
         val publishedOrUpdated = sequenceOf(
             html.selectFirst("meta[property=article:published_time]")?.attr("content"),
             html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
