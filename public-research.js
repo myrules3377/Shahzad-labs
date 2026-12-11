@@ -151,3 +151,69 @@ export async function searchPublicWeb(rawQuery, options = {}) {
     warning: "No supported live search provider returned results. Configure a supported provider to enable broad web research."
   };
 }
+
+
+/**
+ * Execute a bounded multi-angle research plan with one shared time budget.
+ * Provider calls remain sequential to avoid duplicate concurrent charges.
+ */
+export async function searchPublicWebMany(rawQueries, options = {}) {
+  const queries = [...new Set((Array.isArray(rawQueries) ? rawQueries : [rawQueries])
+    .map(value => String(value || "").replace(/\\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH))
+    .filter(Boolean))].slice(0, 4);
+  if (!queries.length) throw new Error("RESEARCH_QUERY_REQUIRED");
+
+  const maxResults = Math.min(8, Math.max(1, Number(options.maxResults) || 8));
+  const totalTimeoutMs = Math.min(12000, Math.max(1000, Number(options.timeoutMs) || 6500));
+  const deadline = Date.now() + totalTimeoutMs;
+  const results = [];
+  const seen = new Set();
+  const providerAttempts = [];
+  const providersUsed = [];
+  const categories = [];
+  let warning = "";
+
+  for (const query of queries) {
+    if (results.length >= maxResults) break;
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 1000) break;
+    const response = await searchPublicWeb(query, {
+      ...options,
+      maxResults: Math.max(1, maxResults - results.length),
+      timeoutMs: Math.min(2200, remainingMs)
+    });
+    if (response.blockedForPrivacy) {
+      return {
+        results: [], blockedForPrivacy: true, searchProvider: "none",
+        providerAttempts, fetchedAt: new Date().toISOString()
+      };
+    }
+    if (response.searchProvider && response.searchProvider !== "none") providersUsed.push(response.searchProvider);
+    if (response.researchCategory) categories.push(response.researchCategory);
+    if (response.warning) warning = response.warning;
+    for (const attempt of response.providerAttempts || []) {
+      providerAttempts.push({ ...attempt, queryIndex: queries.indexOf(query) + 1 });
+    }
+    for (const item of response.results || []) {
+      const safeUrl = safeSourceUrl(item?.url || "");
+      if (!safeUrl) continue;
+      const parsed = new URL(safeUrl);
+      const key = parsed.origin + parsed.pathname;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({ ...item, url: safeUrl });
+      if (results.length >= maxResults) break;
+    }
+  }
+
+  return {
+    results,
+    blockedForPrivacy: false,
+    searchProvider: [...new Set(providersUsed)].join(" + ") || "none",
+    researchCategories: [...new Set(categories)],
+    providerAttempts,
+    fallbackUsed: false,
+    fetchedAt: new Date().toISOString(),
+    ...(warning && !results.length ? { warning } : {})
+  };
+}
