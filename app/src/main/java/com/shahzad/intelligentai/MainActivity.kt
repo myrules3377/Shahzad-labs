@@ -1961,7 +1961,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     toolNumber = tool.number,
                                                     allowPublicWebFallback = false,
                                                     retrievedSources = research.onlineSources,
-                                                    preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()
+                                                    preferRetrievedSources = runResearchForThisPrompt
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -2117,7 +2117,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 toolNumber = tool.number,
                                                 allowPublicWebFallback = false,
                                                 retrievedSources = research.onlineSources,
-                                                preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()
+                                                preferRetrievedSources = runResearchForThisPrompt
                                             )
                                             val languageAdjustedAnswer = if (requestedLanguage.isBlank()) generated else runCatching {
                                                 LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
