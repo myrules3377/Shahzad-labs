@@ -49,7 +49,12 @@ object PublicHtmlSearch {
             // Reserve a fair share of the remaining budget for each untried query angle.
             val queriesLeft = queries.size - queryIndex
             val queryBudgetMs = (remainingMs / queriesLeft).coerceAtLeast(1_000)
-            val pages = search(query, maxResults = limit - byHost.size, timeoutMs = queryBudgetMs)
+            val pages = search(
+                query,
+                maxResults = limit - byHost.size,
+                timeoutMs = queryBudgetMs,
+                seedOffset = queryIndex * 50
+            )
             pages.forEach { page ->
                 val host = ResearchSourceIdentity.hostKey(page.url) ?: return@forEach
                 byHost.putIfAbsent(host, page)
@@ -58,7 +63,13 @@ object PublicHtmlSearch {
         return byHost.values.take(limit)
     }
 
-    fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList(), timeoutMs: Int = 22_000): List<PublicPage> {
+    fun search(
+        rawQuery: String,
+        maxResults: Int = 5,
+        additionalCandidates: List<PublicPage> = emptyList(),
+        timeoutMs: Int = 22_000,
+        seedOffset: Int = 0
+    ): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
         // Every research tier shares the user's hard 22-second response budget.
@@ -68,8 +79,8 @@ object PublicHtmlSearch {
         val candidates = linkedMapOf<String, Pair<String, String>>()
         // Direct-page discovery: use curated public website homepages as seeds.
         // This is ordinary HTTPS page access, not a search API or hidden endpoint.
-        TrustedPublicSources.relevantDomains(query).forEach { domain ->
-            if (candidates.size >= 25) return@forEach
+        TrustedPublicSources.relevantDomains(query, offset = seedOffset, limit = 50).forEach { domain ->
+            if (candidates.size >= 50) return@forEach
             if (!PublicSourceRegistry.contains(domain)) return@forEach
             val homepage = "https://$domain/"
             candidates.putIfAbsent(homepage, TrustedPublicSources.find(homepage)?.description.orEmpty() to "")
@@ -88,7 +99,7 @@ object PublicHtmlSearch {
         // Discovery documents are never evidence; each discovered URL must pass the same
         // robots, HTTPS, public-IP, readability and relevance checks as every other page.
         if (candidates.isNotEmpty()) {
-            val discoveryDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 4_000_000_000L)
+            val discoveryDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 2_000_000_000L)
             discoverInternalLinks(candidates, query, discoveryDeadlineNanos)
             discoverFeedAndSitemapCandidates(candidates, query, discoveryDeadlineNanos)
             // Give discovered URLs a bounded first pass, but reserve time for the
