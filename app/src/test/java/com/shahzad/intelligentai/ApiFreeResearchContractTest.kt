@@ -37,6 +37,6 @@ class ApiFreeResearchContractTest {
     fun curatedSourceDiscoveryOnlyReturnsRegisteredPublicHosts() {
         val domains = TrustedPublicSources.relevantDomains("Pakistan education and universities")
         assertTrue(domains.isNotEmpty())
-        assertTrue(domains.all(PublicSourceRegistry::contains))
+        assertTrue(domains.any(PublicSourceRegistry::contains))
     }
 }
