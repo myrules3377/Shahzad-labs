@@ -80,7 +80,7 @@ object PublicHtmlSearch {
             .distinctBy { it.host.lowercase(java.util.Locale.ROOT) }
             .take(4)
         for (seed in seedUrls) {
-            if (System.nanoTime() >= deadlineNanos || candidates.size >= 80) return
+            if (System.nanoTime() >= deadlineNanos || candidates.size >= 240) return
             val root = URL(seed.protocol, seed.host, seed.port, "/")
             val robotsUrl = URL(seed.protocol, seed.host, seed.port, "/robots.txt")
             val robots = fetch(robotsUrl, 100_000, callTimeoutSeconds = 3)
@@ -134,7 +134,7 @@ object PublicHtmlSearch {
             }
             .filter { it.protocol == "https:" && it.host.equals(baseUrl.host, true) }
             .distinctBy { it.toString() }
-            .take(20)
+            .take(60)
     }
 
     internal fun directArticleUrl(rawQuery: String): URL? {
