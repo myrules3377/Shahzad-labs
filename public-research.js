@@ -244,10 +244,12 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   const aiBinding = options.aiBinding;
   const providers = Array.isArray(options.providers) ? options.providers : ["ceramic", "exa", "linkup"];
 
-  // Structured search is the primary route. Providers are attempted sequentially:
-  // stop at the first useful result set to avoid unnecessary paid requests.
+  // Try structured Cloudflare Web Search providers concurrently. Sequential 4-second
+  // attempts could consume the entire Android client's 8-second HTTP timeout before
+  // any result was returned. One shared bounded window keeps the preferred route fast.
   if (aiBinding && typeof aiBinding.websearch === "function") {
-    for (const provider of providers) {
+    const providerWindowMs = Math.min(3000, timeoutMs);
+    const outcomes = await Promise.all(providers.map(async provider => {
       try {
         const response = await bounded(
           aiBinding.websearch({
@@ -256,69 +258,71 @@ export async function searchPublicWeb(rawQuery, options = {}) {
             provider,
             limit: maxResults
           }),
-          Math.min(4000, timeoutMs)
+          providerWindowMs
         );
         if (!response || response.ok === false) throw new Error("RESEARCH_PROVIDER_UNAVAILABLE");
         const payload = await response.json();
         const results = structuredResults(payload?.items, maxResults);
-        providerAttempts.push({ provider, status: results.length ? "success" : "empty" });
-        if (results.length) return {
-          results, blockedForPrivacy: false,
-          searchProvider: "Cloudflare Web Search (" + provider + ")",
-          researchCategory: researchPlan.category,
-          trustedSourceDomains: researchPlan.domains,
-          providerAttempts,
-          fallbackUsed: false,
-          fetchedAt: new Date().toISOString()
-        };
+        return { provider, results, status: results.length ? "success" : "empty" };
       } catch (error) {
         const message = String(error?.message || "");
         const status = message === "RESEARCH_PROVIDER_TIMEOUT" ? "timeout" :
           /unsupported_runtime/i.test(message) ? "unsupported_runtime" : "unavailable";
-        providerAttempts.push({ provider, status });
-        if (status === "unsupported_runtime") break;
+        return { provider, results: [], status };
       }
-    }
+    }));
+    outcomes.forEach(({ provider, status }) => providerAttempts.push({ provider, status }));
+    const winner = outcomes.find(outcome => outcome.results.length);
+    if (winner) return {
+      results: winner.results, blockedForPrivacy: false,
+      searchProvider: "Cloudflare Web Search (" + winner.provider + ")",
+      researchCategory: researchPlan.category,
+      trustedSourceDomains: researchPlan.domains,
+      providerAttempts,
+      fallbackUsed: false,
+      fetchedAt: new Date().toISOString()
+    };
   } else {
     providerAttempts.push({ provider: "cloudflare-web-search", status: "binding_unavailable" });
   }
 
-  // Independent public-search fallbacks. Search snippets remain discovery evidence;
-  // Android still opens candidate pages and enforces HTTPS, public-IP and robots rules.
-  const fallbackQuery = researchPlan.query;
-  try {
-    const results = await searchDuckDuckGo(fallbackQuery, options, maxResults, Math.min(5000, timeoutMs));
-    providerAttempts.push({ provider: "duckduckgo-html", status: results.length ? "success" : "empty" });
-    if (results.length) return {
-      results, blockedForPrivacy: false, searchProvider: "DuckDuckGo",
-      researchCategory: researchPlan.category,
-      trustedSourceDomains: researchPlan.domains,
-      providerAttempts, fallbackUsed: true,
-      fetchedAt: new Date().toISOString()
-    };
-  } catch (error) {
-    const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
-      error?.message === "RESEARCH_RESPONSE_TOO_LARGE" ? "response_too_large" :
-      error?.message === "RESEARCH_CONTENT_TYPE_UNSUPPORTED" ? "unsupported_content_type" : "unavailable";
-    providerAttempts.push({ provider: "duckduckgo-html", status });
-  }
-
-  try {
-    const results = await searchBing(fallbackQuery, options, maxResults, Math.min(5000, timeoutMs));
-    providerAttempts.push({ provider: "bing-rss", status: results.length ? "success" : "empty" });
-    if (results.length) return {
-      results, blockedForPrivacy: false, searchProvider: "Bing RSS",
-      researchCategory: researchPlan.category,
-      trustedSourceDomains: researchPlan.domains,
-      providerAttempts, fallbackUsed: true,
-      fetchedAt: new Date().toISOString()
-    };
-  } catch (error) {
-    const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
-      error?.message === "RESEARCH_RESPONSE_TOO_LARGE" ? "response_too_large" :
-      error?.message === "RESEARCH_CONTENT_TYPE_UNSUPPORTED" ? "unsupported_content_type" : "unavailable";
-    providerAttempts.push({ provider: "bing-rss", status });
-  }
+  // Public fallbacks also run concurrently. Search-result snippets remain discovery
+  // leads only; Android must open and validate the actual selected-site pages.
+  const fallbackWindowMs = Math.min(2500, timeoutMs);
+  const fallbackOutcomes = await Promise.all([
+    (async () => {
+      try {
+        const results = await searchDuckDuckGo(fallbackQuery, options, maxResults, fallbackWindowMs);
+        return { provider: "duckduckgo-html", results, status: results.length ? "success" : "empty" };
+      } catch (error) {
+        const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
+          error?.message === "RESEARCH_RESPONSE_TOO_LARGE" ? "response_too_large" :
+          error?.message === "RESEARCH_CONTENT_TYPE_UNSUPPORTED" ? "unsupported_content_type" : "unavailable";
+        return { provider: "duckduckgo-html", results: [], status };
+      }
+    })(),
+    (async () => {
+      try {
+        const results = await searchBing(fallbackQuery, options, maxResults, fallbackWindowMs);
+        return { provider: "bing-rss", results, status: results.length ? "success" : "empty" };
+      } catch (error) {
+        const status = error?.message === "RESEARCH_TIMEOUT" ? "timeout" :
+          error?.message === "RESEARCH_RESPONSE_TOO_LARGE" ? "response_too_large" :
+          error?.message === "RESEARCH_CONTENT_TYPE_UNSUPPORTED" ? "unsupported_content_type" : "unavailable";
+        return { provider: "bing-rss", results: [], status };
+      }
+    })()
+  ]);
+  fallbackOutcomes.forEach(({ provider, status }) => providerAttempts.push({ provider, status }));
+  const fallbackWinner = fallbackOutcomes.find(outcome => outcome.results.length);
+  if (fallbackWinner) return {
+    results: fallbackWinner.results, blockedForPrivacy: false,
+    searchProvider: fallbackWinner.provider === "bing-rss" ? "Bing RSS" : "DuckDuckGo",
+    researchCategory: researchPlan.category,
+    trustedSourceDomains: researchPlan.domains,
+    providerAttempts, fallbackUsed: true,
+    fetchedAt: new Date().toISOString()
+  };
 
   return {
     results: [], blockedForPrivacy: false, searchProvider: "none",
