@@ -27,13 +27,14 @@ Working branch: `feature/phase2-independent-research`
 ### Discovery providers
 
 - Cloudflare Web Search binding remains a supported provider when available.
-- Independent configured adapters are available for Brave Search, Tavily and Exa.
+- Keyless scholarly discovery adapters are available for OpenAlex and Crossref.
+- Independent configured general-web adapters are available for Brave Search, Tavily and Exa.
 - Worker secrets are read server-side only:
   - `BRAVE_SEARCH_API_KEY`
   - `TAVILY_API_KEY`
   - `EXA_API_KEY`
 - No provider key is returned to Android, included in search results, or written to logs.
-- Provider calls are sequential and time-bounded to reduce duplicate charges.
+- Provider calls are sequential and time-bounded to reduce duplicate charges. The primary Cloudflare binding and independent providers share one request deadline.
 - If no provider is configured or all providers fail, the API returns an honest no-results status; it does not scrape unsupported search-result pages.
 
 ### Page retrieval and discovery
@@ -52,6 +53,7 @@ Working branch: `feature/phase2-independent-research`
 - Worker aggregation uses one shared bounded budget, deduplicates result URLs and caps provider output.
 - Android verifies actual page content before counting sources.
 - Final synthesis cites retrieved source URLs and does not treat search snippets as evidence.
+- Source ordering prioritizes curated public sources and question relevance. A conservative text-overlap check reports whether selected statements have similar wording in another independent source; this is not presented as proof of truth.
 - Source ranking uses the curated trusted-source ranking and registered-host eligibility; registration alone is not an endorsement or proof of authority.
 
 ## Operational limits and honest status
