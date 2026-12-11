@@ -16,6 +16,14 @@ class ApiFreeResearchContractTest {
     }
 
     @Test
+    fun curatedDomainSelectionRotatesWithoutDuplicates() {
+        val first = TrustedPublicSources.relevantDomains("programming", offset = 0, limit = 20)
+        val rotated = TrustedPublicSources.relevantDomains("programming", offset = 5, limit = 10)
+        assertEquals(first.drop(5).take(10), rotated)
+        assertEquals(rotated.size, rotated.distinct().size)
+    }
+
+    @Test
     fun directPageResearchReturnsImmediatelyForEmptyQueryPlan() {
         assertTrue(PublicHtmlSearch.searchMany(emptyList()).isEmpty())
         assertTrue(PublicHtmlSearch.searchMany(listOf(" ", "\n\t")).isEmpty())
