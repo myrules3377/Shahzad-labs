@@ -13,6 +13,24 @@ data class ResearchSource(
     val sourceType: String
 )
 
+/** Canonical identity for a successfully retrieved public website. */
+internal object ResearchSourceIdentity {
+    fun hostKey(location: String): String? {
+        val uri = runCatching { java.net.URI(location) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", true)) return null
+        return uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.")?.trimEnd('.')
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    fun uniqueByHost(sources: List<ResearchSource>): List<ResearchSource> {
+        val seen = mutableSetOf<String>()
+        return sources.filter { source ->
+            val host = hostKey(source.location) ?: return@filter false
+            seen.add(host)
+        }
+    }
+}
+
 data class HybridResearchResult(
     val question: String,
     val localSources: List<ResearchSource>,
@@ -152,31 +170,32 @@ object HybridResearchEngine {
         // Respect an explicit Admin OFF policy; do not bypass a 403 authorization.
         if (!adminDisabledResearch) {
             attempted = true
-            val connectedSources = online
-            val directSources = runCatching {
-                PublicHtmlSearch.search(InternetAssistant.cleanQuery(cleanQuestion), maxResults = maxOnlineSources)
-                    .map { page ->
-                        ResearchSource(
-                            title = page.title,
-                            location = page.url,
-                            excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(5000),
-                            sourceType = "public-web-direct"
-                        )
+            // The connected Worker currently returns search-engine result snippets, not
+            // independently fetched page bodies. Use those results only as discovery leads.
+            // PublicHtmlSearch must open each candidate, obey robots.txt, extract page text,
+            // and validate relevance before the website is eligible for the source count.
+            val connectedCandidates = online
+            val verifiedPages = runCatching {
+                PublicHtmlSearch.search(
+                    InternetAssistant.cleanQuery(cleanQuestion),
+                    maxResults = maxOnlineSources,
+                    additionalCandidates = connectedCandidates.map { source ->
+                        PublicPage(source.title, source.location, source.excerpt, "")
                     }
-                    .filter { it.excerpt.isNotBlank() && it.location.startsWith("https://", true) }
-                    .distinctBy { it.location }
-                    .take(maxOnlineSources)
+                )
             }.getOrElse {
-                warnings += "Direct public-web search could not add sources; any connected research results remain available."
+                warnings += "Direct public-web search could not add verified pages."
                 emptyList()
             }
-            val connectedHead = connectedSources.take(maxOnlineSources / 2)
-            val directHead = directSources.take(maxOnlineSources - connectedHead.size)
-            online = (connectedHead + directHead +
-                connectedSources.drop(connectedHead.size) + directSources.drop(directHead.size))
-                .distinctBy { runCatching { java.net.URI(it.location).host?.removePrefix("www.") }.getOrNull() ?: it.location }
-                .take(maxOnlineSources)
-            if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. No offline answer will be substituted in Internet mode."
+            online = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
+                ResearchSource(
+                    title = page.title,
+                    location = page.url,
+                    excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(5000),
+                    sourceType = "public-web-verified"
+                )
+            }).take(maxOnlineSources)
+            if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. Search snippets alone are not counted; no offline answer will be substituted in Internet mode."
         }
 
         if (online.size >= maxOnlineSources) {
@@ -239,8 +258,8 @@ object HybridResearchEngine {
             val url = item.optString("url")
             val excerpt = listOf(item.optString("snippet"), item.optString("extract"))
                 .filter { it.isNotBlank() }.joinToString(" ").take(2600)
-            if (excerpt.isBlank() || url.isBlank()) null
-            else ResearchSource(title, url, excerpt, "public-web")
+            if (excerpt.isBlank() || ResearchSourceIdentity.hostKey(url) == null) null
+            else ResearchSource(title, url, excerpt, "public-web-discovery-only")
         }
     }
 }
