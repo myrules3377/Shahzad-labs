@@ -1293,7 +1293,7 @@ async function handle(req,env) {
     await requireFeature("web_research");
     if(mode==="ziauddin_board") await requireFeature("ziauddin_academic_research");
     try {
-      const result=await searchPublicWeb(query,{maxResults:8,timeoutMs:9000,maxBytes:1000000,aiBinding:env.AI,gatewayId:"default"});
+      const result=await searchPublicWeb(query,{maxResults:8,timeoutMs:6500,aiBinding:env.AI,gatewayId:"default"});
       await audit(db,user.sub,mode==="ziauddin_board"?"ziauddin_academic_research":"public_web_research",null,"Public research request","research");
       return json({...result,researchMode:mode});
     } catch(error) {
