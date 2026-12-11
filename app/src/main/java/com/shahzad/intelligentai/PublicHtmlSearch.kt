@@ -42,11 +42,14 @@ object PublicHtmlSearch {
         val boundedBudget = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
         val deadline = System.nanoTime() + boundedBudget * 1_000_000L
         val byHost = linkedMapOf<String, PublicPage>()
-        for (query in queries) {
+        for ((queryIndex, query) in queries.withIndex()) {
             if (byHost.size >= limit) break
             val remainingMs = ((deadline - System.nanoTime()) / 1_000_000L).toInt()
             if (remainingMs < 1_000) break
-            val pages = search(query, maxResults = limit - byHost.size, timeoutMs = remainingMs)
+            // Reserve a fair share of the remaining budget for each untried query angle.
+            val queriesLeft = queries.size - queryIndex
+            val queryBudgetMs = (remainingMs / queriesLeft).coerceAtLeast(1_000)
+            val pages = search(query, maxResults = limit - byHost.size, timeoutMs = queryBudgetMs)
             pages.forEach { page ->
                 val host = ResearchSourceIdentity.hostKey(page.url) ?: return@forEach
                 byHost.putIfAbsent(host, page)
@@ -302,6 +305,7 @@ object PublicHtmlSearch {
         if (!robotsAllows(page.finalUrl, robotsCache)) return null
         val html = Jsoup.parse(page.body, page.finalUrl.toString())
         html.select("script,style,nav,footer,header,form,iframe,noscript,svg").remove()
+        val pageTitle = html.title().replace(Regex("\\s+"), " ").trim().ifBlank { title }.take(180)
         val extract = html.selectFirst("main")?.text()?.takeIf { it.isNotBlank() }
             ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
             ?: html.body()?.text().orEmpty()
@@ -312,7 +316,7 @@ object PublicHtmlSearch {
             }
         if (cleaned.length < 30 || !hasReadableSentence ||
             !Regex("[.!?](\\s|$)").containsMatchIn(cleaned) ||
-            !isRelevantPage(query, title, "", cleaned)) return null
+            !isRelevantPage(query, pageTitle, "", cleaned)) return null
         val publishedOrUpdated = sequenceOf(
             html.selectFirst("meta[property=article:published_time]")?.attr("content"),
             html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
@@ -322,7 +326,7 @@ object PublicHtmlSearch {
         ).firstOrNull { !it.isNullOrBlank() }?.trim()
         val datedExtract = if (publishedOrUpdated.isNullOrBlank()) cleaned
             else "Page published/updated date (site metadata; not independently verified): $publishedOrUpdated. $cleaned"
-        return PublicPage(title, page.finalUrl.toString(), snippet, datedExtract)
+        return PublicPage(pageTitle, page.finalUrl.toString(), snippet, datedExtract)
     }
 
     private fun isRelevantPage(query: String, title: String, snippet: String, extract: String): Boolean {
