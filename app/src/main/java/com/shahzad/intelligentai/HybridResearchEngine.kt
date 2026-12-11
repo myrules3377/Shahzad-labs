@@ -3,7 +3,6 @@ package com.shahzad.intelligentai
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.util.Locale
 
 data class ResearchSource(
@@ -17,7 +16,7 @@ data class ResearchSource(
 internal object ResearchSourceIdentity {
     fun hostKey(location: String): String? {
         val uri = runCatching { java.net.URI(location) }.getOrNull() ?: return null
-        if (!uri.scheme.equals("https", true)) return null
+        if (!uri.scheme.equals("https", true) || uri.userInfo != null || uri.port !in setOf(-1, 443)) return null
         return uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.")?.trimEnd('.')
             ?.takeIf { it.isNotBlank() }
     }
@@ -121,9 +120,9 @@ object HybridResearchEngine {
     suspend fun research(
         question: String,
         vault: SecureVault,
-        serverUrl: String = "",
-        accessToken: String? = null,
-        researchMode: String = if (Regex("(?i)\\b(ziauddin|zauddin)\\b").containsMatchIn(question)) "ziauddin_board" else "web",
+        @Suppress("UNUSED_PARAMETER") serverUrl: String = "",
+        @Suppress("UNUSED_PARAMETER") accessToken: String? = null,
+        @Suppress("UNUSED_PARAMETER") researchMode: String = if (Regex("(?i)\\b(ziauddin|zauddin)\\b").containsMatchIn(question)) "ziauddin_board" else "web",
         allowOnlineSearch: Boolean = true,
         sourceLimit: Int = AdvancedResearchPolicy.NORMAL_MAX_SOURCES
     ): HybridResearchResult = withContext(Dispatchers.IO) {
