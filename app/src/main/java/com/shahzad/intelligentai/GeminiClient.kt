@@ -63,8 +63,21 @@ object GeminiClient {
             MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             GeneralKnowledgeEngine.answer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
-            // No third-party translation endpoint is used in API-free fallback mode.
-            // Translation requires a configured AI provider or a future bundled offline model.
+            val translationIntent = Regex(
+                "(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$"
+            ).matchEntire(QuestionText.extract(prompt).trim())
+            if (translationIntent != null) {
+                val result = runCatching {
+                    InternetAssistant.translate(translationIntent.groupValues[1], translationIntent.groupValues[2])
+                }
+                return@withContext result.getOrElse {
+                    if (responseLanguage.equals("English", true)) {
+                        "Offline translation model is not installed. No external translation API was contacted."
+                    } else {
+                        "Offline translation model abhi installed nahi. Koi external translation API contact nahi ki gayi."
+                    }
+                }
+            }
         }
         val preparedPrompt = if (responseLanguage.isNotBlank())
             prompt + "\n\nResponse language preference: Reply in $responseLanguage. Follow this preference unless the user explicitly changes it."
