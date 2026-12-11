@@ -3,10 +3,9 @@ package com.shahzad.intelligentai
 import java.util.Locale
 
 /**
- * Live-web-first coordinator used only after every configured AI model fails.
- * It prefers retrieved public-web evidence, but may use a clearly labelled built-in
- * knowledge fallback for stable facts when live sources are unavailable.
- * It never claims that an unavailable source was checked.
+ * Public-web coordinator for Internet-enabled, AI-off answers.
+ * It uses only readable pages from the registered website allowlist and never
+ * substitutes built-in knowledge when live research was requested.
  */
 object BrainAnswerPipeline {
     private data class Source(
@@ -40,8 +39,7 @@ object BrainAnswerPipeline {
 
         // Reject unrelated pages and only summarize facts present in the retrieved sources.
         val relevant = candidates.filter { isRelevant(query, it) }
-        if (relevant.isEmpty()) return offlineKnowledgeFallback(question, responseLanguage)
-            ?: offlineOrUnavailable(question, responseLanguage)
+        if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
 
         val answer = buildString {
             append(relevant.first().title.ifBlank { query })
@@ -85,8 +83,7 @@ object BrainAnswerPipeline {
         if (question.isBlank()) return unavailable(responseLanguage)
         if (!PublicWebClient.canSearchPublicly(question)) return privacyBlocked(responseLanguage)
         val query = InternetAssistant.cleanQuery(question).take(200)
-        if (query.isBlank()) return offlineKnowledgeFallback(question, responseLanguage)
-            ?: offlineOrUnavailable(question, responseLanguage)
+        if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
 
         // Keep only pages with evidence related to the actual question, then deduplicate
         // by URL. The research engine already deduplicates hosts before this stage.
@@ -94,8 +91,7 @@ object BrainAnswerPipeline {
             Source(source.title, source.excerpt, source.location, source.sourceType)
         }.distinctBy { it.url }
         val relevant = candidates.filter { isRelevant(query, it) }
-        if (relevant.isEmpty()) return offlineKnowledgeFallback(question, responseLanguage)
-            ?: offlineOrUnavailable(question, responseLanguage)
+        if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
 
         val stop = setOf(
             "what", "when", "where", "which", "who", "why", "how", "does", "mean", "means", "meaning", "meant",
