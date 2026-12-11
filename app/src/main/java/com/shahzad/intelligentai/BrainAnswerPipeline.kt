@@ -138,7 +138,12 @@ object BrainAnswerPipeline {
                         .append(": ").append(source.url)
                 }
             }
-            append("\n\nNote: Only retrieved website content is used here. If fewer sources than the selected mode's target were retrieved, the app must show the actual count and research warning rather than claim the target was met.")
+            val summaryOnlyCount = relevant.count { it.sourceType == "public-web-search-snippet" }
+            if (summaryOnlyCount > 0) {
+                append("\n\nEvidence limitation: ").append(summaryOnlyCount)
+                    .append(" source(s) are search-provider summaries; their full pages could not be independently retrieved. Treat these points as preliminary and open the cited pages to verify details.")
+            }
+            append("\n\nNote: Only retrieved website content or clearly labelled search-provider summaries are used here. The app must show the actual full-page count and research warning rather than claim the target was met.")
         }.trim()
         return localize(answer, responseLanguage)
     }
