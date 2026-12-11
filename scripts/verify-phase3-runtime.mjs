@@ -82,7 +82,8 @@ const timedOutProviders = await searchPublicWeb("Pakistan", {
   aiBinding: { websearch: async () => new Promise(() => {}) }
 });
 assert.equal(timedOutProviders.results.length, 0);
-assert.ok(timedOutProviders.providerAttempts.every(item => item.status === "timeout"));
+assert.ok(timedOutProviders.providerAttempts.filter(item => item.status !== "not_configured").every(item => item.status === "timeout"));
+assert.ok(timedOutProviders.providerAttempts.some(item => item.provider === "brave" && item.status === "not_configured"));
 assert.ok(Date.now() - timeoutStartedAt < 2500);
 
 const workerSource = await (await import("node:fs/promises")).readFile(new URL("../worker.js", import.meta.url), "utf8");
