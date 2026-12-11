@@ -7,8 +7,8 @@ class BrainAnswerPipelineTest {
     @Test
     fun governmentQuestionUsesClearlyLabelledBuiltInFallbackWhenWebRetrievalFails() {
         val answer = BrainAnswerPipeline.answerOffline("what is government", "English")
-        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
-        assertTrue(!answer.contains("A government is the system", ignoreCase = true))
+        assertTrue(answer.contains("A government is the system", ignoreCase = true))
+        assertTrue(answer.contains("not been live-verified", ignoreCase = true))
     }
 
     @Test
@@ -20,8 +20,8 @@ class BrainAnswerPipelineTest {
     @Test
     fun internetSourcePipelineDoesNotSubstituteBuiltInGovernmentKnowledgeWhenNoSourcesMatch() {
         val answer = BrainAnswerPipeline.answerFromSources("what is government", emptyList(), "English")
-        assertTrue(answer.contains("A government is the system", ignoreCase = true))
-        assertTrue(answer.contains("not been live-verified", ignoreCase = true))
+        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
+        assertTrue(!answer.contains("A government is the system", ignoreCase = true))
     }
 
     @Test
