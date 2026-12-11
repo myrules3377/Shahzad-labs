@@ -71,30 +71,32 @@ object PublicHtmlSearch {
             val homepage = "https://$domain/"
             candidates.putIfAbsent(homepage, TrustedPublicSources.find(homepage)?.description.orEmpty() to "")
         }
-        // Connected search services may return search-result snippets only. Treat them strictly
-        // as discovery leads: every candidate is opened and validated below before it can count.
+        // Optional caller-supplied URLs are discovery leads only. Every candidate is opened
+        // and validated below before it can count as evidence.
         additionalCandidates.forEach { candidate ->
             val target = runCatching { URL(candidate.url) }.getOrNull() ?: return@forEach
-            if (target.protocol == "https" && PublicSourceRegistry.contains(target.host) && isPublicHost(target.host) && candidate.title.isNotBlank()) {
+            if (target.protocol == "https" && target.port in setOf(-1, 443) &&
+                runCatching { target.toURI().userInfo == null }.getOrDefault(false) &&
+                PublicSourceRegistry.contains(target.host) && isPublicHost(target.host) && candidate.title.isNotBlank()) {
                 candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
             }
         }
-        // Supplement search-result leads with same-host RSS/Atom and sitemap discovery.
+        // Supplement homepage/caller-provided leads with same-host RSS/Atom and sitemap discovery.
         // Discovery documents are never evidence; each discovered URL must pass the same
         // robots, HTTPS, public-IP, readability and relevance checks as every other page.
         if (candidates.isNotEmpty()) {
             val discoveryDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 4_000_000_000L)
             discoverInternalLinks(candidates, query, discoveryDeadlineNanos)
             discoverFeedAndSitemapCandidates(candidates, query, discoveryDeadlineNanos)
-            // Give discovered and Worker-supplied URLs a bounded first pass, but reserve
-            // time for the direct subject-article fallback if these candidates are stale.
+            // Give discovered URLs a bounded first pass, but reserve time for the
+            // direct subject-article fallback if these candidates are stale.
             val suppliedDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
             val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, suppliedDeadlineNanos)
             if (suppliedPages.isNotEmpty()) return suppliedPages
         }
 
         // For short subject prompts, try the corresponding public article URL directly.
-        // This avoids a separate search-provider round trip. The guessed URL is never
+        // The guessed URL is never
         // accepted as evidence unless the real page passes robots, HTTPS, public-IP,
         // readability and relevance validation in fetchCandidatePages.
         val wikiCandidates = linkedMapOf<String, Pair<String, String>>()
@@ -384,7 +386,9 @@ object PublicHtmlSearch {
                 if (response.code in setOf(301, 302, 303, 307, 308)) {
                     val location = response.header("Location") ?: return null
                     val next = URL(url, location)
-                    if (next.protocol != "https" || !next.host.equals(url.host, true)) return null
+                    if (next.protocol != "https" || !next.host.equals(url.host, true) ||
+                        next.port !in setOf(-1, 443) ||
+                        !runCatching { next.toURI().userInfo == null }.getOrDefault(false)) return null
                     return fetch(next, maxBytes, redirects + 1, callTimeoutSeconds)
                 }
                 val body = response.body
