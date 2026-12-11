@@ -1177,7 +1177,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             )
                             DropdownMenuItem(
                                 text = { Text("AI • " + if (aiModeEnabled) "ON" else "OFF") },
-                                leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
+                                leadingIcon = { Icon(Icons.Default.Lightbulb, null) },
                                 trailingIcon = { Text(if (aiModeEnabled) "ON" else "OFF", color = if (aiModeEnabled) AdvanceChatTheme.GoldHighlight else AdvanceChatTheme.SecondaryText, fontSize = 10.sp) },
                                 onClick = {
                                     aiModeEnabled = !aiModeEnabled

@@ -52,7 +52,9 @@ object GeminiClient {
         retrievedSources: List<ResearchSource> = emptyList(),
         preferRetrievedSources: Boolean = false
     ): String = withContext(Dispatchers.IO) {
-        if (attachmentBytes == null && !preferRetrievedSources) {
+        if (attachmentBytes == null && !preferRetrievedSources &&
+            apiKey.isBlank() && (gatewayBaseUrl.isNullOrBlank() || gatewayToken.isNullOrBlank())
+        ) {
             MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             GeneralKnowledgeEngine.answer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
@@ -126,9 +128,18 @@ object GeminiClient {
         if (attachmentBytes != null) {
             throw IllegalStateException("Multimodal provider failed to process the attachment. A text-only fallback was deliberately not used.")
         }
+        val localKnowledgeFallback = if (!preferRetrievedSources) {
+            MathQuestionSolver.solve(prompt, responseLanguage)
+                ?: GeneralKnowledgeEngine.answer(prompt, responseLanguage)
+                ?: appGuideAnswer(prompt, responseLanguage)
+        } else null
         when {
             allowPublicWebFallback -> BrainAnswerPipeline.answer(prompt, responseLanguage)
             retrievedSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(prompt, retrievedSources, responseLanguage)
+            localKnowledgeFallback != null && responseLanguage.equals("English", true) ->
+                "AI provider is unavailable, so this is a local-knowledge answer:\n\n" + FinalAnswerPolisher.polish(localKnowledgeFallback)
+            localKnowledgeFallback != null ->
+                "AI provider filhal available nahi. Yeh jawab local knowledge par mabni hai:\n\n" + FinalAnswerPolisher.polish(localKnowledgeFallback)
             responseLanguage.equals("English", true) ->
                 "AI provider is not configured. Add a supported API key in API Vault or configure an Admin provider. Internet mode can still answer from retrieved websites."
             else ->

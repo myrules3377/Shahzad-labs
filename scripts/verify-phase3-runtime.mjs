@@ -98,8 +98,10 @@ const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
 assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
-assert.match(publicHtmlSource, /overview examples key facts/);
-assert.ok(publicHtmlSource.includes("types causes effects applications"));
+assert.match(publicHtmlSource, /overview key facts/);
+assert.ok(publicHtmlSource.includes("history geography economy"));
+assert.ok(publicHtmlSource.includes("preferredDomains.take(4)"));
+assert.ok(publicHtmlSource.includes("discoveryDirectories.take(3)"));
 assert.match(publicHtmlSource, /take\(5000\)/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
@@ -117,6 +119,11 @@ const mainActivitySource = await (await import("node:fs/promises")).readFile(
 assert.ok(mainActivitySource.includes("allowOnlineSearch = runResearchForThisPrompt"));
 assert.ok(mainActivitySource.includes("researchRequested = true"));
 assert.ok(mainActivitySource.includes("AdvancedResearchPolicy.shouldRunResearch"));
+assert.ok(mainActivitySource.includes('Text("Internet • " + if (internetModeEnabled) "ON" else "OFF")'));
+assert.ok(mainActivitySource.includes('Text("AI • " + if (aiModeEnabled) "ON" else "OFF")'));
+assert.ok(mainActivitySource.includes("internetModeEnabled || explicitResearchModeForThisPrompt"));
+assert.ok(mainActivitySource.includes("strictResearchTargetForThisPrompt"));
+assert.ok(mainActivitySource.includes("if (!aiModeEnabled)"));
 assert.ok(mainActivitySource.includes('Text("Internet • " + if (internetModeEnabled) "ON" else "OFF")'));
 assert.ok(mainActivitySource.includes('Text("AI • " + if (aiModeEnabled) "ON" else "OFF")'));
 assert.ok(mainActivitySource.includes("internetModeEnabled || explicitResearchModeForThisPrompt"));
@@ -148,6 +155,7 @@ assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
 assert.ok(publicHtmlSource.includes("candidatesByHost") && publicHtmlSource.includes("invokeAll"));
 assert.ok(publicHtmlSource.includes("searchQueries.take(6)"));
+assert.match(publicHtmlSource, /sourceLimit <= AdvancedResearchPolicy\.NORMAL_MAX_SOURCES -> 120L/);
 assert.match(publicHtmlSource, /sourceLimit <= AdvancedResearchPolicy\.NORMAL_MAX_SOURCES -> 120L/);
 assert.match(publicHtmlSource, /additionalCandidates/);
 assert.match(publicHtmlSource, /candidatesByHost/);
