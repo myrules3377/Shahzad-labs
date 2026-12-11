@@ -156,7 +156,7 @@ object HybridResearchEngine {
             ResearchSource(
                 title = page.title,
                 location = page.url,
-                excerpt = listOf(page.snippet, page.extract).filter { it.isNotBlank() }.joinToString(" ").take(5000),
+                excerpt = page.extract.take(5000),
                 sourceType = "public-web-verified"
             )
         }.let(ResearchSourceIdentity::uniqueByHost).take(maxOnlineSources)
