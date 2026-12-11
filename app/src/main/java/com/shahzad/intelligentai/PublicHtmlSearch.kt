@@ -229,7 +229,13 @@ object PublicHtmlSearch {
             ?: html.selectFirst("article")?.text()?.takeIf { it.isNotBlank() }
             ?: html.body()?.text().orEmpty()
         val cleaned = extract.replace(Regex("\\s+"), " ").trim().take(5000)
-        if (cleaned.length < 30 || !isRelevantPage(query, title, snippet, cleaned)) return null
+        val hasReadableSentence = cleaned.split(Regex("(?<=[.!?])\\s+"))
+            .any { sentence ->
+                sentence.trim().length >= 25 && sentence.count { it.isLetter() } >= 18
+            }
+        if (cleaned.length < 30 || !hasReadableSentence ||
+            !Regex("[.!?](\\s|$)").containsMatchIn(cleaned) ||
+            !isRelevantPage(query, title, snippet, cleaned)) return null
         val publishedOrUpdated = sequenceOf(
             html.selectFirst("meta[property=article:published_time]")?.attr("content"),
             html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
