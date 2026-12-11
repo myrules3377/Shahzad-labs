@@ -67,7 +67,7 @@ class GeminiClientTest {
         )
         assertTrue(answer.contains("Verified Pakistan profile"))
         assertTrue(answer.contains("parliamentary system"))
-        assertTrue(answer.contains("https://example.org/pakistan"))
+        assertTrue(answer.contains("https://wikipedia.org/wiki/Pakistan"))
     }
 
     @Test
