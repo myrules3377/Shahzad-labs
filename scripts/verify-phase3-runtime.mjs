@@ -124,7 +124,7 @@ assert.ok(hybridSource.includes("connectedHead + directHead"));
 assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
 assert.ok(publicHtmlSource.includes("seenHosts") && publicHtmlSource.includes("invokeAll"));
-assert.ok(publicHtmlSource.includes("searchQueries.take(12)"));
+assert.ok(publicHtmlSource.includes("searchQueries.take(48)"));
 assert.ok(mainActivitySource.includes('"Advanced Pro" -> "100 websites"'));
 assert.ok(mainActivitySource.includes('"Custom" -> "200 websites"'));
 
