@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { QuotaCoordinator } from "../quota-coordinator.js";
 import { validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "../dynamic-ai-router.js";
-import { callWorkersAiProvider } from "../worker.js";
+import { callWorkersAiProvider } from "../workers-ai-provider.js";
 
 class MockStorage {
   constructor() { this.values = new Map(); this.queue = Promise.resolve(); }
