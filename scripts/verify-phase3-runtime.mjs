@@ -146,11 +146,14 @@ assert.match(publicHtmlSource, /take\(5000\)/);
 assert.match(publicHtmlSource, /hasReadableSentence/);
 assert.match(publicHtmlSource, /callTimeoutSeconds = 3/);
 assert.match(publicHtmlSource, /callTimeoutSeconds = 6/);
-assert.doesNotMatch(publicHtmlSource, /html\.duckduckgo\.com|www\.bing\.com\/search|w\/api\.php/);
+assert.ok(!publicHtmlSource.includes("html.duckduckgo.com"));
+assert.ok(!publicHtmlSource.includes("www.bing.com/search"));
+assert.ok(!publicHtmlSource.includes("w/api.php"));
 const publicResearchSource = await (await import("node:fs/promises")).readFile(
   new URL("../public-research.js", import.meta.url), "utf8"
 );
-assert.doesNotMatch(publicResearchSource, /html\.duckduckgo\.com|www\.bing\.com\/search/);
+assert.ok(!publicResearchSource.includes("html.duckduckgo.com"));
+assert.ok(!publicResearchSource.includes("www.bing.com/search"));
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
@@ -218,7 +221,9 @@ assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
 assert.ok(publicHtmlSource.includes("candidatesByHost") && publicHtmlSource.includes("invokeAll"));
 assert.ok(publicHtmlSource.includes("directArticleUrl(query)"));
 assert.ok(publicHtmlSource.includes("suppliedDeadlineNanos"));
-assert.doesNotMatch(publicHtmlSource, /html\\.duckduckgo\\.com|www\\.bing\\.com\\/search|w\\/api\\.php/);
+assert.ok(!publicHtmlSource.includes("html.duckduckgo.com"));
+assert.ok(!publicHtmlSource.includes("www.bing.com/search"));
+assert.ok(!publicHtmlSource.includes("w/api.php"));
 assert.match(publicHtmlSource, /MAX_TOTAL_RESEARCH_SECONDS/);
 assert.match(publicHtmlSource, /timeoutMs\.coerceIn\(1_000,/);
 assert.match(publicHtmlSource, /additionalCandidates/);
