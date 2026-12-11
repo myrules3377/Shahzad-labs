@@ -10,6 +10,7 @@ on:
       - fix/comprehensive-feature-reliability
       - fix/ai-agent-chat-focus-and-delivery
       - feature/phase2-independent-research
+      - feature/phase2-phase3-zero-api-endpoints
   workflow_dispatch:
 
 concurrency:
@@ -51,6 +52,8 @@ jobs:
         run: node --experimental-default-type=module scripts/verify-phase2-quota.mjs
       - name: Verify public research privacy and source validation
         run: node scripts/verify-phase3-runtime.mjs
+      - name: Verify API-free public research and local fallback
+        run: node scripts/verify-api-free-research.mjs
       - name: Verify channel and group permission governance
         run: node scripts/verify-phase5-governance.mjs
       - name: Verify policy consent, feature defaults and security audit contracts
