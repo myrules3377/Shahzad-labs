@@ -47,37 +47,16 @@ object PublicHtmlSearch {
             if (suppliedPages.isNotEmpty()) return suppliedPages
         }
 
-        // No-cost encyclopedia fast path for short factual topics. The API result is
-        // discovery only: the article must still pass the same selected-domain, HTTPS,
-        // public-IP, robots.txt, readability and relevance checks before it is evidence.
+        // For short subject prompts, try the corresponding public article URL directly.
+        // This avoids a separate search-provider round trip. The guessed URL is never
+        // accepted as evidence unless the real page passes robots, HTTPS, public-IP,
+        // readability and relevance validation in fetchCandidatePages.
         val wikiCandidates = linkedMapOf<String, Pair<String, String>>()
-        val fastWikiApiUrl = URL(
-            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
-                URLEncoder.encode(query, "UTF-8") +
-                "&format=json&utf8=1&srlimit=10"
-        )
-        if (PublicSourceRegistry.contains("en.wikipedia.org") &&
-            robotsAllows(fastWikiApiUrl, mutableMapOf())) {
-            val fastWikiApi = fetch(fastWikiApiUrl, 300_000, callTimeoutSeconds = 3)
-            if (fastWikiApi != null && fastWikiApi.status in 200..299) {
-                runCatching {
-                    val searchItems = org.json.JSONObject(fastWikiApi.body)
-                        .optJSONObject("query")?.optJSONArray("search")
-                    if (searchItems != null) {
-                        for (index in 0 until minOf(searchItems.length(), 10)) {
-                            val item = searchItems.optJSONObject(index) ?: continue
-                            val title = item.optString("title").trim()
-                            if (title.isBlank()) continue
-                            val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
-                            val target = URL("https://en.wikipedia.org/wiki/$slug")
-                            val snippet = Jsoup.parse(item.optString("snippet")).text()
-                            if (PublicSourceRegistry.contains(target.host) && isPublicHost(target.host)) {
-                                wikiCandidates.putIfAbsent(target.toString(), title to snippet)
-                            }
-                        }
-                    }
-                }
-            }
+        if (query.length <= 100 && query.split(Regex("\\s+")).size <= 4 &&
+            PublicSourceRegistry.contains("en.wikipedia.org")) {
+            val articleSlug = URLEncoder.encode(query.replace(Regex("\\s+"), "_"), "UTF-8")
+            val articleUrl = URL("https://en.wikipedia.org/wiki/$articleSlug")
+            wikiCandidates[articleUrl.toString()] = query to ""
         }
         val fastWikiPages = fetchCandidatePages(wikiCandidates, query, sourceLimit, deadlineNanos)
         if (fastWikiPages.isNotEmpty()) return fastWikiPages
@@ -164,25 +143,6 @@ object PublicHtmlSearch {
             }
         }
 
-        // HTML fallback for the case where the primary search provider returns no candidates.
-        // A structured Wikipedia API fallback is also queried below, regardless of this result.
-        if (candidates.isEmpty()) {
-            val wikiUrl = URL("https://en.wikipedia.org/w/index.php?search=" + URLEncoder.encode(query, "UTF-8"))
-            val wiki = fetch(wikiUrl, 500_000, callTimeoutSeconds = 3)
-            if (wiki != null && wiki.status in 200..299) {
-                val wikiDocument = Jsoup.parse(wiki.body, wiki.finalUrl.toString())
-                wikiDocument.select(".mw-search-result-heading a, .mw-search-result a").forEach { anchor ->
-                    val title = anchor.text().trim()
-                    val href = anchor.absUrl("href")
-                    val snippet = anchor.parent()?.parent()?.selectFirst(".searchresult")?.text().orEmpty()
-                    if (title.isBlank() || href.isBlank()) return@forEach
-                    val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
-                    if (target.protocol != "https:" || !target.host.equals("en.wikipedia.org", true) ||
-                        !PublicSourceRegistry.contains(target.host) || !isPublicHost(target.host)) return@forEach
-                    candidates.putIfAbsent(target.toString(), title to snippet)
-                }
-            }
-        }
         if (candidates.isEmpty()) return emptyList()
         return fetchCandidatePages(candidates, query, sourceLimit, deadlineNanos)
     }
