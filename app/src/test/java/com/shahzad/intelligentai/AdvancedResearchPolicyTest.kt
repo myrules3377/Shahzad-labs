@@ -27,6 +27,14 @@ class AdvancedResearchPolicyTest {
         assertEquals("Advanced", AdvancedResearchPolicy.effectiveMode("Advanced", "compare the causes and effects of two education policies in detail"))
     }
 
+    @Test fun shortEntityPromptsUseFastNormalResearchEvenWhenCustomWasSelected() {
+        assertEquals("Normal", AdvancedResearchPolicy.effectiveMode("Custom", "Pakistan"))
+        assertEquals("Normal", AdvancedResearchPolicy.effectiveMode("Custom", "Pakistan means"))
+        assertEquals("Normal", AdvancedResearchPolicy.effectiveMode("Advanced Pro", "what's Science?"))
+        assertEquals("Normal", AdvancedResearchPolicy.effectiveMode("Pro", "science"))
+        assertEquals("Custom", AdvancedResearchPolicy.effectiveMode("Custom", "deep research the history of Pakistan"))
+    }
+
     @Test fun normalInternetModeDoesNotRequireAllTwelveSitesBeforeAnswering() {
         assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(false, "Normal"))
         assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(true, "Normal"))
