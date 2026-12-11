@@ -57,4 +57,26 @@ class PublicHtmlSearchDiscoveryTest {
         assertEquals(found.size, found.map { it.toString() }.distinct().size)
         assertTrue(found.all { it.host == "example.org" && it.protocol == "https" })
     }
+
+    @Test
+    fun internalLinksStayOnSameHttpsHostAndExcludeAccountOrStaticPaths() {
+        val html = """
+            <html><body>
+              <a href="/articles/one#section">One</a>
+              <a href="https://example.org/articles/one">Duplicate</a>
+              <a href="/articles/two?ref=home">Two</a>
+              <a href="https://other.example/articles/three">External</a>
+              <a href="/login">Login</a>
+              <a href="/download/paper.pdf">PDF</a>
+              <a href="javascript:void(0)">Script</a>
+            </body></html>
+        """.trimIndent()
+
+        val found = PublicHtmlSearch.parseInternalLinks(html, URL("https://example.org/index.html"))
+
+        assertEquals(listOf(
+            "https://example.org/articles/one",
+            "https://example.org/articles/two?ref=home"
+        ), found.map { it.toString() })
+    }
 }
