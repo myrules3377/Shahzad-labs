@@ -281,7 +281,7 @@ object PublicHtmlSearch {
         val cacheKey = "${target.host.lowercase()}:${target.port}"
         val rules = if (cache.containsKey(cacheKey)) cache[cacheKey] else {
             val robotsUrl = URL(target.protocol, target.host, target.port, "/robots.txt")
-            val response = fetch(robotsUrl, 100_000, callTimeoutSeconds = 2)
+            val response = fetch(robotsUrl, 100_000, callTimeoutSeconds = 3)
             val text = when {
                 response == null -> null
                 response.status == 404 || response.status == 410 -> ""
