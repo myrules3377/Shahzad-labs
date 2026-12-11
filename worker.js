@@ -1295,7 +1295,7 @@ async function handle(req,env) {
     try {
       const requestedQueries=Array.isArray(b.queries) ? b.queries : [];
     const queries=[...new Set([query,...requestedQueries.map(value=>String(value || "").trim()).filter(value=>value && value.length<=500)])].slice(0,4);
-    const result=await searchPublicWebMany(queries,{maxResults:8,timeoutMs:6500,aiBinding:env.AI,gatewayId:"default"});
+    const result=await searchPublicWebMany(queries,{maxResults:8,timeoutMs:6500,aiBinding:env.AI,gatewayId:"default",searchApiKeys:{brave:env.BRAVE_SEARCH_API_KEY||"",tavily:env.TAVILY_API_KEY||"",exa:env.EXA_API_KEY||""}});
       await audit(db,user.sub,mode==="ziauddin_board"?"ziauddin_academic_research":"public_web_research",null,"Public research request","research");
       return json({...result,researchMode:mode});
     } catch(error) {
