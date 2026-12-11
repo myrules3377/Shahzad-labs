@@ -53,7 +53,7 @@ class PublicHtmlSearchDiscoveryTest {
 
         val found = PublicHtmlSearch.parseDiscoveryDocument(xml, URL("https://example.org/sitemap.xml"))
 
-        assertEquals(20, found.size)
+        assertEquals(30, found.size)
         assertEquals(found.size, found.map { it.toString() }.distinct().size)
         assertTrue(found.all { it.host == "example.org" && it.protocol == "https" })
     }
