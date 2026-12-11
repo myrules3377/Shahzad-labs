@@ -218,7 +218,9 @@ assert.ok(mainActivitySource.includes("internetModeEnabled || explicitResearchMo
 assert.ok(mainActivitySource.includes("strictResearchTargetForThisPrompt"));
 assert.ok(mainActivitySource.includes("if (!aiModeEnabled)"));
 assert.ok(!mainActivitySource.includes("research.onlineSources.isEmpty() &&"));
-assert.ok(mainActivitySource.includes("preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()"));
+assert.ok(mainActivitySource.includes("preferRetrievedSources = runResearchForThisPrompt"));
+assert.equal((mainActivitySource.match(/preferRetrievedSources = runResearchForThisPrompt/g) ?? []).length, 2);
+assert.ok(!mainActivitySource.includes("preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()"));
 assert.ok(mainActivitySource.includes("Selected-site research could not be completed"));
 assert.ok(mainActivitySource.includes("AdvancedResearchPolicy.effectiveMode(requestedResearchMode, submittedPrompt)"));
 assert.ok(mainActivitySource.includes("researchTargetIncomplete"));
