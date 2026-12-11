@@ -106,7 +106,7 @@ object PublicHtmlSearch {
                 val raw = element.attr("href").trim()
                 if (raw.isBlank() || raw.startsWith("mailto:", true) ||
                     raw.startsWith("javascript:", true) || raw.startsWith("tel:", true)) null
-                else runCatching { URL(baseUrl, raw).let { URL(it.protocol, it.host, it.port, it.file) } }.getOrNull()
+                else runCatching { URL(baseUrl, raw).let { resolved -> if (resolved.toURI().userInfo != null) null else URL(resolved.protocol, resolved.host, resolved.port, resolved.file) } }.getOrNull()
             }
             .filter {
                 it.protocol == "https:" && it.host.equals(baseUrl.host, true) &&
@@ -151,7 +151,8 @@ object PublicHtmlSearch {
             for (rawDocument in possibleDocuments) {
                 if (System.nanoTime() >= deadlineNanos || candidates.size >= 80) return
                 val documentUrl = runCatching { URL(rawDocument) }.getOrNull() ?: continue
-                if (documentUrl.protocol != "https:" ||
+                if (documentUrl.protocol != "https:" || documentUrl.toURI().userInfo != null ||
+                    (documentUrl.port != -1 && documentUrl.port != 443) ||
                     !documentUrl.host.equals(seed.host, true) ||
                     !PublicSourceRegistry.contains(documentUrl.host) ||
                     !robotsAllows(documentUrl, mutableMapOf())) continue
@@ -183,7 +184,7 @@ object PublicHtmlSearch {
                 val raw = element.attr("href").ifBlank { element.text().trim() }
                 if (raw.isBlank()) null else runCatching { URL(baseUrl, raw) }.getOrNull()
             }
-            .filter { it.protocol == "https:" && it.host.equals(baseUrl.host, true) }
+            .filter { it.protocol == "https:" && it.host.equals(baseUrl.host, true) && it.toURI().userInfo == null && (it.port == -1 || it.port == 443) }
             .distinctBy { it.toString() }
             .take(60)
     }
