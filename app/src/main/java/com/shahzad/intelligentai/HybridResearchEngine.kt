@@ -187,7 +187,7 @@ object HybridResearchEngine {
                 warnings += "Direct public-web search could not add verified pages."
                 emptyList()
             }
-            online = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
+            val verifiedSources = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
                 ResearchSource(
                     title = page.title,
                     location = page.url,
@@ -195,13 +195,23 @@ object HybridResearchEngine {
                     sourceType = "public-web-verified"
                 )
             }).take(maxOnlineSources)
-            if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. Search snippets alone are not counted; no offline answer will be substituted in Internet mode."
+            // If robots.txt or page access prevents full-page retrieval, retain clearly
+            // labelled structured search summaries as limited evidence instead of returning
+            // an empty answer. Never describe these summaries as fully fetched pages.
+            online = if (verifiedSources.isNotEmpty()) verifiedSources
+                else ResearchSourceIdentity.uniqueByHost(connectedCandidates).take(maxOnlineSources)
+            if (verifiedSources.isEmpty() && online.isNotEmpty()) {
+                warnings += "Only search-provider summaries are available; full pages could not be independently retrieved. Robots.txt restrictions were respected, and the answer must be labelled as limited evidence."
+            } else if (online.isEmpty()) {
+                warnings += "Public web lookup did not return a readable, relevant page or usable search summary. No offline answer will be substituted in Internet mode."
+            }
         }
 
-        if (online.size >= maxOnlineSources) {
-            warnings += "Research target reached: ${online.size}/${maxOnlineSources} unique, relevant, readable public websites."
+        val verifiedCount = online.count { it.sourceType == "public-web-verified" }
+        if (verifiedCount >= maxOnlineSources) {
+            warnings += "Full-page research target reached: ${verifiedCount}/${maxOnlineSources} unique, relevant, readable public websites."
         } else {
-            warnings += "Research target not reached: ${online.size}/${maxOnlineSources} unique, relevant, readable public websites. Failed, duplicate, blocked, and irrelevant pages are not counted; do not label this research as complete."
+            warnings += "Full-page research target not reached: ${verifiedCount}/${maxOnlineSources}. Available search summaries: ${online.size - verifiedCount}. Do not label limited search summaries as full-page research."
         }
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
     }
@@ -259,7 +269,7 @@ object HybridResearchEngine {
             val excerpt = listOf(item.optString("snippet"), item.optString("extract"))
                 .filter { it.isNotBlank() }.joinToString(" ").take(2600)
             if (excerpt.isBlank() || ResearchSourceIdentity.hostKey(url) == null) null
-            else ResearchSource(title, url, excerpt, "public-web-discovery-only")
+            else ResearchSource(title, url, excerpt, "public-web-search-snippet")
         }
     }
 }
