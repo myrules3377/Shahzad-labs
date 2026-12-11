@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const hybrid = read("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");
+const search = read("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt");
+const internet = read("../app/src/main/java/com/shahzad/intelligentai/InternetAssistant.kt");
+const gemini = read("../app/src/main/java/com/shahzad/intelligentai/GeminiClient.kt");
+const brain = read("../app/src/main/java/com/shahzad/intelligentai/BrainAnswerPipeline.kt");
+
+assert.doesNotMatch(hybrid, /HubApi\.request|\/v1\/research|HubApi\.research/);
+assert.match(hybrid, /API-free research contract/);
+assert.match(search, /TrustedPublicSources\.relevantDomains/);
+assert.match(search, /robotsAllows\(target, robotsCache\)/);
+assert.match(search, /resolvePublicAddresses/);
+assert.match(search, /isRelevantPage\(query, title, "", cleaned\)/);
+assert.match(brain, /PublicHtmlSearch\.searchMany/);
+assert.doesNotMatch(internet, /api\.mymemory\.translated\.net/);
+assert.doesNotMatch(gemini, /api\.mymemory\.translated\.net/);
+assert.match(internet, /No external translation API was contacted/);
+assert.match(gemini, /No third-party translation endpoint is used/);
+
+console.log("API-free public research and local fallback contract checks passed.");
