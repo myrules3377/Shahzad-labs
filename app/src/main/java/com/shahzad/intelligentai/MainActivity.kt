@@ -2068,17 +2068,19 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         visibleResearchTarget = if (runResearchForThisPrompt) AdvancedResearchPolicy.maxSources(selectedResearchMode) else 0
                                             visibleResearchWarnings = research.warnings
                                             visibleResearchAttempted = research.onlineAttempted
-                                            val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
-                                                ?: GeneralKnowledgeEngine.answer(submittedPrompt, requestedLanguage)
-                                                ?: if (research.onlineSources.isNotEmpty()) {
-                                                    BrainAnswerPipeline.answerFromSources(
-                                                        submittedPrompt, research.onlineSources, requestedLanguage
-                                                    )
-                                                } else if (requestedLanguage.equals("English", true)) {
-                                                    "The cloud AI provider is not configured. I can answer supported common questions from local knowledge; configure an AI provider for broader questions."
-                                                } else {
-                                                    "Cloud AI provider configure nahi hai. Main supported aam sawalon ka jawab local knowledge se de sakta hoon; mazeed sawalon ke liye AI provider configure karein."
-                                                }
+                                            val algorithmAnswer = if (runResearchForThisPrompt) {
+                                                BrainAnswerPipeline.answerFromSources(
+                                                    submittedPrompt, research.onlineSources, requestedLanguage
+                                                )
+                                            } else {
+                                                MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
+                                                    ?: GeneralKnowledgeEngine.answer(submittedPrompt, requestedLanguage)
+                                                    ?: if (requestedLanguage.equals("English", true)) {
+                                                        "The cloud AI provider is not configured. Configure an AI provider for broader answers."
+                                                    } else {
+                                                        "Cloud AI provider configure nahi hai. Mazeed sawalon ke liye API Vault mein provider key set karein."
+                                                    }
+                                            }
                                             val attachmentNote = if (contentBytes != null) {
                                                 "\n\nNote: API key set nahi hai, is liye attached image/audio/video ka AI visual analysis available nahi. Text question aur public web research se madad ki gayi."
                                             } else ""
@@ -2123,9 +2125,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 (research.onlineSources.isEmpty() || researchTargetIncomplete)
                                             ) {
                                                 if (requestedLanguage.equals("English", true)) {
-                                                    "\n\nNote: Live website sources could not be verified. This answer is based on the AI model's knowledge, not live web research."
+                                                    "\n\nNote: Selected-site research could not be completed. No unverified website information has been added."
                                                 } else {
-                                                    "\n\nNote: Live website sources verify nahi ho sake. Yeh jawab AI model ki knowledge par mabni hai, live web research par nahi."
+                                                    "\n\nNote: Selected websites se required readable data retrieve nahi hua. Koi unverified website information add nahi ki gayi."
                                                 }
                                             } else ""
                                             reply = ChatAnswerSanitizer.clean(languageAdjustedAnswer + researchAvailabilityNote)
