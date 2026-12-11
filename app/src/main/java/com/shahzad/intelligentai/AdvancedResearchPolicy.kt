@@ -14,6 +14,27 @@ internal object AdvancedResearchPolicy {
     fun shouldRunResearch(userExplicitlySelected: Boolean, prompt: String): Boolean =
         userExplicitlySelected && PublicResearchIntent.shouldSearchPublicly(prompt)
 
+    /**
+     * Short factual questions use the Normal tier even if an Advanced/Custom tier
+     * was last selected. Deep tiers remain available for genuinely broad prompts.
+     */
+    fun effectiveMode(requestedMode: String, prompt: String): String {
+        val normalized = prompt.lowercase().trim().trimEnd('?', '.', '!', ' ')
+        val simpleQuestion =
+            normalized.length <= 160 && (
+                Regex("^(what is|what are|who is|who are|where is|where are|when is|when was|define|meaning of)\\b")
+                    .containsMatchIn(normalized) ||
+                Regex("\\b(kya hai|kaun hai|kahan hai|kab hua|matlab)$")
+                    .containsMatchIn(normalized)
+            )
+        val depthSignals = listOf(
+            "deep research", "comprehensive", "in detail", "history", "impact",
+            "causes", "effects", "compare", "analysis", "literature review",
+            "sources", "websites", "research report"
+        )
+        return if (simpleQuestion && depthSignals.none(normalized::contains)) "Normal" else requestedMode
+    }
+
     fun requiresCompleteTarget(explicitResearchModeSelected: Boolean, mode: String): Boolean =
         explicitResearchModeSelected && mode != "Normal"
 
