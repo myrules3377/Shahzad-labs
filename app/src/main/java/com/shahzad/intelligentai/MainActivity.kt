@@ -1492,40 +1492,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 placeholder = { Text("Ask Shahzad premium...") },
                 shape = RoundedCornerShape(18.dp)
             )
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("Live Web Research", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AdvanceChatTheme.GoldHighlight)
-                Box {
-                    OutlinedButton(onClick = { researchModeExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-                        Text("Research mode: $researchMode  •  " + when (researchMode) {
-                            "Advanced" -> "24 websites"
-                            "Pro" -> "50 websites"
-                            "Advanced Pro" -> "100 websites"
-                            "Custom" -> "200 websites"
-                            
-                            else -> "12 websites"
-                        })
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose research mode")
-                    }
-                    DropdownMenu(expanded = researchModeExpanded, onDismissRequest = { researchModeExpanded = false }) {
-                        AdvancedResearchPolicy.modes.forEach { mode ->
-                            DropdownMenuItem(
-                                text = { Text(mode + " — " + when (mode) {
-                                    "Advanced" -> "24 websites"
-                                    "Pro" -> "50 websites"
-                                    "Custom" -> "200 websites"
-                                    else -> "12 websites"
-                                }) },
-                                onClick = {
-                                    researchMode = mode
-                                    vault.put("research_mode", mode)
-                                    researchModeExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-            }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1563,6 +1529,22 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) },
                                 onClick = { showAgentAttachmentMenu = false; researchModeExpanded = true }
                             )
+                            AdvancedResearchPolicy.modes.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text("$mode — " + when (mode) {
+                                        "Advanced" -> "24 websites"
+                                        "Pro" -> "50 websites"
+                                        "Advanced Pro" -> "100 websites"
+                                        "Custom" -> "200 websites"
+                                        else -> "12 websites"
+                                    }) },
+                                    onClick = {
+                                        researchMode = mode
+                                        vault.put("research_mode", mode)
+                                        showAgentAttachmentMenu = false
+                                    }
+                                )
+                            }
                         }
                     }
                     Text("Add files, photos, camera or research options", color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp)
