@@ -63,6 +63,38 @@ class PublicHtmlSearchTest {
     }
 
     @Test
+    fun robotsPolicyUsesLongestMatchingRuleAndEndAnchor() {
+        val robots = """
+            User-agent: *
+            Disallow: /private*
+            Allow: /private/public$
+        """.trimIndent()
+        assertFalse(PublicRobotsPolicy.allows(robots, "/private/secret"))
+        assertTrue(PublicRobotsPolicy.allows(robots, "/private/public"))
+        assertFalse(PublicRobotsPolicy.allows(robots, "/private/public/more"))
+    }
+
+    @Test
+    fun robotsPolicyPrefersSpecificUserAgentGroup() {
+        val robots = """
+            User-agent: ShahzadPremiumResearchBot
+            Disallow: /bot-only
+            User-agent: *
+            Disallow: /all-agents
+        """.trimIndent()
+        assertFalse(PublicRobotsPolicy.allows(robots, "/bot-only"))
+        assertTrue(PublicRobotsPolicy.allows(robots, "/all-agents"))
+    }
+
+    @Test
+    fun publicWebPrivacyFilterBlocksSensitivePayloadsButAllowsOrdinaryQuestions() {
+        assertFalse(PublicWebClient.canSearchPublicly("My email is learner@example.com"))
+        assertFalse(PublicWebClient.canSearchPublicly("Attached content: private document text"))
+        assertFalse(PublicWebClient.canSearchPublicly("Bearer eyJabcdefghijk.abcdefghijk.abcdefghij-"))
+        assertTrue(PublicWebClient.canSearchPublicly("What is photosynthesis?"))
+    }
+
+    @Test
     fun robotsPolicyKeepsEncodedReservedCharactersEncoded() {
         val robots = """
             User-agent: *
