@@ -187,7 +187,7 @@ assert.match(publicHtmlSource, /take\(5000\)/);
 assert.match(publicHtmlSource, /hasReadableSentence/);
 assert.match(publicHtmlSource, /callTimeoutSeconds = 3/);
 assert.match(publicHtmlSource, /discoveryBudgetNanos/);
-assert.match(publicHtmlSource, /callTimeoutSeconds = 2/);
+assert.match(publicHtmlSource, /callTimeoutSeconds = 3/);
 assert.match(publicHtmlSource, /callTimeoutSeconds = 6/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
