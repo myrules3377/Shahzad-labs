@@ -65,6 +65,7 @@ object BrainAnswerPipeline {
     fun answerOffline(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        if (!PublicWebClient.canSearchPublicly(question)) return privacyBlocked(responseLanguage)
         return offlineKnowledgeFallback(question, responseLanguage)
             ?: offlineOrUnavailable(question, responseLanguage)
     }
