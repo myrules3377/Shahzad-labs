@@ -62,6 +62,24 @@ class BrainAnswerPipelineTest {
     }
 
     @Test
+    fun unselectedWebsiteDomainsAreIgnoredAsEvidence() {
+        val answer = BrainAnswerPipeline.answerFromSources(
+            "What is government?",
+            listOf(
+                ResearchSource(
+                    "Government overview",
+                    "https://example.org/government",
+                    "A government is the system or group of people governing an organized community.",
+                    "public-web-verified"
+                )
+            ),
+            "English"
+        )
+        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
+        assertTrue(!answer.contains("A government is the system", ignoreCase = true))
+    }
+
+    @Test
     fun retrievedWebsiteEvidenceIsSummarizedAndCited() {
         val sources = listOf(
             ResearchSource(
