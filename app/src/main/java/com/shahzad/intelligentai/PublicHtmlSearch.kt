@@ -31,7 +31,7 @@ object PublicHtmlSearch {
         // Keep ordinary Internet mode responsive while preserving longer windows for explicitly selected tiers.
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
         val researchWindowSeconds = when {
-            sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES -> 120L
+            sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES -> 25L
             sourceLimit <= AdvancedResearchPolicy.ADVANCED_MAX_SOURCES -> 240L
             sourceLimit <= AdvancedResearchPolicy.PRO_MAX_SOURCES -> 420L
             sourceLimit <= AdvancedResearchPolicy.ADVANCED_PRO_MAX_SOURCES -> 900L
@@ -72,6 +72,7 @@ object PublicHtmlSearch {
             "figshare.com",
             "osf.io"
         )
+        val discoveryQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 14
         val searchQueries = buildList {
             add(query)
             add("$query overview key facts")
@@ -81,7 +82,7 @@ object PublicHtmlSearch {
             preferredDomains.take(4).forEach { domain -> add("$query site:$domain") }
             discoveryDirectories.take(3).forEach { domain -> add("$query site:$domain") }
             add("$query data statistics")
-        }.distinct().take(14)
+        }.distinct().take(discoveryQueryLimit)
         searchQueries.forEach { searchQuery ->
             if (System.nanoTime() >= deadlineNanos) return@forEach
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
@@ -103,7 +104,8 @@ object PublicHtmlSearch {
 
         // Use Bing only when DuckDuckGo did not provide enough candidate hosts.
         // This avoids dozens of redundant search requests for ordinary questions.
-        if (candidates.size < sourceLimit * 2) searchQueries.take(6).forEach { searchQuery ->
+        val bingQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 6
+        if (candidates.size < sourceLimit * 2) searchQueries.take(bingQueryLimit).forEach { searchQuery ->
             if (System.nanoTime() >= deadlineNanos) return@forEach
             val bingUrl = URL(
                 "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(searchQuery, "UTF-8")
