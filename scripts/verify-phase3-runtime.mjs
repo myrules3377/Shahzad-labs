@@ -172,7 +172,7 @@ assert.match(publicHtmlSource, /take\(5000\)/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
-assert.match(researchPolicySource, /NORMAL_MAX_SOURCES = 12/);
+assert.match(researchPolicySource, /NORMAL_MAX_SOURCES = 3/);
 assert.match(researchPolicySource, /ADVANCED_MAX_SOURCES = 24/);
 assert.match(researchPolicySource, /PRO_MAX_SOURCES = 50/);
 assert.match(researchPolicySource, /ADVANCED_PRO_MAX_SOURCES = 100/);
