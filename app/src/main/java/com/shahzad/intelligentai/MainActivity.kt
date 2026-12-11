@@ -40,6 +40,7 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -957,6 +958,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var lastSubmittedPrompt by remember { mutableStateOf("") }
     var lastQuizReply by remember { mutableStateOf("") }
     var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var activeMessageMenuId by remember { mutableStateOf<String?>(null) }
     var editedMessageText by remember { mutableStateOf("") }
     var agentSearchQuery by remember { mutableStateOf("") }
     var showAgentSearch by remember { mutableStateOf(false) }
@@ -1130,7 +1132,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
         LazyColumn(
             state = chatListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 480.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 310.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
         item {
@@ -1189,7 +1191,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 color = if (message.role == "user") AdvanceChatTheme.OutgoingBubble else AdvanceChatTheme.IncomingBubble,
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, if (message.role == "user") AdvanceChatTheme.OutgoingBorder else AdvanceChatTheme.IncomingBorder),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.widthIn(max = 360.dp).combinedClickable(
+                    onClick = {},
+                    onLongClick = { activeMessageMenuId = message.id }
+                )
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(if (message.role == "user") "YOU" else "Shahzad premium", fontSize = 9.sp, color = if (message.role == "user") Color.White else Accent, fontWeight = FontWeight.Bold)
@@ -1221,39 +1226,46 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         if (message.role == "assistant") AgentFormattedAnswer(message.text)
                         else Text(ChatAnswerSanitizer.clean(message.text), color = Color(0xFFFFFFFF), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         if (message.role == "assistant") AgentSpeechButton(activeSpeechId == message.id) { speakAgentMessage(message.id, message.text) }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = {
-                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text))
-                            }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Copy", fontSize = 10.sp)
-                            }
-                        }
                         if (message.role == "assistant") {
                             ChatFeedbackCard(vault, userId, message.text, serverUrl, chatAccessToken)
                         }
-                        if (message.role == "user") {
-                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                                TextButton(onClick = { editingMessageId = message.id; editedMessageText = message.text }) {
-                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Edit", fontSize = 11.sp)
+                        DropdownMenu(
+                            expanded = activeMessageMenuId == message.id,
+                            onDismissRequest = { activeMessageMenuId = null }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Copy") },
+                                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                onClick = {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(message.text))
+                                    activeMessageMenuId = null
                                 }
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                            ChatHistoryStore.delete(vault, userId, message.id)
-                                            ChatHistoryStore.loadRecent(vault, userId, 40)
-                                        }
-                                        chatHistory = recent
+                            )
+                            if (message.role == "user") {
+                                DropdownMenuItem(
+                                    text = { Text("Edit") },
+                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                    onClick = {
+                                        editingMessageId = message.id
+                                        editedMessageText = message.text
+                                        activeMessageMenuId = null
                                     }
-                                    if (editingMessageId == message.id) editingMessageId = null
-                                }) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Delete", fontSize = 11.sp)
-                                }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Delete") },
+                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                                    onClick = {
+                                        scope.launch {
+                                            val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                ChatHistoryStore.delete(vault, userId, message.id)
+                                                ChatHistoryStore.loadRecent(vault, userId, 40)
+                                            }
+                                            chatHistory = recent
+                                        }
+                                        if (editingMessageId == message.id) editingMessageId = null
+                                        activeMessageMenuId = null
+                                    }
+                                )
                             }
                         }
                     }
@@ -1466,7 +1478,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             modifier = Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .imePadding()
-                .heightIn(max = 440.dp)
+                .heightIn(max = 300.dp)
                 .verticalScroll(rememberScrollState())
                 .background(AdvanceChatTheme.Card)
         ) {
