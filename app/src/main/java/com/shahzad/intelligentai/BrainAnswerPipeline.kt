@@ -96,7 +96,7 @@ object BrainAnswerPipeline {
         if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
 
         // Keep only pages with evidence related to the actual question, then deduplicate
-        // by URL. The research engine already deduplicates hosts before this stage.
+        // by canonical host so one publisher cannot masquerade as multiple independent sources.
         val candidates = sources.map { source ->
             Source(source.title, source.excerpt, source.location, source.sourceType)
         }.filter { source ->
