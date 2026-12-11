@@ -77,7 +77,7 @@ internal object PublicRobotsPolicy {
             }
         }
 
-    private fun specificity(path: String): Int = path.count { it != '*' && it != '\\
+    private fun specificity(path: String): Int = path.count { it != '*' && it.code != 36 }
 }
  }
 }
