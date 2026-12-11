@@ -32,8 +32,8 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Advanced Web Research", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(
-                if (enabled) "ON • Har relevant sawal par maximum 16 public websites tak research ki koshish hogi."
-                else "OFF • Normal mode mein maximum 6 public websites tak research ki koshish hogi.",
+                if (enabled) "ON • Selected research mode ke mutabiq 12, 24, 50, 100 ya custom 200 websites tak koshish hogi."
+                else "OFF • Advanced web research preference disabled hai; normal chat available rahegi.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -45,7 +45,7 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
                 })
             }
             Text(
-                "Sirf publicly accessible, robots.txt ke mutabiq allowed aur readable pages count honge. Actual result count network aur search availability par depend karta hai. Requests par 45-second safety limit hai.",
+                "Sirf unique websites ke publicly accessible, robots.txt-allowed aur relevant readable pages count honge. Source targets guarantee nahi hain; actual count provider availability aur 22-second retrieval budget par depend karta hai.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
