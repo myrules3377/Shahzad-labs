@@ -146,6 +146,8 @@ const hybridSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt", import.meta.url), "utf8"
 );
 assert.match(hybridSource, /verifiedSources\.isNotEmpty\(\)/);
+assert.match(hybridSource, /quickSummaryMode/);
+assert.match(hybridSource, /Quick Normal mode used safe search-provider summaries/);
 assert.match(hybridSource, /Full-page research target not reached/);
 assert.match(hybridSource, /PublicHtmlSearch\.search/);
 assert.match(hybridSource, /if \(!allowOnlineSearch\) return/);
