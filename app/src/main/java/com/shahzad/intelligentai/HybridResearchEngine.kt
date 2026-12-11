@@ -179,6 +179,11 @@ object HybridResearchEngine {
             if (online.isEmpty()) warnings += "Public web lookup did not return a readable, relevant page. No offline answer will be substituted in Internet mode."
         }
 
+        if (online.size >= maxOnlineSources) {
+            warnings += "Research target reached: ${online.size}/${maxOnlineSources} unique, relevant, readable public websites."
+        } else {
+            warnings += "Research target not reached: ${online.size}/${maxOnlineSources} unique, relevant, readable public websites. Failed, duplicate, blocked, and irrelevant pages are not counted; do not label this research as complete."
+        }
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
     }
 
