@@ -1,6 +1,7 @@
 package com.shahzad.intelligentai
 
 import org.jsoup.Jsoup
+import org.jsoup.parser.Parser
 import java.net.InetAddress
 import java.net.URL
 import java.util.concurrent.Callable
@@ -39,10 +40,13 @@ object PublicHtmlSearch {
                 candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
             }
         }
-        // Open Worker-supplied candidate URLs before making more discovery requests.
+        // Supplement search-result leads with same-host RSS/Atom and sitemap discovery.
+        // Discovery documents are never evidence; each discovered URL must pass the same
+        // robots, HTTPS, public-IP, readability and relevance checks as every other page.
         if (candidates.isNotEmpty()) {
-            // Give Worker-supplied URLs a bounded first pass, but reserve time for the
-            // direct subject-article fallback if those candidates are blocked or stale.
+            discoverFeedAndSitemapCandidates(candidates, query, deadlineNanos)
+            // Give discovered and Worker-supplied URLs a bounded first pass, but reserve
+            // time for the direct subject-article fallback if these candidates are stale.
             val suppliedDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
             val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, suppliedDeadlineNanos)
             if (suppliedPages.isNotEmpty()) return suppliedPages
@@ -61,6 +65,76 @@ object PublicHtmlSearch {
 
         // No supported search provider or readable direct article was available.
         return emptyList()
+    }
+
+    /**
+     * Discover a bounded set of same-host pages from robots-declared/conventional
+     * sitemaps and RSS/Atom feeds. No discovered URL is trusted until page retrieval.
+     */
+    private fun discoverFeedAndSitemapCandidates(
+        candidates: MutableMap<String, Pair<String, String>>,
+        query: String,
+        deadlineNanos: Long
+    ) {
+        val seedUrls = candidates.keys.mapNotNull { runCatching { URL(it) }.getOrNull() }
+            .distinctBy { it.host.lowercase(java.util.Locale.ROOT) }
+            .take(4)
+        for (seed in seedUrls) {
+            if (System.nanoTime() >= deadlineNanos || candidates.size >= 80) return
+            val root = URL(seed.protocol, seed.host, seed.port, "/")
+            val robotsUrl = URL(seed.protocol, seed.host, seed.port, "/robots.txt")
+            val robots = fetch(robotsUrl, 100_000, callTimeoutSeconds = 3)
+            val declared = robots?.takeIf { it.status in 200..299 }?.body.orEmpty()
+                .lineSequence()
+                .mapNotNull { line ->
+                    val value = line.substringBefore("#").trim()
+                    if (value.startsWith("sitemap:", true)) value.substringAfter(':').trim() else null
+                }
+            val possibleDocuments = (declared + sequenceOf(
+                URL(root, "/sitemap.xml").toString(),
+                URL(root, "/sitemap_index.xml").toString(),
+                URL(root, "/feed").toString(),
+                URL(root, "/rss.xml").toString(),
+                URL(root, "/atom.xml").toString()
+            )).distinct().take(8)
+            for (rawDocument in possibleDocuments) {
+                if (System.nanoTime() >= deadlineNanos || candidates.size >= 80) return
+                val documentUrl = runCatching { URL(rawDocument) }.getOrNull() ?: continue
+                if (documentUrl.protocol != "https:" ||
+                    !documentUrl.host.equals(seed.host, true) ||
+                    !PublicSourceRegistry.contains(documentUrl.host) ||
+                    !robotsAllows(documentUrl, mutableMapOf())) continue
+                val response = fetch(documentUrl, 250_000, callTimeoutSeconds = 3) ?: continue
+                if (response.status !in 200..299 ||
+                    !(response.contentType.contains("xml", true) ||
+                        response.contentType.contains("rss", true) ||
+                        response.contentType.contains("atom", true) ||
+                        response.body.trimStart().startsWith("<?xml", true))) continue
+                for (discovered in parseDiscoveryDocument(response.body, response.finalUrl)) {
+                    if (candidates.size >= 80) break
+                    val host = discovered.host.lowercase(java.util.Locale.ROOT)
+                    if (host != seed.host.lowercase(java.util.Locale.ROOT) ||
+                        !PublicSourceRegistry.contains(host) || !isPublicHost(host) ||
+                        !robotsAllows(discovered, mutableMapOf())) continue
+                    val title = discovered.path.substringAfterLast('/').ifBlank { host }
+                        .replace(Regex("[-_]+"), " ").take(120)
+                    candidates.putIfAbsent(discovered.toString(), title to query)
+                }
+            }
+        }
+    }
+
+    internal fun parseDiscoveryDocument(xml: String, baseUrl: URL): List<URL> {
+        val document = runCatching { Jsoup.parse(xml, baseUrl.toString(), Parser.xmlParser()) }.getOrNull()
+            ?: return emptyList()
+        return document.select("loc, item > link, entry > link, link[href]")
+            .mapNotNull { element ->
+                val raw = element.attr("href").ifBlank { element.text().trim() }
+                if (raw.isBlank()) null else runCatching { URL(baseUrl, raw) }.getOrNull()
+            }
+            .filter { it.protocol == "https:" && it.host.equals(baseUrl.host, true) }
+            .distinctBy { it.toString() }
+            .take(20)
     }
 
     internal fun directArticleUrl(rawQuery: String): URL? {
