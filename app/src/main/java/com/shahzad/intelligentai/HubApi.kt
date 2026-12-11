@@ -2,7 +2,9 @@ package com.shahzad.intelligentai
 
 import android.util.Base64
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -11,6 +13,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -442,6 +445,25 @@ object HubApi {
 
     suspend fun messages(baseUrl: String, token: String, chatId: String): JSONArray =
         request(baseUrl, token, "GET", "/v1/chats/$chatId/messages").optJSONArray("messages") ?: JSONArray()
+
+    /** Retries only transient transport/server failures; auth and missing-chat errors stay immediate. */
+    suspend fun messagesWithRetry(baseUrl: String, token: String, chatId: String): JSONArray {
+        var lastFailure: Exception? = null
+        for (attempt in 0..2) {
+            try {
+                return messages(baseUrl, token, chatId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                lastFailure = failure
+                val status = (failure as? HubApiException)?.statusCode
+                val retryable = failure is IOException || status == 408 || status == 429 || (status != null && status in 500..599)
+                if (!retryable || attempt == 2) break
+                delay(450L * (attempt + 1))
+            }
+        }
+        throw lastFailure ?: IllegalStateException("Chat messages could not be refreshed.")
+    }
 
     suspend fun sendMessage(baseUrl: String, token: String, chatId: String, envelope: JSONObject, messageType: String = "text", clientMessageId: String? = null): JSONObject =
         request(baseUrl, token, "POST", "/v1/chats/$chatId/messages",

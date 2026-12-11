@@ -6,6 +6,14 @@ import org.junit.Test
 
 class GeneralKnowledgeEngineTest {
     @Test
+    fun answersWhatIsPakistanOffline() {
+        val answer = GeneralKnowledgeEngine.answer("What is Pakistan?", "English")
+        assertNotNull(answer)
+        assertTrue(answer!!.contains("country in South Asia"))
+        assertTrue(answer.contains("Islamabad"))
+    }
+
+    @Test
     fun answersFirstPrimeMinisterOfPakistanOffline() {
         val answer = GeneralKnowledgeEngine.answer("Who is the first prime minister of Pakistan?", "English")
         assertNotNull(answer)

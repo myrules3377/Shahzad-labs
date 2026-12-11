@@ -900,9 +900,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
     var researchMode by remember { mutableStateOf((vault.get("research_mode") ?: "Normal").takeIf { it in AdvancedResearchPolicy.modes } ?: "Normal") }
+    var researchRequested by remember { mutableStateOf(false) }
+    var activeResearchRun by remember { mutableStateOf(false) }
     var visibleResearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var visibleResearchAttempted by remember { mutableStateOf(false) }
-    var visibleResearchTarget by remember { mutableIntStateOf(12) }
+    var visibleResearchTarget by remember { mutableIntStateOf(0) }
     var showResearchSources by remember { mutableStateOf(false) }
     var showTrustedSources by remember { mutableStateOf(false) }
 
@@ -1004,6 +1006,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     .onFailure { quizError = "Related MCQ filhal tayar nahi ho saka. Asal jawab upar mojood hai." }
             }
         }
+    }
+    LaunchedEffect(busy) {
+        if (!busy) activeResearchRun = false
     }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -1170,9 +1175,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.65f))) {
                         Text(
                             when {
+                                busy && activeResearchRun -> "RESEARCHING"
                                 busy -> "THINKING"
                                 vault.entryStatus("agent_key").startsWith("Saved") -> "API KEY SAVED • NOT VERIFIED"
-                                else -> "FALLBACK MODE"
+                                serverUrl.isNotBlank() && chatAccessToken.isNotBlank() -> "CLOUD AI • PROVIDER NOT VERIFIED"
+                                else -> "LOCAL KNOWLEDGE MODE"
                             },
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold
@@ -1535,6 +1542,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     }) },
                                     onClick = {
                                         researchMode = mode
+                                        researchRequested = true
                                         vault.put("research_mode", mode)
                                         showAgentAttachmentMenu = false
                                     }
@@ -1674,6 +1682,13 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 if (contentText.isNotBlank()) append("\n\nExtracted file text:\n").append(contentText)
                             }
                         }
+                        val selectedResearchMode = researchMode
+                        val runResearchForThisPrompt = AdvancedResearchPolicy.shouldRunResearch(
+                            researchRequested,
+                            submittedPrompt
+                        )
+                        researchRequested = false
+                        activeResearchRun = runResearchForThisPrompt
                         prompt = ""
                         awaitingCustomCorrection = false
                         approvedGrammarText = ""
@@ -1817,10 +1832,18 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         // No provider key: keep chat useful with the independent
                                         // built-in algorithms and public HTML research path.
                                         val fallbackLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
-                                        routedSection = "Local Algorithm + Public Web"
+                                        routedSection = "Local Knowledge • No Cloud AI Provider"
                                         reply = ChatAnswerSanitizer.clean(
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                BrainAnswerPipeline.answer(submittedPrompt, fallbackLanguage)
+                                                GeneralKnowledgeEngine.answer(submittedPrompt, fallbackLanguage)
+                                                    ?: MathQuestionSolver.solve(submittedPrompt, fallbackLanguage)
+                                                    ?: if (runResearchForThisPrompt) {
+                                                        BrainAnswerPipeline.answer(submittedPrompt, fallbackLanguage)
+                                                    } else if (fallbackLanguage.equals("English", true)) {
+                                                        "The cloud AI provider is not configured. I can answer supported common questions from local knowledge; configure an AI provider for broader questions."
+                                                    } else {
+                                                        "Cloud AI provider configure nahi hai. Main supported aam sawalon ka jawab local knowledge se de sakta hoon; mazeed sawalon ke liye AI provider configure karein."
+                                                    }
                                             }
                                         )
                                         busy = false
@@ -1858,9 +1881,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             val researchDeferred = scope.async {
                                 HybridResearchEngine.research(
                                     submittedPrompt, vault, serverUrl, chatAccessToken,
-                                    researchMode = researchMode,
-                                    allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly(submittedPrompt),
-                                            sourceLimit = AdvancedResearchPolicy.maxSources(researchMode)
+                                    researchMode = selectedResearchMode,
+                                    allowOnlineSearch = runResearchForThisPrompt,
+                                    sourceLimit = AdvancedResearchPolicy.maxSources(selectedResearchMode)
                                 )
                             }
                             AdminAuditStore.log(vault, userId, "tool_use", tool.id, "[prompt content omitted; chars=${submittedPrompt.length}]")
@@ -1882,7 +1905,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
+                                        visibleResearchTarget = if (runResearchForThisPrompt) AdvancedResearchPolicy.maxSources(selectedResearchMode) else 0
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                                 val language = LanguagePreferencePolicy.effectiveLanguage(vault)
@@ -1894,9 +1917,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                         submittedPrompt,
                                                         tool.name,
                                                         language,
-                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                        previousMessages = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                             ChatHistoryStore.loadRecent(vault, userId, 13).dropLast(1)
-                                                        }
+                                                        },
+                                                        researchModeSelected = runResearchForThisPrompt
                                                     ),
                                                     responseLanguage = language,
                                                     backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
@@ -1904,7 +1928,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     attachmentBytes = contentBytes,
                                                     gatewayBaseUrl = serverUrl,
                                                     gatewayToken = chatAccessToken,
-                                                    toolNumber = tool.number
+                                                    toolNumber = tool.number,
+                                                    allowPublicWebFallback = false,
+                                                    retrievedSources = research.onlineSources
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -1916,7 +1942,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             try {
                                                 val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
+                                        visibleResearchTarget = if (runResearchForThisPrompt) AdvancedResearchPolicy.maxSources(selectedResearchMode) else 0
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                                 val evidence = research.toVisibleEvidence()
@@ -1937,7 +1963,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
+                                        visibleResearchTarget = if (runResearchForThisPrompt) AdvancedResearchPolicy.maxSources(selectedResearchMode) else 0
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
@@ -1955,7 +1981,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         try {
                                             val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
+                                        visibleResearchTarget = if (runResearchForThisPrompt) AdvancedResearchPolicy.maxSources(selectedResearchMode) else 0
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                             val evidence = research.toVisibleEvidence()
@@ -1975,12 +2001,12 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     try {
                                         val research = researchDeferred.await()
                                                 visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
+                                        visibleResearchTarget = if (runResearchForThisPrompt) AdvancedResearchPolicy.maxSources(selectedResearchMode) else 0
                                                 visibleResearchWarnings = research.warnings
                                                 visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
-                                        val requiredResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
-                                        if (PublicResearchIntent.shouldSearchPublicly(submittedPrompt) &&
+                                        val requiredResearchTarget = AdvancedResearchPolicy.maxSources(selectedResearchMode)
+                                        if (runResearchForThisPrompt &&
                                             research.onlineSources.size < requiredResearchTarget
                                         ) {
                                             reply = if (requestedLanguage.equals("English", true)) {
@@ -1991,7 +2017,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             busy = false
                                             return@launch
                                         }
-                                        if (PublicResearchIntent.shouldSearchPublicly(submittedPrompt) &&
+                                        if (runResearchForThisPrompt &&
                                             research.onlineSources.isEmpty() &&
                                             MathQuestionSolver.solve(submittedPrompt, requestedLanguage) == null
                                         ) {
@@ -2010,18 +2036,25 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             // Reuse the public research already fetched for this question;
                                             // the local algorithm summarizes retrieved evidence without an LLM.
                                             visibleResearchSources = research.onlineSources.distinctBy { it.location }
-                                        visibleResearchTarget = AdvancedResearchPolicy.maxSources(researchMode)
+                                        visibleResearchTarget = if (runResearchForThisPrompt) AdvancedResearchPolicy.maxSources(selectedResearchMode) else 0
                                             visibleResearchWarnings = research.warnings
                                             visibleResearchAttempted = research.onlineAttempted
                                             val algorithmAnswer = MathQuestionSolver.solve(submittedPrompt, requestedLanguage)
-                                                ?: BrainAnswerPipeline.answerFromSources(
-                                                    submittedPrompt, research.onlineSources, requestedLanguage
-                                                )
+                                                ?: GeneralKnowledgeEngine.answer(submittedPrompt, requestedLanguage)
+                                                ?: if (research.onlineSources.isNotEmpty()) {
+                                                    BrainAnswerPipeline.answerFromSources(
+                                                        submittedPrompt, research.onlineSources, requestedLanguage
+                                                    )
+                                                } else if (requestedLanguage.equals("English", true)) {
+                                                    "The cloud AI provider is not configured. I can answer supported common questions from local knowledge; configure an AI provider for broader questions."
+                                                } else {
+                                                    "Cloud AI provider configure nahi hai. Main supported aam sawalon ka jawab local knowledge se de sakta hoon; mazeed sawalon ke liye AI provider configure karein."
+                                                }
                                             val attachmentNote = if (contentBytes != null) {
                                                 "\n\nNote: API key set nahi hai, is liye attached image/audio/video ka AI visual analysis available nahi. Text question aur public web research se madad ki gayi."
                                             } else ""
                                             reply = ChatAnswerSanitizer.clean(algorithmAnswer + attachmentNote)
-                                            routedSection = "Algorithm + Internet • No API Key"
+                                            routedSection = if (runResearchForThisPrompt) "Local Research • No AI Provider" else "Local Knowledge • No AI Provider"
                                         } else {
                                             val generated = GeminiClient.ask(
                                                 configuredKey,
@@ -2037,9 +2070,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     submittedPrompt,
                                                     tool.name,
                                                     requestedLanguage,
-                                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    previousMessages = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                         ChatHistoryStore.loadRecent(vault, userId, 13).dropLast(1)
-                                                    }
+                                                    },
+                                                    researchModeSelected = runResearchForThisPrompt
                                                 ),
                                                 responseLanguage = requestedLanguage,
                                                 backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3").mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
@@ -2084,7 +2118,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 9.dp, pressedElevation = 2.dp, disabledElevation = 0.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087F8C), contentColor = Color.White)
             ) {
-                if (busy) Text("Deep Research", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                if (busy) Text(if (activeResearchRun) "Researching" else "Thinking", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 else {
                     Icon(Icons.Default.Send, null)
                     Spacer(Modifier.width(8.dp))
@@ -2214,34 +2248,6 @@ private fun AgentVoiceInput(
     var languageMenu by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var userCancelledThisSession by remember { mutableStateOf(false) }
-    var usage by remember(userId, sessionStartedAt) {
-        mutableStateOf(AdaptiveVoiceWallpaper.loadUsage(vault, userId))
-    }
-    var primaryHidden by remember(userId, sessionStartedAt) { mutableStateOf(usage.primaryWallpaperDeleted) }
-    var selectedWallpaper by remember(userId, sessionStartedAt) {
-        mutableStateOf(AdaptiveVoiceWallpaper.choose(usage, kotlin.random.Random.nextInt(100)))
-    }
-    fun refreshVoiceWallpaperChoice() {
-        usage = AdaptiveVoiceWallpaper.loadUsage(vault, userId)
-        primaryHidden = usage.primaryWallpaperDeleted
-        selectedWallpaper = AdaptiveVoiceWallpaper.choose(usage, kotlin.random.Random.nextInt(100))
-    }
-    var boysFavoriteRemoteId by remember(userId) { mutableStateOf("") }
-    val baseUrl = remember(vault) { vault.backendBaseUrl().trimEnd('/') }
-
-    LaunchedEffect(selectedWallpaper, accessToken, baseUrl) {
-        if (selectedWallpaper == AdaptiveVoiceWallpaper.BOYS_FAVORITE_ID && !accessToken.isNullOrBlank() && baseUrl.isNotBlank()) {
-            runCatching { HubApi.wallpaperCatalog(baseUrl, accessToken) }
-                .onSuccess { catalog ->
-                    val rows = catalog.optJSONArray("wallpapers") ?: JSONArray()
-                    boysFavoriteRemoteId = (0 until rows.length())
-                        .mapNotNull { rows.optJSONObject(it) }
-                        .firstOrNull { it.optString("title").trim().equals("Boys Favorite", ignoreCase = true) }
-                        ?.optString("id").orEmpty()
-                }
-        }
-    }
-
     val recognizer = remember(context) {
         SpeechRecognizerPolicy.create(context)
     }
@@ -2256,7 +2262,6 @@ private fun AgentVoiceInput(
                 listening = false
                 if (!userCancelledThisSession) {
                     AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = false)
-                    refreshVoiceWallpaperChoice()
                 }
                 if (errorCode != SpeechRecognizer.ERROR_NO_MATCH && errorCode != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                     Toast.makeText(context, "On-device speech recognition error ($errorCode).", Toast.LENGTH_SHORT).show()
@@ -2266,7 +2271,6 @@ private fun AgentVoiceInput(
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
                     AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = true)
-                    refreshVoiceWallpaperChoice()
                     onValueChange(spoken)
                 }
             }
@@ -2301,44 +2305,6 @@ private fun AgentVoiceInput(
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(18.dp))) {
-            when {
-                selectedWallpaper == AdaptiveVoiceWallpaper.PRIMARY_ID ->
-                    AsyncImage(model = R.drawable.profile_avatar, contentDescription = "Voice profile avatar",
-                        modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                boysFavoriteRemoteId.isNotBlank() ->
-                    AsyncImage(model = "$baseUrl/v1/wallpapers/$boysFavoriteRemoteId", contentDescription = "Boys Favorite voice wallpaper",
-                        modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                else -> VipWallpaperBackground(Modifier.fillMaxSize(), "boys_favorite", vault)
-            }
-            Surface(
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                color = Color(0xCC06121B), shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(
-                    if (selectedWallpaper == AdaptiveVoiceWallpaper.PRIMARY_ID) "Voice profile" else "Boys Favorite",
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold
-                )
-            }
-            if (selectedWallpaper == AdaptiveVoiceWallpaper.PRIMARY_ID) {
-                IconButton(onClick = {
-                    AdaptiveVoiceWallpaper.hidePrimary(vault, userId)
-                    primaryHidden = true
-                    selectedWallpaper = AdaptiveVoiceWallpaper.BOYS_FAVORITE_ID
-                }, modifier = Modifier.align(Alignment.TopEnd)) {
-                    Icon(Icons.Default.Close, contentDescription = "Hide voice profile image", tint = Color.White)
-                }
-            } else if (primaryHidden) {
-                TextButton(onClick = {
-                    vault.put("voice_primary_hidden_$userId", "false")
-                    primaryHidden = false
-                    selectedWallpaper = AdaptiveVoiceWallpaper.PRIMARY_ID
-                }, modifier = Modifier.align(Alignment.TopEnd)) {
-                    Text("Restore", color = Color.White, fontSize = 10.sp)
-                }
-            }
-        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
             Box {
                 TextButton(onClick = { languageMenu = true }) { Text(when(language) { "ur-PK" -> "Urdu"; "hi-IN" -> "Hindi"; else -> "English" }) }
@@ -2352,7 +2318,6 @@ private fun AgentVoiceInput(
                 if (listening) {
                     userCancelledThisSession = true
                     AdaptiveVoiceWallpaper.recordSession(vault, userId, completed = false)
-                    refreshVoiceWallpaperChoice()
                     recognizer?.stopListening()
                     listening = false
                 } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()

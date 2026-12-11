@@ -86,13 +86,13 @@ assert.match(hybridSource, /PublicHtmlSearch\.search/);
 assert.match(hybridSource, /if \(!allowOnlineSearch\) return/);
 assert.match(hybridSource, /if \(!adminDisabledResearch\)/);
 assert.match(hybridSource, /PublicWebClient\.canSearchPublicly\(cleanQuestion\)/);
-assert.match(hybridSource, /No local-library content is supplied in Internet mode/);
-assert.match(hybridSource, /Do not answer from model memory, local library, or offline knowledge in Internet mode/);
+assert.match(hybridSource, /Live research was not requested for this message/);
+assert.match(hybridSource, /answer normally using model knowledge and any relevant local-library content/);
 const answerPipelineSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AnswerPipeline.kt", import.meta.url), "utf8"
 );
-assert.match(answerPipelineSource, /public website retrieval is mandatory for factual and general-knowledge questions/);
-assert.match(answerPipelineSource, /never substitute model memory or local-library content/);
+assert.match(answerPipelineSource, /Research selection is explicit and applies only to the current message/);
+assert.match(answerPipelineSource, /do not start or require web research/);
 assert.ok(!answerPipelineSource.includes("answer safe parts without exposing private input"));
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
@@ -114,13 +114,29 @@ assert.match(researchPolicySource, /MAX_TOTAL_RESEARCH_SECONDS = 1800L/);
 const mainActivitySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
 );
-assert.ok(mainActivitySource.includes("allowOnlineSearch = PublicResearchIntent.shouldSearchPublicly"));
+assert.ok(mainActivitySource.includes("allowOnlineSearch = runResearchForThisPrompt"));
+assert.ok(mainActivitySource.includes("researchRequested = true"));
+assert.ok(mainActivitySource.includes("AdvancedResearchPolicy.shouldRunResearch"));
+assert.ok(!mainActivitySource.includes("FALLBACK MODE"));
 assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
 assert.ok(mainActivitySource.includes("Live research target completed"));
 assert.ok(mainActivitySource.includes("Live research incomplete"));
 assert.ok(mainActivitySource.includes('contentDescription = "Add attachment or research option"'));
 assert.ok(mainActivitySource.includes("Add files, photos, camera or research options"));
 assert.ok(mainActivitySource.includes("research.onlineSources.isEmpty()"));
+const voiceStart = mainActivitySource.indexOf("private fun AgentVoiceInput(");
+const voiceEnd = mainActivitySource.indexOf("\n@Composable", voiceStart);
+const agentVoiceInputSource = mainActivitySource.slice(voiceStart, voiceEnd);
+assert.ok(!agentVoiceInputSource.includes("Boys Favorite"));
+assert.ok(!agentVoiceInputSource.includes("height(116.dp)"));
+const hubScreenSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/EncryptedHubScreen.kt", import.meta.url), "utf8"
+);
+assert.match(hubScreenSource, /captureHubLoadFailure/);
+assert.match(hubScreenSource, /Backend connected; partial sync issue/);
+assert.match(hubScreenSource, /Arrangement\.spacedBy\(messageSpacingDp, Alignment\.Bottom\)/);
+assert.match(hubScreenSource, /HubApi\.messagesWithRetry/);
+
 assert.match(hybridSource, /connectedCandidates = online/);
 assert.match(hybridSource, /additionalCandidates = connectedCandidates\.map/);
 assert.ok(hybridSource.includes("PublicHtmlSearch.search"));

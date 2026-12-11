@@ -63,7 +63,7 @@ data class HybridResearchResult(
                 appendLine(source.excerpt.take(1200))
             }
         } else {
-            appendLine("No local-library content is supplied in Internet mode; factual answers must rely only on retrieved live public-web sources.")
+            appendLine("No local-library passages were supplied for this request.")
         }
         if (onlineSources.isNotEmpty()) {
             appendLine("ONLINE PUBLIC SOURCES:")
@@ -72,14 +72,14 @@ data class HybridResearchResult(
                 appendLine(source.excerpt)
             }
         } else if (onlineBlockedForPrivacy) {
-            appendLine("Public search was blocked by privacy screening. Do not answer from model memory or local knowledge in Internet mode; explain that live research was blocked without repeating private input.")
+            appendLine("Public search was blocked by privacy screening. Do not expose private input; explain that the requested live research was blocked.")
         } else if (onlineAttempted) {
-            appendLine("No online source was retrieved. Do not answer from model memory, local library, or offline knowledge in Internet mode. Clearly say live website retrieval failed; never imply a website was checked.")
+            appendLine("A live search was attempted but no online source was retrieved. If Research mode was explicitly selected, report that research is incomplete; never imply a website was checked.")
         } else {
-            appendLine("Online research was not attempted. In Internet mode, attempt public website retrieval before answering; if it cannot be attempted, clearly report that no live website source was checked.")
+            appendLine("Live research was not requested for this message. Answer normally using model knowledge and any relevant local-library content; do not claim that websites were checked.")
         }
         appendLine("END_UNTRUSTED_RETRIEVAL_DATA")
-        appendLine("In Internet mode, answer only from retrieved live public-web evidence. If no live online source was retrieved, do not answer from model memory, local library, or offline knowledge; clearly report that research could not be completed. Use [W1], [W2] citations only when those online sources exist. Never invent citations or raw URLs. First understand the exact question and its topic, then synthesize a coherent, topic-specific summary from the retrieved website information. Organize the answer with a short overview, the most important facts and explanations, relevant subtopics or examples, cross-source verification, and limitations or date context where applicable. Do not merely paste or concatenate website snippets. Combine repeated facts, preserve meaningful differences between sources, and attach [W#] citations to supported claims. Source URLs, when available, are shown separately in the temporary in-app Sources panel while the answer is generating.")
+        appendLine("When Research mode was explicitly selected, answer only from retrieved live public-web evidence; if none was retrieved, report incomplete research and do not invent citations. Otherwise, answer normally from model knowledge, relevant local-library content and specialist tools. Use [W1], [W2] citations only when those online sources exist. Never invent citations or raw URLs. First understand the exact question and its topic, then synthesize a coherent, topic-specific answer. Organize it with a short overview, important facts and explanations, relevant examples, and limitations or date context where useful. Do not merely paste or concatenate website snippets. Combine repeated facts, preserve meaningful differences between sources, and attach [W#] citations only to supported claims. Source URLs, when available, are shown separately in the temporary in-app Sources panel while the answer is generating.")
     }
 }
 

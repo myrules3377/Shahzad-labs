@@ -53,6 +53,7 @@ object GeminiClient {
     ): String = withContext(Dispatchers.IO) {
         if (attachmentBytes == null) {
             MathQuestionSolver.solve(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
+            GeneralKnowledgeEngine.answer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             appGuideAnswer(prompt, responseLanguage)?.let { return@withContext FinalAnswerPolisher.polish(it) }
             val translation = Regex("(?is)^\\s*(?:please\\s+)?translate\\s+(.+?)\\s+(?:to|into)\\s+(English|Urdu|Roman Urdu|Hindi|Spanish|French|Arabic)\\s*[?.!]*\\s*$").matchEntire(QuestionText.extract(prompt).trim())
             if (translation != null) {
@@ -121,8 +122,14 @@ object GeminiClient {
         if (attachmentBytes != null) {
             throw IllegalStateException("Multimodal provider failed to process the attachment. A text-only fallback was deliberately not used.")
         }
-        if (allowPublicWebFallback) BrainAnswerPipeline.answer(prompt, responseLanguage)
-        else BrainAnswerPipeline.answerFromSources(prompt, retrievedSources, responseLanguage)
+        when {
+            allowPublicWebFallback -> BrainAnswerPipeline.answer(prompt, responseLanguage)
+            retrievedSources.isNotEmpty() -> BrainAnswerPipeline.answerFromSources(prompt, retrievedSources, responseLanguage)
+            responseLanguage.equals("English", true) ->
+                "The cloud AI provider is not configured. I can answer supported common questions from local knowledge; configure an AI provider for broader questions."
+            else ->
+                "Cloud AI provider configure nahi hai. Main supported aam sawalon ka jawab local knowledge se de sakta hoon; mazeed sawalon ke liye AI provider configure karein."
+        }
     }
 
     /** Generates structured, checkable MCQs without mixing quiz text into the main answer. */

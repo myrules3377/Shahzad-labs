@@ -11,6 +11,14 @@ class AdvancedResearchPolicyTest {
         assertEquals(24, AdvancedResearchPolicy.maxSources(true))
     }
 
+    @Test fun ordinaryQuestionsDoNotStartResearchWithoutPerMessageOptIn() {
+        assertFalse(AdvancedResearchPolicy.shouldRunResearch(false, "what is Pakistan"))
+        assertFalse(AdvancedResearchPolicy.shouldRunResearch(false, "search online for current Flutter release"))
+        assertTrue(AdvancedResearchPolicy.shouldRunResearch(true, "what is Pakistan"))
+        assertTrue(AdvancedResearchPolicy.shouldRunResearch(true, "latest admission deadline"))
+        assertFalse(AdvancedResearchPolicy.shouldRunResearch(true, "hello"))
+    }
+
     @Test fun allResearchTiersMapToTheirConfiguredTargets() {
         assertEquals(12, AdvancedResearchPolicy.maxSources("Normal"))
         assertEquals(24, AdvancedResearchPolicy.maxSources("Advanced"))

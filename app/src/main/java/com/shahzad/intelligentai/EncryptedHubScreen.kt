@@ -1031,7 +1031,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         val pageResults = coroutineScope {
             sourceChats.map { sourceChat ->
                 async(Dispatchers.IO) {
-                    sourceChat to runCatching { HubApi.messages(baseUrl, token, sourceChat.id) }
+                    sourceChat to runCatching { HubApi.messagesWithRetry(baseUrl, token, sourceChat.id) }
                 }
             }.awaitAll()
         }
@@ -1190,41 +1190,67 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         return output
     }
 
+    suspend fun captureHubLoadFailure(label: String, action: suspend () -> Unit): String? {
+        return try {
+            action()
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            "$label: ${failure.message ?: failure.javaClass.simpleName}"
+        }
+    }
+
     LaunchedEffect(baseUrl, token) {
         if (baseUrl.isBlank() || token.isBlank()) return@LaunchedEffect
         runCatching { HubApi.publicUiConfig(baseUrl, token) }
             .onSuccess { uiConfig = it }
-        runCatching {
+        try {
+            // Only /health decides whether the HTTPS backend itself is reachable.
+            // Optional contacts/directory/channels/status failures must not flip this to disconnected.
             HubApi.health(baseUrl)
             serverConnected = true
-            withContext(Dispatchers.Default) { MessageCrypto.ensureKeyPair(vault, userId) }
-            coroutineScope {
-                val contactsJob = async {
-                    val remoteContacts = HubApi.contacts(baseUrl, token)
-                    val serverRows = (0 until remoteContacts.length()).mapNotNull { i ->
-                        remoteContacts.optJSONObject(i)?.let { HubContact(it.optString("userId"), it.optString("displayName")) }
-                    }
-                    contacts = (contacts + serverRows).filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
-                    saveHubContacts(vault, userId, contacts)
-                    val contactsToSync = contacts
-                    HubBackgroundScope.scope.launch {
-                        contactsToSync.chunked(4).forEach { batch ->
-                            batch.map { contact ->
-                                async { runCatching { HubApi.saveContact(baseUrl, token, contact.id, contact.name) } }
-                            }.awaitAll()
+            error = ""
+            val failures = coroutineScope {
+                awaitAll(
+                    async {
+                        captureHubLoadFailure("Encryption setup") {
+                            withContext(Dispatchers.Default) { MessageCrypto.ensureKeyPair(vault, userId) }
                         }
-                    }
-                }
-                val chatsJob = async { loadChats() }
-                val directoryJob = async { loadDirectoryUsers() }
-                val channelsJob = async { loadChannels() }
-                val statusesJob = async { loadStatuses() }
-                awaitAll(contactsJob, chatsJob, directoryJob, channelsJob, statusesJob)
+                    },
+                    async {
+                        captureHubLoadFailure("Contacts") {
+                            val remoteContacts = HubApi.contacts(baseUrl, token)
+                            val serverRows = (0 until remoteContacts.length()).mapNotNull { i ->
+                                remoteContacts.optJSONObject(i)?.let { HubContact(it.optString("userId"), it.optString("displayName")) }
+                            }
+                            contacts = (contacts + serverRows).filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
+                            saveHubContacts(vault, userId, contacts)
+                            val contactsToSync = contacts
+                            HubBackgroundScope.scope.launch {
+                                contactsToSync.chunked(4).forEach { batch ->
+                                    batch.map { contact ->
+                                        async { runCatching { HubApi.saveContact(baseUrl, token, contact.id, contact.name) } }
+                                    }.awaitAll()
+                                }
+                            }
+                        }
+                    },
+                    async { captureHubLoadFailure("Chats") { loadChats() } },
+                    async { captureHubLoadFailure("Directory") { loadDirectoryUsers() } },
+                    async { captureHubLoadFailure("Channels") { loadChannels() } },
+                    async { captureHubLoadFailure("Statuses") { loadStatuses() } }
+                )
+            }.filterNotNull()
+            if (failures.isNotEmpty()) {
+                error = "Backend connected; partial sync issue: ${failures.joinToString(" | ")}"
+                messageLoadStatus = "BACKEND CONNECTED • PARTIAL SYNC • ${failures.joinToString(" • ").take(180)}"
             }
-        }.onFailure {
-            if (it is CancellationException) throw it
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
             serverConnected = false
-            error = it.message ?: "Backend connect nahi hua."
+            error = "Backend health check failed: ${failure.message ?: failure.javaClass.simpleName}"
         }
     }
 
@@ -1657,7 +1683,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
         Brush.verticalGradient(listOf(backgroundTop, backgroundBottom))
     )) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selectedChat != null) {
@@ -1688,7 +1714,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                         selectedChat!!.name.ifBlank { headerName ?: "Group Chat" }
                     }
                     Text(chatHeaderTitle,
-                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     val headerVipId = headerVip.orEmpty()
                     if (selectedChat!!.type == "GROUP") {
                         Text("Role: ${selectedChat!!.role}", color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp)
@@ -2343,7 +2370,7 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                             LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                                 state = hubMessageListState,
-                                verticalArrangement = Arrangement.spacedBy(messageSpacingDp)
+                                verticalArrangement = Arrangement.spacedBy(messageSpacingDp, Alignment.Bottom)
                             ) {
                                 items(messages, key = { it.id }) { message ->
                                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {

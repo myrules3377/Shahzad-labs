@@ -11,6 +11,12 @@ object GeneralKnowledgeEngine {
 
     private val facts = listOf(
         Fact(
+            setOf("pakistan", "what is pakistan", "tell me about pakistan"),
+            "Pakistan",
+            "Pakistan South Asia ka aik mulk hai. Is ka dar-ul-hukoomat Islamabad hai. Pakistan 14 August 1947 ko azad hua aur iska rasmi naam Islamic Republic of Pakistan hai. Urdu qaumi zaban hai, jabke English hukoomat aur idaron mein bhi istemal hoti hai.",
+            "Pakistan is a country in South Asia. Its capital is Islamabad. It became independent on 14 August 1947, and its official name is the Islamic Republic of Pakistan. Urdu is the national language, while English is also widely used in government and administration."
+        ),
+        Fact(
             setOf("first prime minister of pakistan", "who was the first prime minister of pakistan", "pakistan first prime minister"),
             "Liaquat Ali Khan",
             "Pakistan ke pehle Prime Minister **Liaquat Ali Khan** thay. Unhon ne 15 August 1947 ko ohda sambhala aur 1951 tak Prime Minister rahe.",
