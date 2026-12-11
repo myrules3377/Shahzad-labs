@@ -5,23 +5,41 @@ import org.junit.Test
 
 class BrainAnswerPipelineTest {
     @Test
-    fun governmentQuestionDoesNotUseOfflineFallbackWhenWebRetrievalFails() {
+    fun governmentQuestionUsesClearlyLabelledBuiltInFallbackWhenWebRetrievalFails() {
         val answer = BrainAnswerPipeline.answerOffline("what is government", "English")
-        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
-        assertTrue(!answer.contains("Government ya hukumat woh idaraati", ignoreCase = true))
+        assertTrue(answer.contains("A government is the system", ignoreCase = true))
+        assertTrue(answer.contains("not been live-verified", ignoreCase = true))
     }
 
     @Test
-    fun romanUrduGovernmentQuestionDoesNotUseOfflineFallback() {
+    fun romanUrduGovernmentQuestionUsesBuiltInFallbackWhenWebRetrievalFails() {
         val answer = BrainAnswerPipeline.answerOffline("hukumat kya hai")
-        assertTrue(answer.contains("Live website se relevant maloomat retrieve nahi hui", ignoreCase = true))
-        assertTrue(!answer.contains("qawaneen", ignoreCase = true))
+        assertTrue(answer.contains("qawaneen", ignoreCase = true))
+        assertTrue(answer.contains("live web verification nahi hui", ignoreCase = true))
     }
     @Test
-    fun internetSourcePipelineDoesNotSubstituteOfflineGovernmentKnowledge() {
+    fun internetSourcePipelineUsesBuiltInGovernmentKnowledgeWhenNoSourcesMatch() {
         val answer = BrainAnswerPipeline.answerFromSources("what is government", emptyList(), "English")
-        assertTrue(answer.contains("live website source", ignoreCase = true))
-        assertTrue(!answer.contains("Government ya hukumat woh idaraati", ignoreCase = true))
+        assertTrue(answer.contains("A government is the system", ignoreCase = true))
+        assertTrue(answer.contains("not been live-verified", ignoreCase = true))
+    }
+
+    @Test
+    fun internetSourcePipelineAnswersPakistanMeansFromBuiltInKnowledge() {
+        val answer = BrainAnswerPipeline.answerFromSources("Pakistan means", emptyList(), "English")
+        assertTrue(answer.contains("Land of the Pure", ignoreCase = true))
+        assertTrue(answer.contains("not been live-verified", ignoreCase = true))
+    }
+
+    @Test
+    fun privatePromptsNeverUseBuiltInFallbackAfterPrivacyScreening() {
+        val answer = BrainAnswerPipeline.answerFromSources(
+            "My email is student@example.com, what is government?",
+            emptyList(),
+            "English"
+        )
+        assertTrue(answer.contains("For privacy", ignoreCase = true))
+        assertTrue(!answer.contains("A government is the system", ignoreCase = true))
     }
 
 
