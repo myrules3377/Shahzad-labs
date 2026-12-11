@@ -25,66 +25,46 @@ data class PublicPage(
 object PublicHtmlSearch {
     private data class PageResponse(val status: Int, val body: String, val contentType: String, val finalUrl: URL)
 
-    fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList()): List<PublicPage> {
+    fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList(), timeoutMs: Int = 22_000): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
-        // Keep ordinary Internet mode responsive while preserving longer windows for explicitly selected tiers.
+        // Every research tier shares the user's hard 22-second response budget.
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
-        val researchWindowSeconds = when {
-            sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES -> 25L
-            sourceLimit <= AdvancedResearchPolicy.ADVANCED_MAX_SOURCES -> 240L
-            sourceLimit <= AdvancedResearchPolicy.PRO_MAX_SOURCES -> 420L
-            sourceLimit <= AdvancedResearchPolicy.ADVANCED_PRO_MAX_SOURCES -> 900L
-            else -> AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS
-        }
-        val deadlineNanos = System.nanoTime() + researchWindowSeconds * 1_000_000_000L
+        val boundedTimeoutMs = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
+        val deadlineNanos = System.nanoTime() + boundedTimeoutMs * 1_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
         // Connected search services may return search-result snippets only. Treat them strictly
         // as discovery leads: every candidate is opened and validated below before it can count.
         additionalCandidates.forEach { candidate ->
             val target = runCatching { URL(candidate.url) }.getOrNull() ?: return@forEach
-            if (target.protocol == "https:" && isPublicHost(target.host) && candidate.title.isNotBlank()) {
+            if (target.protocol == "https:" && PublicSourceRegistry.contains(target.host) && isPublicHost(target.host) && candidate.title.isNotBlank()) {
                 candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
             }
         }
         // Run a broad public search plus a domain-scoped search against the most relevant
         // curated primary sources. The directory is a discovery guide, not a claim that
         // every listed website was crawled for this question.
+        // Only the user's registered domain list may contribute source pages.
+        // Search engines are discovery tools only; every resulting URL is allowlist-checked.
         val preferredDomains = TrustedPublicSources.relevantDomains(query)
-        // Build question-specific discovery queries for every topic, including very short
-        // questions such as "Pakistan" or "photosynthesis". These are search angles, not
-        // a fixed website list: each query is derived from the user's actual subject.
-        // Directory and scholarly-index discovery hubs expose topic-specific links.
-        // They are leads only; every candidate must still pass HTTPS, robots and content checks.
-        val discoveryDirectories = listOf(
-            "curlie.org",
-            "core.ac.uk",
-            "doaj.org",
-            "doabooks.org",
-            "opendoar.org",
-            "base-search.net",
-            "openalex.org",
-            "oercommons.org",
-            "merlot.org",
-            "pressbooks.directory",
-            "re3data.org",
-            "zenodo.org",
-            "figshare.com",
-            "osf.io"
-        )
-        val discoveryQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 14
+            .filter { PublicSourceRegistry.contains(it) }
+        val selectedEvidenceDomains = PublicSourceRegistry.domains()
+            .filter { PublicSourceRegistry.searchPriority("https://$it/") < 2 }
+            .sortedWith(compareBy<String> { PublicSourceRegistry.searchPriority("https://$it/") }.thenBy { it })
+            .take(48)
+        val domainSearchQueries = selectedEvidenceDomains.chunked(4).map { group ->
+            "$query " + group.joinToString(" OR ") { "site:$it" }
+        }
+        val discoveryQueryLimit = 14
         val searchQueries = buildList {
             add(query)
             add("$query overview key facts")
             add("$query official facts")
-            add("$query history geography economy")
-            add("$query academic research")
             preferredDomains.take(4).forEach { domain -> add("$query site:$domain") }
-            discoveryDirectories.take(3).forEach { domain -> add("$query site:$domain") }
-            add("$query data statistics")
+            addAll(domainSearchQueries)
         }.distinct().take(discoveryQueryLimit)
         searchQueries.forEach { searchQuery ->
-            if (System.nanoTime() >= deadlineNanos) return@forEach
+            if (System.nanoTime() >= deadlineNanos || candidates.size >= sourceLimit * 2) return@forEach
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
             val search = fetch(searchUrl, 500_000)
             if (search != null && search.status in 200..299) {
@@ -96,7 +76,7 @@ object PublicHtmlSearch {
                     val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
                     if (title.isBlank() || href.isBlank()) return@forEach
                     val target = unwrapSearchRedirect(href) ?: return@forEach
-                    if (target.protocol != "https:" || !isPublicHost(target.host)) return@forEach
+                    if (target.protocol != "https:" || !PublicSourceRegistry.contains(target.host) || !isPublicHost(target.host)) return@forEach
                     candidates.putIfAbsent(target.toString(), title to snippet)
                 }
             }
@@ -120,7 +100,7 @@ object PublicHtmlSearch {
                         val snippet = item.selectFirst("description")?.text()?.trim().orEmpty()
                         if (title.isBlank() || href.isBlank()) return@forEach
                         val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
-                        if (target.protocol == "https:" && isPublicHost(target.host)) {
+                        if (target.protocol == "https:" && PublicSourceRegistry.contains(target.host) && isPublicHost(target.host)) {
                             candidates.putIfAbsent(target.toString(), title to snippet)
                         }
                     }
@@ -142,7 +122,7 @@ object PublicHtmlSearch {
                     if (title.isBlank() || href.isBlank()) return@forEach
                     val target = runCatching { URL(href) }.getOrNull() ?: return@forEach
                     if (target.protocol != "https:" || !target.host.equals("en.wikipedia.org", true) ||
-                        !isPublicHost(target.host)) return@forEach
+                        !PublicSourceRegistry.contains(target.host) || !isPublicHost(target.host)) return@forEach
                     candidates.putIfAbsent(target.toString(), title to snippet)
                 }
             }
@@ -169,7 +149,7 @@ object PublicHtmlSearch {
                             val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
                             val target = URL("https://en.wikipedia.org/wiki/$slug")
                             val snippet = Jsoup.parse(item.optString("snippet")).text()
-                            if (isPublicHost(target.host)) {
+                            if (PublicSourceRegistry.contains(target.host) && isPublicHost(target.host)) {
                                 candidates.putIfAbsent(target.toString(), title to snippet)
                             }
                         }
