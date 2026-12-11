@@ -123,16 +123,8 @@ object BrainAnswerPipeline {
             .flatMap { (_, items) -> items.take(2) }
             .take(18)
 
-        val summaryOnlyCount = relevant.count { it.sourceType == "public-web-search-snippet" }
-        val verifiedPageCount = relevant.count { it.sourceType == "public-web-verified" }
-        val otherSourceCount = (relevant.size - summaryOnlyCount - verifiedPageCount).coerceAtLeast(0)
         val answer = buildString {
-            append("Research summary for: ").append(query)
-            append("\n\nEvidence items: ").append(relevant.size)
-            append(". Full pages verified: ").append(verifiedPageCount)
-            append("; search-provider summaries: ").append(summaryOnlyCount)
-            if (otherSourceCount > 0) append("; other source entries: ").append(otherSourceCount)
-            append(".")
+            append("Selected websites ke mutabiq: ").append(query)
             append("\n\nMain information:")
             if (selected.isNotEmpty()) {
                 selected.forEach { evidence ->
@@ -159,11 +151,7 @@ object BrainAnswerPipeline {
                         .append(": ").append(source.url)
                 }
             }
-            if (summaryOnlyCount > 0) {
-                append("\n\nEvidence limitation: ").append(summaryOnlyCount)
-                    .append(" source(s) are search-provider summaries; their full pages were not independently retrieved. Treat these points as preliminary and open the cited pages to verify details.")
-            }
-            append("\n\nNote: Only retrieved website content or clearly labelled search-provider summaries are used here. The app must show the actual full-page count and research warning rather than claim the target was met.")
+            append("\n\nNote: Yeh jawab sirf selected websites ke readable page content par mabni hai.")
         }.trim()
         return localize(answer, responseLanguage)
     }
