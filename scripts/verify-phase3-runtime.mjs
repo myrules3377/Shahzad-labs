@@ -27,7 +27,7 @@ assert.match(publicHtmlSource, /PublicRobotsPolicy\.allows/);
 assert.match(publicHtmlSource, /resolvePublicAddresses/);
 assert.match(publicHtmlSource, /isRelevantPage\(query, pageTitle, "", cleaned\)/);
 assert.match(sourceRegistry, /TrustedPublicSources\.all/);
-assert.match(trustedSources, /fun relevantDomains\(query: String\)/);
+assert.match(trustedSources, /fun relevantDomains\(query: String,/);
 assert.doesNotMatch(internetAssistant, /api\.mymemory\.translated\.net/);
 
 // Preserve App Builder's explicit approval-only safety gate.
@@ -52,7 +52,7 @@ assert.match(hybridSource, /PublicWebClient\.canSearchPublicly\(cleanQuestion\)/
 assert.match(hybridSource, /Live research was not requested for this message/);
 assert.match(hybridSource, /answer normally using model knowledge and any relevant local-library content/);
 assert.match(publicHtmlSource, /searchMany/);
-assert.match(publicHtmlSource, /seedOffset = queryIndex \\* 50/);
+assert.match(publicHtmlSource, /seedOffset = queryIndex \* 50/);
 assert.match(publicHtmlSource, /limit = 50/);
 assert.match(publicHtmlSource, /queriesLeft/);
 assert.match(publicHtmlSource, /directArticleUrl\(query\)/);
