@@ -91,13 +91,15 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   const maxResults = Math.min(8, Math.max(1, Number(options.maxResults) || 8));
   const timeoutMs = Math.min(12000, Math.max(1000, Number(options.timeoutMs) || 9000));
   const providerAttempts = [];
+  const overallDeadline = Date.now() + timeoutMs;
+  const cloudflareDeadline = Date.now() + Math.max(250, Math.floor(timeoutMs * 0.5));
   const aiBinding = options.aiBinding;
   const providers = Array.isArray(options.providers) ? options.providers : ["ceramic", "exa", "linkup"];
 
   // Use bounded sequential failover: once one provider succeeds, stop immediately.
   // Parallel calls could charge several providers for the same user question.
   if (aiBinding && typeof aiBinding.websearch === "function") {
-    const providerDeadline = Date.now() + timeoutMs;
+    const providerDeadline = cloudflareDeadline;
     for (let index = 0; index < providers.length; index++) {
       const provider = providers[index];
       const remainingMs = providerDeadline - Date.now();
@@ -149,7 +151,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
     { name: "tavily", key: externalKeys.tavily },
     { name: "exa", key: externalKeys.exa }
   ];
-  const externalDeadline = Date.now() + timeoutMs;
+  const externalDeadline = overallDeadline;
   for (let index = 0; index < externalProviders.length; index++) {
     const provider = externalProviders[index];
     if (!provider.key) {
