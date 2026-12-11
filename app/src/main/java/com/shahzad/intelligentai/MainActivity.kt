@@ -1958,7 +1958,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     toolNumber = tool.number,
                                                     allowPublicWebFallback = false,
                                                     retrievedSources = research.onlineSources,
-                                                    preferRetrievedSources = runResearchForThisPrompt
+                                                    preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -2045,16 +2045,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             busy = false
                                             return@launch
                                         }
-                                        if (runResearchForThisPrompt &&
-                                            research.onlineSources.isEmpty() &&
-                                            MathQuestionSolver.solve(submittedPrompt, requestedLanguage) == null
-                                        ) {
-                                            reply = ChatAnswerSanitizer.clean(
-                                                BrainAnswerPipeline.answerFromSources(submittedPrompt, emptyList(), requestedLanguage)
-                                            )
-                                            busy = false
-                                            return@launch
-                                        }
                                         if (!aiModeEnabled) {
                                             val nonAiAnswer = if (runResearchForThisPrompt) {
                                                 BrainAnswerPipeline.answerFromSources(
@@ -2131,11 +2121,19 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 toolNumber = tool.number,
                                                 allowPublicWebFallback = false,
                                                 retrievedSources = research.onlineSources,
-                                                preferRetrievedSources = runResearchForThisPrompt
+                                                preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()
                                             )
-                                            reply = ChatAnswerSanitizer.clean(if (requestedLanguage.isBlank()) generated else runCatching {
+                                            val languageAdjustedAnswer = if (requestedLanguage.isBlank()) generated else runCatching {
                                                 LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
-                                            }.getOrElse { languageUnavailableMessage(requestedLanguage) })
+                                            }.getOrElse { languageUnavailableMessage(requestedLanguage) }
+                                            val researchAvailabilityNote = if (runResearchForThisPrompt && research.onlineSources.isEmpty()) {
+                                                if (requestedLanguage.equals("English", true)) {
+                                                    "\n\nNote: Live website sources could not be verified. This answer is based on the AI model's knowledge, not live web research."
+                                                } else {
+                                                    "\n\nNote: Live website sources verify nahi ho sake. Yeh jawab AI model ki knowledge par mabni hai, live web research par nahi."
+                                                }
+                                            } else ""
+                                            reply = ChatAnswerSanitizer.clean(languageAdjustedAnswer + researchAvailabilityNote)
                                         }
                                     } catch (e: Exception) {
                                         val detail = e.message.orEmpty()
