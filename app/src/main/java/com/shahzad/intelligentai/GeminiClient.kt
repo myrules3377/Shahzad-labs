@@ -71,7 +71,7 @@ object GeminiClient {
                     InternetAssistant.translate(translationIntent.groupValues[1], translationIntent.groupValues[2])
                 }
                 return@withContext result.getOrElse {
-                    if (responseLanguage.equals("English", true)) {
+                    if (responseLanguage.isBlank() || responseLanguage.equals("English", true)) {
                         "Offline translation model is not installed. No external translation API was contacted."
                     } else {
                         "Offline translation model abhi installed nahi. Koi external translation API contact nahi ki gayi."
