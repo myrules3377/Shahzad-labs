@@ -213,7 +213,7 @@ object HybridResearchEngine {
         if (verifiedCount >= maxOnlineSources) {
             warnings += "Full-page research target reached: ${verifiedCount}/${maxOnlineSources} unique, relevant, readable public websites."
         } else {
-            warnings += "Full-page research target not reached: ${verifiedCount}/${maxOnlineSources}. Available search summaries: ${online.size - verifiedCount}. Do not label limited search summaries as full-page research."
+            warnings += "Full-page research target not reached: ${verifiedCount}/${maxOnlineSources}. Only readable selected-site pages count; search snippets and directory listings are excluded."
         }
         HybridResearchResult(cleanQuestion, local, online, attempted, false, warnings)
     }
