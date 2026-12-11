@@ -186,6 +186,9 @@ assert.ok(publicHtmlSource.includes("PublicSourceRegistry.contains(target.host)"
 assert.match(publicHtmlSource, /take\(5000\)/);
 assert.match(publicHtmlSource, /hasReadableSentence/);
 assert.match(publicHtmlSource, /callTimeoutSeconds = 3/);
+assert.match(publicHtmlSource, /discoveryBudgetNanos/);
+assert.match(publicHtmlSource, /callTimeoutSeconds = 2/);
+assert.match(publicHtmlSource, /callTimeoutSeconds = 6/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
@@ -250,8 +253,8 @@ assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
 assert.ok(publicHtmlSource.includes("candidatesByHost") && publicHtmlSource.includes("invokeAll"));
 assert.ok(publicHtmlSource.includes("searchQueries.take(bingQueryLimit)"));
-assert.ok(publicHtmlSource.includes("val discoveryQueryLimit = 14"));
-assert.ok(publicHtmlSource.includes("bingQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 6"));
+assert.ok(publicHtmlSource.includes("val discoveryQueryLimit = if (candidates.isNotEmpty()) 6 else if (boundedTimeoutMs <= 12_000) 4 else 14"));
+assert.ok(publicHtmlSource.includes("bingQueryLimit = if (sourceLimit <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES) 1 else 2"));
 assert.match(publicHtmlSource, /MAX_TOTAL_RESEARCH_SECONDS/);
 assert.match(publicHtmlSource, /timeoutMs\.coerceIn\(1_000,/);
 assert.match(publicHtmlSource, /additionalCandidates/);
