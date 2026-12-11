@@ -25,13 +25,21 @@ data class PublicPage(
 object PublicHtmlSearch {
     private data class PageResponse(val status: Int, val body: String, val contentType: String, val finalUrl: URL)
 
-    fun search(rawQuery: String, maxResults: Int = 5): List<PublicPage> {
+    fun search(rawQuery: String, maxResults: Int = 5, additionalCandidates: List<PublicPage> = emptyList()): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
         // One bounded end-to-end deadline covers provider discovery and page retrieval.
         // Failed hosts are skipped and the candidate queue continues to the next website.
         val deadlineNanos = System.nanoTime() + AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
+        // Connected search services may return search-result snippets only. Treat them strictly
+        // as discovery leads: every candidate is opened and validated below before it can count.
+        additionalCandidates.forEach { candidate ->
+            val target = runCatching { URL(candidate.url) }.getOrNull() ?: return@forEach
+            if (target.protocol == "https:" && isPublicHost(target.host) && candidate.title.isNotBlank()) {
+                candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
+            }
+        }
         // Run a broad public search plus a domain-scoped search against the most relevant
         // curated primary sources. The directory is a discovery guide, not a claim that
         // every listed website was crawled for this question.
@@ -195,24 +203,34 @@ object PublicHtmlSearch {
 
         val results = mutableListOf<PublicPage>()
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
-        // Keep one candidate per hostname. Failed/unreadable hosts do not consume the target.
-        val seenHosts = mutableSetOf<String>()
-        val uniqueCandidates = candidates.entries.sortedWith(
+        // Group candidates by canonical host, but retain all candidate URLs for each host.
+        // If its first result is stale/blocked/unreadable, try another URL on that same host
+        // before moving on. A host is counted only once, after one page is actually read.
+        val candidatesByHost = linkedMapOf<String, MutableList<Triple<URL, String, String>>>()
+        candidates.entries.sortedWith(
             compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
                 .thenBy { PublicSourceRegistry.searchPriority(it.key) }
-        ).mapNotNull { entry ->
-            val target = runCatching { URL(entry.key) }.getOrNull() ?: return@mapNotNull null
-            val host = target.host.lowercase().removePrefix("www.")
-            if (!seenHosts.add(host)) null else Triple(target, entry.value.first, entry.value.second)
+        ).forEach { entry ->
+            val target = runCatching { URL(entry.key) }.getOrNull() ?: return@forEach
+            val host = target.host.lowercase(java.util.Locale.ROOT).removePrefix("www.").trimEnd('.')
+            if (host.isNotBlank()) {
+                candidatesByHost.getOrPut(host) { mutableListOf() }
+                    .add(Triple(target, entry.value.first, entry.value.second))
+            }
         }
+        val uniqueCandidates = candidatesByHost.values.toList()
         // Bounded parallel batches let larger tiers progress quickly without hammering one host.
         val executor = Executors.newFixedThreadPool(12)
         try {
             val batchSize = 12
             for (batch in uniqueCandidates.chunked(batchSize)) {
                 if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
-                val tasks = batch.map { candidate ->
-                    Callable { fetchRelevantPage(candidate.first, candidate.second, candidate.third, query) }
+                val tasks = batch.map { hostCandidates ->
+                    Callable {
+                        hostCandidates.firstNotNullOfOrNull { candidate ->
+                            fetchRelevantPage(candidate.first, candidate.second, candidate.third, query)
+                        }
+                    }
                 }
                 val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
                 val futures = executor.invokeAll(tasks, remainingNanos, TimeUnit.NANOSECONDS)
