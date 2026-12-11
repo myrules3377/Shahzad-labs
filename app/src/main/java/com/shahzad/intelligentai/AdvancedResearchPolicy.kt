@@ -11,8 +11,21 @@ internal object AdvancedResearchPolicy {
 
     val modes = listOf("Normal", "Advanced", "Pro", "Advanced Pro", "Custom")
 
-    fun shouldRunResearch(userExplicitlySelected: Boolean, prompt: String): Boolean =
-        userExplicitlySelected && PublicResearchIntent.shouldSearchPublicly(prompt)
+    fun shouldRunResearch(userExplicitlySelected: Boolean, prompt: String): Boolean {
+        if (!userExplicitlySelected) return false
+        val normalized = prompt.trim().lowercase().trimEnd('.', '?', '!', ' ')
+        if (normalized.isBlank()) return false
+        val socialOnly = setOf(
+            "hi", "hello", "hey", "good morning", "good afternoon", "good evening",
+            "how are you", "thanks", "thank you", "ok", "okay", "bye", "goodbye",
+            "who are you", "what is your name"
+        )
+        if (normalized in socialOnly) return false
+        // Short subject prompts such as "Pakistan", "Science", or "police"
+        // are valid research requests when Internet mode is enabled.
+        val shortSubject = normalized.length <= 100 && normalized.split(Regex("\\s+")).size <= 3
+        return shortSubject || PublicResearchIntent.shouldSearchPublicly(prompt)
+    }
 
     /** Preserve the user's selected tier even for short or simple questions. */
     fun effectiveMode(requestedMode: String, @Suppress("UNUSED_PARAMETER") prompt: String): String =
