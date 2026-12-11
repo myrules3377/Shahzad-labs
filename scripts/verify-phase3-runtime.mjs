@@ -124,7 +124,7 @@ assert.match(hybridSource, /connectedCandidates = online/);
 assert.match(hybridSource, /additionalCandidates = connectedCandidates\.map/);
 assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
-assert.ok(publicHtmlSource.includes("seenHosts") && publicHtmlSource.includes("invokeAll"));
+assert.ok(publicHtmlSource.includes("candidatesByHost") && publicHtmlSource.includes("invokeAll"));
 assert.ok(publicHtmlSource.includes("searchQueries.take(48)"));
 assert.match(publicHtmlSource, /additionalCandidates/);
 assert.match(publicHtmlSource, /candidatesByHost/);
