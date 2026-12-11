@@ -41,7 +41,10 @@ object PublicHtmlSearch {
         }
         // Open Worker-supplied candidate URLs before making more discovery requests.
         if (candidates.isNotEmpty()) {
-            val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, deadlineNanos)
+            // Give Worker-supplied URLs a bounded first pass, but reserve time for the
+            // direct subject-article fallback if those candidates are blocked or stale.
+            val suppliedDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
+            val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, suppliedDeadlineNanos)
             if (suppliedPages.isNotEmpty()) return suppliedPages
         }
 
