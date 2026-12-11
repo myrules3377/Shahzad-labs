@@ -137,8 +137,6 @@ assert.match(workerSource, /await requireFeature\("web_research"\)/);
 assert.match(workerSource, /await requireFeature\("ziauddin_academic_research"\)/);
 assert.match(workerSource, /aiBinding:env\.AI/);
 assert.match(workerSource, /gatewayId:"default"/);
-assert.match(hybridSource, /verifiedSources\.isNotEmpty\(\)/);
-assert.match(hybridSource, /Full-page research target not reached/);
 assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 const adminUi = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8"
@@ -148,6 +146,8 @@ assert.match(adminUi, /Ziauddin Board Academic Research \(Master\)/);
 const hybridSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt", import.meta.url), "utf8"
 );
+assert.match(hybridSource, /verifiedSources\.isNotEmpty\(\)/);
+assert.match(hybridSource, /Full-page research target not reached/);
 assert.match(hybridSource, /PublicHtmlSearch\.search/);
 assert.match(hybridSource, /if \(!allowOnlineSearch\) return/);
 assert.match(hybridSource, /if \(!adminDisabledResearch\)/);
