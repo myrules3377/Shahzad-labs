@@ -8,6 +8,7 @@ on:
       - fix/admin-policy-redroom-screenshot
       - fix/admin-ai-persistence-and-chat-creation
       - fix/comprehensive-feature-reliability
+      - fix/ai-agent-chat-focus-and-delivery
   workflow_dispatch:
 
 concurrency:
