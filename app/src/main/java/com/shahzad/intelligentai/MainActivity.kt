@@ -1412,7 +1412,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     if (visibleResearchAttempted && visibleResearchSources.size >= visibleResearchTarget)
                                         "Live research target completed: ${visibleResearchSources.size}/${visibleResearchTarget} websites retrieved."
                                     else if (visibleResearchAttempted)
-                                        "Live research incomplete: ${visibleResearchSources.size}/${visibleResearchTarget} websites retrieved. Unavailable sites were skipped; no offline answer was substituted."
+                                        "Live research incomplete: ${visibleResearchSources.size}/${visibleResearchTarget} websites retrieved. AI will still answer using available verified sources or model knowledge; the selected source target is not complete."
                                     else "Live public web research was not attempted.",
                                     fontSize = 12.sp
                                 )
@@ -1421,7 +1421,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     Text("Warning: $warning", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (visibleResearchAttempted && visibleResearchSources.isEmpty()) {
-                                    Text("Is jawab ko live web sources se verify nahi kiya ja saka.", fontSize = 11.sp)
+                                    Text("Is jawab ko live web sources se verify nahi kiya ja saka; AI model knowledge se jawab diya jayega.", fontSize = 11.sp)
                                 }
                             }
                         }
@@ -1705,7 +1705,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             }
                         }
                         val explicitResearchModeForThisPrompt = researchRequested
-                        val selectedResearchMode = if (explicitResearchModeForThisPrompt) researchMode else "Normal"
+                        val requestedResearchMode = if (explicitResearchModeForThisPrompt) researchMode else "Normal"
+                        val selectedResearchMode = AdvancedResearchPolicy.effectiveMode(requestedResearchMode, submittedPrompt)
                         val runResearchForThisPrompt = AdvancedResearchPolicy.shouldRunResearch(
                             internetModeEnabled || explicitResearchModeForThisPrompt,
                             submittedPrompt
@@ -2034,17 +2035,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 visibleResearchAttempted = research.onlineAttempted
                                         val requestedLanguage = LanguagePreferencePolicy.effectiveLanguage(vault)
                                         val requiredResearchTarget = AdvancedResearchPolicy.maxSources(selectedResearchMode)
-                                        if (strictResearchTargetForThisPrompt &&
+                                        val researchTargetIncomplete = strictResearchTargetForThisPrompt &&
                                             research.onlineSources.size < requiredResearchTarget
-                                        ) {
-                                            reply = if (requestedLanguage.equals("English", true)) {
-                                                "Research is not complete: only ${research.onlineSources.size}/${requiredResearchTarget} relevant, readable websites were retrieved. I will not provide a partial answer as if the selected research mode were completed. Please retry when more public sources are reachable."
-                                            } else {
-                                                "Research abhi complete nahi hui: sirf ${research.onlineSources.size}/${requiredResearchTarget} relevant aur readable websites mili hain. Selected mode ka target poora hone se pehle main adhoori research ko final jawab ke taur par nahi dunga. Zyada public websites available hon to dobara try karein."
-                                            }
-                                            busy = false
-                                            return@launch
-                                        }
                                         if (!aiModeEnabled) {
                                             val nonAiAnswer = if (runResearchForThisPrompt) {
                                                 BrainAnswerPipeline.answerFromSources(
@@ -2126,7 +2118,10 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                             val languageAdjustedAnswer = if (requestedLanguage.isBlank()) generated else runCatching {
                                                 LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
                                             }.getOrElse { languageUnavailableMessage(requestedLanguage) }
-                                            val researchAvailabilityNote = if (runResearchForThisPrompt && research.onlineSources.isEmpty()) {
+                                            val researchAvailabilityNote = if (
+                                                runResearchForThisPrompt &&
+                                                (research.onlineSources.isEmpty() || researchTargetIncomplete)
+                                            ) {
                                                 if (requestedLanguage.equals("English", true)) {
                                                     "\n\nNote: Live website sources could not be verified. This answer is based on the AI model's knowledge, not live web research."
                                                 } else {
