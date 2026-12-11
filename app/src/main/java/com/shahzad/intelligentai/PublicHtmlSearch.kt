@@ -183,36 +183,6 @@ object PublicHtmlSearch {
                 }
             }
         }
-        // Always add an independent Wikipedia API candidate set, even when DuckDuckGo
-        // returned links. Search-result links can be blocked, stale, or unreadable; a
-        // second provider must still be tried after those pages fail to open.
-        val wikiApiUrl = URL(
-            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
-                URLEncoder.encode(query, "UTF-8") +
-                "&format=json&utf8=1&srlimit=50"
-        )
-        if (robotsAllows(wikiApiUrl, mutableMapOf())) {
-            val wikiApi = fetch(wikiApiUrl, 500_000, callTimeoutSeconds = 3)
-            if (wikiApi != null && wikiApi.status in 200..299) {
-                runCatching {
-                    val searchItems = org.json.JSONObject(wikiApi.body)
-                        .optJSONObject("query")?.optJSONArray("search")
-                    if (searchItems != null) {
-                        for (index in 0 until searchItems.length()) {
-                            val item = searchItems.optJSONObject(index) ?: continue
-                            val title = item.optString("title").trim()
-                            if (title.isBlank()) continue
-                            val slug = URLEncoder.encode(title.replace(' ', '_'), "UTF-8")
-                            val target = URL("https://en.wikipedia.org/wiki/$slug")
-                            val snippet = Jsoup.parse(item.optString("snippet")).text()
-                            if (PublicSourceRegistry.contains(target.host) && isPublicHost(target.host)) {
-                                candidates.putIfAbsent(target.toString(), title to snippet)
-                            }
-                        }
-                    }
-                }
-            }
-        }
         if (candidates.isEmpty()) return emptyList()
         return fetchCandidatePages(candidates, query, sourceLimit, deadlineNanos)
     }
@@ -224,46 +194,46 @@ object PublicHtmlSearch {
         deadlineNanos: Long
     ): List<PublicPage> {
         if (candidates.isEmpty() || System.nanoTime() >= deadlineNanos) return emptyList()
-            val results = mutableListOf<PublicPage>()
-            // Group candidates by canonical host, but retain all candidate URLs for each host.
-            // If its first result is stale/blocked/unreadable, try another URL on that same host
-            // before moving on. A host is counted only once, after one page is actually read.
-            val candidatesByHost = linkedMapOf<String, MutableList<Triple<URL, String, String>>>()
-            candidates.entries.sortedWith(
-                compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
-                    .thenBy { PublicSourceRegistry.searchPriority(it.key) }
-            ).forEach { entry ->
-                val target = runCatching { URL(entry.key) }.getOrNull() ?: return@forEach
-                val host = target.host.lowercase(java.util.Locale.ROOT).removePrefix("www.").trimEnd('.')
-                if (host.isNotBlank()) {
-                    candidatesByHost.getOrPut(host) { mutableListOf() }
-                        .add(Triple(target, entry.value.first, entry.value.second))
-                }
+        val results = mutableListOf<PublicPage>()
+        // Group candidates by canonical host, but retain all candidate URLs for each host.
+        // If its first result is stale/blocked/unreadable, try another URL on that same host
+        // before moving on. A host is counted only once, after one page is actually read.
+        val candidatesByHost = linkedMapOf<String, MutableList<Triple<URL, String, String>>>()
+        candidates.entries.sortedWith(
+            compareByDescending<Map.Entry<String, Pair<String, String>>> { TrustedPublicSources.rank(it.key) }
+                .thenBy { PublicSourceRegistry.searchPriority(it.key) }
+        ).forEach { entry ->
+            val target = runCatching { URL(entry.key) }.getOrNull() ?: return@forEach
+            val host = target.host.lowercase(java.util.Locale.ROOT).removePrefix("www.").trimEnd('.')
+            if (host.isNotBlank()) {
+                candidatesByHost.getOrPut(host) { mutableListOf() }
+                    .add(Triple(target, entry.value.first, entry.value.second))
             }
-            val uniqueCandidates = candidatesByHost.values.toList()
-            // Bounded parallel batches let larger tiers progress quickly without hammering one host.
-            val executor = Executors.newFixedThreadPool(12)
-            try {
-                val batchSize = 12
-                for (batch in uniqueCandidates.chunked(batchSize)) {
-                    if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
-                    val tasks = batch.map { hostCandidates ->
-                        Callable {
-                            hostCandidates.firstNotNullOfOrNull { candidate ->
-                                fetchRelevantPage(candidate.first, candidate.second, candidate.third, query)
-                            }
+        }
+        val uniqueCandidates = candidatesByHost.values.toList()
+        // Bounded parallel batches let larger tiers progress quickly without hammering one host.
+        val executor = Executors.newFixedThreadPool(12)
+        try {
+            val batchSize = 12
+            for (batch in uniqueCandidates.chunked(batchSize)) {
+                if (results.size >= sourceLimit || System.nanoTime() >= deadlineNanos) break
+                val tasks = batch.map { hostCandidates ->
+                    Callable {
+                        hostCandidates.firstNotNullOfOrNull { candidate ->
+                            fetchRelevantPage(candidate.first, candidate.second, candidate.third, query)
                         }
                     }
-                    val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
-                    val futures = executor.invokeAll(tasks, remainingNanos, TimeUnit.NANOSECONDS)
-                    for (future in futures) {
-                        if (results.size >= sourceLimit) break
-                        if (!future.isCancelled) runCatching { future.get() }.getOrNull()?.let(results::add)
-                    }
                 }
-            } finally {
-                executor.shutdownNow()
+                val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
+                val futures = executor.invokeAll(tasks, remainingNanos, TimeUnit.NANOSECONDS)
+                for (future in futures) {
+                    if (results.size >= sourceLimit) break
+                    if (!future.isCancelled) runCatching { future.get() }.getOrNull()?.let(results::add)
+                }
             }
+        } finally {
+            executor.shutdownNow()
+        }
         return results
     }
 
