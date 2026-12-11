@@ -35,6 +35,12 @@ class GeneralKnowledgeEngineTest {
     }
 
     @Test
+    fun normalizesContractionsForPublicSearch() {
+        assertTrue(InternetAssistant.cleanQuery("what's Science?").equals("Science", ignoreCase = true))
+        assertTrue(InternetAssistant.cleanQuery("what is Pakistan?").equals("Pakistan", ignoreCase = true))
+    }
+
+    @Test
     fun understandsWhatsScienceWithContraction() {
         val answer = GeneralKnowledgeEngine.answer("what's Science?", "English")
         assertNotNull(answer)
