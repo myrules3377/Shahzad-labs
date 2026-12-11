@@ -129,7 +129,7 @@ object BrainAnswerPipeline {
             .take(18)
 
         val answer = buildString {
-            append("Selected websites ke mutabiq: ").append(query)
+            append(if (responseLanguage.equals("English", true)) "According to the selected websites: " else "Selected websites ke mutabiq: ").append(query)
             append("\n\nMain information:")
             if (selected.isNotEmpty()) {
                 selected.forEach { evidence ->
@@ -156,7 +156,7 @@ object BrainAnswerPipeline {
                         .append(": ").append(source.url)
                 }
             }
-            append("\n\nNote: Yeh jawab sirf selected websites ke readable page content par mabni hai.")
+            append(if (responseLanguage.equals("English", true)) "\n\nNote: This answer is based only on readable page content from selected websites." else "\n\nNote: Yeh jawab sirf selected websites ke readable page content par mabni hai.")
         }.trim()
         return localize(answer, responseLanguage)
     }
