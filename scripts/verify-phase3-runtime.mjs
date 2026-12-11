@@ -8,38 +8,11 @@ const privateCases = [
 ];
 for (const query of privateCases) assert.equal(sanitizeResearchQuery(query).blocked, true);
 
-const sample = `
-<div class="result">
-  <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Farticle">Example Research Page</a>
-  <a class="result__snippet">A useful public summary with facts and context.</a>
-</div>
-<div class="result">
-  <a class="result__a" href="https://docs.example.net/guide">Documentation Guide</a>
-  <a class="result__snippet">A second useful public summary.</a>
-</div>
-<div class="result">
-  <a class="result__a" href="http://insecure.example.net/page">Insecure result must be rejected</a>
-  <a class="result__snippet">This source uses plain HTTP.</a>
-</div>
-<div class="result">
-  <a class="result__a" href="https://127.0.0.1/private">Private IP must be rejected</a>
-  <a class="result__snippet">This source is not public.</a>
-</div>`;
-
-let calledUrl = "";
-const result = await searchPublicWeb("public research topic", {
-  fetchImpl: async (url, init) => {
-    calledUrl = url;
-    assert.equal(new URL(url).hostname, "html.duckduckgo.com");
-    assert.equal(init.redirect, "error");
-    return new Response(sample, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
-  }
-});
-assert.equal(new URL(calledUrl).searchParams.get("q"), "public research topic");
-assert.equal(result.results.length, 2);
-assert.equal(result.results[0].url, "https://example.org/article");
-assert.equal(result.results[0].title, "Example Research Page");
-assert.match(result.results[0].snippet, /useful public summary/);
+// Without a supported search binding, broad live search must fail honestly and quickly.
+const noSearchBinding = await searchPublicWeb("public research topic");
+assert.equal(noSearchBinding.results.length, 0);
+assert.equal(noSearchBinding.searchProvider, "none");
+assert.equal(noSearchBinding.providerAttempts[0].status, "binding_unavailable");
 
 // Cloudflare structured search is primary and must avoid HTML scraping when it succeeds.
 let structuredFallbackCalled = false;
@@ -85,43 +58,30 @@ assert.deepEqual(providerOrder.sort(), ["ceramic", "exa", "linkup"]);
 assert.equal(providerFallback.searchProvider, "Cloudflare Web Search (exa)");
 assert.equal(providerFallback.providerAttempts.find(item => item.provider === "ceramic").status, "unavailable");
 
-// If structured providers and DuckDuckGo fail, Bing RSS is the independent fallback.
-const bingFallback = await searchPublicWeb("Pakistan", {
-  fetchImpl: async url => {
-    if (new URL(url).hostname === "html.duckduckgo.com") throw new Error("DDG unavailable");
-    assert.equal(new URL(url).hostname, "www.bing.com");
-    return new Response(
-      "<rss><channel><item><title>Pakistan profile</title><link>https://example.pk/profile</link><description>Pakistan profile and country facts.</description></item></channel></rss>",
-      { status: 200, headers: { "content-type": "application/rss+xml" } }
-    );
-  }
-});
-assert.equal(bingFallback.searchProvider, "Bing RSS");
-assert.equal(bingFallback.results.length, 1);
-assert.equal(bingFallback.results[0].url, "https://example.pk/profile");
-
 const blocked = await searchPublicWeb("my password is secret123", {
   fetchImpl: async () => { throw new Error("must not make network request"); }
 });
 assert.equal(blocked.blockedForPrivacy, true);
 assert.equal(blocked.results.length, 0);
 
-const oversized = await searchPublicWeb("test", {
-  fetchImpl: async () => new Response("too long", {
-    status: 200, headers: { "content-type": "text/html", "content-length": "8" }
-  }),
-  maxBytes: 4
+const unavailableProvider = await searchPublicWeb("Pakistan", {
+  aiBinding: {
+    websearch: async () => new Response("unavailable", { status: 503 })
+  }
 });
-assert.equal(oversized.results.length, 0);
-assert.equal(oversized.providerAttempts.find(item => item.provider === "duckduckgo-html").status, "response_too_large");
+assert.equal(unavailableProvider.results.length, 0);
+assert.equal(unavailableProvider.searchProvider, "none");
+assert.ok(unavailableProvider.providerAttempts.every(item => item.status === "unavailable"));
 
-const unsupportedType = await searchPublicWeb("test", {
-  fetchImpl: async () => new Response("{}", {
-    status: 200, headers: { "content-type": "application/json" }
-  })
+// Provider attempts share one bounded timeout window rather than serially stacking.
+const timeoutStartedAt = Date.now();
+const timedOutProviders = await searchPublicWeb("Pakistan", {
+  timeoutMs: 1000,
+  aiBinding: { websearch: async () => new Promise(() => {}) }
 });
-assert.equal(unsupportedType.results.length, 0);
-assert.equal(unsupportedType.providerAttempts.find(item => item.provider === "duckduckgo-html").status, "unsupported_content_type");
+assert.equal(timedOutProviders.results.length, 0);
+assert.ok(timedOutProviders.providerAttempts.every(item => item.status === "timeout"));
+assert.ok(Date.now() - timeoutStartedAt < 2500);
 
 const workerSource = await (await import("node:fs/promises")).readFile(new URL("../worker.js", import.meta.url), "utf8");
 assert.ok(workerSource.includes('path==="/v1/app-builder/confirm" && method==="POST"'));
@@ -178,18 +138,18 @@ assert.match(brainAnswerSource, /PublicSourceRegistry\.contains\(uri\.host\)/);
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
-assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
-assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
-assert.match(publicHtmlSource, /overview key facts/);
-assert.ok(publicHtmlSource.includes("selectedEvidenceDomains"));
-assert.ok(publicHtmlSource.includes("preferredDomains.take(4)"));
-assert.ok(publicHtmlSource.includes("PublicSourceRegistry.contains(target.host)"));
+assert.ok(publicHtmlSource.includes("https://en.wikipedia.org/wiki/$articleSlug"));
+assert.ok(publicHtmlSource.includes("fetchCandidatePages"));
+assert.ok(publicHtmlSource.includes("robotsAllows(target, robotsCache)"));
 assert.match(publicHtmlSource, /take\(5000\)/);
 assert.match(publicHtmlSource, /hasReadableSentence/);
 assert.match(publicHtmlSource, /callTimeoutSeconds = 3/);
-assert.match(publicHtmlSource, /discoveryBudgetNanos/);
-assert.match(publicHtmlSource, /callTimeoutSeconds = 3/);
 assert.match(publicHtmlSource, /callTimeoutSeconds = 6/);
+assert.doesNotMatch(publicHtmlSource, /html\.duckduckgo\.com|www\.bing\.com\/search|w\/api\.php/);
+const publicResearchSource = await (await import("node:fs/promises")).readFile(
+  new URL("../public-research.js", import.meta.url), "utf8"
+);
+assert.doesNotMatch(publicResearchSource, /html\.duckduckgo\.com|www\.bing\.com\/search/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
