@@ -37,8 +37,7 @@ assert.equal(structured.results.length, 1);
 assert.equal(structured.results[0].sourceType, "public-web-search-snippet");
 assert.equal(structuredFallbackCalled, false);
 
-// Cloudflare providers are attempted concurrently so one unavailable provider
-// cannot serially consume the Android client's whole research timeout.
+// Providers fail over sequentially within one shared budget to avoid duplicate charges.
 const providerOrder = [];
 const providerFallback = await searchPublicWeb("Pakistan", {
   aiBinding: {
@@ -54,9 +53,10 @@ const providerFallback = await searchPublicWeb("Pakistan", {
   },
   fetchImpl: async () => { throw new Error("HTML fallback should not run"); }
 });
-assert.deepEqual(providerOrder.sort(), ["ceramic", "exa", "linkup"]);
+assert.deepEqual(providerOrder, ["ceramic", "exa"]);
 assert.equal(providerFallback.searchProvider, "Cloudflare Web Search (exa)");
 assert.equal(providerFallback.providerAttempts.find(item => item.provider === "ceramic").status, "unavailable");
+assert.equal(providerFallback.providerAttempts.find(item => item.provider === "exa").status, "success");
 
 const blocked = await searchPublicWeb("my password is secret123", {
   fetchImpl: async () => { throw new Error("must not make network request"); }
