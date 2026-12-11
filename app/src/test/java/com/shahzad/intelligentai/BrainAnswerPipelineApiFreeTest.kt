@@ -44,6 +44,6 @@ class BrainAnswerPipelineApiFreeTest {
 
         assertTrue(result.contains("Police officer"))
         assertTrue(result.contains("enforcing laws"))
-        assertTrue(result.contains("https://example.org/police"))
+        assertTrue(result.contains("https://wikipedia.org/wiki/Police_officer"))
     }
 }
