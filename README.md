@@ -2,6 +2,10 @@
 
 **Shahzad premium** is an Android AI and communication client backed by Cloudflare Workers and Cloudflare D1.
 
+## Project handoff and web research requirements
+
+The durable research behavior, source-count rules, directory discovery plan, and verification checklist are maintained in [`docs/WEB_RESEARCH_REQUIREMENTS.md`](docs/WEB_RESEARCH_REQUIREMENTS.md). Update that handoff when research requirements change so work can resume even if a chat thread reaches its message limit.
+
 ## Backend architecture
 
 - **Backend:** Cloudflare Worker in `worker.js`.
