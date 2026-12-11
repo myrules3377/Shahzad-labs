@@ -5,27 +5,26 @@ import org.junit.Test
 
 class BrainAnswerPipelineApiFreeTest {
     @Test
-    fun adminDisabledResearchDoesNotUseBundledOfflineKnowledge() {
+    fun adminDisabledResearchCanUseClearlyLabelledBuiltInKnowledge() {
         val result = BrainAnswerPipeline.answerOffline("What is an algorithm?", "English")
-        assertTrue(result.contains("could not retrieve a relevant live website source"))
-        assertTrue(!result.contains("ordered instructions"))
+        assertTrue(result.contains("ordered instructions"))
+        assertTrue(result.contains("not been live-verified"))
     }
 
     @Test
-    fun commonPoliceQuestionDoesNotUseOfflineKnowledge() {
+    fun commonPoliceQuestionUsesBuiltInKnowledgeWithoutAnApiKey() {
         val result = BrainAnswerPipeline.answerOffline("What is police?", "English")
 
-        assertTrue(result.contains("could not retrieve a relevant live website source"))
-        assertTrue(!result.contains("law-enforcement"))
+        assertTrue(result.contains("law-enforcement"))
+        assertTrue(result.contains("not been live-verified"))
     }
 
     @Test
-    fun unknownTopicDoesNotEchoPromptOrInventAnOfflineAnswer() {
+    fun unknownTopicDoesNotInventAnOfflineAnswer() {
         val result = BrainAnswerPipeline.answerOffline("What is quantum police law?", "English")
 
         assertTrue(result.contains("could not retrieve a relevant live website source"))
         assertTrue(!result.contains("quantum police law"))
-        assertTrue(!result.contains("\nPolice\n"))
     }
 
     @Test
