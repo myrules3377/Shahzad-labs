@@ -137,6 +137,8 @@ object HybridResearchEngine {
         }
 
         val maxOnlineSources = sourceLimit.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
+        val researchDeadlineNanos = System.nanoTime() +
+            AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000_000_000L
         var attempted = false
         var online = emptyList<ResearchSource>()
         var adminDisabledResearch = false
@@ -145,7 +147,9 @@ object HybridResearchEngine {
             attempted = true
             try {
                 val response = HubApi.request(serverUrl, accessToken, "POST", "/v1/research",
-                    JSONObject().put("query", cleanQuestion).put("mode", researchMode))
+                    JSONObject().put("query", cleanQuestion).put("mode", researchMode),
+                    connectTimeoutMs = 4_000,
+                    readTimeoutMs = 8_000)
                 if (response.optBoolean("blockedForPrivacy")) {
                     warnings += "Connected research server blocked this query for privacy; no public-search fallback was attempted."
                     return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), true, true, warnings)
@@ -170,31 +174,24 @@ object HybridResearchEngine {
         // Respect an explicit Admin OFF policy; do not bypass a 403 authorization.
         if (!adminDisabledResearch) {
             attempted = true
-            // The connected Worker currently returns search-engine result snippets, not
-            // independently fetched page bodies. Use those results only as discovery leads.
-            // PublicHtmlSearch must open each candidate, obey robots.txt, extract page text,
-            // and validate relevance before the website is eligible for the source count.
+            // Worker search results are discovery leads only, never evidence.
+            // Open each candidate and collect readable content from registered domains.
             val connectedCandidates = online
-            // Normal mode is optimized for a quick answer: when the server already
-            // supplied safe HTTPS search summaries, do not delay the reply by crawling
-            // every page. Deep tiers still perform full-page retrieval and robots checks.
-            val quickSummaryMode = maxOnlineSources <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES &&
-                connectedCandidates.isNotEmpty()
-            val verifiedPages = if (quickSummaryMode) {
+            val remainingMs = ((researchDeadlineNanos - System.nanoTime()) / 1_000_000L)
+                .coerceIn(1_000L, AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L)
+                .toInt()
+            val verifiedPages = runCatching {
+                PublicHtmlSearch.search(
+                    InternetAssistant.cleanQuery(cleanQuestion),
+                    maxResults = maxOnlineSources,
+                    additionalCandidates = connectedCandidates.map { source ->
+                        PublicPage(source.title, source.location, source.excerpt, "")
+                    },
+                    timeoutMs = remainingMs
+                )
+            }.getOrElse {
+                warnings += "Direct public-web search could not add verified pages."
                 emptyList()
-            } else {
-                runCatching {
-                    PublicHtmlSearch.search(
-                        InternetAssistant.cleanQuery(cleanQuestion),
-                        maxResults = maxOnlineSources,
-                        additionalCandidates = connectedCandidates.map { source ->
-                            PublicPage(source.title, source.location, source.excerpt, "")
-                        }
-                    )
-                }.getOrElse {
-                    warnings += "Direct public-web search could not add verified pages."
-                    emptyList()
-                }
             }
             val verifiedSources = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
                 ResearchSource(
@@ -204,19 +201,11 @@ object HybridResearchEngine {
                     sourceType = "public-web-verified"
                 )
             }).take(maxOnlineSources)
-            // If robots.txt or page access prevents full-page retrieval, retain clearly
-            // labelled structured search summaries as limited evidence instead of returning
-            // an empty answer. Never describe these summaries as fully fetched pages.
-            online = if (verifiedSources.isNotEmpty()) verifiedSources
-                else ResearchSourceIdentity.uniqueByHost(connectedCandidates).take(maxOnlineSources)
-            if (verifiedSources.isEmpty() && online.isNotEmpty()) {
-                warnings += if (quickSummaryMode) {
-                    "Quick Normal mode used safe search-provider summaries without opening full pages. Treat this as preliminary evidence; open the cited pages to verify details."
-                } else {
-                    "Only search-provider summaries are available; full pages could not be independently retrieved. Robots.txt restrictions were respected, and the answer must be labelled as limited evidence."
-                }
-            } else if (online.isEmpty()) {
-                warnings += "Public web lookup did not return a readable, relevant page or usable search summary. No offline answer will be substituted in Internet mode."
+            // Count only pages whose actual readable content was retrieved and validated.
+            // Search-result snippets, directory entries and failed pages never count as evidence.
+            online = verifiedSources
+            if (online.isEmpty()) {
+                warnings += "No readable, relevant page from the selected websites could be verified. Search snippets were not used as evidence."
             }
         }
 
