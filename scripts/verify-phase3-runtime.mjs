@@ -118,7 +118,8 @@ assert.ok(mainActivitySource.includes("allowOnlineSearch = PublicResearchIntent.
 assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
 assert.ok(mainActivitySource.includes("Live research target completed"));
 assert.ok(mainActivitySource.includes("Live research incomplete"));
-assert.ok(mainActivitySource.includes("Live Web Research"));
+assert.ok(mainActivitySource.includes('contentDescription = "Add attachment or research option"'));
+assert.ok(mainActivitySource.includes("Add files, photos, camera or research options"));
 assert.ok(mainActivitySource.includes("research.onlineSources.isEmpty()"));
 assert.match(hybridSource, /connectedCandidates = online/);
 assert.match(hybridSource, /additionalCandidates = connectedCandidates\.map/);
