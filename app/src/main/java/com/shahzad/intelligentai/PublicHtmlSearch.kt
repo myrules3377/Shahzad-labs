@@ -50,10 +50,7 @@ object PublicHtmlSearch {
         // accepted as evidence unless the real page passes robots, HTTPS, public-IP,
         // readability and relevance validation in fetchCandidatePages.
         val wikiCandidates = linkedMapOf<String, Pair<String, String>>()
-        if (query.length <= 100 && query.split(Regex("\\s+")).size <= 4 &&
-            PublicSourceRegistry.contains("en.wikipedia.org")) {
-            val articleSlug = URLEncoder.encode(query.replace(Regex("\\s+"), "_"), "UTF-8")
-            val articleUrl = URL("https://en.wikipedia.org/wiki/$articleSlug")
+        directArticleUrl(query)?.takeIf { PublicSourceRegistry.contains(it.host) }?.let { articleUrl ->
             wikiCandidates[articleUrl.toString()] = query to ""
         }
         val fastWikiPages = fetchCandidatePages(wikiCandidates, query, sourceLimit, deadlineNanos)
@@ -61,6 +58,15 @@ object PublicHtmlSearch {
 
         // No supported search provider or readable direct article was available.
         return emptyList()
+    }
+
+    internal fun directArticleUrl(rawQuery: String): URL? {
+        val topic = InternetAssistant.cleanQuery(rawQuery)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (topic.isBlank() || topic.length > 100 || topic.split(Regex("\\s+")).size > 4) return null
+        val slug = URLEncoder.encode(topic.replace(Regex("\\s+"), "_"), "UTF-8")
+        return runCatching { URL("https://en.wikipedia.org/wiki/$slug") }.getOrNull()
     }
 
     private fun fetchCandidatePages(
