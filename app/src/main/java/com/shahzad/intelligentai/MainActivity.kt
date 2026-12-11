@@ -899,7 +899,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
     var researchMode by remember { mutableStateOf((vault.get("research_mode") ?: "Normal").takeIf { it in AdvancedResearchPolicy.modes } ?: "Normal") }
-    var researchModeExpanded by remember { mutableStateOf(false) }
     var visibleResearchWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     var visibleResearchAttempted by remember { mutableStateOf(false) }
     var visibleResearchTarget by remember { mutableIntStateOf(12) }
@@ -1523,11 +1522,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 text = { Text("Camera") },
                                 leadingIcon = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
                                 onClick = { showAgentAttachmentMenu = false; cameraPicker.launch(null) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Research mode: $researchMode") },
-                                leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) },
-                                onClick = { showAgentAttachmentMenu = false; researchModeExpanded = true }
                             )
                             AdvancedResearchPolicy.modes.forEach { mode ->
                                 DropdownMenuItem(
