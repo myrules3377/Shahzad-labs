@@ -309,7 +309,7 @@ object PublicHtmlSearch {
             .followSslRedirects(false)
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
-            .callTimeout(callTimeoutSeconds.coerceIn(1, 8), TimeUnit.SECONDS)
+            .callTimeout(callTimeoutSeconds.toLong().coerceIn(1L, 8L), TimeUnit.SECONDS)
             .build()
         val request = Request.Builder()
             .url(url)
