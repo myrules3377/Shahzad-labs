@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { searchPublicWeb, sanitizeResearchQuery } from "../public-research.js";
+import { searchPublicWeb, searchPublicWebMany, sanitizeResearchQuery } from "../public-research.js";
 
 const privateCases = [
   "My email is student@example.com, find this online",
@@ -271,3 +271,27 @@ console.log(JSON.stringify({
   boundedResponseAndContentType: "PASS",
   appBuilderCapabilityGate: "PASS"
 }));
+
+
+// Multi-angle research shares one budget, deduplicates pages, and caps the query plan.
+const multiAngleQueries = ["What is Science?", "Science key concepts and examples", "Science authoritative explanations"];
+const multiAngle = await searchPublicWebMany(multiAngleQueries, {
+  timeoutMs: 6500,
+  aiBinding: {
+    websearch: async ({ query, provider }) => {
+      assert.equal(provider, "ceramic");
+      return new Response(JSON.stringify({ items: [{
+        title: "Science overview",
+        url: "https://science.example.org/overview?from=" + encodeURIComponent(query),
+        description: "Science is a systematic way to study the natural world."
+      }, {
+        title: "Science evidence",
+        url: "https://evidence.example.org/science",
+        description: "Scientific evidence is gathered through observation and testing."
+      }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  }
+});
+assert.equal(multiAngle.results.length, 2);
+assert.equal(multiAngle.searchProvider, "Cloudflare Web Search (ceramic)");
+assert.ok(multiAngle.providerAttempts.length >= 2);
