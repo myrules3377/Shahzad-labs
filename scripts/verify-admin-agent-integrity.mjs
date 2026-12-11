@@ -235,7 +235,9 @@ check("23/23 — Admin exposes one locked-ON Agent AI master switch",
 check("24/24 — chat is online-only with selectable live research tiers",
   !mainActivity.includes('chatMode') &&
   mainActivity.includes('LaunchedEffect(Unit) { vault.put("chat_execution_mode", "AUTO") }') &&
-  mainActivity.includes('Text("Live Web Research"') &&
+  mainActivity.includes('showAgentAttachmentMenu') &&
+  mainActivity.includes('Text("Files / Context")') &&
+  mainActivity.includes('"Advanced" -> "24 websites"') &&
   mainActivity.includes('"Pro" -> "50 websites"') &&
   mainActivity.includes('"Advanced Pro" -> "100 websites"') &&
   mainActivity.includes('"Custom" -> "200 websites"') &&
