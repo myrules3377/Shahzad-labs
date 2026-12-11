@@ -2,7 +2,7 @@ package com.shahzad.intelligentai
 
 /** Live unique-website retrieval targets pursued until reached or the bounded retry window ends. */
 internal object AdvancedResearchPolicy {
-    const val NORMAL_MAX_SOURCES = 12
+    const val NORMAL_MAX_SOURCES = 3
     const val ADVANCED_MAX_SOURCES = 24
     const val PRO_MAX_SOURCES = 50
     const val ADVANCED_PRO_MAX_SOURCES = 100
