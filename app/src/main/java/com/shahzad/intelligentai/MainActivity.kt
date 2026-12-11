@@ -962,6 +962,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var editedMessageText by remember { mutableStateOf("") }
     var agentSearchQuery by remember { mutableStateOf("") }
     var showAgentSearch by remember { mutableStateOf(false) }
+    var showAgentAttachmentMenu by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vault.put("chat_execution_mode", "AUTO") }
     LaunchedEffect(reply) {
@@ -1530,25 +1531,41 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(onClick = { contentPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
-                        Icon(Icons.Default.AttachFile, contentDescription = null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Content")
+                    Box {
+                        FilledTonalIconButton(onClick = { showAgentAttachmentMenu = true }, enabled = !busy) {
+                            Icon(Icons.Default.Add, contentDescription = "Add attachment or research option")
+                        }
+                        DropdownMenu(
+                            expanded = showAgentAttachmentMenu,
+                            onDismissRequest = { showAgentAttachmentMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Files / Context") },
+                                leadingIcon = { Icon(Icons.Default.AttachFile, contentDescription = null) },
+                                onClick = { showAgentAttachmentMenu = false; contentPicker.launch(arrayOf("*/*")) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Photos / Images") },
+                                leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                                onClick = { showAgentAttachmentMenu = false; contentPicker.launch(arrayOf("image/*")) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Camera") },
+                                leadingIcon = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
+                                onClick = { showAgentAttachmentMenu = false; cameraPicker.launch(null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Research mode: $researchMode") },
+                                leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) },
+                                onClick = { showAgentAttachmentMenu = false; researchModeExpanded = true }
+                            )
+                        }
                     }
-                    OutlinedButton(onClick = { contentPicker.launch(arrayOf("image/*")) }, enabled = !busy) {
-                        Icon(Icons.Default.Image, contentDescription = null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Screenshot / Image")
-                    }
-                    OutlinedButton(onClick = { cameraPicker.launch(null) }, enabled = !busy) {
-                        Icon(Icons.Default.PhotoCamera, contentDescription = "Capture with camera")
-                        Spacer(Modifier.width(5.dp))
-                        Text("Camera")
-                    }
+                    Text("Add files, photos, camera or research options", color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp)
                 }
                 if (contentName.isNotBlank()) {
                     Row(
