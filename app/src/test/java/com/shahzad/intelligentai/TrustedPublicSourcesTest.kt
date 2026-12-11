@@ -20,6 +20,16 @@ class TrustedPublicSourcesTest {
     }
 
     @Test
+    fun generalAndShortTopicsRetainIndependentReferenceSources() {
+        val pakistan = TrustedPublicSources.relevantDomains("Pakistan")
+        val police = TrustedPublicSources.relevantDomains("police")
+        assertTrue(pakistan.any { it == "wikipedia.org" })
+        assertTrue(pakistan.any { it == "britannica.com" })
+        assertTrue(police.any { it == "wikipedia.org" })
+        assertTrue(police.any { it == "britannica.com" })
+    }
+
+    @Test
     fun restoresUserSubmittedDomainsForSearchCandidatePriority() {
         assertTrue(PublicSourceRegistry.domainCount >= 900)
         assertTrue(PublicSourceRegistry.contains("www.youtube.com"))
