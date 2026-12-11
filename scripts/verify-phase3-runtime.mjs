@@ -162,6 +162,16 @@ const answerPipelineSource = await (await import("node:fs/promises")).readFile(
 assert.match(answerPipelineSource, /Research selection is explicit and applies only to the current message/);
 assert.match(answerPipelineSource, /do not start or require web research/);
 assert.ok(!answerPipelineSource.includes("answer safe parts without exposing private input"));
+const brainAnswerSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/BrainAnswerPipeline.kt", import.meta.url), "utf8"
+);
+const answerOfflineStart = brainAnswerSource.indexOf("fun answerOffline(");
+const answerFromSourcesStart = brainAnswerSource.indexOf("fun answerFromSources(");
+const parseSourceStart = brainAnswerSource.indexOf("private fun parseSource(");
+assert.ok(answerOfflineStart > 0 && answerFromSourcesStart > answerOfflineStart && parseSourceStart > answerFromSourcesStart);
+assert.ok(!brainAnswerSource.slice(brainAnswerSource.indexOf("fun answer("), answerOfflineStart).includes("offlineKnowledgeFallback"));
+assert.ok(!brainAnswerSource.slice(answerFromSourcesStart, parseSourceStart).includes("offlineKnowledgeFallback"));
+assert.match(brainAnswerSource, /Selected websites ke mutabiq/);
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
@@ -181,6 +191,8 @@ assert.match(researchPolicySource, /PRO_MAX_SOURCES = 50/);
 assert.match(researchPolicySource, /ADVANCED_PRO_MAX_SOURCES = 100/);
 assert.match(researchPolicySource, /CUSTOM_MAX_SOURCES = 200/);
 assert.match(researchPolicySource, /MAX_TOTAL_RESEARCH_SECONDS = 22L/);
+assert.match(researchPolicySource, /shortSubject/);
+assert.match(researchPolicySource, /socialOnly/);
 
 const mainActivitySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8"
@@ -209,6 +221,7 @@ assert.ok(!mainActivitySource.includes("FALLBACK MODE"));
 assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
 assert.ok(mainActivitySource.includes("Live research target completed"));
 assert.ok(mainActivitySource.includes("Live research incomplete"));
+assert.ok(mainActivitySource.includes("12 websites"));
 assert.ok(mainActivitySource.includes('contentDescription = "Add attachment or research option"'));
 assert.ok(mainActivitySource.includes("Add files, photos, camera or research options"));
 assert.ok(mainActivitySource.includes("research.onlineSources.isEmpty()"));
