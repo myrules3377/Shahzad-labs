@@ -42,4 +42,18 @@ class ResearchQueryPlannerTest {
         assertEquals("empty", plan.intent)
         assertTrue(plan.queries.isEmpty())
     }
+
+    @Test
+    fun romanUrduComparisonAndHistoryPromptsGetFocusedPlans() {
+        val comparison = ResearchQueryPlanner.plan("Solar aur wind energy ka muqabla")
+        val history = ResearchQueryPlanner.plan("Pakistan ki tareekh kya hai")
+        val causes = ResearchQueryPlanner.plan("Pollution ke asraat kya hain")
+
+        assertEquals("comparison", comparison.intent)
+        assertTrue(comparison.queries.any { it.contains("key differences") })
+        assertEquals("historical", history.intent)
+        assertTrue(history.queries.any { it.contains("historical background") })
+        assertEquals("causes_effects", causes.intent)
+        assertTrue(causes.queries.any { it.contains("main causes") })
+    }
 }
