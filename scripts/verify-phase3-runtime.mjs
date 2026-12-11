@@ -51,7 +51,7 @@ assert.match(hybridSource, /Full-page research target not reached/);
 assert.match(hybridSource, /PublicWebClient\.canSearchPublicly\(cleanQuestion\)/);
 assert.match(hybridSource, /Live research was not requested for this message/);
 assert.match(hybridSource, /answer normally using model knowledge and any relevant local-library content/);
-assert.match(publicHtmlSource, /searchMany/);
+assert.match(publicHtmlSource, /searchMany/);\nassert.match(publicHtmlSource, /seedOffset = queryIndex \\* 50/);\nassert.match(publicHtmlSource, /limit = 50/);
 assert.match(publicHtmlSource, /queriesLeft/);
 assert.match(publicHtmlSource, /directArticleUrl\(query\)/);
 assert.match(publicHtmlSource, /fetchCandidatePages/);
