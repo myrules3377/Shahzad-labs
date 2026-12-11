@@ -93,12 +93,16 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   const aiBinding = options.aiBinding;
   const providers = Array.isArray(options.providers) ? options.providers : ["ceramic", "exa", "linkup"];
 
-  // Try structured Cloudflare Web Search providers concurrently. Sequential 4-second
-  // attempts could consume the entire Android client's 8-second HTTP timeout before
-  // any result was returned. One shared bounded window keeps the preferred route fast.
+  // Use bounded sequential failover: once one provider succeeds, stop immediately.
+  // Parallel calls could charge several providers for the same user question.
   if (aiBinding && typeof aiBinding.websearch === "function") {
-    const providerWindowMs = Math.min(3000, timeoutMs);
-    const outcomes = await Promise.all(providers.map(async provider => {
+    const providerDeadline = Date.now() + timeoutMs;
+    for (let index = 0; index < providers.length; index++) {
+      const provider = providers[index];
+      const remainingMs = providerDeadline - Date.now();
+      if (remainingMs <= 0) break;
+      const providersLeft = providers.length - index;
+      const providerWindowMs = Math.max(250, Math.min(2200, Math.floor(remainingMs / providersLeft)));
       try {
         const response = await bounded(
           aiBinding.websearch({
@@ -112,28 +116,27 @@ export async function searchPublicWeb(rawQuery, options = {}) {
         if (!response || response.ok === false) throw new Error("RESEARCH_PROVIDER_UNAVAILABLE");
         const payload = await response.json();
         const results = structuredResults(payload?.items, maxResults);
-        return { provider, results, status: results.length ? "success" : "empty" };
+        providerAttempts.push({ provider, status: results.length ? "success" : "empty" });
+        if (results.length) return {
+          results, blockedForPrivacy: false,
+          searchProvider: "Cloudflare Web Search (" + provider + ")",
+          researchCategory: researchPlan.category,
+          trustedSourceDomains: researchPlan.domains,
+          providerAttempts,
+          fallbackUsed: false,
+          fetchedAt: new Date().toISOString()
+        };
       } catch (error) {
         const message = String(error?.message || "");
         const status = message === "RESEARCH_PROVIDER_TIMEOUT" ? "timeout" :
           /unsupported_runtime/i.test(message) ? "unsupported_runtime" : "unavailable";
-        return { provider, results: [], status };
+        providerAttempts.push({ provider, status });
       }
-    }));
-    outcomes.forEach(({ provider, status }) => providerAttempts.push({ provider, status }));
-    const winner = outcomes.find(outcome => outcome.results.length);
-    if (winner) return {
-      results: winner.results, blockedForPrivacy: false,
-      searchProvider: "Cloudflare Web Search (" + winner.provider + ")",
-      researchCategory: researchPlan.category,
-      trustedSourceDomains: researchPlan.domains,
-      providerAttempts,
-      fallbackUsed: false,
-      fetchedAt: new Date().toISOString()
-    };
+    }
   } else {
     providerAttempts.push({ provider: "cloudflare-web-search", status: "binding_unavailable" });
   }
+
 
   // No HTML scraping fallbacks: the public search endpoints previously used here
   // are not supported crawler APIs and may be disallowed by their robots.txt policies.
