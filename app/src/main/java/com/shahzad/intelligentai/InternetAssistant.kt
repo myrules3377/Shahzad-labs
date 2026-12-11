@@ -21,6 +21,7 @@ object InternetAssistant {
         .replace(Regex("(?i)\\bwhat['’]s\\b"), "what is")
         .replace(Regex("(?i)\\bwhats\\b"), "what is")
         .replace(Regex("(?i)^(what is meant by|what do you mean by|meaning of|please|kindly|can you|could you|tell me|explain|what is|who is|define)\\s+"), "")
+        .replace(Regex("[?.!,;:]+$"), "")
         .replace(Regex("\\s+"), " ").trim().take(240)
 
     fun followUps(topic: String): List<String> {
