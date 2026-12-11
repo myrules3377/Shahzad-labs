@@ -263,6 +263,53 @@ assert.match(selfAwarenessSource, /Revoke consent & delete my summary/);
 assert.match(selfAwarenessSource, /private chat/i);
 assert.match(appBuilderSource, /Self Awareness/);
 
+// Independent search works without the Cloudflare AI websearch binding.
+let braveRequest = null;
+const braveFallback = await searchPublicWeb("Pakistan", {
+  searchApiKeys: { brave: "test-brave-secret" },
+  fetchImpl: async (url, init) => {
+    braveRequest = { url, init };
+    return new Response(JSON.stringify({ web: { results: [{
+      title: "Pakistan official overview",
+      url: "https://www.example.org/pakistan",
+      description: "Pakistan is a country in South Asia with a rich history."
+    }] } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+});
+assert.equal(braveFallback.searchProvider, "brave");
+assert.equal(braveFallback.results.length, 1);
+assert.equal(braveFallback.results[0].sourceType, "public-web-search-snippet");
+assert.match(braveRequest.url, /^https:\/\/api\.search\.brave\.com\//);
+assert.equal(braveRequest.init.headers["X-Subscription-Token"], "test-brave-secret");
+assert.ok(!JSON.stringify(braveFallback).includes("test-brave-secret"));
+
+// Tavily adapter normalizes its own result shape and keeps credentials out of output.
+let tavilyRequest = null;
+const tavilyFallback = await searchPublicWeb("climate research", {
+  searchApiKeys: { tavily: "test-tavily-secret" },
+  fetchImpl: async (url, init) => {
+    tavilyRequest = { url, init };
+    return new Response(JSON.stringify({ results: [{
+      title: "Climate research overview",
+      url: "https://www.example.org/climate",
+      content: "Climate research examines long-term patterns in the Earth's climate."
+    }] }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+});
+assert.equal(tavilyFallback.searchProvider, "tavily");
+assert.equal(tavilyFallback.results.length, 1);
+assert.match(tavilyRequest.url, /^https:\/\/api\.tavily\.com\//);
+assert.equal(JSON.parse(tavilyRequest.init.body).api_key, "test-tavily-secret");
+assert.ok(!JSON.stringify(tavilyFallback).includes("test-tavily-secret"));
+
+// An unconfigured provider is reported honestly, without attempting a network call.
+const noExternalKeys = await searchPublicWeb("Pakistan", { fetchImpl: async () => {
+  throw new Error("No configured key should mean no request");
+} });
+assert.ok(noExternalKeys.providerAttempts.some(item => item.provider === "brave" && item.status === "not_configured"));
+assert.ok(noExternalKeys.providerAttempts.some(item => item.provider === "tavily" && item.status === "not_configured"));
+assert.ok(noExternalKeys.providerAttempts.some(item => item.provider === "exa" && item.status === "not_configured"));
+
 console.log(JSON.stringify({
   pass: true,
   privacyBlocked: privateCases.length + 1,
