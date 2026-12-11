@@ -80,6 +80,31 @@ class BrainAnswerPipelineTest {
     }
 
     @Test
+    fun multiplePagesFromOneHostAreNotTreatedAsIndependentSources() {
+        val answer = BrainAnswerPipeline.answerFromSources(
+            "What is government?",
+            listOf(
+                ResearchSource(
+                    "Government overview",
+                    "https://reuters.com/world/government",
+                    "A government is the system or group of people governing an organized community.",
+                    "public-web-verified"
+                ),
+                ResearchSource(
+                    "Government institutions",
+                    "https://www.reuters.com/world/institutions",
+                    "Government institutions administer public policy and manage public resources.",
+                    "public-web-verified"
+                )
+            ),
+            "English"
+        )
+        assertTrue(answer.contains("[W1]"))
+        assertTrue(!answer.contains("[W2]"))
+        assertTrue(!answer.contains("Evidence cross-check:"))
+    }
+
+    @Test
     fun retrievedWebsiteEvidenceIsSummarizedAndCited() {
         val sources = listOf(
             ResearchSource(
