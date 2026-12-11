@@ -106,9 +106,8 @@ object PublicHtmlSearch {
                 val raw = element.attr("href").trim()
                 if (raw.isBlank() || raw.startsWith("mailto:", true) ||
                     raw.startsWith("javascript:", true) || raw.startsWith("tel:", true)) null
-                else runCatching { URL(baseUrl, raw) }.getOrNull()
+                else runCatching { URL(baseUrl, raw).let { URL(it.protocol, it.host, it.port, it.file) } }.getOrNull()
             }
-            .onEach { it.hash = "" }
             .filter {
                 it.protocol == "https:" && it.host.equals(baseUrl.host, true) &&
                     (it.port == -1 || it.port == 443) &&
