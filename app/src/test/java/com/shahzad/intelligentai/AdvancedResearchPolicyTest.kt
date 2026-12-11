@@ -19,6 +19,18 @@ class AdvancedResearchPolicyTest {
         assertEquals(200, AdvancedResearchPolicy.maxSources("Custom"))
     }
 
+    @Test fun sourceCountingRequiresUniqueCaseInsensitiveHttpsHosts() {
+        val sources = listOf(
+            ResearchSource("First", "https://www.Example.org/a", "Relevant page text", "public-web-verified"),
+            ResearchSource("Duplicate host", "https://example.org/b", "Other relevant page text", "public-web-verified"),
+            ResearchSource("Second", "https://docs.example.net/page", "Another relevant page", "public-web-verified"),
+            ResearchSource("Insecure", "http://unsafe.example.com/page", "Must not count", "public-web")
+        )
+        val unique = ResearchSourceIdentity.uniqueByHost(sources)
+        assertEquals(2, unique.size)
+        assertEquals("First", unique.first().title)
+    }
+
     @Test fun robotsUsesLongestMatchingRuleAndAllowWinsTie() {
         val rules = """
             User-agent: *
