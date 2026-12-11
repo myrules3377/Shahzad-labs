@@ -145,7 +145,7 @@ assert.match(adminUi, /Ziauddin Board Academic Research \(Master\)/);
 const hybridSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt", import.meta.url), "utf8"
 );
-assert.match(hybridSource, /verifiedSources\.isNotEmpty\(\)/);
+assert.match(hybridSource, /val verifiedSources = ResearchSourceIdentity\.uniqueByHost/);
 assert.doesNotMatch(hybridSource, /quickSummaryMode/);
 assert.doesNotMatch(hybridSource, /Quick Normal mode used safe search-provider summaries/);
 assert.match(hybridSource, /Full-page research target not reached/);
