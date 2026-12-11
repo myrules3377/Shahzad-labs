@@ -63,6 +63,9 @@ object PublicHtmlSearch {
         )
         val searchQueries = buildList {
             add(query)
+            // Preserve the original high-value query shapes alongside the expanded planner.
+            add("$query overview examples key facts")
+            add("$query types causes effects applications")
             topicAngles.forEach { angle -> add("$query $angle") }
             // Domain searches prioritize likely primary sources, but never restrict discovery
             // to the curated directory; general search results remain eligible.
