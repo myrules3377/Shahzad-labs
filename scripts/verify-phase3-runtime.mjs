@@ -172,6 +172,8 @@ assert.ok(answerOfflineStart > 0 && answerFromSourcesStart > answerOfflineStart 
 assert.ok(!brainAnswerSource.slice(brainAnswerSource.indexOf("fun answer("), answerOfflineStart).includes("offlineKnowledgeFallback"));
 assert.ok(!brainAnswerSource.slice(answerFromSourcesStart, parseSourceStart).includes("offlineKnowledgeFallback"));
 assert.match(brainAnswerSource, /Selected websites ke mutabiq/);
+assert.match(brainAnswerSource, /source\.sourceType == "public-web-verified"/);
+assert.match(brainAnswerSource, /PublicSourceRegistry\.contains\(uri\.host\)/);
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
@@ -182,6 +184,8 @@ assert.ok(publicHtmlSource.includes("selectedEvidenceDomains"));
 assert.ok(publicHtmlSource.includes("preferredDomains.take(4)"));
 assert.ok(publicHtmlSource.includes("PublicSourceRegistry.contains(target.host)"));
 assert.match(publicHtmlSource, /take\(5000\)/);
+assert.match(publicHtmlSource, /hasReadableSentence/);
+assert.match(publicHtmlSource, /callTimeoutSeconds = 3/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
@@ -222,6 +226,8 @@ assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
 assert.ok(mainActivitySource.includes("Live research target completed"));
 assert.ok(mainActivitySource.includes("Live research incomplete"));
 assert.ok(mainActivitySource.includes("12 websites"));
+assert.ok(mainActivitySource.includes("BrainAnswerPipeline.answerFromSources"));
+assert.ok(!mainActivitySource.includes("This answer is based on the AI model's knowledge, not live web research."));
 assert.ok(mainActivitySource.includes('contentDescription = "Add attachment or research option"'));
 assert.ok(mainActivitySource.includes("Add files, photos, camera or research options"));
 assert.ok(mainActivitySource.includes("research.onlineSources.isEmpty()"));
