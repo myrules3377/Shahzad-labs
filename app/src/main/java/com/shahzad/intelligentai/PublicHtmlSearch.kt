@@ -36,7 +36,7 @@ object PublicHtmlSearch {
         // as discovery leads: every candidate is opened and validated below before it can count.
         additionalCandidates.forEach { candidate ->
             val target = runCatching { URL(candidate.url) }.getOrNull() ?: return@forEach
-            if (target.protocol == "https:" && PublicSourceRegistry.contains(target.host) && isPublicHost(target.host) && candidate.title.isNotBlank()) {
+            if (target.protocol == "https" && PublicSourceRegistry.contains(target.host) && isPublicHost(target.host) && candidate.title.isNotBlank()) {
                 candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
             }
         }
@@ -110,7 +110,7 @@ object PublicHtmlSearch {
                 else runCatching { URL(baseUrl, raw).let { resolved -> if (resolved.toURI().userInfo != null) null else URL(resolved.protocol, resolved.host, resolved.port, resolved.file) } }.getOrNull()
             }
             .filter {
-                it.protocol == "https:" && it.host.equals(baseUrl.host, true) &&
+                it.protocol == "https" && it.host.equals(baseUrl.host, true) &&
                     (it.port == -1 || it.port == 443) &&
                     !excludedPath.containsMatchIn(it.path) &&
                     !Regex("(?i)\\.(pdf|zip|rar|7z|jpg|jpeg|png|gif|webp|mp4|mp3|css|js)$").containsMatchIn(it.path)
@@ -185,7 +185,7 @@ object PublicHtmlSearch {
                 val raw = element.attr("href").ifBlank { element.text().trim() }
                 if (raw.isBlank()) null else runCatching { URL(baseUrl, raw) }.getOrNull()
             }
-            .filter { it.protocol == "https:" && it.host.equals(baseUrl.host, true) && runCatching { it.toURI().userInfo == null }.getOrDefault(false) && (it.port == -1 || it.port == 443) }
+            .filter { it.protocol == "https" && it.host.equals(baseUrl.host, true) && runCatching { it.toURI().userInfo == null }.getOrDefault(false) && (it.port == -1 || it.port == 443) }
             .distinctBy { it.toString() }
             .take(60)
     }
