@@ -29,13 +29,39 @@ internal object ResearchQueryPlanner {
             else -> "general"
         }
 
+        // Expand a topic into distinct research angles instead of repeating the same
+        // wording. Keep the plan bounded so API-free page retrieval stays predictable.
         val angles = when (intent) {
-            "comparison" -> listOf("key differences and similarities", "advantages limitations and use cases")
-            "causes_effects" -> listOf("main causes and contributing factors", "effects evidence and long-term impact")
-            "historical" -> listOf("historical background and key events", "timeline and primary historical sources")
-            "current" -> listOf("latest official updates and publication dates", "recent evidence and authoritative sources")
-            "definition" -> listOf("definition key concepts and examples", "authoritative explanations and references")
-            else -> listOf("overview key facts and important context", "reliable sources evidence and recent developments")
+            "comparison" -> listOf(
+                "key differences and similarities",
+                "advantages limitations and real-world use cases",
+                "independent evidence and authoritative explanations"
+            )
+            "causes_effects" -> listOf(
+                "main causes and contributing factors",
+                "effects evidence and long-term impact",
+                "statistics examples and authoritative research"
+            )
+            "historical" -> listOf(
+                "historical background and key events",
+                "timeline and primary historical sources",
+                "long-term significance and different perspectives"
+            )
+            "current" -> listOf(
+                "latest official updates and publication dates",
+                "recent evidence and authoritative sources",
+                "background context and measurable impact"
+            )
+            "definition" -> listOf(
+                "clear definition key concepts and simple examples",
+                "authoritative explanations and references",
+                "main features types and practical applications"
+            )
+            else -> listOf(
+                "overview key facts and important context",
+                "reliable sources evidence and recent developments",
+                "definitions examples and practical significance"
+            )
         }
 
         val limit = maxQueries.coerceIn(1, 4)
