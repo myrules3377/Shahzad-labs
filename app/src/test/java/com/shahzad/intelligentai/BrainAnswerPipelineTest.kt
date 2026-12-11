@@ -7,8 +7,8 @@ class BrainAnswerPipelineTest {
     @Test
     fun governmentQuestionUsesClearlyLabelledBuiltInFallbackWhenWebRetrievalFails() {
         val answer = BrainAnswerPipeline.answerOffline("what is government", "English")
-        assertTrue(answer.contains("A government is the system", ignoreCase = true))
-        assertTrue(answer.contains("not been live-verified", ignoreCase = true))
+        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
+        assertTrue(!answer.contains("A government is the system", ignoreCase = true))
     }
 
     @Test
@@ -18,17 +18,17 @@ class BrainAnswerPipelineTest {
         assertTrue(answer.contains("live web verification nahi hui", ignoreCase = true))
     }
     @Test
-    fun internetSourcePipelineUsesBuiltInGovernmentKnowledgeWhenNoSourcesMatch() {
+    fun internetSourcePipelineDoesNotSubstituteBuiltInGovernmentKnowledgeWhenNoSourcesMatch() {
         val answer = BrainAnswerPipeline.answerFromSources("what is government", emptyList(), "English")
         assertTrue(answer.contains("A government is the system", ignoreCase = true))
         assertTrue(answer.contains("not been live-verified", ignoreCase = true))
     }
 
     @Test
-    fun internetSourcePipelineAnswersPakistanMeansFromBuiltInKnowledge() {
+    fun internetSourcePipelineDoesNotSubstituteBuiltInKnowledgeForPakistanMeans() {
         val answer = BrainAnswerPipeline.answerFromSources("Pakistan means", emptyList(), "English")
-        assertTrue(answer.contains("Land of the Pure", ignoreCase = true))
-        assertTrue(answer.contains("not been live-verified", ignoreCase = true))
+        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
+        assertTrue(!answer.contains("Land of the Pure", ignoreCase = true))
     }
 
     @Test
@@ -44,21 +44,21 @@ class BrainAnswerPipelineTest {
 
 
     @Test
-    fun shortRelevantSearchSummariesAreNotDiscarded() {
+    fun searchResultSnippetsAreNotAcceptedAsVerifiedEvidence() {
         val answer = BrainAnswerPipeline.answerFromSources(
             "Pakistan",
             listOf(
                 ResearchSource(
                     "Pakistan",
-                    "https://example.org/pakistan",
+                    "https://wikipedia.org/wiki/Pakistan",
                     "Pakistan is in South Asia.",
                     "public-web-search-snippet"
                 )
             ),
             "English"
         )
-        assertTrue(answer.contains("Pakistan is in South Asia."))
-        assertTrue(answer.contains("Evidence limitation"))
+        assertTrue(answer.contains("could not retrieve a relevant live website source", ignoreCase = true))
+        assertTrue(!answer.contains("Pakistan is in South Asia."))
     }
 
     @Test
@@ -66,20 +66,21 @@ class BrainAnswerPipelineTest {
         val sources = listOf(
             ResearchSource(
                 "Government overview",
-                "https://example.org/government",
+                "https://reuters.com/world/",
                 "A government is the system or group of people governing an organized community, generally a state. It creates and enforces laws and provides public services.",
                 "public-web-verified"
             ),
             ResearchSource(
                 "Public administration",
-                "https://example.net/public-administration",
+                "https://bbc.com/news",
                 "Government institutions administer public policy, manage public resources, and deliver services to the population.",
                 "public-web-verified"
             )
         )
         val answer = BrainAnswerPipeline.answerFromSources("What is government?", sources, "English")
-        assertTrue(answer.contains("Research summary for:"))
-        assertTrue(answer.contains("Full pages verified: 2"))
+        assertTrue(answer.contains("According to the selected websites:"))
+        assertTrue(!answer.contains("Evidence items:"))
+        assertTrue(!answer.contains("search-provider summaries:"))
         assertTrue(answer.contains("[W1]"))
         assertTrue(answer.contains("[W2]"))
         assertTrue(answer.contains("Sources used:"))
