@@ -1,7 +1,6 @@
 import { QuotaCoordinator } from "./quota-coordinator.js";
 import { callDynamicProvider, validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "./dynamic-ai-router.js";
 import { callWorkersAiProvider } from "./workers-ai-provider.js";
-import { searchPublicWebMany } from "./public-research.js";
 export { QuotaCoordinator };
 
 const CORS = {
@@ -1284,26 +1283,6 @@ async function handle(req,env) {
     await audit(db,user.sub,"app_builder_plan_confirmed",null,"User explicitly approved an App Builder plan; no build action was executed.","app-builder");
     return json({confirmed:true,approvalId,executionStarted:false,workflowAvailable:false,
       message:"Plan approval recorded. Build execution is not configured; no repository or build action was performed."});
-  }
-  if(path==="/v1/research" && method==="POST") {
-    const b=await bodyJson(req), query=String(b.query || "").trim();
-    const mode=String(b.mode || "web").toLowerCase();
-    if(!query || query.length>500) fail("Research query must contain 1–500 characters.",400);
-    if(!["web","ziauddin_board"].includes(mode)) fail("Unsupported research mode.",400);
-    await requireFeature("web_research");
-    if(mode==="ziauddin_board") await requireFeature("ziauddin_academic_research");
-    try {
-      const requestedQueries=Array.isArray(b.queries) ? b.queries : [];
-    const queries=[...new Set([query,...requestedQueries.map(value=>String(value || "").trim()).filter(value=>value && value.length<=500)])].slice(0,4);
-    const result=await searchPublicWebMany(queries,{maxResults:8,timeoutMs:6500,aiBinding:env.AI,gatewayId:"default",searchApiKeys:{brave:env.BRAVE_SEARCH_API_KEY||"",tavily:env.TAVILY_API_KEY||"",exa:env.EXA_API_KEY||""}});
-      await audit(db,user.sub,mode==="ziauddin_board"?"ziauddin_academic_research":"public_web_research",null,"Public research request","research");
-      return json({...result,researchMode:mode});
-    } catch(error) {
-      const code=String(error?.message || "");
-      const safeCode=["RESEARCH_TIMEOUT","RESEARCH_CONTENT_TYPE_UNSUPPORTED","RESEARCH_RESPONSE_TOO_LARGE","RESEARCH_QUERY_REQUIRED"].includes(code) ? code : "RESEARCH_UPSTREAM_UNAVAILABLE";
-      console.error(JSON.stringify({event:"public_research_error",code:safeCode,cloudflareSearchBinding:typeof env.AI?.websearch==="function"}));
-      return json({results:[],blockedForPrivacy:false,errorCode:safeCode,searchProvider:"none",researchMode:mode},503);
-    }
   }
   // Function declaration is hoisted because Admin provider routes call this
   // helper before the later research/AI route section is reached.
