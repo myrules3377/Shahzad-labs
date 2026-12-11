@@ -11,13 +11,18 @@ const brain = read("../app/src/main/java/com/shahzad/intelligentai/BrainAnswerPi
 assert.doesNotMatch(hybrid, /HubApi\.request|\/v1\/research|HubApi\.research/);
 assert.match(hybrid, /API-free research contract/);
 assert.match(search, /TrustedPublicSources\.relevantDomains/);
+assert.match(search, /seedOffset = queryIndex \* 50/);
+assert.match(search, /queriesLeft/);
 assert.match(search, /robotsAllows\(target, robotsCache\)/);
 assert.match(search, /resolvePublicAddresses/);
-assert.match(search, /isRelevantPage\(query, title, "", cleaned\)/);
+assert.match(search, /isRelevantPage\(query, pageTitle, "", cleaned\)/);
 assert.match(brain, /PublicHtmlSearch\.searchMany/);
+assert.doesNotMatch(brain, /text = listOf\(page\.snippet/);
+assert.doesNotMatch(hybrid, /excerpt = listOf\(page\.snippet/);
 assert.doesNotMatch(internet, /api\.mymemory\.translated\.net/);
 assert.doesNotMatch(gemini, /api\.mymemory\.translated\.net/);
 assert.match(internet, /No external translation API was contacted/);
-assert.match(gemini, /Offline translation model is not installed/);\nassert.match(gemini, /translationIntent/);
+assert.match(gemini, /Offline translation model is not installed/);
+assert.match(gemini, /translationIntent/);
 
 console.log("API-free public research and local fallback contract checks passed.");
