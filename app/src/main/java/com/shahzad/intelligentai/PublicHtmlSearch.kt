@@ -48,7 +48,13 @@ object PublicHtmlSearch {
             if (remainingMs < 1_000) break
             // Reserve a fair share of the remaining budget for each untried query angle.
             val queriesLeft = queries.size - queryIndex
-            val queryBudgetMs = (remainingMs / queriesLeft).coerceAtLeast(1_000)
+            // Give a short subject's direct article lookup enough time before splitting
+            // the remaining budget across broader query angles.
+            val queryBudgetMs = if (queryIndex == 0 && directArticleUrl(query) != null) {
+                minOf(remainingMs, 10_000)
+            } else {
+                (remainingMs / queriesLeft).coerceAtLeast(1_000)
+            }
             val pages = search(
                 query,
                 maxResults = limit - byHost.size,
@@ -77,6 +83,24 @@ object PublicHtmlSearch {
         val boundedTimeoutMs = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
         val deadlineNanos = System.nanoTime() + boundedTimeoutMs * 1_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
+
+        // Try a direct public article first for short subject-only prompts such as
+        // "Pakistan". Previously this fallback ran only after crawling dozens of
+        // homepages, so the shared response deadline could expire before it ran.
+        val directSubjectCandidates = linkedMapOf<String, Pair<String, String>>()
+        directArticleUrl(query)
+            ?.takeIf { PublicSourceRegistry.contains(it.host) }
+            ?.let { directSubjectCandidates[it.toString()] = query to "" }
+        if (directSubjectCandidates.isNotEmpty()) {
+            val directSubjectPages = fetchCandidatePages(
+                directSubjectCandidates,
+                query,
+                sourceLimit,
+                deadlineNanos
+            )
+            if (directSubjectPages.isNotEmpty()) return directSubjectPages
+        }
+
         // Direct-page discovery: use curated public website homepages as seeds.
         // This is ordinary HTTPS page access, not a search API or hidden endpoint.
         TrustedPublicSources.relevantDomains(query, offset = seedOffset, limit = 50).forEach { domain ->
@@ -108,17 +132,6 @@ object PublicHtmlSearch {
             val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, suppliedDeadlineNanos)
             if (suppliedPages.isNotEmpty()) return suppliedPages
         }
-
-        // For short subject prompts, try the corresponding public article URL directly.
-        // The guessed URL is never
-        // accepted as evidence unless the real page passes robots, HTTPS, public-IP,
-        // readability and relevance validation in fetchCandidatePages.
-        val wikiCandidates = linkedMapOf<String, Pair<String, String>>()
-        directArticleUrl(query)?.takeIf { PublicSourceRegistry.contains(it.host) }?.let { articleUrl ->
-            wikiCandidates[articleUrl.toString()] = query to ""
-        }
-        val fastWikiPages = fetchCandidatePages(wikiCandidates, query, sourceLimit, deadlineNanos)
-        if (fastWikiPages.isNotEmpty()) return fastWikiPages
 
         // No supported search provider or readable direct article was available.
         return emptyList()
