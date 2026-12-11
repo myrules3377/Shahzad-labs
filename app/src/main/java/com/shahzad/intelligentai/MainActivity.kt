@@ -1863,15 +1863,17 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         routedSection = "Local Knowledge • No Cloud AI Provider"
                                         reply = ChatAnswerSanitizer.clean(
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                GeneralKnowledgeEngine.answer(submittedPrompt, fallbackLanguage)
-                                                    ?: MathQuestionSolver.solve(submittedPrompt, fallbackLanguage)
-                                                    ?: if (runResearchForThisPrompt) {
-                                                        BrainAnswerPipeline.answer(submittedPrompt, fallbackLanguage)
-                                                    } else if (fallbackLanguage.equals("English", true)) {
-                                                        "The cloud AI provider is not configured. I can answer supported common questions from local knowledge; configure an AI provider for broader questions."
-                                                    } else {
-                                                        "Cloud AI provider configure nahi hai. Main supported aam sawalon ka jawab local knowledge se de sakta hoon; mazeed sawalon ke liye AI provider configure karein."
-                                                    }
+                                                if (runResearchForThisPrompt) {
+                                                    BrainAnswerPipeline.answer(submittedPrompt, fallbackLanguage)
+                                                } else {
+                                                    GeneralKnowledgeEngine.answer(submittedPrompt, fallbackLanguage)
+                                                        ?: MathQuestionSolver.solve(submittedPrompt, fallbackLanguage)
+                                                        ?: if (fallbackLanguage.equals("English", true)) {
+                                                            "The cloud AI provider is not configured. I can answer supported common questions from local knowledge; configure an AI provider for broader questions."
+                                                        } else {
+                                                            "Cloud AI provider configure nahi hai. Main supported aam sawalon ka jawab local knowledge se de sakta hoon; mazeed sawalon ke liye AI provider configure karein."
+                                                        }
+                                                }
                                             }
                                         )
                                         busy = false
