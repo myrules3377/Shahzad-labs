@@ -10,7 +10,8 @@ export function sanitizeResearchQuery(raw) {
     /\b(password|passcode|pin|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|authorization)\b\s*(?:is|=|:|：)\s*\S+/i,
     /\b(my\s+)?(phone(?:\s+number)?|mobile(?:\s+number)?|home\s+address|email(?:\s+address)?|cnic|national\s+id|passport(?:\s+number)?)\b\s*(?:is|=|:|：)\s*[^\n,;]{3,}/i,
     /\b(cnic|national\s+id|passport|account\s+number|card\s+number)\b\s*(?:is|=|:|#)?\s*[A-Z0-9-]{6,}/i,
-    /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9_-]{20,})/
+    /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{25,}|sk-[A-Za-z0-9_-]{20,})/,
+    /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/
   ];
   return { query, blocked: sensitive.some(pattern => pattern.test(query)) };
 }
