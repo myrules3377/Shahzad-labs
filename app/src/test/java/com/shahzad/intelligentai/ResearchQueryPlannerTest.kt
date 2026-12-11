@@ -10,7 +10,7 @@ class ResearchQueryPlannerTest {
         val plan = ResearchQueryPlanner.plan("  What is photosynthesis?  ")
         assertEquals("What is photosynthesis", plan.originalQuestion)
         assertEquals("definition", plan.intent)
-        assertEquals(3, plan.queries.size)
+        assertEquals(4, plan.queries.size)
         assertEquals(plan.originalQuestion, plan.queries.first())
         assertTrue(plan.queries[1].contains("key concepts"))
     }
@@ -32,8 +32,28 @@ class ResearchQueryPlannerTest {
     @Test
     fun queryCountIsAlwaysBoundedAndDuplicateFree() {
         val plan = ResearchQueryPlanner.plan("Pakistan", maxQueries = 200)
-        assertEquals(3, plan.queries.size)
+        assertEquals(4, plan.queries.size)
         assertEquals(plan.queries.size, plan.queries.map { it.lowercase() }.distinct().size)
+    }
+
+    @Test
+    fun shortSubjectExpandsIntoDistinctResearchAngles() {
+        val plan = ResearchQueryPlanner.plan("Pakistan")
+        assertEquals("general", plan.intent)
+        assertEquals(4, plan.queries.size)
+        assertTrue(plan.queries.first() == "Pakistan")
+        assertTrue(plan.queries.any { it.contains("overview") })
+        assertTrue(plan.queries.any { it.contains("examples") })
+        assertEquals(plan.queries.size, plan.queries.map { it.lowercase() }.distinct().size)
+    }
+
+    @Test
+    fun definitionPlanIncludesDefinitionExamplesAndPracticalApplications() {
+        val plan = ResearchQueryPlanner.plan("What is police?")
+        assertEquals("definition", plan.intent)
+        assertEquals(4, plan.queries.size)
+        assertTrue(plan.queries.any { it.contains("simple examples") })
+        assertTrue(plan.queries.any { it.contains("practical applications") })
     }
 
     @Test
