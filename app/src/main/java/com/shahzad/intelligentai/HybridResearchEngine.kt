@@ -175,17 +175,26 @@ object HybridResearchEngine {
             // PublicHtmlSearch must open each candidate, obey robots.txt, extract page text,
             // and validate relevance before the website is eligible for the source count.
             val connectedCandidates = online
-            val verifiedPages = runCatching {
-                PublicHtmlSearch.search(
-                    InternetAssistant.cleanQuery(cleanQuestion),
-                    maxResults = maxOnlineSources,
-                    additionalCandidates = connectedCandidates.map { source ->
-                        PublicPage(source.title, source.location, source.excerpt, "")
-                    }
-                )
-            }.getOrElse {
-                warnings += "Direct public-web search could not add verified pages."
+            // Normal mode is optimized for a quick answer: when the server already
+            // supplied safe HTTPS search summaries, do not delay the reply by crawling
+            // every page. Deep tiers still perform full-page retrieval and robots checks.
+            val quickSummaryMode = maxOnlineSources <= AdvancedResearchPolicy.NORMAL_MAX_SOURCES &&
+                connectedCandidates.isNotEmpty()
+            val verifiedPages = if (quickSummaryMode) {
                 emptyList()
+            } else {
+                runCatching {
+                    PublicHtmlSearch.search(
+                        InternetAssistant.cleanQuery(cleanQuestion),
+                        maxResults = maxOnlineSources,
+                        additionalCandidates = connectedCandidates.map { source ->
+                            PublicPage(source.title, source.location, source.excerpt, "")
+                        }
+                    )
+                }.getOrElse {
+                    warnings += "Direct public-web search could not add verified pages."
+                    emptyList()
+                }
             }
             val verifiedSources = ResearchSourceIdentity.uniqueByHost(verifiedPages.map { page ->
                 ResearchSource(
@@ -201,7 +210,11 @@ object HybridResearchEngine {
             online = if (verifiedSources.isNotEmpty()) verifiedSources
                 else ResearchSourceIdentity.uniqueByHost(connectedCandidates).take(maxOnlineSources)
             if (verifiedSources.isEmpty() && online.isNotEmpty()) {
-                warnings += "Only search-provider summaries are available; full pages could not be independently retrieved. Robots.txt restrictions were respected, and the answer must be labelled as limited evidence."
+                warnings += if (quickSummaryMode) {
+                    "Quick Normal mode used safe search-provider summaries without opening full pages. Treat this as preliminary evidence; open the cited pages to verify details."
+                } else {
+                    "Only search-provider summaries are available; full pages could not be independently retrieved. Robots.txt restrictions were respected, and the answer must be labelled as limited evidence."
+                }
             } else if (online.isEmpty()) {
                 warnings += "Public web lookup did not return a readable, relevant page or usable search summary. No offline answer will be substituted in Internet mode."
             }
