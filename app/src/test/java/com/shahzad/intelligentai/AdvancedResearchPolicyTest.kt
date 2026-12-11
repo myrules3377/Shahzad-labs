@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AdvancedResearchPolicyTest {
     @Test fun normalAndAdvancedLimitsAreBounded() {
-        assertEquals(12, AdvancedResearchPolicy.maxSources(false))
+        assertEquals(3, AdvancedResearchPolicy.maxSources(false))
         assertEquals(24, AdvancedResearchPolicy.maxSources(true))
     }
 
@@ -43,7 +43,7 @@ class AdvancedResearchPolicyTest {
     }
 
     @Test fun allResearchTiersMapToTheirConfiguredTargets() {
-        assertEquals(12, AdvancedResearchPolicy.maxSources("Normal"))
+        assertEquals(3, AdvancedResearchPolicy.maxSources("Normal"))
         assertEquals(24, AdvancedResearchPolicy.maxSources("Advanced"))
         assertEquals(50, AdvancedResearchPolicy.maxSources("Pro"))
         assertEquals(100, AdvancedResearchPolicy.maxSources("Advanced Pro"))
