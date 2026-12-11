@@ -97,6 +97,7 @@ object PublicHtmlSearch {
 
         // Retry discovery through Bing with several query angles; failures do not
         // stop later queries or the Wikipedia fallback.
+        // Bing gets a wider fallback batch so failed pages can be replaced by more candidates.
         searchQueries.take(48).forEach { searchQuery ->
             if (System.nanoTime() >= deadlineNanos) return@forEach
             val bingUrl = URL(
