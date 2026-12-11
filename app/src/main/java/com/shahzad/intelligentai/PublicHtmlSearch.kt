@@ -72,6 +72,9 @@ object PublicHtmlSearch {
         return runCatching { URL("https://en.wikipedia.org/wiki/$slug") }.getOrNull()
     }
 
+    /** Robots rules match the URL path, not its query string. */
+    internal fun robotsPath(target: URL): String = target.path.ifBlank { "/" }
+
     private fun fetchCandidatePages(
         candidates: Map<String, Pair<String, String>>,
         query: String,
@@ -185,7 +188,7 @@ object PublicHtmlSearch {
             text
         } ?: return false // Fail closed when robots policy cannot be checked.
         if (rules.isEmpty()) return true
-        return PublicRobotsPolicy.allows(rules, target.file.ifBlank { "/" })
+        return PublicRobotsPolicy.allows(rules, robotsPath(target))
     }
 
     private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0, callTimeoutSeconds: Int = 8): PageResponse? {
