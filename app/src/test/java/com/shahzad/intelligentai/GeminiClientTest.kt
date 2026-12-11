@@ -71,6 +71,28 @@ class GeminiClientTest {
     }
 
     @Test
+    fun retrievedEvidenceIsUsedDirectlyWhenNoAiProviderIsConfigured() = runBlocking {
+        val answer = GeminiClient.ask(
+            apiKey = "",
+            model = "",
+            prompt = "what is Pakistan",
+            responseLanguage = "English",
+            retrievedSources = listOf(
+                ResearchSource(
+                    "Provided Pakistan source",
+                    "https://wikipedia.org/wiki/Pakistan",
+                    "Pakistan is a country in South Asia with a diverse geography and a parliamentary system.",
+                    "public-web-verified"
+                )
+            ),
+            preferRetrievedSources = true
+        )
+        assertTrue(answer.contains("Provided Pakistan source"))
+        assertTrue(answer.contains("parliamentary system"))
+        assertTrue(answer.contains("https://wikipedia.org/wiki/Pakistan"))
+    }
+
+    @Test
     fun verifiedResearchEvidenceIsIncludedInTheFinalModelPrompt() {
         val sources = listOf(
             ResearchSource(
