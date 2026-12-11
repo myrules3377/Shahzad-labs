@@ -684,8 +684,17 @@ internal object TrustedPublicSources {
                 setOf("Pakistan • Government", "Pakistan • Law", "Pakistan • Education", "Asia • Education & official institutions")
             else -> setOf("Research • Papers", "Reference • Encyclopedia", "Education • Learning", "International • Government", "Academic • Discovery & repositories")
         }
+        // Keep a cross-topic reference layer even when a query is specialized.
+        // Otherwise a short prompt such as "Pakistan" or "police" can be restricted
+        // to a narrow institutional category and miss independent encyclopedic sources.
+        val discoveryCategories = categories + setOf(
+            "Reference • Encyclopedia",
+            "Education • Learning",
+            "Research • Papers",
+            "International • Government"
+        )
         val categoryMatches = all.asSequence()
-            .filter { it.category in categories }
+            .filter { it.category in discoveryCategories }
             .map { it.domain }
             .distinct()
             .toList()
