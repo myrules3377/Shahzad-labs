@@ -1,7 +1,7 @@
 import { QuotaCoordinator } from "./quota-coordinator.js";
 import { callDynamicProvider, validateProviderEndpoint, selectRotatingProviders, validateAiAttachment } from "./dynamic-ai-router.js";
 import { callWorkersAiProvider } from "./workers-ai-provider.js";
-import { searchPublicWeb } from "./public-research.js";
+import { searchPublicWebMany } from "./public-research.js";
 export { QuotaCoordinator };
 
 const CORS = {
@@ -1293,7 +1293,9 @@ async function handle(req,env) {
     await requireFeature("web_research");
     if(mode==="ziauddin_board") await requireFeature("ziauddin_academic_research");
     try {
-      const result=await searchPublicWeb(query,{maxResults:8,timeoutMs:6500,aiBinding:env.AI,gatewayId:"default"});
+      const requestedQueries=Array.isArray(b.queries) ? b.queries : [];
+    const queries=[...new Set([query,...requestedQueries.map(value=>String(value || "").trim()).filter(value=>value && value.length<=500)])].slice(0,4);
+    const result=await searchPublicWebMany(queries,{maxResults:8,timeoutMs:6500,aiBinding:env.AI,gatewayId:"default"});
       await audit(db,user.sub,mode==="ziauddin_board"?"ziauddin_academic_research":"public_web_research",null,"Public research request","research");
       return json({...result,researchMode:mode});
     } catch(error) {
