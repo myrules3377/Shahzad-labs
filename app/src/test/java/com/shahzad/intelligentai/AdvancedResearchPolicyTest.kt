@@ -35,7 +35,7 @@ class AdvancedResearchPolicyTest {
         assertEquals("Custom", AdvancedResearchPolicy.effectiveMode("Custom", "deep research the history of Pakistan"))
     }
 
-    @Test fun normalInternetModeDoesNotRequireAllTwelveSitesBeforeAnswering() {
+    @Test fun normalInternetModeDoesNotWaitForAllThreeQuickSourcesBeforeAnswering() {
         assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(false, "Normal"))
         assertFalse(AdvancedResearchPolicy.requiresCompleteTarget(true, "Normal"))
         assertTrue(AdvancedResearchPolicy.requiresCompleteTarget(true, "Advanced"))
