@@ -32,7 +32,7 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Advanced Web Research", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(
-                if (enabled) "ON • Selected research mode ke mutabiq 12, 24, 50, 100 ya custom 200 websites tak koshish hogi."
+                if (enabled) "ON • API-free direct public HTTPS research. Selected mode 12, 24, 50, 100 ya custom 200 unique websites ka target rakhta hai."
                 else "OFF • Advanced web research preference disabled hai; normal chat available rahegi.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -45,7 +45,7 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
                 })
             }
             Text(
-                "Sirf unique websites ke publicly accessible, robots.txt-allowed aur relevant readable pages count honge. Source targets guarantee nahi hain; actual count provider availability aur 22-second retrieval budget par depend karta hai.",
+                "Koi search-provider API ya managed research endpoint use nahi hota. App public website pages ko directly open karta hai. Sirf readable, relevant aur robots.txt-allowed pages count honge. Targets guarantee nahi; website access, network aur 22-second budget par depend karte hain.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
