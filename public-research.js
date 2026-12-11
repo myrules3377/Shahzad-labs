@@ -46,6 +46,18 @@ function safeSourceUrl(raw) {
   }
 }
 
+function reconstructOpenAlexAbstract(index) {
+  if (!index || typeof index !== "object") return "";
+  const words = [];
+  for (const [word, positions] of Object.entries(index)) {
+    if (!Array.isArray(positions)) continue;
+    for (const position of positions) {
+      if (Number.isSafeInteger(position) && position >= 0 && position < 20000) words[position] = word;
+    }
+  }
+  return words.filter(Boolean).join(" ").slice(0, 4000);
+}
+
 function structuredResults(items, maxResults) {
   if (!Array.isArray(items)) return [];
   const seen = new Set();
@@ -147,6 +159,8 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   const externalKeys = options.searchApiKeys || {};
   const fetchImpl = options.fetchImpl || fetch;
   const externalProviders = [
+    { name: "openalex", public: true },
+    { name: "crossref", public: true },
     { name: "brave", key: externalKeys.brave },
     { name: "tavily", key: externalKeys.tavily },
     { name: "exa", key: externalKeys.exa }
@@ -154,7 +168,7 @@ export async function searchPublicWeb(rawQuery, options = {}) {
   const externalDeadline = overallDeadline;
   for (let index = 0; index < externalProviders.length; index++) {
     const provider = externalProviders[index];
-    if (!provider.key) {
+    if (!provider.public && !provider.key) {
       providerAttempts.push({ provider: provider.name, status: "not_configured" });
       continue;
     }
@@ -162,29 +176,41 @@ export async function searchPublicWeb(rawQuery, options = {}) {
     if (remainingMs <= 0) break;
     const windowMs = Math.max(250, Math.min(2200, Math.floor(remainingMs / (externalProviders.length - index))));
     try {
-      const endpoint = provider.name === "brave"
-        ? "https://api.search.brave.com/res/v1/web/search?q=" + encodeURIComponent(researchPlan.query) + "&count=" + maxResults
-        : provider.name === "tavily"
-          ? "https://api.tavily.com/search"
-          : "https://api.exa.ai/search";
-      const request = provider.name === "brave"
-        ? { method: "GET", headers: { "Accept": "application/json", "X-Subscription-Token": provider.key } }
-        : provider.name === "tavily"
-          ? { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
-              body: JSON.stringify({ api_key: provider.key, query: researchPlan.query, max_results: maxResults, search_depth: "basic", include_answer: false, include_raw_content: false }) }
-          : { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json", "x-api-key": provider.key },
-              body: JSON.stringify({ query: researchPlan.query, numResults: maxResults, contents: { text: false } }) };
+      const encodedQuery = encodeURIComponent(researchPlan.query);
+      const endpoint = provider.name === "openalex"
+        ? "https://api.openalex.org/works?search=" + encodedQuery + "&per-page=" + maxResults + "&select=title,publication_date,primary_location,abstract_inverted_index"
+        : provider.name === "crossref"
+          ? "https://api.crossref.org/works?query.bibliographic=" + encodedQuery + "&rows=" + maxResults + "&select=title,URL,abstract,published,link"
+          : provider.name === "brave"
+            ? "https://api.search.brave.com/res/v1/web/search?q=" + encodedQuery + "&count=" + maxResults
+            : provider.name === "tavily" ? "https://api.tavily.com/search" : "https://api.exa.ai/search";
+      const request = provider.name === "openalex" || provider.name === "crossref"
+        ? { method: "GET", headers: { "Accept": "application/json", "User-Agent": "ShahzadPremiumResearch/1.0 (public research)" } }
+        : provider.name === "brave"
+          ? { method: "GET", headers: { "Accept": "application/json", "X-Subscription-Token": provider.key } }
+          : provider.name === "tavily"
+            ? { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                body: JSON.stringify({ api_key: provider.key, query: researchPlan.query, max_results: maxResults, search_depth: "basic", include_answer: false, include_raw_content: false }) }
+            : { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json", "x-api-key": provider.key },
+                body: JSON.stringify({ query: researchPlan.query, numResults: maxResults, contents: { text: false } }) };
       const response = await bounded(fetchImpl(endpoint, request), windowMs);
       if (!response || !response.ok) throw new Error("SEARCH_PROVIDER_HTTP_" + (response?.status || "UNKNOWN"));
       const payload = await response.json();
-      const rawItems = provider.name === "brave" ? payload?.web?.results
-        : provider.name === "tavily" ? payload?.results
-        : payload?.results;
+      const rawItems = provider.name === "openalex" ? payload?.results
+        : provider.name === "crossref" ? payload?.message?.items
+        : provider.name === "brave" ? payload?.web?.results : payload?.results;
       const normalized = (Array.isArray(rawItems) ? rawItems : []).map(item => ({
-        title: item?.title || "",
-        url: item?.url || item?.link || "",
-        description: item?.description || item?.content || item?.snippet || item?.text || "",
-        publishedAt: item?.page_age || item?.published_date || item?.publishedDate || item?.date || null
+        title: Array.isArray(item?.title) ? item.title[0] : item?.title || "",
+        url: provider.name === "openalex"
+          ? item?.primary_location?.landing_page_url || ""
+          : provider.name === "crossref"
+            ? item?.link?.find(link => String(link?.["content-type"] || "").includes("text/html"))?.URL || ""
+            : item?.url || item?.link || "",
+        description: provider.name === "openalex"
+          ? reconstructOpenAlexAbstract(item?.abstract_inverted_index)
+          : item?.description || item?.content || item?.snippet || item?.abstract || item?.text || "",
+        publishedAt: item?.publication_date || item?.published?.["date-parts"]?.[0]?.join("-") ||
+          item?.page_age || item?.published_date || item?.publishedDate || item?.date || null
       }));
       const results = structuredResults(normalized, maxResults);
       providerAttempts.push({ provider: provider.name, status: results.length ? "success" : "empty" });
