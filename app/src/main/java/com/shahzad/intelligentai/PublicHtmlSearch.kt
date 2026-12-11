@@ -63,23 +63,37 @@ object PublicHtmlSearch {
             preferredDomains.take(4).forEach { domain -> add("$query site:$domain") }
             addAll(domainSearchQueries)
         }.distinct().take(discoveryQueryLimit)
-        searchQueries.forEach { searchQuery ->
-            if (System.nanoTime() >= deadlineNanos || candidates.size >= sourceLimit * 2) return@forEach
-            val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
-            val search = fetch(searchUrl, 500_000)
-            if (search != null && search.status in 200..299) {
-                val document = Jsoup.parse(search.body, search.finalUrl.toString())
-                document.select(".result").forEach { result ->
-                    val anchor = result.selectFirst("a.result__a") ?: return@forEach
-                    val title = anchor.text().trim()
-                    val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
-                    val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
-                    if (title.isBlank() || href.isBlank()) return@forEach
-                    val target = unwrapSearchRedirect(href) ?: return@forEach
-                    if (target.protocol != "https:" || !PublicSourceRegistry.contains(target.host) || !isPublicHost(target.host)) return@forEach
-                    candidates.putIfAbsent(target.toString(), title to snippet)
+        // Search the selected domain list concurrently so discovery does not consume
+        // the entire 22-second budget before page retrieval begins.
+        val discoveryExecutor = Executors.newFixedThreadPool(6)
+        try {
+            val discoveryTasks = searchQueries.map { searchQuery ->
+                Callable {
+                    val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
+                    searchQuery to fetch(searchUrl, 500_000, callTimeoutSeconds = 3)
                 }
             }
+            val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(1L)
+            val futures = discoveryExecutor.invokeAll(discoveryTasks, remainingNanos, TimeUnit.NANOSECONDS)
+            for (future in futures) {
+                if (future.isCancelled || candidates.size >= sourceLimit * 2) continue
+                val (_, search) = runCatching { future.get() }.getOrNull() ?: continue
+                if (search != null && search.status in 200..299) {
+                    val document = Jsoup.parse(search.body, search.finalUrl.toString())
+                    document.select(".result").forEach { result ->
+                        val anchor = result.selectFirst("a.result__a") ?: return@forEach
+                        val title = anchor.text().trim()
+                        val href = anchor.absUrl("href").ifBlank { anchor.attr("href") }
+                        val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
+                        if (title.isBlank() || href.isBlank()) return@forEach
+                        val target = unwrapSearchRedirect(href) ?: return@forEach
+                        if (target.protocol != "https:" || !PublicSourceRegistry.contains(target.host) || !isPublicHost(target.host)) return@forEach
+                        candidates.putIfAbsent(target.toString(), title to snippet)
+                    }
+                }
+            }
+        } finally {
+            discoveryExecutor.shutdownNow()
         }
 
         // Use Bing only when DuckDuckGo did not provide enough candidate hosts.
@@ -90,7 +104,7 @@ object PublicHtmlSearch {
             val bingUrl = URL(
                 "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(searchQuery, "UTF-8")
             )
-            val bing = fetch(bingUrl, 500_000)
+            val bing = fetch(bingUrl, 500_000, callTimeoutSeconds = 3)
             if (bing != null && bing.status in 200..299) {
                 runCatching {
                     val feed = Jsoup.parse(bing.body, "", Parser.xmlParser())
@@ -112,7 +126,7 @@ object PublicHtmlSearch {
         // A structured Wikipedia API fallback is also queried below, regardless of this result.
         if (candidates.isEmpty()) {
             val wikiUrl = URL("https://en.wikipedia.org/w/index.php?search=" + URLEncoder.encode(query, "UTF-8"))
-            val wiki = fetch(wikiUrl, 500_000)
+            val wiki = fetch(wikiUrl, 500_000, callTimeoutSeconds = 3)
             if (wiki != null && wiki.status in 200..299) {
                 val wikiDocument = Jsoup.parse(wiki.body, wiki.finalUrl.toString())
                 wikiDocument.select(".mw-search-result-heading a, .mw-search-result a").forEach { anchor ->
@@ -136,7 +150,7 @@ object PublicHtmlSearch {
                 "&format=json&utf8=1&srlimit=50"
         )
         if (robotsAllows(wikiApiUrl, mutableMapOf())) {
-            val wikiApi = fetch(wikiApiUrl, 500_000)
+            val wikiApi = fetch(wikiApiUrl, 500_000, callTimeoutSeconds = 3)
             if (wikiApi != null && wikiApi.status in 200..299) {
                 runCatching {
                     val searchItems = org.json.JSONObject(wikiApi.body)
@@ -274,7 +288,7 @@ object PublicHtmlSearch {
         return PublicRobotsPolicy.allows(rules, target.file.ifBlank { "/" })
     }
 
-    private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0): PageResponse? {
+    private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0, callTimeoutSeconds: Int = 8): PageResponse? {
         if (redirects > 4 || url.protocol != "https:") return null
         val pinnedAddresses = resolvePublicAddresses(url.host) ?: return null
         val client = OkHttpClient.Builder()
@@ -288,7 +302,7 @@ object PublicHtmlSearch {
             .followSslRedirects(false)
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
-            .callTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(callTimeoutSeconds.coerceIn(1, 8), TimeUnit.SECONDS)
             .build()
         val request = Request.Builder()
             .url(url)
@@ -302,7 +316,7 @@ object PublicHtmlSearch {
                     val location = response.header("Location") ?: return null
                     val next = URL(url, location)
                     if (next.protocol != "https:" || !next.host.equals(url.host, true)) return null
-                    return fetch(next, maxBytes, redirects + 1)
+                    return fetch(next, maxBytes, redirects + 1, callTimeoutSeconds)
                 }
                 val body = response.body
                 val type = body?.contentType()?.toString().orEmpty()
