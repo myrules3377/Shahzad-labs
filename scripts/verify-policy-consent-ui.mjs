@@ -83,7 +83,8 @@ assert.match(worker, /service:"Shahzad premium hub"/, "Worker health response mu
 assert.match(worker, /Return to Shahzad premium/, "Google Drive OAuth screens must use the current app brand.");
 assert.match(geminiClient, /gemini-3\.1-pro-preview/, "Gemini fallback must use the published Pro preview model ID.");
 assert.doesNotMatch(geminiClient, /gemini-3\.1-pro["']/, "Gemini fallback must not use the invalid non-preview Pro model ID.");
-assert.match(geminiClient, /PublicWebClient\.canSearchPublicly\(translationText\)/, "Sensitive translation text must not be sent to the public translation provider.");
+assert.match(geminiClient, /InternetAssistant\.translate\(translationIntent\.groupValues\[1\], translationIntent\.groupValues\[2\]\)/, "API-free translation intent must use the explicitly guarded offline translation path.");
+assert.match(geminiClient, /No external translation API was contacted/, "API-free translation fallback must not contact an external translation API.");
 assert.match(internetAssistant, /ToolRegistry\.sections\.size/, "App guide must derive its section count from the live tool registry.");
 assert.match(internetAssistant, /ToolRegistry\.allTools\.size/, "App guide must derive its tool count from the live tool registry.");
 const auditRoute = routeBlock('if(path==="/v1/admin/audit" && method==="POST")', 'if(path==="/v1/app-issue" && method==="POST")');
