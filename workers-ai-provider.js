@@ -1,4 +1,4 @@
-async function callWorkersAiProvider(aiBinding, modelName, prompt) {
+export async function callWorkersAiProvider(aiBinding, modelName, prompt) {
   if (!aiBinding || typeof aiBinding.run !== "function") throw new Error("CLOUDFLARE_AI_BINDING_MISSING");
   const result = await aiBinding.run(modelName, {
     messages: [
