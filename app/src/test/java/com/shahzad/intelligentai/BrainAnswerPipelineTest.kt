@@ -102,5 +102,7 @@ class BrainAnswerPipelineTest {
         assertTrue(answer.contains("[W1]"))
         assertTrue(answer.contains("[W2]"))
         assertTrue(answer.contains("Sources used:"))
+        assertTrue(answer.contains("Evidence cross-check:"))
+        assertTrue(answer.contains("automated text-overlap signal"))
     }
 }
