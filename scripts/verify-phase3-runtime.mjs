@@ -69,7 +69,8 @@ assert.equal(blocked.results.length, 0);
 const unavailableProvider = await searchPublicWeb("Pakistan", {
   aiBinding: {
     websearch: async () => new Response("unavailable", { status: 503 })
-  }
+  },
+  fetchImpl: async () => new Response("unavailable", { status: 503 })
 });
 assert.equal(unavailableProvider.results.length, 0);
 assert.equal(unavailableProvider.searchProvider, "none");
@@ -79,7 +80,8 @@ assert.ok(unavailableProvider.providerAttempts.some(item => item.status === "una
 const timeoutStartedAt = Date.now();
 const timedOutProviders = await searchPublicWeb("Pakistan", {
   timeoutMs: 1000,
-  aiBinding: { websearch: async () => new Promise(() => {}) }
+  aiBinding: { websearch: async () => new Promise(() => {}) },
+  fetchImpl: async () => new Promise(() => {})
 });
 assert.equal(timedOutProviders.results.length, 0);
 assert.ok(timedOutProviders.providerAttempts.filter(item => item.status !== "not_configured").every(item => item.status === "timeout"));
@@ -271,6 +273,45 @@ assert.match(selfAwarenessSource, /explicit consent/);
 assert.match(selfAwarenessSource, /Revoke consent & delete my summary/);
 assert.match(selfAwarenessSource, /private chat/i);
 assert.match(appBuilderSource, /Self Awareness/);
+
+// OpenAlex can discover scholarly pages without a paid API key.
+let openAlexUrl = "";
+const openAlexFallback = await searchPublicWeb("solar energy", {
+  fetchImpl: async (url, init) => {
+    openAlexUrl = url;
+    assert.equal(init.headers["User-Agent"], "ShahzadPremiumResearch/1.0 (public research)");
+    return new Response(JSON.stringify({ results: [{
+      title: "Solar energy systems",
+      primary_location: { landing_page_url: "https://www.nature.com/articles/solar-systems" },
+      publication_date: "2025-04-01",
+      abstract_inverted_index: {
+        Solar: [0], energy: [1], systems: [2], convert: [3], sunlight: [4], into: [5], electricity: [6]
+      }
+    }] }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+});
+assert.equal(openAlexFallback.searchProvider, "openalex");
+assert.equal(openAlexFallback.results.length, 1);
+assert.match(openAlexUrl, /^https:\/\/api\.openalex\.org\/works/);
+assert.match(openAlexFallback.results[0].snippet, /sunlight into electricity/);
+
+// Crossref is a second keyless scholarly discovery route.
+let crossrefUrl = "";
+const crossrefFallback = await searchPublicWeb("climate research", {
+  fetchImpl: async url => {
+    crossrefUrl = url;
+    return new Response(JSON.stringify({ message: { items: [{
+      title: ["Climate research methods"],
+      link: [{ "content-type": "text/html", URL: "https://www.nature.com/articles/climate-methods" }],
+      abstract: "<p>Climate research examines long-term changes in the Earth's climate.</p>",
+      published: { "date-parts": [[2024, 6, 1]] }
+    }] } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+});
+assert.equal(crossrefFallback.searchProvider, "crossref");
+assert.equal(crossrefFallback.results.length, 1);
+assert.match(crossrefUrl, /^https:\/\/api\.crossref\.org\/works/);
+assert.match(crossrefFallback.results[0].snippet, /long-term changes/);
 
 // Independent search works without the Cloudflare AI websearch binding.
 let braveRequest = null;
