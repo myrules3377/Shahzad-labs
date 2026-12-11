@@ -98,7 +98,7 @@ object BrainAnswerPipeline {
         data class EvidenceSentence(val sourceIndex: Int, val text: String, val score: Int)
         val perSource = relevant.mapIndexed { index, source ->
             val sentences = source.text
-                .split(Regex("(?<=[.!?])\\\\s+|\\\\n+"))
+                .split(Regex("(?<=[.!?])\\\\s+|\\\n+"))
                 .map { it.replace(Regex("\\\\s+"), " ").trim() }
                 .filter { it.length in 35..650 && !it.startsWith("Source:", true) }
                 .distinctBy { it.lowercase(Locale.ROOT) }
@@ -118,27 +118,27 @@ object BrainAnswerPipeline {
 
         val answer = buildString {
             append("Research summary for: ").append(query)
-            append("\\n\\n")
+            append("\n\n")
             append("This summary is based only on ").append(relevant.size)
                 .append(" successfully retrieved, relevant public website sources.")
-            append("\\n\\nMain information:")
+            append("\n\nMain information:")
             selected.forEach { evidence ->
-                append("\\n- ").append(evidence.text)
+                append("\n- ").append(evidence.text)
                     .append(" [W").append(evidence.sourceIndex + 1).append("]")
             }
             if (relevant.size > 1) {
-                append("\\n\\nCross-check: The points above were compared across ")
+                append("\n\nCross-check: The points above were compared across ")
                     .append(relevant.size).append(" distinct source pages. Differences in dates, definitions, or reported figures should be checked against the cited page.")
             }
-            append("\\n\\nSources checked:")
+            append("\n\nSources checked:")
             relevant.forEachIndexed { index, source ->
                 if (source.url.isNotBlank()) {
-                    append("\\n[W").append(index + 1).append("] ")
+                    append("\n[W").append(index + 1).append("] ")
                         .append(source.title.ifBlank { "Public website" })
                         .append(": ").append(source.url)
                 }
             }
-            append("\\n\\nNote: Only retrieved website content is used here. If fewer sources than the selected mode's target were retrieved, the app must show the actual count and research warning rather than claim the target was met.")
+            append("\n\nNote: Only retrieved website content is used here. If fewer sources than the selected mode's target were retrieved, the app must show the actual count and research warning rather than claim the target was met.")
         }.trim()
         return localize(answer, responseLanguage)
     }
