@@ -12,7 +12,9 @@ const mainActivity = read("app/src/main/java/com/shahzad/intelligentai/MainActiv
 const chatHistoryStore = read("app/src/main/java/com/shahzad/intelligentai/ChatHistoryStore.kt");
 const researchEngine = read("app/src/main/java/com/shahzad/intelligentai/HybridResearchEngine.kt");
 const sourceCatalog = read("student-source-catalog.js");
-const publicResearch = read("public-research.js");
+const publicHtmlSearch = read("app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt");
+const trustedPublicSources = read("app/src/main/java/com/shahzad/intelligentai/TrustedPublicSources.kt");
+const publicSourceRegistry = read("app/src/main/java/com/shahzad/intelligentai/PublicSourceRegistry.kt");
 const adminRepliesMigration = read("migrations/0021_admin_chat_replies.sql");
 const voiceWallpaper = read("app/src/main/java/com/shahzad/intelligentai/AdaptiveVoiceWallpaper.kt");
 const personalAi = read("app/src/main/java/com/shahzad/intelligentai/AdminPersonalAiScreen.kt");
@@ -115,15 +117,17 @@ check("11/18 — Admin identity never appears as a VIP ID",
   admin.includes('row.optString("senderVipId") == "admin") "Administrator"') &&
   chat.includes('historySender = if (message.authorId == "admin") "Administrator"'),
   "User chat bubbles, notification text, reply previews, local history and Admin review must label the system identity as Administrator, never as a VIP ID.");
-check("12/18 — student IT research coverage and bounded latency",
+check("12/18 — API-free public-page research coverage and bounded latency",
   sourceCatalog.includes("owasp.org") && sourceCatalog.includes("cisa.gov") && sourceCatalog.includes("nist.gov") &&
   sourceCatalog.includes("docs.python.org") && sourceCatalog.includes("developer.mozilla.org") &&
   sourceCatalog.includes("openstax.org") && sourceCatalog.includes("ocw.mit.edu") &&
-  sourceCatalog.includes("export function isCatalogSource") &&
-  publicResearch.includes("buildStudentSearchQuery") && publicResearch.includes("MAX_QUERY_LENGTH = 500") &&
-  publicResearch.includes("Math.min(8") && publicResearch.includes("Math.min(12000") &&
-  researchEngine.includes("studentResourceIntent") && researchEngine.includes("if (!allowOnlineSearch)"),
-  "Student catalog must cover defensive cybersecurity, programming and open books; public search limits must remain bounded and general chat must skip research.");
+  publicHtmlSearch.includes("fun searchMany(") &&
+  publicHtmlSearch.includes("timeoutMs: Int = 22_000") &&
+  publicHtmlSearch.includes("seedOffset = queryIndex * 50") &&
+  trustedPublicSources.includes("fun relevantDomains(") &&
+  publicSourceRegistry.includes("API-free web research") &&
+  researchEngine.includes("PublicHtmlSearch.searchMany") && researchEngine.includes("if (!allowOnlineSearch)"),
+  "Curated student sources must cover defensive cybersecurity, programming and open books; direct HTTPS page retrieval must use a bounded shared deadline and ordinary chat must skip research.");
 
 check("13/18 — requested launcher and profile images are wired",
   fs.existsSync("app/src/main/res/drawable-nodpi/launcher_icon.jpg") &&
