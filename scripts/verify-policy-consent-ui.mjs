@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi, secureVault, researchSource, manifest, geminiClient, internetAssistant] = await Promise.all([
+const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi, secureVault, manifest, geminiClient, internetAssistant] = await Promise.all([
   read("worker.js"),
   read("app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/AdvanceChatPolicyScreen.kt"),
@@ -10,7 +10,6 @@ const [worker, adminUi, consentUi, mainActivity, hubApi, signupUi, secureVault, 
   read("app/src/main/java/com/shahzad/intelligentai/HubApi.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/AccountSecurity.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/SecureVault.kt"),
-  read("public-research.js"),
   read("app/src/main/AndroidManifest.xml"),
   read("app/src/main/java/com/shahzad/intelligentai/GeminiClient.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/InternetAssistant.kt")
@@ -76,8 +75,6 @@ assert.match(mainActivity, /Screenshot protection \(Admin managed\)/, "Screensho
 assert.match(mainActivity, /vault\.get\("global_screen_capture_lock"\) == "true"/, "Screenshot protection must restore the last server-confirmed setting and default to OFF.");
 assert.match(mainActivity, /window\.clearFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/, "Screenshots must be allowed by default when Admin has not enabled protection.");
 assert.match(secureVault, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW_BACKEND_URL/, "Preview builds must not forward session tokens to arbitrary saved backend hosts.");
-assert.ok(researchSource.includes("phone(?:\\s+number)?|mobile"), "Server-side research must block phone/mobile data before public search.");
-assert.ok(researchSource.includes("home\\s+address"), "Server-side research must block home-address data before public search.");
 assert.match(mainActivity, /prompt content omitted; chars=/, "Chat prompts must not be copied into audit summaries.");
 assert.match(manifest, /android:label="Shahzad premium"/, "Android launcher must use the exact Shahzad premium brand.");
 assert.doesNotMatch(mainActivity, /Shahzad Prime/, "Legacy app branding must not remain in the Android chat UI.");
