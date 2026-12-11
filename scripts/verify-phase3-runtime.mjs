@@ -41,6 +41,64 @@ assert.equal(result.results[0].url, "https://example.org/article");
 assert.equal(result.results[0].title, "Example Research Page");
 assert.match(result.results[0].snippet, /useful public summary/);
 
+// Cloudflare structured search is primary and must avoid HTML scraping when it succeeds.
+let structuredFallbackCalled = false;
+const structured = await searchPublicWeb("What is Science?", {
+  aiBinding: {
+    websearch: async ({ gatewayId, query, provider, limit }) => {
+      assert.equal(gatewayId, "default");
+      assert.equal(query, "What is Science?");
+      assert.equal(provider, "ceramic");
+      assert.equal(limit, 8);
+      return new Response(JSON.stringify({ items: [{
+        title: "Science overview",
+        url: "https://science.example.org/overview",
+        description: "Science is a systematic way to study the natural world."
+      }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  },
+  fetchImpl: async () => { structuredFallbackCalled = true; throw new Error("fallback should not run"); }
+});
+assert.equal(structured.searchProvider, "Cloudflare Web Search (ceramic)");
+assert.equal(structured.results.length, 1);
+assert.equal(structured.results[0].sourceType, "public-web-search-snippet");
+assert.equal(structuredFallbackCalled, false);
+
+// If one Cloudflare provider fails, the next configured provider is attempted.
+const providerOrder = [];
+const providerFallback = await searchPublicWeb("Pakistan", {
+  aiBinding: {
+    websearch: async ({ provider }) => {
+      providerOrder.push(provider);
+      if (provider === "ceramic") throw new Error("provider unavailable");
+      return new Response(JSON.stringify({ items: [{
+        title: "Pakistan facts",
+        url: "https://example.pk/facts",
+        description: "Pakistan is a country in South Asia."
+      }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  },
+  fetchImpl: async () => { throw new Error("HTML fallback should not run"); }
+});
+assert.deepEqual(providerOrder, ["ceramic", "exa"]);
+assert.equal(providerFallback.searchProvider, "Cloudflare Web Search (exa)");
+assert.equal(providerFallback.providerAttempts[0].status, "unavailable");
+
+// If structured providers and DuckDuckGo fail, Bing RSS is the independent fallback.
+const bingFallback = await searchPublicWeb("Pakistan", {
+  fetchImpl: async url => {
+    if (new URL(url).hostname === "html.duckduckgo.com") throw new Error("DDG unavailable");
+    assert.equal(new URL(url).hostname, "www.bing.com");
+    return new Response(
+      "<rss><channel><item><title>Pakistan profile</title><link>https://example.pk/profile</link><description>Pakistan profile and country facts.</description></item></channel></rss>",
+      { status: 200, headers: { "content-type": "application/rss+xml" } }
+    );
+  }
+});
+assert.equal(bingFallback.searchProvider, "Bing RSS");
+assert.equal(bingFallback.results.length, 1);
+assert.equal(bingFallback.results[0].url, "https://example.pk/profile");
+
 const blocked = await searchPublicWeb("my password is secret123", {
   fetchImpl: async () => { throw new Error("must not make network request"); }
 });
@@ -74,6 +132,11 @@ assert.match(workerSource, /web_research:true/);
 assert.match(workerSource, /ziauddin_academic_research:false/);
 assert.match(workerSource, /await requireFeature\("web_research"\)/);
 assert.match(workerSource, /await requireFeature\("ziauddin_academic_research"\)/);
+assert.match(workerSource, /aiBinding:env\.AI/);
+assert.match(workerSource, /gatewayId:"default"/);
+assert.match(hybridSource, /verifiedSources\.isNotEmpty\(\)/);
+assert.match(hybridSource, /Full-page research target not reached/);
+assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 const adminUi = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8"
 );
@@ -167,9 +230,9 @@ assert.match(publicHtmlSource, /sourceLimit <= AdvancedResearchPolicy\.NORMAL_MA
 assert.match(publicHtmlSource, /additionalCandidates/);
 assert.match(publicHtmlSource, /candidatesByHost/);
 assert.match(publicHtmlSource, /firstNotNullOfOrNull/);
-assert.match(hybridSource, /public-web-discovery-only/);
+assert.match(hybridSource, /public-web-search-snippet/);
 assert.match(hybridSource, /public-web-verified/);
-assert.match(hybridSource, /Search snippets alone are not counted/);
+assert.match(hybridSource, /Only search-provider summaries are available/);
 assert.match(hybridSource, /ResearchSourceIdentity\.uniqueByHost/);
 assert.ok(mainActivitySource.includes('"Advanced Pro" -> "100 websites"'));
 assert.ok(mainActivitySource.includes('"Custom" -> "200 websites"'));
