@@ -4,8 +4,8 @@ import java.util.Locale
 
 /**
  * Live-web-first coordinator used only after every configured AI model fails.
- * It requires retrieved public-web evidence and never substitutes the offline knowledge base,
- * checks relevance, synthesizes the main points and cleans the final answer.
+ * It prefers retrieved public-web evidence, but may use a clearly labelled built-in
+ * knowledge fallback for stable facts when live sources are unavailable.
  * It never claims that an unavailable source was checked.
  */
 object BrainAnswerPipeline {
@@ -35,7 +35,8 @@ object BrainAnswerPipeline {
 
         // Reject unrelated pages and only summarize facts present in the retrieved sources.
         val relevant = candidates.filter { isRelevant(query, it) }
-        if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
+        if (relevant.isEmpty()) return offlineKnowledgeFallback(question, responseLanguage)
+            ?: offlineOrUnavailable(question, responseLanguage)
 
         val answer = buildString {
             append(relevant.first().title.ifBlank { query })
@@ -60,11 +61,12 @@ object BrainAnswerPipeline {
         return localize(answer, responseLanguage)
     }
 
-    /** Legacy compatibility entry point: offline factual answering is intentionally disabled. */
+    /** Use a clearly labelled built-in fallback for supported stable facts when offline. */
     fun answerOffline(rawPrompt: String, responseLanguage: String = ""): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
-        return offlineOrUnavailable(question, responseLanguage)
+        return offlineKnowledgeFallback(question, responseLanguage)
+            ?: offlineOrUnavailable(question, responseLanguage)
     }
 
     /** Summarize evidence already retrieved by HybridResearchEngine without calling an AI provider. */
@@ -75,8 +77,10 @@ object BrainAnswerPipeline {
     ): String {
         val question = QuestionText.extract(rawPrompt).trim()
         if (question.isBlank()) return unavailable(responseLanguage)
+        if (!PublicWebClient.canSearchPublicly(question)) return privacyBlocked(responseLanguage)
         val query = InternetAssistant.cleanQuery(question).take(200)
-        if (query.isBlank()) return offlineOrUnavailable(question, responseLanguage)
+        if (query.isBlank()) return offlineKnowledgeFallback(question, responseLanguage)
+            ?: offlineOrUnavailable(question, responseLanguage)
 
         // Keep only pages with evidence related to the actual question, then deduplicate
         // by URL. The research engine already deduplicates hosts before this stage.
@@ -84,10 +88,11 @@ object BrainAnswerPipeline {
             Source(source.title, source.excerpt, source.location)
         }.distinctBy { it.url }
         val relevant = candidates.filter { isRelevant(query, it) }
-        if (relevant.isEmpty()) return offlineOrUnavailable(question, responseLanguage)
+        if (relevant.isEmpty()) return offlineKnowledgeFallback(question, responseLanguage)
+            ?: offlineOrUnavailable(question, responseLanguage)
 
         val stop = setOf(
-            "what", "when", "where", "which", "who", "why", "how", "does", "mean", "meant",
+            "what", "when", "where", "which", "who", "why", "how", "does", "mean", "means", "meaning", "meant",
             "about", "explain", "define", "please", "tell", "give", "with", "from", "into",
             "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao",
             "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke"
@@ -161,7 +166,7 @@ object BrainAnswerPipeline {
     }
 
     private fun isRelevant(query: String, source: Source): Boolean {
-        val stop = setOf("what", "when", "where", "which", "who", "why", "how", "does", "mean", "meant", "about", "explain", "define", "please", "tell", "give", "with", "from", "into", "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao", "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke")
+        val stop = setOf("what", "when", "where", "which", "who", "why", "how", "does", "mean", "means", "meaning", "meant", "about", "explain", "define", "please", "tell", "give", "with", "from", "into", "that", "this", "the", "and", "for", "kya", "kaise", "kahan", "kyun", "batao", "samjhao", "hai", "hain", "aur", "mein", "ka", "ki", "ke")
         val terms = Regex("[a-z0-9]{3,}").findAll(query.lowercase(Locale.ROOT))
             .map { it.value }.filterNot { it in stop }.toSet()
         if (terms.isEmpty()) return true
@@ -169,6 +174,18 @@ object BrainAnswerPipeline {
         val matched = terms.count { haystack.contains(it) }
         val required = if (terms.size <= 2) 1 else (terms.size + 1) / 2
         return matched >= required
+    }
+
+    private fun offlineKnowledgeFallback(question: String, language: String): String? {
+        val answer = MathQuestionSolver.solve(question, language)
+            ?: GeneralKnowledgeEngine.answer(question, language)
+            ?: return null
+        val note = if (language.equals("English", true)) {
+            "Live website sources were unavailable or did not match this short prompt. This answer comes from Shahzad premium's built-in knowledge and has not been live-verified."
+        } else {
+            "Live website source available nahi hua ya is mukhtasar prompt se match nahi hua. Yeh jawab Shahzad premium ki built-in knowledge se hai; iski live web verification nahi hui."
+        }
+        return "$answer\n\n$note"
     }
 
     private fun privacyBlocked(language: String): String =
