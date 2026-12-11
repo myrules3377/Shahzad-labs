@@ -891,6 +891,7 @@ private fun languageUnavailableMessage(target: String): String = when (target.lo
     else -> "Translation service is unavailable right now; the response was withheld rather than shown in the wrong language."
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolId: String?, sessionStartedAt: Long, userId: String, accessToken: String?, clearManualSelection: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
