@@ -28,7 +28,7 @@ data class HybridResearchResult(
         }
         if (onlineSources.isNotEmpty()) {
             appendLine("Online sources checked:")
-            onlineSources.take(AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES).forEachIndexed { index, source -> appendLine("- [W${index + 1}] ${source.title}: ${source.excerpt.take(1200)}") }
+            onlineSources.take(AdvancedResearchPolicy.CUSTOM_MAX_SOURCES).forEachIndexed { index, source -> appendLine("- [W${index + 1}] ${source.title}: ${source.excerpt.take(1200)}") }
         }
         if (onlineBlockedForPrivacy) appendLine("Online search was skipped to protect private information.")
         warnings.forEach { appendLine("Note: $it") }
@@ -118,7 +118,7 @@ object HybridResearchEngine {
             return@withContext HybridResearchResult(cleanQuestion, local, emptyList(), false, true, warnings)
         }
 
-        val maxOnlineSources = sourceLimit.coerceIn(1, AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES)
+        val maxOnlineSources = sourceLimit.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
         var attempted = false
         var online = emptyList<ResearchSource>()
         var adminDisabledResearch = false
@@ -228,7 +228,7 @@ object HybridResearchEngine {
 
     private fun parseServerResults(array: JSONArray?, maxSources: Int): List<ResearchSource> {
         if (array == null) return emptyList()
-        return (0 until minOf(array.length(), maxSources.coerceIn(1, AdvancedResearchPolicy.MAXIMUM_MAX_SOURCES))).mapNotNull { index ->
+        return (0 until minOf(array.length(), maxSources.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES))).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val title = item.optString("title").ifBlank { "Public web result" }
             val url = item.optString("url")
