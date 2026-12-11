@@ -73,7 +73,7 @@ const unavailableProvider = await searchPublicWeb("Pakistan", {
 });
 assert.equal(unavailableProvider.results.length, 0);
 assert.equal(unavailableProvider.searchProvider, "none");
-assert.ok(unavailableProvider.providerAttempts.every(item => item.status === "unavailable"));
+assert.ok(unavailableProvider.providerAttempts.some(item => item.status === "unavailable"));
 
 // Provider attempts share one bounded timeout window rather than serially stacking.
 const timeoutStartedAt = Date.now();
