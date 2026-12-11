@@ -36,7 +36,7 @@ class BrainAnswerPipelineApiFreeTest {
                     title = "Police officer",
                     location = "https://example.org/police",
                     excerpt = "Police officers are public servants responsible for enforcing laws, preventing crime, responding to emergencies, and helping protect communities.",
-                    sourceType = "public-web-direct"
+                    sourceType = "public-web-verified"
                 )
             ),
             "English"
