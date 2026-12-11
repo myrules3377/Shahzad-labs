@@ -159,6 +159,14 @@ const publicResearchSource = await (await import("node:fs/promises")).readFile(
 );
 assert.ok(!publicResearchSource.includes("html.duckduckgo.com"));
 assert.ok(!publicResearchSource.includes("www.bing.com/search"));
+assert.match(publicResearchSource, /api\.openalex\.org/);
+assert.match(publicResearchSource, /api\.crossref\.org/);
+const evidenceVerifierSource = await (await import("node:fs/promises")).readFile(
+  new URL("../app/src/main/java/com/shahzad/intelligentai/ResearchEvidenceVerifier.kt", import.meta.url), "utf8"
+);
+assert.match(evidenceVerifierSource, /corroboratingSourceCount/);
+assert.match(brainAnswerSource, /ResearchEvidenceVerifier\.corroboratingSourceCount/);
+assert.match(brainAnswerSource, /TrustedPublicSources\.rank/);
 const researchPolicySource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdvancedResearchPolicy.kt", import.meta.url), "utf8"
 );
