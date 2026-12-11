@@ -137,7 +137,6 @@ assert.match(workerSource, /await requireFeature\("web_research"\)/);
 assert.match(workerSource, /await requireFeature\("ziauddin_academic_research"\)/);
 assert.match(workerSource, /aiBinding:env\.AI/);
 assert.match(workerSource, /gatewayId:"default"/);
-assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 const adminUi = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8"
 );
@@ -163,6 +162,7 @@ assert.ok(!answerPipelineSource.includes("answer safe parts without exposing pri
 const publicHtmlSource = await (await import("node:fs/promises")).readFile(
   new URL("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSearch.kt", import.meta.url), "utf8"
 );
+assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
 assert.match(publicHtmlSource, /overview key facts/);
 assert.ok(publicHtmlSource.includes("history geography economy"));
