@@ -266,7 +266,7 @@ object PublicHtmlSearch {
     }
 
     private fun fetch(url: URL, maxBytes: Int, redirects: Int = 0, callTimeoutSeconds: Int = 8): PageResponse? {
-        if (redirects > 4 || url.protocol != "https:") return null
+        if (redirects > 4 || url.protocol != "https:" || (url.port != -1 && url.port != 443)) return null
         val pinnedAddresses = resolvePublicAddresses(url.host) ?: return null
         val client = OkHttpClient.Builder()
             .dns(object : Dns {
