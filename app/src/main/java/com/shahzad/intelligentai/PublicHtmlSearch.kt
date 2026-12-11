@@ -36,19 +36,43 @@ object PublicHtmlSearch {
         // curated primary sources. The directory is a discovery guide, not a claim that
         // every listed website was crawled for this question.
         val preferredDomains = TrustedPublicSources.relevantDomains(query)
+        // Build question-specific discovery queries for every topic, including very short
+        // questions such as "Pakistan" or "photosynthesis". These are search angles, not
+        // a fixed website list: each query is derived from the user's actual subject.
+        val topicAngles = listOf(
+            "overview definition background",
+            "key facts and important information",
+            "history origin and development",
+            "types categories and classification",
+            "features structure and components",
+            "how it works process and stages",
+            "causes factors and reasons",
+            "effects impact and consequences",
+            "uses applications and real examples",
+            "benefits limitations and challenges",
+            "statistics data and official reports",
+            "academic research and studies",
+            "expert explanation and analysis",
+            "education learning and textbook explanation",
+            "current developments and recent information",
+            "international and global perspective",
+            "government official information",
+            "society culture and people",
+            "economy geography and demographics",
+            "frequently asked questions and answers"
+        )
         val searchQueries = buildList {
             add(query)
-            // Related angles surface overview, examples, types, causes, effects and applications.
-            if (query.split(Regex("\\s+")).size >= 2) {
-                add("$query overview examples key facts")
-                add("$query types causes effects applications")
-            }
-            // Add focused searches for the strongest relevant primary domains.
-            preferredDomains.take(15).forEach { domain -> add("$query site:$domain") }
+            topicAngles.forEach { angle -> add("$query $angle") }
+            // Domain searches prioritize likely primary sources, but never restrict discovery
+            // to the curated directory; general search results remain eligible.
+            preferredDomains.forEach { domain -> add("$query site:$domain") }
             add("$query official sources")
             add("$query research report")
             add("$query examples and applications")
-        }.distinct().take(24)
+            add("$query independent sources")
+            add("$query data statistics")
+        }.distinct().take(80)
         searchQueries.forEach { searchQuery ->
             if (System.nanoTime() >= deadlineNanos) return@forEach
             val searchUrl = URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(searchQuery, "UTF-8"))
@@ -70,7 +94,7 @@ object PublicHtmlSearch {
 
         // Retry discovery through Bing with several query angles; failures do not
         // stop later queries or the Wikipedia fallback.
-        searchQueries.take(12).forEach { searchQuery ->
+        searchQueries.take(48).forEach { searchQuery ->
             if (System.nanoTime() >= deadlineNanos) return@forEach
             val bingUrl = URL(
                 "https://www.bing.com/search?format=rss&count=50&q=" + URLEncoder.encode(searchQuery, "UTF-8")
