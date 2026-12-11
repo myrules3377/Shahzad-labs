@@ -125,6 +125,13 @@ assert.ok(hybridSource.includes("PublicHtmlSearch.search"));
 assert.ok(hybridSource.includes("source.excerpt.take(1200)"));
 assert.ok(publicHtmlSource.includes("seenHosts") && publicHtmlSource.includes("invokeAll"));
 assert.ok(publicHtmlSource.includes("searchQueries.take(48)"));
+assert.match(publicHtmlSource, /additionalCandidates/);
+assert.match(publicHtmlSource, /candidatesByHost/);
+assert.match(publicHtmlSource, /firstNotNullOfOrNull/);
+assert.match(hybridSource, /public-web-discovery-only/);
+assert.match(hybridSource, /public-web-verified/);
+assert.match(hybridSource, /Search snippets alone are not counted/);
+assert.match(hybridSource, /ResearchSourceIdentity\.uniqueByHost/);
 assert.ok(mainActivitySource.includes('"Advanced Pro" -> "100 websites"'));
 assert.ok(mainActivitySource.includes('"Custom" -> "200 websites"'));
 
