@@ -55,11 +55,28 @@ internal object PublicRobotsPolicy {
     }
 
     private fun matches(pattern: String, path: String): Boolean {
-        val anchored = pattern.endsWith("$")
-        val body = if (anchored) pattern.dropLast(1) else pattern
+        // RFC 9309: percent-encoded unreserved octets are decoded before comparison;
+        // reserved octets stay encoded, with hexadecimal digits normalized.
+        val normalizedPattern = normalizePercentEncoding(pattern)
+        val normalizedPath = normalizePercentEncoding(path)
+        val anchored = normalizedPattern.endsWith("$")
+        val body = if (anchored) normalizedPattern.dropLast(1) else normalizedPattern
         val regex = body.split("*").joinToString(".*") { Regex.escape(it) }
-        return Regex("^$regex" + if (anchored) "$" else ".*$").matches(path)
+        return Regex("^$regex" + if (anchored) "$" else ".*$").matches(normalizedPath)
     }
 
-    private fun specificity(path: String): Int = path.count { it != '*' && it != '$' }
+    private fun normalizePercentEncoding(value: String): String =
+        Regex("%([0-9a-fA-F]{2})").replace(value) { match ->
+            val octet = match.groupValues[1].toInt(16)
+            val character = octet.toChar()
+            if (character in 'a'..'z' || character in 'A'..'Z' ||
+                character in '0'..'9' || character in setOf('-', '.', '_', '~')) {
+                character.toString()
+            } else {
+                "%%%02X".format(Locale.ROOT, octet)
+            }
+        }
+
+    private fun specificity(path: String): Int = path.count { it != '*' && it != '}
+ }
 }
