@@ -1010,10 +1010,16 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     row.optString("deliveryStatus", "Sent"), row.optString("deliveryError"), row.optString("mimeType"))
             }
         }.getOrDefault(emptyList())
-        if (cachedMessages.isNotEmpty()) withContext(Dispatchers.Main.immediate) {
+        val locallyQueuedMessages = loadHubPending(vault, userId, chat.id).map { row ->
+            HubUiMessage(row.id, userId, row.text, row.createdAt, deliveryStatus = row.status, deliveryError = row.error)
+        }
+        val localFirstMessages = (cachedMessages + locallyQueuedMessages)
+            .distinctBy { it.id }
+            .sortedBy { parseHubTimestampMillis(it.createdAt) }
+        if (localFirstMessages.isNotEmpty()) withContext(Dispatchers.Main.immediate) {
             if (messageLoadSequence[chat.id]?.get() == requestSequence && selectedChat?.id == chat.id) {
-                messages = cachedMessages
-                messageLoadStatus = "Cached ${cachedMessages.size} messages • syncing…"
+                messages = localFirstMessages
+                messageLoadStatus = "Local cache: ${cachedMessages.size} • queued: ${locallyQueuedMessages.size} • syncing…"
             }
         }
         // Legacy duplicates are merged server-side; read all remaining same-pair threads
@@ -1022,13 +1028,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
             chats.filter { it.type == "DIRECT" && it.members.toSet() == chat.members.toSet() }
         } else listOf(chat)
         val sourceChats = (relatedChats.ifEmpty { listOf(chat) }).distinctBy { it.id }
-        val pages = coroutineScope {
+        val pageResults = coroutineScope {
             sourceChats.map { sourceChat ->
-                async(Dispatchers.IO) { sourceChat to HubApi.messages(baseUrl, token, sourceChat.id) }
+                async(Dispatchers.IO) {
+                    sourceChat to runCatching { HubApi.messages(baseUrl, token, sourceChat.id) }
+                }
             }.awaitAll()
         }
+        val successfulPages = pageResults.mapNotNull { (sourceChat, result) ->
+            result.getOrNull()?.let { sourceChat to it }
+        }
+        if (successfulPages.isEmpty()) {
+            val failures = pageResults.mapNotNull { (sourceChat, result) ->
+                result.exceptionOrNull()?.let { "${sourceChat.id}: ${it.message ?: it.javaClass.simpleName}" }
+            }
+            throw IllegalStateException("Could not refresh any related chat. Local messages remain available. ${failures.joinToString(" | ")}")
+        }
         val data = JSONArray()
-        pages.forEach { (_, page) ->
+        successfulPages.forEach { (_, page) ->
             for (i in 0 until page.length()) page.optJSONObject(i)?.let { data.put(it) }
         }
         // Worker GET batches delivery receipts in D1; avoid one HTTP request per incoming row.
@@ -1259,8 +1276,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     LaunchedEffect(selectedChat?.id, refresh, baseUrl, token) {
         val chat = selectedChat ?: return@LaunchedEffect
         if (baseUrl.isNotBlank() && token.isNotBlank()) {
-            // Clear before starting the background fetch; never clear after it starts.
-            messages = emptyList()
+            // Keep the current/local conversation visible while the remote refresh runs.
+            // loadMessages restores the encrypted cache and pending outbox before network I/O.
             decryptErrors = 0
             messageLoadStatus = "Loading messages • chatId: ${chat.id}"
             // Detach message loading from the composition coroutine. A state change or
@@ -1691,10 +1708,8 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                                     fontSize = 9.sp
                                 )
                             }
-                            TextButton(onClick = { onOpenPersonalSettings(selectedChat?.id) },
-                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                                Text("My ID: $userId", color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp)
-                            }
+                            // The header identifies the other participant only. The signed-in
+                            // user's own VIP ID remains available in account/profile settings.
                         }
                     }
                     if (selectedChat?.id == secretRoomChatId && secretRoomExpiresAt.isNotBlank()) {
