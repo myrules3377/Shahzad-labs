@@ -55,13 +55,13 @@ export function classifyStudentResearchTopic(query) {
 export function buildStudentSearchQuery(query) {
   const category = classifyStudentResearchTopic(query);
   const domains = STUDENT_SOURCE_CATALOG[category] || [];
-  const siteFilter = domains.length
-    ? " (" + domains.map(domain => "site:" + domain).join(" OR ") + ")"
-    : "";
+  // Catalog domains are preferred discovery hints, not a hard allowlist.
+  // A hard site: filter caused broad topics (for example Science) to miss
+  // relevant public sources outside the small student catalog.
   return {
     category,
     domains,
-    query: (String(query || "").trim() + siteFilter).slice(0, 500)
+    query: String(query || "").trim().slice(0, 500)
   };
 }
 
