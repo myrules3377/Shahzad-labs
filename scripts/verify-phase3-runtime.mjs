@@ -129,6 +129,9 @@ assert.ok(mainActivitySource.includes('Text("AI • " + if (aiModeEnabled) "ON" 
 assert.ok(mainActivitySource.includes("internetModeEnabled || explicitResearchModeForThisPrompt"));
 assert.ok(mainActivitySource.includes("strictResearchTargetForThisPrompt"));
 assert.ok(mainActivitySource.includes("if (!aiModeEnabled)"));
+assert.ok(!mainActivitySource.includes("research.onlineSources.isEmpty() &&"));
+assert.ok(mainActivitySource.includes("preferRetrievedSources = runResearchForThisPrompt && research.onlineSources.isNotEmpty()"));
+assert.ok(mainActivitySource.includes("Live website sources could not be verified"));
 assert.ok(!mainActivitySource.includes("FALLBACK MODE"));
 assert.ok(!mainActivitySource.includes("BrainAnswerPipeline.answerOffline"));
 assert.ok(mainActivitySource.includes("Live research target completed"));
