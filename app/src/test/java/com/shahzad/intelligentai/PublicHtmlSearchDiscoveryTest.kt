@@ -15,6 +15,8 @@ class PublicHtmlSearchDiscoveryTest {
               <url><loc>/research/two</loc></url>
               <url><loc>http://example.org/insecure</loc></url>
               <url><loc>https://other.example/research/three</loc></url>
+              <url><loc>https://user:pass@example.org/private</loc></url>
+              <url><loc>https://example.org:8443/nonstandard</loc></url>
             </urlset>
         """.trimIndent()
 
@@ -69,6 +71,8 @@ class PublicHtmlSearchDiscoveryTest {
               <a href="/login">Login</a>
               <a href="/download/paper.pdf">PDF</a>
               <a href="javascript:void(0)">Script</a>
+              <a href="https://user:pass@example.org/private">Credentials</a>
+              <a href="https://example.org:8443/alternate">Port</a>
             </body></html>
         """.trimIndent()
 
