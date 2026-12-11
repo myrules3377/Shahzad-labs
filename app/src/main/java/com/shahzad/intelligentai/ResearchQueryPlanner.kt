@@ -21,9 +21,9 @@ internal object ResearchQueryPlanner {
 
         val lower = question.lowercase(Locale.ROOT)
         val intent = when {
-            hasAny(lower, "compare", "comparison", "difference between", "versus", " vs ") -> "comparison"
-            hasAny(lower, "cause", "causes", "why", "effect", "effects", "impact") -> "causes_effects"
-            hasAny(lower, "history", "timeline", "origin", "origins", "when did") -> "historical"
+            hasAny(lower, "compare", "comparison", "difference between", "versus", " vs ", "muqabla", "farq") -> "comparison"
+            hasAny(lower, "cause", "causes", "why", "effect", "effects", "impact", "kyun", "asraat", "wajuhat", "asar") -> "causes_effects"
+            hasAny(lower, "history", "timeline", "origin", "origins", "when did", "tareekh", "ibtida", "kab shuru") -> "historical"
             hasAny(lower, "latest", "current", "today", "recent", "updated", "this year") -> "current"
             hasAny(lower, "define", "definition", "meaning", "what is", "what are", "kya hai", "matlab") -> "definition"
             else -> "general"
