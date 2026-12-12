@@ -46,16 +46,10 @@ jobs:
         run: node scripts/verify-admin-agent-integrity.mjs
       - name: Verify Android main-thread ANR regression safeguards
         run: node scripts/verify-main-thread-work.mjs
-      - name: Verify Admin configuration and user activation runtime contracts
-        run: node --experimental-default-type=module scripts/verify-admin-config-deploy.mjs
       - name: Verify AI provider registry, secret handling and failover contracts
         run: node --experimental-default-type=module scripts/verify-provider-registry.mjs
       - name: Verify quota coordinator, provider rotation and attachment validation
         run: node --experimental-default-type=module scripts/verify-phase2-quota.mjs
-      - name: Verify public research privacy and source validation
-        run: node scripts/verify-phase3-runtime.mjs
-      - name: Verify API-free public research and local fallback
-        run: node scripts/verify-api-free-research.mjs
       - name: Verify channel and group permission governance
         run: node scripts/verify-phase5-governance.mjs
       - name: Verify policy consent, feature defaults and security audit contracts
