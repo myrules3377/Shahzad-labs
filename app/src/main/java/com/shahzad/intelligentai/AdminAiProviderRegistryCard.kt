@@ -46,6 +46,23 @@ private fun defaultProviderEndpoint(protocol: String): String = when (protocol) 
     else -> ""
 }
 
+private fun generatedProviderId(displayName: String, providers: List<JSONObject>): String {
+    val base = displayName.lowercase()
+        .replace(Regex("[^a-z0-9]+"), "-")
+        .trim('-')
+        .take(54)
+        .ifBlank { "provider" }
+    val used = providers.map { it.optString("providerId") }.toSet()
+    if (base !in used) return base
+    var suffix = 2
+    while (true) {
+        val tail = "-$suffix"
+        val candidate = base.take(63 - tail.length) + tail
+        if (candidate !in used) return candidate
+        suffix++
+    }
+}
+
 private fun providerTypeLabel(protocol: String): String = when (protocol) {
     "GEMINI" -> "Google Gemini"
     "GROQ" -> "Groq"
@@ -190,6 +207,11 @@ internal fun AdminAiProviderRegistryCard(
                         label = { Text("HTTPS Endpoint URL") },
                         placeholder = { Text("Only required for custom providers") }
                     )
+                    Text(
+                        "HTTP Server URL Worker setting alag hai. Yahan sirf provider API ka HTTPS endpoint hai; standard providers ke liye blank chhor sakte hain.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp
+                    )
                     OutlinedTextField(
                         value = requestCapacity,
                         onValueChange = { requestCapacity = it.filter(Char::isDigit).take(7) },
@@ -232,7 +254,9 @@ internal fun AdminAiProviderRegistryCard(
                                 message = ""
                                 try {
                                     val endpoint = endpointUrl.trim().ifBlank { defaultProviderEndpoint(protocol) }
+                                    val idForSave = providerId.ifBlank { generatedProviderId(displayName, providers) }
                                     val payload = JSONObject()
+                                        .put("providerId", idForSave)
                                         .put("displayName", displayName.trim())
                                         .put("modelName", modelName.trim())
                                         .put("protocol", protocol)
@@ -241,10 +265,9 @@ internal fun AdminAiProviderRegistryCard(
                                         .put("dailyTokenCapacity", tokenCapacity.toLongOrNull() ?: 1000000L)
                                         .put("priority", priority.toIntOrNull() ?: 100)
                                         .put("enabled", enabled)
-                                    if (providerId.isNotBlank()) payload.put("providerId", providerId)
                                     if (apiKey.isNotBlank()) payload.put("apiKey", apiKey.trim())
                                     val saved = HubApi.saveAdminAiProvider(backendUrl, adminToken, payload)
-                                    providerId = saved.optString("providerId", providerId)
+                                    providerId = saved.optString("providerId", idForSave)
                                     apiKey = ""
                                     message = "Saved • Provider ID: $providerId"
                                     reloadProviders()
