@@ -24,7 +24,7 @@ for (const item of localToolCalls) {
     "runLocalTool at line " + (item.index + 1) + " must not run on Main");
 }
 
-assertOffMainThread(/PDDocument\.load\(/, "PDF parsing");
+assertOffMainThread(/PDDocument\.load\(/, "PDF parsing", 40);
 assertOffMainThread(/ZipInputStream\(/, "DOCX decompression");
 assertOffMainThread(/CameraAttachmentEncoder\.encodeJpeg\(/, "camera JPEG encoding");
 
