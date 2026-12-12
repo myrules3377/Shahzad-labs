@@ -170,12 +170,9 @@ private fun ShahzadApp(
     var showWelcomeSplash by remember { mutableStateOf(session != null) }
     var showWalkthrough by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf(when {
-        !notificationChatId.isNullOrBlank() -> "Hub"
-        session?.role == AppRole.ADMIN -> "Admin"
-        session?.role == AppRole.USER -> "Hub"
-        else -> "Home"
-    }) }
+    var page by remember { mutableStateOf(
+        if (session != null || !notificationChatId.isNullOrBlank()) "Hub" else "Home"
+    ) }
     var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
     var policyGateError by remember { mutableStateOf("") }
     var policyCheckAttempt by remember { mutableIntStateOf(0) }
@@ -343,11 +340,7 @@ private fun ShahzadApp(
                 showWelcomeSplash = true
                 showWalkthrough = false
                 unlocked = true
-                page = when {
-                    !notificationChatId.isNullOrBlank() -> "Hub"
-                    authenticated.role == AppRole.ADMIN -> "Admin"
-                    else -> "Hub"
-                }
+                page = "Hub"
             }
             showWelcomeSplash -> PremiumWelcomeSplash()
             showWalkthrough -> VipWalkthroughScreen {
