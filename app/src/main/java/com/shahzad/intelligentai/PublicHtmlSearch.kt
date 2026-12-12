@@ -185,15 +185,51 @@ object PublicHtmlSearch {
         return raw
     }
 
+    /** Parse Bing's public RSS search response. Results remain untrusted discovery leads. */
+    internal fun parseBingRssResults(xml: String, baseUrl: URL): List<PublicSearchCandidate> {
+        val document = runCatching { Jsoup.parse(xml, baseUrl.toString(), Parser.xmlParser()) }.getOrNull()
+            ?: return emptyList()
+        return document.select("item").mapNotNull { item ->
+            val rawUrl = item.selectFirst("link")?.text()?.trim().orEmpty()
+            val target = runCatching { URL(rawUrl) }.getOrNull() ?: return@mapNotNull null
+            if (target.protocol != "https" || target.port !in setOf(-1, 443) ||
+                !runCatching { target.toURI().userInfo == null }.getOrDefault(false) ||
+                !PublicSourceRegistry.contains(target.host)) return@mapNotNull null
+            val title = item.selectFirst("title")?.text()?.replace(Regex("\\s+"), " ")?.trim()?.take(180).orEmpty()
+            if (title.isBlank()) return@mapNotNull null
+            val snippet = item.selectFirst("description")?.text()
+                ?.replace(Regex("\\s+"), " ")?.trim()?.take(500).orEmpty()
+            PublicSearchCandidate(target.toString(), title, snippet)
+        }.distinctBy { ResearchSourceIdentity.hostKey(it.url) }
+            .take(30)
+    }
+
     private fun discoverSearchCandidates(query: String, deadlineNanos: Long): List<PublicSearchCandidate> {
         if (System.nanoTime() >= deadlineNanos) return emptyList()
         val searchUrl = runCatching {
             URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"))
         }.getOrNull() ?: return emptyList()
-        if (!robotsAllows(searchUrl, mutableMapOf())) return emptyList()
-        val response = fetch(searchUrl, 1_000_000, callTimeoutSeconds = 3) ?: return emptyList()
-        if (response.status !in 200..299 || !response.contentType.contains("text/html", true)) return emptyList()
-        return parseSearchResults(response.body, response.finalUrl)
+        if (robotsAllows(searchUrl, mutableMapOf())) {
+            val response = fetch(searchUrl, 1_000_000, callTimeoutSeconds = 2)
+            if (response != null && response.status in 200..299 && response.contentType.contains("text/html", true)) {
+                val results = parseSearchResults(response.body, response.finalUrl)
+                    .filter { System.nanoTime() < deadlineNanos }
+                if (results.isNotEmpty()) return results
+            }
+        }
+
+        // If the HTML search page is challenged or empty, try Bing's public RSS results.
+        if (System.nanoTime() >= deadlineNanos) return emptyList()
+        val bingUrl = runCatching {
+            URL("https://www.bing.com/search?format=rss&q=" + URLEncoder.encode(query, "UTF-8"))
+        }.getOrNull() ?: return emptyList()
+        if (!robotsAllows(bingUrl, mutableMapOf())) return emptyList()
+        val bingResponse = fetch(bingUrl, 1_000_000, callTimeoutSeconds = 2) ?: return emptyList()
+        if (bingResponse.status !in 200..299 ||
+            !(bingResponse.contentType.contains("xml", true) || bingResponse.contentType.contains("rss", true))) {
+            return emptyList()
+        }
+        return parseBingRssResults(bingResponse.body, bingResponse.finalUrl)
             .filter { System.nanoTime() < deadlineNanos }
     }
 
