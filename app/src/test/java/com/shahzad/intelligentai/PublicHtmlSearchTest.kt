@@ -8,6 +8,32 @@ import org.junit.Test
 
 class PublicHtmlSearchTest {
     @Test
+    fun searchResultsUnwrapDuckDuckGoRedirectsAndOnlyKeepAllowlistedHttpsPages() {
+        val html = """
+            <div class="result">
+              <a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FPakistan">Pakistan - Wikipedia</a>
+              <a class="result__snippet">Pakistan is a country in South Asia with a rich history.</a>
+            </div>
+            <div class="result">
+              <a class="result__a" href="https://unknown.example/article">Unknown website</a>
+            </div>
+            <div class="result">
+              <a class="result__a" href="http://en.wikipedia.org/wiki/Pakistan">Insecure result</a>
+            </div>
+            <div class="result">
+              <a class="result__a" href="https://en.wikipedia.org:8443/wiki/Pakistan">Nonstandard port</a>
+            </div>
+        """.trimIndent()
+
+        val results = PublicHtmlSearch.parseSearchResults(html, java.net.URL("https://html.duckduckgo.com/html/"))
+
+        assertEquals(1, results.size)
+        assertEquals("https://en.wikipedia.org/wiki/Pakistan", results.single().url)
+        assertEquals("Pakistan - Wikipedia", results.single().title)
+        assertTrue(results.single().snippet.contains("South Asia"))
+    }
+
+    @Test
     fun directArticleLookupNormalizesSimpleQuestionSubjects() {
         assertEquals(
             "https://en.wikipedia.org/wiki/Pakistan",
