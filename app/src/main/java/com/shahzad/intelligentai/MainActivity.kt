@@ -1608,7 +1608,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             }
                         }
                     }
-                    Text("Attach • Research", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                    Text("Add files, photos, camera or research options", color = AdvanceChatTheme.SecondaryText, fontSize = 9.sp)
                 }
                 if (contentName.isNotBlank()) {
                     Row(
