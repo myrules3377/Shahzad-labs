@@ -34,6 +34,35 @@ class PublicHtmlSearchTest {
     }
 
     @Test
+    fun bingRssResultsAreFilteredToAllowlistedHttpsPages() {
+        val xml = """
+            <rss><channel>
+              <item>
+                <title>Pakistan overview</title>
+                <link>https://en.wikipedia.org/wiki/Pakistan</link>
+                <description>Pakistan is a country in South Asia.</description>
+              </item>
+              <item>
+                <title>Unlisted source</title>
+                <link>https://unknown.example/article</link>
+                <description>Not an approved domain.</description>
+              </item>
+              <item>
+                <title>Insecure source</title>
+                <link>http://en.wikipedia.org/wiki/Pakistan</link>
+                <description>Must be ignored.</description>
+              </item>
+            </channel></rss>
+        """.trimIndent()
+
+        val results = PublicHtmlSearch.parseBingRssResults(xml, java.net.URL("https://www.bing.com/search?format=rss"))
+
+        assertEquals(1, results.size)
+        assertEquals("Pakistan overview", results.single().title)
+        assertTrue(results.single().snippet.contains("South Asia"))
+    }
+
+    @Test
     fun directArticleLookupNormalizesSimpleQuestionSubjects() {
         assertEquals(
             "https://en.wikipedia.org/wiki/Pakistan",
