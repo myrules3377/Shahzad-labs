@@ -35,7 +35,9 @@ assert.match(features, /"summary"/);
 assert.match(features, /"translate"/);
 assert.match(features, /"quick"/);
 assert.match(features, /"polish"/);
-assert.match(features, /GeminiClient\.ask/);
+assert.match(features, /HubApi\.aiChat/);
+assert.match(features, /HubApi\.aiAttachment/);
+assert.match(hub, /HubApi\.aiChat\(/);
 assert.match(hub, /InternetAssistant\.translate/);
 
 // Admin exposes only the two requested sections.
