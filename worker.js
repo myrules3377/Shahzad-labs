@@ -774,16 +774,32 @@ async function handle(req,env) {
   if(path==="/v1/admin/ai/provider-registry" && method==="POST") {
     adminOnly();
     const b=await bodyJson(req);
-    const providerId=String(b.providerId || "").trim().toLowerCase();
     const displayName=String(b.displayName || "").trim().slice(0,80);
-    const endpointUrl=String(b.endpointUrl || "").trim();
+    const requestedProviderId=String(b.providerId || "").trim().toLowerCase();
     const modelName=String(b.modelName || "").trim();
-    const protocol=String(b.protocol || "").toUpperCase();
-    const requestCapacity=Number(b.dailyRequestCapacity);
-    const tokenCapacity=Number(b.dailyTokenCapacity || 0);
+    const protocol=String(b.protocol || "GEMINI").toUpperCase();
+    const defaultEndpoints={
+      GEMINI:"https://generativelanguage.googleapis.com/v1beta",
+      GROQ:"https://api.groq.com/openai/v1",
+      OPENAI_COMPATIBLE:"https://api.openai.com/v1",
+      CUSTOM:""
+    };
+    const endpointUrl=String(b.endpointUrl || defaultEndpoints[protocol] || "").trim();
+    const requestCapacity=Number(b.dailyRequestCapacity ?? 1000);
+    const tokenCapacity=Number(b.dailyTokenCapacity ?? 1000000);
     const priority=Number(b.priority === undefined ? 100 : b.priority);
-    if(!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(providerId) || !displayName || !modelName || modelName.length>160 || !/^[A-Za-z0-9@._:/-]+$/.test(modelName)) fail("Provider ID, display name or model is invalid.",400);
+    if(!displayName || !modelName || modelName.length>160 || !/^[A-Za-z0-9@._:/-]+$/.test(modelName)) fail("Provider name or model is invalid.",400);
     if(!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) fail("Unsupported provider protocol.",400);
+    let providerId=requestedProviderId;
+    if(!providerId) {
+      const baseSlug=displayName.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,54) || "provider";
+      for(let suffix=1;suffix<=100;suffix++) {
+        const candidate=suffix===1 ? baseSlug : baseSlug.slice(0,Math.max(2,63-String(suffix).length-1))+"-"+suffix;
+        const existing=await db.prepare("SELECT provider_id AS providerId FROM adaptive_provider_registry WHERE provider_id=?").bind(candidate).first();
+        if(!existing) { providerId=candidate; break; }
+      }
+    }
+    if(!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(providerId)) fail("Provider ID could not be generated. Choose a more specific provider name.",409);
     if(!Number.isSafeInteger(requestCapacity) || requestCapacity<1 || requestCapacity>1000000 ||
        !Number.isSafeInteger(tokenCapacity) || tokenCapacity<0 || tokenCapacity>1000000000 ||
        !Number.isSafeInteger(priority) || priority<0 || priority>100000) fail("Provider capacity or priority is invalid.",400);
