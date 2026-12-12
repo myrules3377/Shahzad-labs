@@ -901,7 +901,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var visibleResearchSources by remember { mutableStateOf<List<ResearchSource>>(emptyList()) }
-    var internetModeEnabled by remember { mutableStateOf(vault.get("agent_internet_enabled") == "true") }
+    var internetModeEnabled by remember { mutableStateOf(vault.get("agent_internet_enabled") != "false") }
     var aiModeEnabled by remember { mutableStateOf(vault.get("agent_ai_enabled") != "false") }
     var researchMode by remember { mutableStateOf((vault.get("research_mode") ?: "Normal").takeIf { it in AdvancedResearchPolicy.modes } ?: "Normal") }
     var researchRequested by remember { mutableStateOf(false) }
@@ -1422,6 +1422,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                         Text("${index + 1}. ${source.title}",
                                             color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        Text(source.excerpt.replace(Regex("\\s+"), " ").take(700),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                                         TextButton(onClick = {
                                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.location))) }
                                         }) {
@@ -1989,7 +1991,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                     toolNumber = tool.number,
                                                     allowPublicWebFallback = false,
                                                     retrievedSources = research.onlineSources,
-                                                    preferRetrievedSources = runResearchForThisPrompt
+                                                    preferRetrievedSources = runResearchForThisPrompt,
+                                                retrievedSourceLimit = AdvancedResearchPolicy.maxSources(selectedResearchMode)
                                                 )
                                                 reply = ChatAnswerSanitizer.clean(polished)
                                             } catch (e: Exception) {
@@ -2145,7 +2148,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                                 toolNumber = tool.number,
                                                 allowPublicWebFallback = false,
                                                 retrievedSources = research.onlineSources,
-                                                preferRetrievedSources = runResearchForThisPrompt
+                                                preferRetrievedSources = runResearchForThisPrompt,
+                                                retrievedSourceLimit = AdvancedResearchPolicy.maxSources(selectedResearchMode)
                                             )
                                             val languageAdjustedAnswer = if (requestedLanguage.isBlank()) generated else runCatching {
                                                 LanguageToolEngine.verifyAndRewrite(generated, requestedLanguage)
