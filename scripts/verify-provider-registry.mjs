@@ -15,6 +15,8 @@ assert.match(providerUi, /Advanced settings/, "technical endpoint and quota fiel
 assert.match(providerUi, /defaultProviderEndpoint\(protocol\)/, "standard provider endpoints must be prefilled");
 assert.match(providerUi, /vault\.put\("agent_key", apiKey\.trim\(\)\)/, "Gemini API key must also be saved to the encrypted local vault for direct AI Agent calls");
 assert.match(providerUi, /vault\.put\("agent_model", modelName\.trim\(\)\)/, "Gemini model must also be saved to the encrypted local vault");
+assert.match(mainActivity, /VaultCard\(section, vault, showSecrets\)/, "primary AI section must expose the direct API key and model card");
+assert.match(mainActivity, /Advanced AI settings/, "provider registry and backup models must be hidden under Advanced AI settings");
 assert.match(mainActivity, /AdminAiProviderRegistryCard\(backendUrl, vault\.get\("session_admin_token"\)\.orEmpty\(\), vault\)/,
   "simplified provider registry must be reachable from Admin AI settings");
 const routeAt = worker.indexOf("const providerTestMatch=");
