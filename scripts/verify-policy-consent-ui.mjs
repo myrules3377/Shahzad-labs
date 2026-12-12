@@ -30,7 +30,9 @@ for (const [start, end] of [
   assert.match(routeBlock(start, end), /adminOnly\(\)/, "Admin policy mutation/read route must enforce server-side Admin authorization.");
 }
 
-assert.match(adminUi, /"policy" to "Add Policy"/, "Admin horizontal section bar must expose Add Policy.");
+assert.match(adminUi, /"api" to "API Settings"/, "Admin must expose API Settings.");
+assert.match(adminUi, /"conversations" to "User Conversations"/, "Admin must expose User Conversations.");
+assert.doesNotMatch(adminUi, /"policy" to "Add Policy"/, "Policy editor must not appear as a third Admin section.");
 assert.match(adminUi, /Text\("Publish Version"\)/, "Admin must expose the requested Publish Version action.");
 assert.doesNotMatch(adminUi, /Text\("Save Draft"\)/, "The retired Save Draft button must not remain in the Admin policy editor.");
 assert.match(adminUi, /HubApi\.saveAdminPolicyDraft/, "Publishing must persist the latest edited policy before publication.");
@@ -85,8 +87,8 @@ assert.match(geminiClient, /gemini-3\.1-pro-preview/, "Gemini fallback must use 
 assert.doesNotMatch(geminiClient, /gemini-3\.1-pro["']/, "Gemini fallback must not use the invalid non-preview Pro model ID.");
 assert.match(geminiClient, /InternetAssistant\.translate\(translationIntent\.groupValues\[1\], translationIntent\.groupValues\[2\]\)/, "API-free translation intent must use the explicitly guarded offline translation path.");
 assert.match(geminiClient, /No external translation API was contacted/, "API-free translation fallback must not contact an external translation API.");
-assert.match(internetAssistant, /ToolRegistry\.sections\.size/, "App guide must derive its section count from the live tool registry.");
-assert.match(internetAssistant, /ToolRegistry\.allTools\.size/, "App guide must derive its tool count from the live tool registry.");
+assert.match(internetAssistant, /fun translate\(/, "Advanced Chat must retain its translation helper.");
+assert.doesNotMatch(internetAssistant, /ToolRegistry|SmartToolRouter/, "Shared translation helper must not retain standalone Agent registry references.");
 const auditRoute = routeBlock('if(path==="/v1/admin/audit" && method==="POST")', 'if(path==="/v1/app-issue" && method==="POST")');
 assert.match(auditRoute, /prompt content omitted/, "Worker must discard raw prompt content from user audit submissions.");
 assert.match(auditRoute, /contentStored:false/, "Worker must confirm that raw prompt content was not stored.");
