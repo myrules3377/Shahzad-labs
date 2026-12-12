@@ -781,6 +781,7 @@ async function handle(req,env) {
     const defaultEndpoints={
       GEMINI:"https://generativelanguage.googleapis.com/v1beta",
       GROQ:"https://api.groq.com/openai/v1",
+      XAI:"https://api.x.ai/v1",
       OPENAI_COMPATIBLE:"https://api.openai.com/v1",
       CUSTOM:""
     };
@@ -789,7 +790,7 @@ async function handle(req,env) {
     const tokenCapacity=Number(b.dailyTokenCapacity ?? 1000000);
     const priority=Number(b.priority === undefined ? 100 : b.priority);
     if(!displayName || !modelName || modelName.length>160 || !/^[A-Za-z0-9@._:/-]+$/.test(modelName)) fail("Provider name or model is invalid.",400);
-    if(!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) fail("Unsupported provider protocol.",400);
+    if(!["GEMINI","GROQ","XAI","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) fail("Unsupported provider protocol.",400);
     let providerId=requestedProviderId;
     if(!providerId) {
       const normalizedBaseSlug=displayName.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,54) || "provider";
