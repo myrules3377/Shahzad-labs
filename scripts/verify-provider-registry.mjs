@@ -255,4 +255,24 @@ for (const p of providers) {
   assert.equal(dbMock.providers.has(p.provider_id),false);
 }
 assert.equal(dbMock.providers.size,0,"all nine route-created providers were deleted");
+{
+  const simple = {
+    displayName:"Google Gemini", modelName:"gemini-3.5-flash-lite",
+    apiKey:"test-auto-generated-provider-key", enabled:false
+  };
+  const first = await workerRequest("/v1/admin/ai/provider-registry","POST",simple,adminAuth.token);
+  assert.equal(first.status,200,"simple provider form succeeds without technical fields");
+  assert.equal(first.body.providerId,"google-gemini","provider ID is generated from the display name");
+  const stored = dbMock.providers.get("google-gemini");
+  assert.equal(stored.endpoint_url,"https://generativelanguage.googleapis.com/v1beta","Gemini endpoint gets a safe default");
+  assert.equal(stored.protocol,"GEMINI","Gemini protocol gets a safe default");
+  assert.equal(stored.daily_request_capacity,1000,"request capacity gets a safe default");
+  assert.equal(stored.daily_token_capacity,1000000,"token capacity gets a safe default");
+  const duplicate = await workerRequest("/v1/admin/ai/provider-registry","POST",simple,adminAuth.token);
+  assert.equal(duplicate.status,200,"duplicate display names remain addable");
+  assert.equal(duplicate.body.providerId,"google-gemini-2","generated provider IDs remain unique");
+  await workerRequest("/v1/admin/ai/provider-registry/google-gemini","DELETE",undefined,adminAuth.token);
+  await workerRequest("/v1/admin/ai/provider-registry/google-gemini-2","DELETE",undefined,adminAuth.token);
+}
+
 console.log("Worker route integration with D1 mock passed: Admin auth, 9-provider add/read/update/test/delete, ciphertext non-disclosure, and health writes.");
