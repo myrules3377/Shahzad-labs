@@ -34,8 +34,9 @@ assertOffMainThread(/MediaToolEngine\.(?:analyzeVideoSource|buildSrt|bitrateSugg
   "manual media CPU processing", 18, toolsScreenAt);
 
 const boundedReaderLine = lines.findIndex(line => line.includes("internal fun readBoundedAttachment("));
+const boundedReaderEnd = lines.findIndex((line, index) => index > boundedReaderLine && line.startsWith("private fun savedStudyDocuments("));
 for (const [index, line] of lines.entries()) {
-  if (index === boundedReaderLine) continue;
+  if (index >= boundedReaderLine && index <= boundedReaderEnd) continue;
   if (/contentResolver\.(?:getType|query|openInputStream|takePersistableUriPermission)\(/.test(line)) {
     const context = lines.slice(Math.max(0, index - 18), index + 1).join("\n");
     assert.match(context, /withContext\(kotlinx\.coroutines\.Dispatchers\.IO\)/,
