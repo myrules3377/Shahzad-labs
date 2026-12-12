@@ -1946,7 +1946,11 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                 }
                             }
                             if (tool.localOnly || tool.number in setOf(21, 22, 23, 24, 27, 28, 29)) {
-                                val localResult = runCatching { runLocalTool(tool, submittedPrompt, vault) }
+                                val localResult = runCatching {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        runLocalTool(tool, submittedPrompt, vault)
+                                    }
+                                }
                                 if (localResult.isSuccess) {
                                     val localAnswer = localResult.getOrThrow()
                                     val localKey = vault.get("agent_key").orEmpty()
