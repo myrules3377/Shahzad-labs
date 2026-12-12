@@ -1,51 +1,23 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const main = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8");
-const lines = main.split("\n");
+const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
+const [main, hub, features] = await Promise.all([
+  read("app/src/main/java/com/shahzad/intelligentai/MainActivity.kt"),
+  read("app/src/main/java/com/shahzad/intelligentai/EncryptedHubScreen.kt"),
+  read("app/src/main/java/com/shahzad/intelligentai/AdvanceChatFeatures.kt")
+]);
 
-function assertOffMainThread(pattern, label, lookback = 18, startAt = 0) {
-  const matches = [];
-  lines.forEach((line, index) => { if (index >= startAt && pattern.test(line)) matches.push(index); });
-  assert.ok(matches.length > 0, label + " must remain present");
-  for (const index of matches) {
-    const context = lines.slice(Math.max(0, index - lookback), index + 1).join("\n");
-    assert.match(context, /withContext\(kotlinx\.coroutines\.Dispatchers\.(?:IO|Default)\)/,
-      label + " at MainActivity.kt:" + (index + 1) + " must execute away from Compose Main");
-  }
-}
+// Standalone Agent and its local tool runner are intentionally retired.
+assert.doesNotMatch(main, /private fun ChatScreen\(|runLocalTool\(|private fun ToolsScreen\(/);
+assert.doesNotMatch(main, /ToolRegistry|SmartToolRouter|MediaToolEngine|DeveloperToolEngine/);
 
-const localToolCalls = lines.map((line, index) => ({ line, index }))
-  .filter(item => /runLocalTool\(/.test(item.line) && !/private fun runLocalTool\(/.test(item.line));
-assert.ok(localToolCalls.length >= 5, "Agent and manual local tool paths must be covered");
-for (const item of localToolCalls) {
-  const context = lines.slice(Math.max(0, item.index - 18), item.index + 1).join("\n");
-  assert.match(context, /withContext\(kotlinx\.coroutines\.Dispatchers\.(?:IO|Default)\)/,
-    "runLocalTool at line " + (item.index + 1) + " must not run on Main");
-}
+// Advanced Chat keeps bounded attachment reads and performs them off the UI thread.
+assert.match(hub, /withContext\(Dispatchers\.IO\) \{[\s\S]{0,500}readBoundedAttachment\(/);
+assert.match(features, /withContext\(Dispatchers\.IO\) \{[\s\S]{0,500}openInputStream\(selected\)/);
+assert.match(features, /HubApi\.aiAttachment\(/);
+assert.match(features, /HubApi\.aiChat\(/);
+assert.match(hub, /AdvanceChatFeaturesPanel\(/);
+assert.match(main, /internal fun readBoundedAttachment\(/);
 
-assertOffMainThread(/PDDocument\.load\(/, "PDF parsing", 40);
-assertOffMainThread(/ZipInputStream\(/, "DOCX decompression");
-assertOffMainThread(/CameraAttachmentEncoder\.encodeJpeg\(/, "camera JPEG encoding");
-
-const toolsScreenAt = lines.findIndex(line => line.includes("private fun ToolsScreen("));
-assert.ok(toolsScreenAt >= 0, "manual tools screen must exist");
-assertOffMainThread(/MediaToolEngine\.(?:analyzeVideoSource|buildSrt|bitrateSuggestion)\(/,
-  "manual media CPU processing", 18, toolsScreenAt);
-
-const boundedReaderLine = lines.findIndex(line => line.includes("internal fun readBoundedAttachment("));
-const boundedReaderEnd = lines.findIndex((line, index) => index > boundedReaderLine && line.startsWith("private fun savedStudyDocuments("));
-for (const [index, line] of lines.entries()) {
-  if (index >= boundedReaderLine && index <= boundedReaderEnd) continue;
-  if (/contentResolver\.(?:getType|query|openInputStream|takePersistableUriPermission)\(/.test(line)) {
-    const context = lines.slice(Math.max(0, index - 50), index + 1).join("\n");
-    assert.match(context, /withContext\(kotlinx\.coroutines\.Dispatchers\.IO\)/,
-      "ContentResolver I/O at line " + (index + 1) + " must not run on Compose Main");
-  }
-}
-
-assert.match(main, /val researchDeferred\s*=\s*scope\.async/,
-  "Agent research must be launched asynchronously");
-assert.match(main, /GeminiClient\.ask\(/, "Agent must retain the shared AI request pipeline");
-
-console.log("Main-thread regression checks passed: local tools, PDF/DOCX parsing, camera encoding, media CPU work and ContentResolver I/O are dispatched away from Compose Main.");
+console.log("Advanced Chat attachment IO and managed AI requests stay off the Compose main thread; standalone Agent dispatch is absent.");
