@@ -3569,14 +3569,26 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                 privacyConfirmedInput = ""
                                 busy = true; error = ""; output = ""
                                 if (section.id == "language" && selectedTool.localOnly) {
-                                    runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                        .onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }
-                                    busy = false
+                                    scope.launch {
+                                        try {
+                                            output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                runLocalTool(selectedTool, input, vault)
+                                            }
+                                        } catch (failure: Exception) {
+                                            error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka."
+                                        } finally { busy = false }
+                                    }
                                 } else if (section.id == "developer") {
                                     if (selectedTool.localOnly) {
-                                        runCatching { output = runLocalTool(selectedTool, input, vault) }
-                                            .onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }
-                                        busy = false
+                                        scope.launch {
+                                            try {
+                                                output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    runLocalTool(selectedTool, input, vault)
+                                                }
+                                            } catch (failure: Exception) {
+                                                error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka."
+                                            } finally { busy = false }
+                                        }
                                     } else {
                                         scope.launch {
                                             try {
@@ -3596,18 +3608,23 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                     }
                                 } else if (section.id == "visual") {
                                     if (selectedTool.localOnly) {
-                                        runCatching {
-                                            output = when (selectedTool.number) {
-                                                31 -> VisualToolEngine.buildImagePrompt(input)
-                                                32 -> VisualToolEngine.planStyleComposition(input)
-                                                35 -> VisualToolEngine.planColorTokens(input)
-                                                36 -> VisualToolEngine.designIconBadge(input)
-                                                37 -> VisualToolEngine.buildDiagramText(input)
-                                                39 -> VisualToolEngine.makeAssetChecklist(input)
-                                                else -> throw IllegalStateException("Is visual tool ka local handler available nahi.")
-                                            }
-                                        }.onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }
-                                        busy = false
+                                        scope.launch {
+                                            try {
+                                                output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                    when (selectedTool.number) {
+                                                        31 -> VisualToolEngine.buildImagePrompt(input)
+                                                        32 -> VisualToolEngine.planStyleComposition(input)
+                                                        35 -> VisualToolEngine.planColorTokens(input)
+                                                        36 -> VisualToolEngine.designIconBadge(input)
+                                                        37 -> VisualToolEngine.buildDiagramText(input)
+                                                        39 -> VisualToolEngine.makeAssetChecklist(input)
+                                                        else -> throw IllegalStateException("Is visual tool ka local handler available nahi.")
+                                                    }
+                                                }
+                                            } catch (failure: Exception) {
+                                                error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka."
+                                            } finally { busy = false }
+                                        }
                                     } else {
                                         val keyName = selectedTool.requiredVaultKey
                                         val imageUri = if (selectedTool.number == 33) selectedMediaUri else null
@@ -3646,23 +3663,32 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                     }
                                 } else if (section.id == "media") {
                                     when (selectedTool.number) {
-                                        21 -> runCatching {
-                                            val report = MediaToolEngine.analyzeVideoSource(input)
-                                            output = "Source: " + report.normalizedUrl + "\nScheme: " + report.scheme +
-                                                "\nExtension: " + report.extension + "\nLikely compatible: " +
-                                                report.likelyStreamable + "\n" + report.note
-                                        }.onFailure { failure -> error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka." }.also { busy = false }
-                                        24 -> runCatching {
-                                            val durationLine = Regex("(?im)^\\s*(?:seconds_per_line|seconds per line|duration per line)\\s*[:=]\\s*(\\d+)\\s*$")
-                                                .find(input)
-                                            val secondsPerLine = durationLine?.groupValues?.get(1)?.toIntOrNull() ?: 3
-                                            val transcriptLines = input.lines().filterNot {
-                                                Regex("(?i)^\\s*(?:seconds_per_line|seconds per line|duration per line)\\s*[:=]").containsMatchIn(it)
-                                            }
-                                            output = MediaToolEngine.buildSrt(transcriptLines, secondsPerLine = secondsPerLine)
-                                            output += "\n\nNote: each subtitle duration is ${secondsPerLine} seconds; timings are estimated, not audio-synchronized."
-                                        }.onFailure { error = it.message ?: "SRT generation fail ho gayi." }.also { busy = false }
-                                        27 -> { output = MediaToolEngine.bitrateSuggestion(input); busy = false }
+                                        21, 24, 27 -> scope.launch {
+                                            try {
+                                                output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                                    when (selectedTool.number) {
+                                                        21 -> {
+                                                            val report = MediaToolEngine.analyzeVideoSource(input)
+                                                            "Source: " + report.normalizedUrl + "\nScheme: " + report.scheme +
+                                                                "\nExtension: " + report.extension + "\nLikely compatible: " +
+                                                                report.likelyStreamable + "\n" + report.note
+                                                        }
+                                                        24 -> {
+                                                            val durationLine = Regex("(?im)^\\s*(?:seconds_per_line|seconds per line|duration per line)\\s*[:=]\\s*(\\d+)\\s*$").find(input)
+                                                            val secondsPerLine = durationLine?.groupValues?.get(1)?.toIntOrNull() ?: 3
+                                                            val transcriptLines = input.lines().filterNot {
+                                                                Regex("(?i)^\\s*(?:seconds_per_line|seconds per line|duration per line)\\s*[:=]").containsMatchIn(it)
+                                                            }
+                                                            MediaToolEngine.buildSrt(transcriptLines, secondsPerLine = secondsPerLine) +
+                                                                "\n\nNote: each subtitle duration is ${secondsPerLine} seconds; timings are estimated, not audio-synchronized."
+                                                        }
+                                                        else -> MediaToolEngine.bitrateSuggestion(input)
+                                                    }
+                                                }
+                                            } catch (failure: Exception) {
+                                                error = failure.message?.take(240)?.takeIf { it.isNotBlank() } ?: "Selected tool filhal complete nahi ho saka."
+                                            } finally { busy = false }
+                                        }
                                         29 -> scope.launch {
                                             try {
                                                 output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
