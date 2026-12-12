@@ -3075,8 +3075,11 @@ private fun DriveLibraryCard(vault: SecureVault, canUpload: Boolean = true) {
     var result by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
-    val documents = remember(refresh) {
-        runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
+    var documents by remember { mutableStateOf(JSONArray()) }
+    LaunchedEffect(refresh) {
+        documents = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty() && !importing) {
