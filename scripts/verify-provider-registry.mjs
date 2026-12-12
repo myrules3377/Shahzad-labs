@@ -86,12 +86,12 @@ try {
   globalThis.fetch = previousFetch;
 }
 for (const p of providers) registry.delete(p.provider_id);
-assert.equal(registry.size, 0, "all nine providers can be deleted");
+assert.equal(registry.size, 0, "all six providers can be deleted");
 
 {
   const pool = providers.map((p) => ({ ...p }));
-  assert.deepEqual(selectRotatingProviders(pool, 8, 3).map(p => p.provider_id),
-    ["provider-9", "provider-1", "provider-2"], "rotation wraps across all nine providers");
+  assert.deepEqual(selectRotatingProviders(pool, 5, 3).map(p => p.provider_id),
+    ["provider-6", "provider-1", "provider-2"], "rotation wraps across all six providers");
   let attempts = 0;
   globalThis.fetch = async () => {
     attempts++;
