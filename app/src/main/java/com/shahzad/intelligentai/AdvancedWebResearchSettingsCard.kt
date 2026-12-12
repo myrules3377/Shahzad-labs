@@ -46,7 +46,7 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
                 })
             }
             Text(
-                "Koi search-provider API ya managed research endpoint use nahi hota. App public website pages ko directly open karta hai. Sirf readable, relevant aur robots.txt-allowed pages count honge. Targets guarantee nahi; website access, network aur 22-second budget par depend karte hain.",
+                "Koi search API key ya managed research endpoint required nahi. Public HTML search results se relevant pages discover hote hain; phir app original website pages ko independently open aur verify karti hai. Sirf readable, relevant aur robots.txt-allowed pages count honge. Targets guarantee nahi; website access, network aur 22-second budget par depend karte hain.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
