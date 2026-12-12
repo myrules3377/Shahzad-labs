@@ -25,7 +25,7 @@ assert.match(hybridSource, /PublicHtmlSearch\.searchMany/);
 assert.match(publicHtmlSource, /TrustedPublicSources\.relevantDomains/);
 assert.match(publicHtmlSource, /PublicRobotsPolicy\.allows/);
 assert.match(publicHtmlSource, /resolvePublicAddresses/);
-assert.match(publicHtmlSource, /isRelevantPage\(query, pageTitle, "", cleaned\)/);
+assert.match(publicHtmlSource, /isRelevantPage\(query, pageTitle, snippet, cleaned\)/);
 assert.match(sourceRegistry, /TrustedPublicSources\.all/);
 assert.match(trustedSources, /fun relevantDomains\(query: String,/);
 assert.doesNotMatch(internetAssistant, /api\.mymemory\.translated\.net/);
@@ -64,7 +64,9 @@ assert.match(publicHtmlSource, /discoverInternalLinks/);
 assert.match(publicHtmlSource, /discoverFeedAndSitemapCandidates/);
 assert.match(publicHtmlSource, /parseDiscoveryDocument/);
 assert.match(publicHtmlSource, /firstNotNullOfOrNull/);
-assert.doesNotMatch(publicHtmlSource, /html\.duckduckgo\.com|www\.bing\.com\/search|w\/api\.php/);
+assert.match(publicHtmlSource, /html\.duckduckgo\.com\/html/);
+assert.match(publicHtmlSource, /www\.bing\.com\/search\?format=rss/);
+assert.doesNotMatch(publicHtmlSource, /w\/api\.php/);
 assert.match(sourceRegistry, /val domainCount: Int get\(\) = allowedDomains\.size/);
 
 // Phase 3: privacy, retrieved-page evidence, distinct-host corroboration, no invented citations.
@@ -88,6 +90,13 @@ assert.ok(mainActivitySource.includes("allowOnlineSearch = runResearchForThisPro
 assert.ok(mainActivitySource.includes("researchRequested = true"));
 assert.ok(mainActivitySource.includes("AdvancedResearchPolicy.shouldRunResearch"));
 assert.ok(mainActivitySource.includes("internetModeEnabled || explicitResearchModeForThisPrompt"));
+assert.ok(mainActivitySource.includes('vault.get("agent_internet_enabled") != "false"'));
+assert.ok(mainActivitySource.includes('Text(source.excerpt.replace'));
+const adminPersonalAiSource = read("../app/src/main/java/com/shahzad/intelligentai/AdminPersonalAiScreen.kt");
+assert.ok(adminPersonalAiSource.includes("PublicResearchIntent.shouldSearchPublicly(question)"));
+assert.ok(adminPersonalAiSource.includes("preferRetrievedSources = researchEnabled"));
+assert.ok(adminPersonalAiSource.includes("val researchPrompt = prompt"));
+
 assert.ok(mainActivitySource.includes("strictResearchTargetForThisPrompt"));
 assert.ok(mainActivitySource.includes("if (!aiModeEnabled)"));
 assert.ok(mainActivitySource.includes("preferRetrievedSources = runResearchForThisPrompt"));
