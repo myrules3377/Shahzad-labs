@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [admin, main, navigation, hub, features, api, worker, auth, userAuth] = await Promise.all([
+const [admin, main, navigation, hub, features, api, worker, auth, userAuth, providerUi] = await Promise.all([
   read("app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/MainActivity.kt"),
   read("app/src/main/java/com/shahzad/intelligentai/PremiumNavigation.kt"),
@@ -11,7 +11,8 @@ const [admin, main, navigation, hub, features, api, worker, auth, userAuth] = aw
   read("app/src/main/java/com/shahzad/intelligentai/HubApi.kt"),
   read("worker.js"),
   read("app/src/main/java/com/shahzad/intelligentai/auth/core/AuthRepository.kt"),
-  read("app/src/main/java/com/shahzad/intelligentai/auth/user/UserSignUpContent.kt")
+  read("app/src/main/java/com/shahzad/intelligentai/auth/user/UserSignUpContent.kt"),
+  read("app/src/main/java/com/shahzad/intelligentai/AdminAiProviderRegistryCard.kt")
 ]);
 
 // The retired standalone AI Agent must not be reachable from the app.
@@ -45,8 +46,9 @@ assert.match(admin, /if \(activeAdminSection == "conversations"\)/);
 assert.doesNotMatch(admin, /All Agent AI Tools|ADMIN LIVE UI & THEME CONTROL|VIP WARNING & BAN CONTROL|BACKUP & DATA EXPORT/);
 
 // API configuration and Cloudflare Worker connection remain available.
-assert.match(admin, /HubApi\.adminAiProviderRegistry/);
-assert.match(admin, /HubApi\.testAdminAiProvider/);
+assert.match(admin, /AdminAiProviderRegistryCard\(baseUrl, adminAccessToken\)/);
+assert.match(providerUi, /HubApi\.adminAiProviderRegistry/);
+assert.match(providerUi, /HubApi\.testAdminAiProvider/);
 assert.match(api, /suspend fun health\(/);
 assert.match(worker, /Cloudflare/);
 assert.match(main, /AdminBackendSettingsCard/);
