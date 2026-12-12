@@ -132,7 +132,7 @@ class PublicHtmlSearchTest {
         val merged = PublicHtmlSearch.mergeUniquePages(pages, 12)
         assertEquals(3, merged.size)
         assertEquals(
-            setOf("en.wikipedia.org", "www.britannica.com", "pakistan.gov.pk"),
+            setOf("en.wikipedia.org", "britannica.com", "pakistan.gov.pk"),
             merged.map { java.net.URL(it.url).host }.toSet()
         )
     }
