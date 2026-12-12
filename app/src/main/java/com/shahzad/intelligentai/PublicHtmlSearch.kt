@@ -87,44 +87,47 @@ object PublicHtmlSearch {
         val sourceLimit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
         val boundedTimeoutMs = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
         val deadlineNanos = System.nanoTime() + boundedTimeoutMs * 1_000_000L
-        val candidates = linkedMapOf<String, Pair<String, String>>()
+        val searchCandidates = linkedMapOf<String, Pair<String, String>>()
 
-        // Discover relevant article URLs first. Search results are leads only; each page is
-        // independently opened and verified before it is accepted as research evidence.
+        // Search results are prioritized over generic homepages. They are discovery leads only;
+        // each destination is independently fetched and verified before it becomes evidence.
         val searchDiscoveryDeadline = minOf(deadlineNanos, System.nanoTime() + 3_000_000_000L)
         discoverSearchCandidates(query, searchDiscoveryDeadline).forEach { candidate ->
-            candidates.putIfAbsent(candidate.url, candidate.title to candidate.snippet)
+            searchCandidates.putIfAbsent(candidate.url, candidate.title to candidate.snippet)
         }
-
-        // Try a direct public article when the search provider returns no allowlisted lead.
-        // "Pakistan". Previously this fallback ran only after crawling dozens of
-        // homepages, so the shared response deadline could expire before it ran.
-        val directSubjectPages = mutableListOf<PublicPage>()
-        val directSubjectCandidates = linkedMapOf<String, Pair<String, String>>()
-        directArticleUrl(query)
-            ?.takeIf { PublicSourceRegistry.contains(it.host) }
-            ?.let { directSubjectCandidates[it.toString()] = query to "" }
-        if (directSubjectCandidates.isNotEmpty() && candidates.isEmpty()) {
-            directSubjectPages += fetchCandidatePages(
-                directSubjectCandidates,
-                relevanceQuery,
-                sourceLimit,
-                deadlineNanos
+        val retrievedCandidatePages = mutableListOf<PublicPage>()
+        if (searchCandidates.isNotEmpty()) {
+            val searchPageDeadline = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
+            retrievedCandidatePages += fetchCandidatePages(
+                searchCandidates, relevanceQuery, sourceLimit, searchPageDeadline
             )
         }
 
-        val retrievedCandidatePages = mutableListOf<PublicPage>()
+        // A direct Wikipedia article is a bounded fallback when public search has no usable page.
+        val directSubjectPages = mutableListOf<PublicPage>()
+        if (retrievedCandidatePages.isEmpty()) {
+            val directSubjectCandidates = linkedMapOf<String, Pair<String, String>>()
+            directArticleUrl(query)
+                ?.takeIf { PublicSourceRegistry.contains(it.host) }
+                ?.let { directSubjectCandidates[it.toString()] = query to "" }
+            if (directSubjectCandidates.isNotEmpty()) {
+                directSubjectPages += fetchCandidatePages(
+                    directSubjectCandidates,
+                    relevanceQuery,
+                    sourceLimit,
+                    deadlineNanos
+                )
+            }
+        }
 
-        // Direct-page discovery: use curated public website homepages as seeds.
-        // This is ordinary HTTPS page access, not a search API or hidden endpoint.
+        // Keep the curated homepage crawl as a fallback/supplement, not the primary discovery route.
+        val candidates = linkedMapOf<String, Pair<String, String>>()
         TrustedPublicSources.relevantDomains(query, offset = seedOffset, limit = 50).forEach { domain ->
             if (candidates.size >= 50) return@forEach
             if (!PublicSourceRegistry.contains(domain)) return@forEach
             val homepage = "https://$domain/"
             candidates.putIfAbsent(homepage, TrustedPublicSources.find(homepage)?.description.orEmpty() to "")
         }
-        // Optional caller-supplied URLs are discovery leads only. Every candidate is opened
-        // and validated below before it can count as evidence.
         additionalCandidates.forEach { candidate ->
             val target = runCatching { URL(candidate.url) }.getOrNull() ?: return@forEach
             if (target.protocol == "https" && target.port in setOf(-1, 443) &&
@@ -133,18 +136,16 @@ object PublicHtmlSearch {
                 candidates.putIfAbsent(target.toString(), candidate.title to candidate.snippet)
             }
         }
-        // Supplement homepage/caller-provided leads with same-host RSS/Atom and sitemap discovery.
-        // Discovery documents are never evidence; each discovered URL must pass the same
-        // robots, HTTPS, public-IP, readability and relevance checks as every other page.
-        if (candidates.isNotEmpty()) {
+        if (candidates.isNotEmpty() && retrievedCandidatePages.size + directSubjectPages.size < sourceLimit &&
+            System.nanoTime() < deadlineNanos) {
             val discoveryDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 2_000_000_000L)
             discoverInternalLinks(candidates, query, discoveryDeadlineNanos)
             discoverFeedAndSitemapCandidates(candidates, query, discoveryDeadlineNanos)
-            // Give discovered URLs a bounded first pass, but reserve time for the
-            // direct subject-article fallback if these candidates are stale.
+            val remainingSources = (sourceLimit - retrievedCandidatePages.size - directSubjectPages.size).coerceAtLeast(1)
             val suppliedDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
-            val suppliedPages = fetchCandidatePages(candidates, relevanceQuery, sourceLimit, suppliedDeadlineNanos)
-            retrievedCandidatePages += suppliedPages
+            retrievedCandidatePages += fetchCandidatePages(
+                candidates, relevanceQuery, remainingSources, suppliedDeadlineNanos
+            )
         }
 
         // Merge directly resolved topic pages and independently fetched candidate pages.
