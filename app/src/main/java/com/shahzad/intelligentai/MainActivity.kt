@@ -3310,7 +3310,7 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
             section.fields.forEachIndexed { index, field ->
                 if (index == 0) {
                     OutlinedTextField(
-                        value = keyValue, onValueChange = { keyValue = it },
+                        value = keyValue, onValueChange = { keyValue = it; status = "Not Set"; connectionMessage = "" },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text(field.first) },
                         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation()
@@ -3333,7 +3333,9 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
                                     configuredTextBackups(vault)
                                 )
                                 connectionMessage = "Connection verified • $verifiedModel"
+                                status = "Active"
                             } catch (failure: Exception) {
+                                status = "Error"
                                 connectionMessage = failure.message ?: "Gemini connection test failed."
                             } finally {
                                 testingConnection = false
@@ -3363,7 +3365,10 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
                         "API Vault entries could not be saved securely."
                     }
                 }.onSuccess {
-                    status = if (keyValue.isNotBlank()) "Active" else "Not Set"
+                    status = "Not Set"
+                    connectionMessage = if (keyValue.isNotBlank())
+                        "Saved securely • run Test Gemini connection to verify."
+                    else "API key removed."
                     changed()
                 }.onFailure { failure ->
                     status = "Error"
