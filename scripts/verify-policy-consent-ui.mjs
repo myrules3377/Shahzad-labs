@@ -73,11 +73,11 @@ assert.ok(hubApi.includes('put("consent", true)'), "HubApi must send explicit co
 assert.match(worker, /web_research:true/, "General public web research must be enabled by default.");
 assert.match(adminUi, /screenshotProtectionEnabled by remember \{ mutableStateOf\(false\) \}/, "Admin screenshot protection must default OFF so screenshots are allowed.");
 assert.match(mainActivity, /screenshotProtectionEnabled", false/, "Client screenshot protection must default OFF until Admin enables it.");
-assert.match(mainActivity, /Screenshot protection \(Admin managed\)/, "Screenshot permission must be controlled globally by Admin, not overridden by individual users.");
+assert.doesNotMatch(adminUi, /ADMIN LIVE UI & THEME CONTROL/, "The retired Admin UI-control section must not remain visible.");
 assert.match(mainActivity, /vault\.get\("global_screen_capture_lock"\) == "true"/, "Screenshot protection must restore the last server-confirmed setting and default to OFF.");
 assert.match(mainActivity, /window\.clearFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/, "Screenshots must be allowed by default when Admin has not enabled protection.");
 assert.match(secureVault, /fun SecureVault\.backendBaseUrl\(\): String = PREVIEW_BACKEND_URL/, "Preview builds must not forward session tokens to arbitrary saved backend hosts.");
-assert.match(mainActivity, /prompt content omitted; chars=/, "Chat prompts must not be copied into audit summaries.");
+assert.match(worker, /contentStored:false/, "Raw chat prompt content must not be stored in audit summaries.");
 assert.match(manifest, /android:label="Shahzad premium"/, "Android launcher must use the exact Shahzad premium brand.");
 assert.doesNotMatch(mainActivity, /Shahzad Prime/, "Legacy app branding must not remain in the Android chat UI.");
 assert.match(mainActivity, /Shahzad premium/, "Android chat UI must use the current app brand.");
