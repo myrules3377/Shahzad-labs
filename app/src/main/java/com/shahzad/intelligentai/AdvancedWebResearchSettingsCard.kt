@@ -32,7 +32,7 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Advanced Web Research", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(
-                if (enabled) "ON • API-free direct public HTTPS research. Selected mode 12, 24, 50, 100 ya custom 200 unique websites ka target rakhta hai."
+                if (enabled) "ON • API-free public search + verified page retrieval. Selected mode 12, 24, 50, 100 ya custom 200 unique websites ka target rakhta hai."
                 else "OFF • Agent public web research use nahi karega jab tak aap Internet ON na karein.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
