@@ -18,7 +18,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PasswordVisualTransformation
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,11 +46,12 @@ private fun defaultProviderEndpoint(protocol: String): String = when (protocol) 
 }
 
 private fun generatedProviderId(displayName: String, providers: List<JSONObject>): String {
-    val base = displayName.lowercase()
+    val normalizedBase = displayName.lowercase()
         .replace(Regex("[^a-z0-9]+"), "-")
         .trim('-')
         .take(54)
         .ifBlank { "provider" }
+    val base = if (normalizedBase.length < 2) "provider-$normalizedBase" else normalizedBase
     val used = providers.map { it.optString("providerId") }.toSet()
     if (base !in used) return base
     var suffix = 2
@@ -313,7 +313,7 @@ internal fun AdminAiProviderRegistryCard(
                                         requestCapacity = item.optInt("dailyRequestCapacity", 1000).toString()
                                         tokenCapacity = item.optLong("dailyTokenCapacity", 1000000L).toString()
                                         priority = item.optInt("priority", 100).toString()
-                                        enabled = item.optBoolean("enabled", false)
+                                        enabled = item.optInt("enabled", if (item.optBoolean("enabled", false)) 1 else 0) == 1
                                         apiKey = ""
                                         advancedOpen = true
                                         message = "Editing $id • existing API key stays saved unless replaced."
