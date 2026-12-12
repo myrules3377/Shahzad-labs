@@ -5,7 +5,9 @@ import { callDynamicProvider, selectRotatingProviders } from "../dynamic-ai-rout
 const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const providerUi = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminAiProviderRegistryCard.kt", import.meta.url), "utf8");
 const mainActivity = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8");
-assert.match(providerUi, /label = \{ Text\("Provider Name"\) \}/, "provider UI must expose a simple provider name field");
+assert.match(providerUi, /Text\("Provider: \$\{providerTypeLabel\(protocol\)\}"\)/, "provider selection must be a compact dropdown, not a third text field");
+assert.doesNotMatch(providerUi, /label = \{ Text\("Provider Name"\) \}/, "provider name must not be an extra setup field");
+assert.match(providerUi, /var enabled by remember \{ mutableStateOf\(true\) \}/, "new provider is enabled by default after the user configures its key and model");
 assert.match(providerUi, /label = \{ Text\("Model Name"\) \}/, "provider UI must expose the model name as a first-class field");
 assert.match(providerUi, /label = \{ Text\(if \(providerId\.isBlank\(\)\) "API Key"/, "provider UI must expose a clear API key field");
 assert.match(providerUi, /Provider ID: Auto-generated after saving/, "provider ID must be automatic for ordinary setup");
