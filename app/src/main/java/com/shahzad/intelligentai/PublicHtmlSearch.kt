@@ -59,7 +59,8 @@ object PublicHtmlSearch {
                 query,
                 maxResults = limit - byHost.size,
                 timeoutMs = queryBudgetMs,
-                seedOffset = queryIndex * 50
+                seedOffset = queryIndex * 50,
+                relevanceQuery = ResearchQueryPlanner.plan(rawQueries.firstOrNull().orEmpty()).originalQuestion
             )
             pages.forEach { page ->
                 val host = ResearchSourceIdentity.hostKey(page.url) ?: return@forEach
@@ -74,7 +75,8 @@ object PublicHtmlSearch {
         maxResults: Int = 5,
         additionalCandidates: List<PublicPage> = emptyList(),
         timeoutMs: Int = 22_000,
-        seedOffset: Int = 0
+        seedOffset: Int = 0,
+        relevanceQuery: String = rawQuery
     ): List<PublicPage> {
         val query = rawQuery.replace(Regex("\\s+"), " ").trim().take(200)
         if (query.isBlank()) return emptyList()
@@ -98,8 +100,13 @@ object PublicHtmlSearch {
                 sourceLimit,
                 deadlineNanos
             )
-            if (directSubjectPages.isNotEmpty()) return directSubjectPages
+            directSubjectPages.forEach { page ->
+                val host = ResearchSourceIdentity.hostKey(page.url) ?: return@forEach
+                candidates.putIfAbsent(page.url, page.title to page.snippet)
+            }
         }
+
+        val retrievedCandidatePages = mutableListOf<PublicPage>()
 
         // Direct-page discovery: use curated public website homepages as seeds.
         // This is ordinary HTTPS page access, not a search API or hidden endpoint.
@@ -129,12 +136,13 @@ object PublicHtmlSearch {
             // Give discovered URLs a bounded first pass, but reserve time for the
             // direct subject-article fallback if these candidates are stale.
             val suppliedDeadlineNanos = minOf(deadlineNanos, System.nanoTime() + 7_000_000_000L)
-            val suppliedPages = fetchCandidatePages(candidates, query, sourceLimit, suppliedDeadlineNanos)
-            if (suppliedPages.isNotEmpty()) return suppliedPages
+            val suppliedPages = fetchCandidatePages(candidates, relevanceQuery, sourceLimit, suppliedDeadlineNanos)
+            retrievedCandidatePages += suppliedPages
         }
 
-        // No supported search provider or readable direct article was available.
-        return emptyList()
+        // Merge directly resolved topic pages and independently fetched candidate pages.
+        // Keep one successfully read page per canonical host.
+        return mergeUniquePages(directSubjectPages + retrievedCandidatePages, sourceLimit)
     }
 
     /**
@@ -353,7 +361,17 @@ object PublicHtmlSearch {
         return PublicPage(pageTitle, page.finalUrl.toString(), snippet, datedExtract)
     }
 
-    private fun isRelevantPage(query: String, title: String, snippet: String, extract: String): Boolean {
+    /** Merge independently retrieved pages while retaining only one result per real host. */
+    internal fun mergeUniquePages(pages: List<PublicPage>, limit: Int): List<PublicPage> {
+        val byHost = linkedMapOf<String, PublicPage>()
+        pages.forEach { page ->
+            val host = ResearchSourceIdentity.hostKey(page.url) ?: return@forEach
+            byHost.putIfAbsent(host, page)
+        }
+        return byHost.values.take(limit.coerceAtLeast(1))
+    }
+
+    internal fun isRelevantPage(query: String, title: String, snippet: String, extract: String): Boolean {
         val stop = setOf(
             "what", "when", "where", "which", "who", "why", "how", "does", "mean",
             "meant", "about", "explain", "define", "please", "tell", "give", "with",
