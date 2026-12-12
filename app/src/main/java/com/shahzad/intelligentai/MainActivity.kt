@@ -38,6 +38,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -607,12 +609,12 @@ private fun TopBar(
         AsyncImage(
             model = userPhotoUri?.takeIf { it.isNotBlank() } ?: R.drawable.profile_avatar,
             contentDescription = "Profile photo",
-            modifier = Modifier.size(42.dp).clip(CircleShape).clickable(onClick = settings),
+            modifier = Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, Accent, CircleShape).clickable(onClick = settings),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop
         )
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
-            Text("Welcome to $displayName", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
+            Text(displayName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent, maxLines = 1)
             Text(if (isAdmin) "Administrator" else "Member workspace", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box {
@@ -946,6 +948,8 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     var approvedGrammarText by remember { mutableStateOf("") }
     var awaitingCustomCorrection by remember { mutableStateOf(false) }
     var chatHistory by remember(userId) { mutableStateOf(emptyList<ChatMessage>()) }
+    val chatTitle = chatHistory.firstOrNull { it.role == "user" }?.text
+        ?.replace(Regex("\\s+"), " ")?.trim()?.take(42)?.takeIf { it.isNotBlank() } ?: "New chat"
     var lastSavedReply by remember { mutableStateOf("") }
     LaunchedEffect(userId, sessionStartedAt) {
         val recent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1167,21 +1171,32 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = AdvanceChatTheme.Card,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.55f))
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("SHAHZAD PREMIUM", color = AdvanceChatTheme.GoldHighlight,
-                            fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
-                        Text("AI AGENT", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("My ID: $userId", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
+                    Surface(
+                        modifier = Modifier.size(36.dp),
+                        shape = CircleShape,
+                        color = AdvanceChatTheme.PillBackground,
+                        border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.75f))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("SP", color = AdvanceChatTheme.GoldHighlight, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Shahzad premium", color = AdvanceChatTheme.GoldHighlight,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(chatTitle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Box {
-                        IconButton(onClick = { showChatMenu = true }) {
+                        IconButton(onClick = { showChatMenu = true }, modifier = Modifier.size(36.dp)) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More chat options", tint = AdvanceChatTheme.GoldHighlight)
                         }
                         DropdownMenu(expanded = showChatMenu, onDismissRequest = { showChatMenu = false }) {
@@ -1217,14 +1232,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                         border = BorderStroke(1.dp, AdvanceChatTheme.Gold.copy(alpha = 0.65f))) {
                         Text(
                             when {
-                                busy && activeResearchRun && aiModeEnabled -> "INTERNET + AI"
-                                busy && activeResearchRun -> "INTERNET SEARCH"
-                                busy && aiModeEnabled -> "AI THINKING"
-                                busy -> "LOCAL PROCESSING"
-                                else -> "INTERNET " + (if (internetModeEnabled) "ON" else "OFF") + " • AI " + (if (aiModeEnabled) "ON" else "OFF")
+                                busy && activeResearchRun && aiModeEnabled -> "WEB + AI"
+                                busy && activeResearchRun -> "SEARCHING"
+                                busy && aiModeEnabled -> "THINKING"
+                                busy -> "PROCESSING"
+                                else -> (if (internetModeEnabled) "WEB ON" else "WEB OFF") + " • " + (if (aiModeEnabled) "AI ON" else "AI OFF")
                             },
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            color = AdvanceChatTheme.GoldHighlight, fontSize = 9.sp, fontWeight = FontWeight.Bold
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            color = AdvanceChatTheme.GoldHighlight, fontSize = 8.sp, fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -1629,11 +1644,15 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { showAgentSearch = !showAgentSearch; if (!showAgentSearch) agentSearchQuery = "" }) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = AdvanceChatTheme.Gold)
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (showAgentSearch) "Close search" else "Search chat",
-                        color = AdvanceChatTheme.GoldHighlight, fontSize = 12.sp)
+                IconButton(
+                    onClick = { showAgentSearch = !showAgentSearch; if (!showAgentSearch) agentSearchQuery = "" },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        if (showAgentSearch) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = if (showAgentSearch) "Close chat search" else "Search chat",
+                        tint = AdvanceChatTheme.GoldHighlight
+                    )
                 }
             }
             if (showAgentSearch) {
