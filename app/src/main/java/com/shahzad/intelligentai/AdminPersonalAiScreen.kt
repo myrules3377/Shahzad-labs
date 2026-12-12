@@ -341,6 +341,8 @@ Administrator says: $question
                                 gatewayBaseUrl = gatewayBaseUrl,
                                 gatewayToken = gatewayToken,
                                 allowPublicWebFallback = false,
+                                connectTimeoutMs = 12_000,
+                                readTimeoutMs = 30_000,
                                 backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
                                     .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
                             )
