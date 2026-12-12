@@ -4,9 +4,9 @@ import { readFile } from "node:fs/promises";
 const main = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8");
 const lines = main.split("\n");
 
-function assertOffMainThread(pattern, label, lookback = 18) {
+function assertOffMainThread(pattern, label, lookback = 18, startAt = 0) {
   const matches = [];
-  lines.forEach((line, index) => { if (pattern.test(line)) matches.push(index); });
+  lines.forEach((line, index) => { if (index >= startAt && pattern.test(line)) matches.push(index); });
   assert.ok(matches.length > 0, label + " must remain present");
   for (const index of matches) {
     const from = Math.max(0, index - lookback);
