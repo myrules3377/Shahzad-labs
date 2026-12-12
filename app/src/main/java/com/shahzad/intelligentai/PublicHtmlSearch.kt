@@ -12,6 +12,9 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
+import java.net.URLDecoder
+
+internal data class PublicSearchCandidate(val url: String, val title: String, val snippet: String)
 
 data class PublicPage(
     val title: String,
@@ -140,6 +143,50 @@ object PublicHtmlSearch {
         // Merge directly resolved topic pages and independently fetched candidate pages.
         // Keep one successfully read page per canonical host.
         return mergeUniquePages(directSubjectPages + retrievedCandidatePages, sourceLimit)
+    }
+
+    /** Parse DuckDuckGo HTML results. Search results are discovery leads, never trusted evidence. */
+    internal fun parseSearchResults(html: String, baseUrl: URL): List<PublicSearchCandidate> {
+        val document = runCatching { Jsoup.parse(html, baseUrl.toString()) }.getOrNull()
+            ?: return emptyList()
+        return document.select("a.result__a").mapNotNull { anchor ->
+            val rawHref = anchor.absUrl("href").ifBlank { anchor.attr("href") }
+            val resolved = unwrapSearchRedirect(rawHref) ?: return@mapNotNull null
+            val target = runCatching { URL(resolved) }.getOrNull() ?: return@mapNotNull null
+            if (target.protocol != "https" || target.port !in setOf(-1, 443) ||
+                !runCatching { target.toURI().userInfo == null }.getOrDefault(false) ||
+                !PublicSourceRegistry.contains(target.host)) return@mapNotNull null
+            val title = anchor.text().replace(Regex("\\s+"), " ").trim().take(180)
+            if (title.isBlank()) return@mapNotNull null
+            val resultContainer = anchor.parents().firstOrNull { it.hasClass("result") }
+            val snippet = resultContainer?.selectFirst(".result__snippet")?.text()
+                ?.replace(Regex("\\s+"), " ")?.trim()?.take(500).orEmpty()
+            PublicSearchCandidate(target.toString(), title, snippet)
+        }.distinctBy { ResearchSourceIdentity.hostKey(it.url) }
+            .take(30)
+    }
+
+    private fun unwrapSearchRedirect(raw: String): String? {
+        val parsed = runCatching { java.net.URI(raw) }.getOrNull() ?: return null
+        if (parsed.host?.equals("duckduckgo.com", true) == true ||
+            parsed.host?.equals("www.duckduckgo.com", true) == true) {
+            val value = parsed.rawQuery.orEmpty().split('&').firstOrNull { it.startsWith("uddg=") }
+                ?.substringAfter("uddg=") ?: return null
+            return runCatching { URLDecoder.decode(value, "UTF-8") }.getOrNull()
+        }
+        return raw
+    }
+
+    private fun discoverSearchCandidates(query: String, deadlineNanos: Long): List<PublicSearchCandidate> {
+        if (System.nanoTime() >= deadlineNanos) return emptyList()
+        val searchUrl = runCatching {
+            URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"))
+        }.getOrNull() ?: return emptyList()
+        if (!robotsAllows(searchUrl, mutableMapOf())) return emptyList()
+        val response = fetch(searchUrl, 1_000_000, callTimeoutSeconds = 3) ?: return emptyList()
+        if (response.status !in 200..299 || !response.contentType.contains("text/html", true)) return emptyList()
+        return parseSearchResults(response.body, response.finalUrl)
+            .filter { System.nanoTime() < deadlineNanos }
     }
 
     /**
@@ -345,7 +392,7 @@ object PublicHtmlSearch {
             }
         if (cleaned.length < 30 || !hasReadableSentence ||
             !Regex("[.!?](\\s|$)").containsMatchIn(cleaned) ||
-            !isRelevantPage(query, pageTitle, "", cleaned)) return null
+            !isRelevantPage(query, pageTitle, snippet, cleaned)) return null
         val publishedOrUpdated = sequenceOf(
             html.selectFirst("meta[property=article:published_time]")?.attr("content"),
             html.selectFirst("meta[property=article:modified_time]")?.attr("content"),
