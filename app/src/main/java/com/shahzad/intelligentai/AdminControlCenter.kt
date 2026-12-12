@@ -326,21 +326,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     var scrollContainerTop by remember { mutableIntStateOf(0) }
     var activeAdminSection by remember { mutableStateOf("overview") }
     val adminSections = listOf(
-        "overview" to "Overview",
-        "media" to "Media & Drive",
-        "agent" to "Agent & Tools",
-        "features" to "User Features",
-        "chat" to "Chat & Search",
-        "ui" to "UI / Icon Sync",
-        "moderation" to "Moderation",
-        "integrations" to "Integrations",
-        "analytics" to "Analytics",
-        "safety" to "Safety",
-        "export" to "Backup / Export",
-        "new_members" to "New Joiners",
-        "users" to "User Directory",
-        "history" to "User Chat History",
-        "policy" to "Add Policy"
+        "api" to "API Settings",
+        "conversations" to "User Conversations"
     )
     fun jumpToAdminSection(id: String) {
         activeAdminSection = id
@@ -851,7 +838,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("DYNAMIC MULTI-PROVIDER AI REGISTRY", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("API SETTINGS • AI PROVIDERS", Modifier.onGloballyPositioned { sectionOffsets["api"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("Har provider apni horizontal row mein. API key read-back kabhi nahi hoti; sirf Set / Not Set status dikhaya jata hai. Keys server-side encrypted rehti hain.",
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1518,7 +1505,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
             }
             activity?.let { data ->
-                Text("SELECTED USER CHAT HISTORY", Modifier.onGloballyPositioned { sectionOffsets["history"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("USER CONVERSATIONS • SELECTED ACCOUNT", Modifier.onGloballyPositioned { sectionOffsets["conversations"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 HorizontalDivider()
                 Text("Selected user: $selectedUser", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
