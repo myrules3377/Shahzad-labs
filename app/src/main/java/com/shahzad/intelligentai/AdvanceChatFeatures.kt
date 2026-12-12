@@ -103,9 +103,8 @@ internal fun AdvanceChatFeaturesPanel(
     }
 
     fun executeAi() {
-        val apiKey = vault.get("agent_key").orEmpty()
-        if (apiKey.isBlank()) {
-            status = "Gemini API key Not Set hai. Admin API Vault mein Agent & Text API key add karein."
+        if (baseUrl.isBlank() || token.isBlank()) {
+            status = "Cloudflare Worker/API connection Not Set hai. Admin API Settings check karein."
             showAiConsent = false
             return
         }
@@ -154,21 +153,20 @@ internal fun AdvanceChatFeaturesPanel(
                     }
                 }
                 val mime = uri?.let { context.contentResolver.getType(it) }
-                aiResult = GeminiClient.ask(
-                    apiKey = apiKey,
-                    model = vault.get("agent_model").orEmpty(),
-                    prompt = prompt,
-                    responseLanguage = "Roman Urdu",
-                    backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
-                        .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
-                    attachmentMimeType = mime,
-                    attachmentBytes = bytes
-                )
+                val response = if (bytes != null) {
+                    HubApi.aiAttachment(
+                        baseUrl, token, prompt, mime ?: "application/octet-stream", bytes
+                    )
+                } else {
+                    HubApi.aiChat(baseUrl, token, prompt)
+                }
+                aiResult = response.optString("text").trim()
+                require(aiResult.isNotBlank()) { "Configured AI provider returned an empty response." }
                 if (pendingAiAction == "reminders") vault.put("hub_reminders_" + userId, aiResult)
                 pendingAttachmentUri = null
-                status = "Gemini response ready."
+                status = "AI response ready."
             } catch (e: Exception) {
-                status = e.message ?: "Gemini request failed."
+                status = e.message ?: "AI provider request failed."
             } finally { aiBusy = false }
         }
     }
