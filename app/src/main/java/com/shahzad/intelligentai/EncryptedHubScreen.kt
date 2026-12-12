@@ -1455,20 +1455,15 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
     fun applyMessageTone(tone: String) {
         val draft = messageText.trim()
         if (draft.isBlank()) { error = "Pehle message likhein."; return }
-        val apiKey = vault.get("agent_key").orEmpty()
-        if (apiKey.isBlank() && token.isBlank()) { error = "AI Tone Fixer ke liye Admin AI provider ya local API key configure karein."; return }
+        if (baseUrl.isBlank() || token.isBlank()) { error = "AI Tone Fixer ke liye Cloudflare Worker/API connection zaroori hai."; return }
         runAction {
-            val polished = GeminiClient.ask(
-                apiKey,
-                vault.get("agent_model") ?: "gemini-3.5-flash-lite",
-                "Rewrite this message in a $tone tone. Preserve the original meaning, do not add facts, and return only the rewritten message:\\n$draft",
-                responseLanguage = LanguagePreferencePolicy.effectiveLanguage(vault),
-                backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
-                    .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) },
-                gatewayBaseUrl = baseUrl,
-                gatewayToken = token
+            val response = HubApi.aiChat(
+                baseUrl, token,
+                "Rewrite this message in a $tone tone. Preserve the original meaning, do not add facts, and return only the rewritten message:\\n$draft"
             )
-            withContext(Dispatchers.Main.immediate) { messageText = polished.trim() }
+            val polished = response.optString("text").trim()
+            require(polished.isNotBlank()) { "Configured AI provider returned an empty response." }
+            withContext(Dispatchers.Main.immediate) { messageText = polished }
         }
     }
 
