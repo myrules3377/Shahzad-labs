@@ -40,8 +40,7 @@ import org.json.JSONObject
 
 private fun defaultProviderEndpoint(protocol: String): String = when (protocol) {
     "GEMINI" -> "https://generativelanguage.googleapis.com/v1beta"
-    "GROQ" -> "https://api.groq.com/openai/v1"
-    "OPENAI_COMPATIBLE" -> "https://api.openai.com/v1"
+    "XAI" -> "https://api.x.ai/v1"
     else -> ""
 }
 
@@ -65,8 +64,7 @@ private fun generatedProviderId(displayName: String, providers: List<JSONObject>
 
 private fun providerTypeLabel(protocol: String): String = when (protocol) {
     "GEMINI" -> "Google Gemini"
-    "GROQ" -> "Groq"
-    "OPENAI_COMPATIBLE" -> "OpenAI-compatible"
+    "XAI" -> "xAI Grok"
     else -> "Custom HTTPS provider"
 }
 
@@ -74,12 +72,11 @@ private fun providerTypeLabel(protocol: String): String = when (protocol) {
 internal fun AdminAiProviderRegistryCard(
     backendUrl: String,
     adminToken: String,
-    vault: SecureVault
 ) {
     val scope = rememberCoroutineScope()
     var providers by remember { mutableStateOf(emptyList<JSONObject>()) }
     var displayName by remember { mutableStateOf("") }
-    var modelName by remember { mutableStateOf(vault.get("agent_model").orEmpty()) }
+    var modelName by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var providerId by remember { mutableStateOf("") }
     var protocol by remember { mutableStateOf("GEMINI") }
@@ -135,7 +132,7 @@ internal fun AdminAiProviderRegistryCard(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Text("AI Provider Registry", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("AI Provider Registry • Gemini & xAI Grok", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(
                 "Sirf do fields: API Key aur Model Name. Provider type dropdown se select karein; ID aur standard endpoint automatic hain.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -152,9 +149,7 @@ internal fun AdminAiProviderRegistryCard(
                     DropdownMenu(expanded = typeMenuOpen, onDismissRequest = { typeMenuOpen = false }) {
                         listOf(
                             "GEMINI" to "Google Gemini",
-                            "GROQ" to "Groq",
-                            "OPENAI_COMPATIBLE" to "OpenAI-compatible",
-                            "CUSTOM" to "Custom HTTPS provider"
+                            "XAI" to "xAI Grok"
                         ).forEach { (value, label) ->
                             DropdownMenuItem(
                                 text = { Text(label) },
@@ -207,7 +202,7 @@ internal fun AdminAiProviderRegistryCard(
                         fontSize = 10.sp
                     )
                     Text(
-                        "Custom provider ke liye endpoint yahan set karein. Standard Gemini/Groq providers ka endpoint automatic hai.",
+                        "Standard Gemini aur xAI Grok endpoints automatic hain."
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
@@ -217,7 +212,7 @@ internal fun AdminAiProviderRegistryCard(
                     }
                 } else {
                     Text(
-                        "Advanced settings sirf custom HTTPS endpoint ke liye hain; normal Gemini/Groq setup mein zaroorat nahi.",
+                        "Normal Gemini/Grok setup mein advanced settings ki zaroorat nahi."
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
@@ -247,10 +242,6 @@ internal fun AdminAiProviderRegistryCard(
                                     if (apiKey.isNotBlank()) payload.put("apiKey", apiKey.trim())
                                     val saved = HubApi.saveAdminAiProvider(backendUrl, adminToken, payload)
                                     providerId = saved.optString("providerId", idForSave)
-                                    if (protocol == "GEMINI") {
-                                        if (apiKey.isNotBlank()) vault.put("agent_key", apiKey.trim())
-                                        vault.put("agent_model", modelName.trim())
-                                    }
                                     apiKey = ""
                                     message = "Saved • Provider ID: $providerId"
                                     reloadProviders()
