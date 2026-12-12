@@ -1030,75 +1030,90 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     }
     val contentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
-                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                } ?: uri.lastPathSegment ?: "selected-content"
-                val bytes = readBoundedAttachment(context, uri, 15 * 1024 * 1024)
-                val extracted = when {
-                    mime == "application/pdf" || name.endsWith(".pdf", true) -> {
-                        PDFBoxResourceLoader.init(context.applicationContext)
-                        PDDocument.load(bytes).use { document ->
-                            PDFTextStripper().apply { startPage = 1; endPage = minOf(document.numberOfPages, 80) }
-                                .getText(document).take(60_000)
-                        }
-                    }
-                    mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) ->
-                        String(bytes, Charsets.UTF_8).take(60_000)
-                    name.endsWith(".docx", true) -> {
-                        var xml = ""
-                        java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
-                            var entry = zip.nextEntry
-                            while (entry != null) {
-                                if (entry.name == "word/document.xml") {
-                                    val output = java.io.ByteArrayOutputStream()
-                                    zip.copyTo(output)
-                                    xml = output.toString("UTF-8")
-                                    break
+            error = ""
+            scope.launch {
+                try {
+                    // ContentResolver reads, PDF parsing and DOCX decompression can be
+                    // expensive. Keep all of that work off the Compose main thread.
+                    val attachment = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+                        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: uri.lastPathSegment ?: "selected-content"
+                        val bytes = readBoundedAttachment(context, uri, 15 * 1024 * 1024)
+                        val extracted = when {
+                            mime == "application/pdf" || name.endsWith(".pdf", true) -> {
+                                PDFBoxResourceLoader.init(context.applicationContext)
+                                PDDocument.load(bytes).use { document ->
+                                    PDFTextStripper().apply { startPage = 1; endPage = minOf(document.numberOfPages, 80) }
+                                        .getText(document).take(60_000)
                                 }
-                                entry = zip.nextEntry
                             }
+                            mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) ->
+                                String(bytes, Charsets.UTF_8).take(60_000)
+                            name.endsWith(".docx", true) -> {
+                                var xml = ""
+                                java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+                                    var entry = zip.nextEntry
+                                    while (entry != null) {
+                                        if (entry.name == "word/document.xml") {
+                                            val output = java.io.ByteArrayOutputStream()
+                                            zip.copyTo(output)
+                                            xml = output.toString("UTF-8")
+                                            break
+                                        }
+                                        entry = zip.nextEntry
+                                    }
+                                }
+                                Regex("(?s)<w:t[^>]*>(.*?)</w:t>").findAll(xml)
+                                    .joinToString(" ") { it.groupValues[1]
+                                        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                                        .replace("&quot;", "\\\"").replace("&apos;", "'") }
+                                    .take(60_000)
+                            }
+                            else -> ""
                         }
-                        Regex("(?s)<w:t[^>]*>(.*?)</w:t>").findAll(xml)
-                            .joinToString(" ") { it.groupValues[1]
-                                .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                                .replace("&quot;", "\"").replace("&apos;", "'") }
-                            .take(60_000)
+                        Triple(name, mime, Pair(bytes, extracted))
                     }
-                    else -> ""
+                    contentName = attachment.first
+                    contentMime = attachment.second
+                    contentUri = uri
+                    contentPreviewBitmap = null
+                    contentText = attachment.third.second
+                    contentBytes = if (attachment.third.second.isBlank()) attachment.third.first else null
+                    error = ""
+                    Toast.makeText(context, "Content attached: ${attachment.first}", Toast.LENGTH_SHORT).show()
+                } catch (failure: Exception) {
+                    error = failure.message ?: "Content attach nahi ho saka."
                 }
-                contentName = name
-                contentMime = mime
-                contentUri = uri
-                contentPreviewBitmap = null
-                contentText = extracted
-                contentBytes = if (extracted.isBlank()) bytes else null
-                error = ""
-                Toast.makeText(context, "Content attached: $name", Toast.LENGTH_SHORT).show()
-            }.onFailure { error = it.message ?: "Content attach nahi ho saka." }
+            }
         }
     }
     val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
         if (bitmap != null) {
-            runCatching {
-                val bytes = CameraAttachmentEncoder.encodeJpeg(bitmap)
-                contentName = "Camera capture.jpg"
-                contentMime = "image/jpeg"
-                contentUri = null
-                contentPreviewBitmap = bitmap
-                contentText = ""
-                contentBytes = bytes
-                error = ""
-                Toast.makeText(context, "Camera image attached.", Toast.LENGTH_SHORT).show()
-            }.onFailure {
-                contentName = ""
-                contentMime = ""
-                contentUri = null
-                contentPreviewBitmap = null
-                contentBytes = null
-                contentText = ""
-                error = it.message ?: "Camera image attach nahi ho saki."
+            error = ""
+            scope.launch {
+                try {
+                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        CameraAttachmentEncoder.encodeJpeg(bitmap)
+                    }
+                    contentName = "Camera capture.jpg"
+                    contentMime = "image/jpeg"
+                    contentUri = null
+                    contentPreviewBitmap = bitmap
+                    contentText = ""
+                    contentBytes = bytes
+                    error = ""
+                    Toast.makeText(context, "Camera image attached.", Toast.LENGTH_SHORT).show()
+                } catch (failure: Exception) {
+                    contentName = ""
+                    contentMime = ""
+                    contentUri = null
+                    contentPreviewBitmap = null
+                    contentBytes = null
+                    contentText = ""
+                    error = failure.message ?: "Camera image attach nahi ho saki."
+                }
             }
         }
     }
