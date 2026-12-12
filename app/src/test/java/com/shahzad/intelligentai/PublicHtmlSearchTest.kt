@@ -177,6 +177,22 @@ class PublicHtmlSearchTest {
     }
 
     @Test
+    fun searchSnippetAloneCannotMakeAnUnrelatedFetchedPageCountAsEvidence() {
+        assertFalse(PublicHtmlSearch.isRelevantPage(
+            "Pakistan history culture",
+            "General travel advice",
+            "Pakistan history and culture overview",
+            "This page explains how to plan a comfortable holiday and pack a travel bag."
+        ))
+        assertTrue(PublicHtmlSearch.isRelevantPage(
+            "Pakistan history culture",
+            "General history overview",
+            "Pakistan history and culture overview",
+            "This page gives a general history overview and discusses major cultural developments in Pakistan."
+        ))
+    }
+
+    @Test
     fun mergingDirectAndDiscoveredPagesKeepsMultipleIndependentHosts() {
         val pages = listOf(
             PublicPage("Pakistan", "https://en.wikipedia.org/wiki/Pakistan", "", "Pakistan overview."),
