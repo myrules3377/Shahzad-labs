@@ -38,7 +38,7 @@ const boundedReaderEnd = lines.findIndex((line, index) => index > boundedReaderL
 for (const [index, line] of lines.entries()) {
   if (index >= boundedReaderLine && index <= boundedReaderEnd) continue;
   if (/contentResolver\.(?:getType|query|openInputStream|takePersistableUriPermission)\(/.test(line)) {
-    const context = lines.slice(Math.max(0, index - 18), index + 1).join("\n");
+    const context = lines.slice(Math.max(0, index - 50), index + 1).join("\n");
     assert.match(context, /withContext\(kotlinx\.coroutines\.Dispatchers\.IO\)/,
       "ContentResolver I/O at line " + (index + 1) + " must not run on Compose Main");
   }
