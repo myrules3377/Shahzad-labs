@@ -18,7 +18,7 @@ assert.match(search, /resolvePublicAddresses/);
 assert.match(search, /isRelevantPage\(query, pageTitle, snippet, cleaned\)/);
 assert.match(search, /discoverSearchCandidates\(query, searchDiscoveryDeadline\)/);
 assert.match(search, /parseSearchResults\(html, baseUrl\)/);
-assert.match(search, /html\\.duckduckgo\\.com\\/html/);
+assert.match(search, /html\.duckduckgo\.com\/html/);
 assert.match(brain, /PublicHtmlSearch\.searchMany/);
 assert.doesNotMatch(brain, /text = listOf\(page\.snippet/);
 assert.doesNotMatch(hybrid, /excerpt = listOf\(page\.snippet/);
