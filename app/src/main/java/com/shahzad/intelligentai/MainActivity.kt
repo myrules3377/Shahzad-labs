@@ -957,13 +957,3 @@ private fun PinGate(vault: SecureVault, onUnlock: (PinUnlockResult) -> Unit) {
     }
 }
 
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = Accent, modifier = Modifier.padding(bottom = 8.dp))
-}
-@Composable
-private fun StatusPill(label: String, active: Boolean) {
-    Surface(color = if (active) Teal.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
-        Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 10.sp, color = if (active) Teal else MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
