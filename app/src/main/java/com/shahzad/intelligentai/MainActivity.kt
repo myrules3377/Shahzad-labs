@@ -3179,7 +3179,8 @@ private fun DriveLibraryCard(vault: SecureVault, canUpload: Boolean = true) {
                 Text("(+) Book / PDF Upload")
             }
             if (!canUpload) Text("Bulk uploads are restricted to the administrator. Your existing personal library remains available.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            Text("Saved files: ${documents.length()}", color = Teal, fontWeight = FontWeight.SemiBold)
+            Text(if (importing) "Importing and indexing files…" else "Saved files: ${documents.length()}",
+                color = Teal, fontWeight = FontWeight.SemiBold)
             for (index in 0 until documents.length()) {
                 val doc = documents.optJSONObject(index) ?: continue
                 Text("• ${doc.optString("name")}  (${doc.optString("mime").ifBlank { "file" }})", fontSize = 12.sp)
@@ -3188,23 +3189,32 @@ private fun DriveLibraryCard(vault: SecureVault, canUpload: Boolean = true) {
             OutlinedButton(onClick = {
                 val needle = query.trim()
                 if (needle.isBlank()) result = "Search ke liye lafz enter karein."
-                else {
-                    val matches = mutableListOf<String>()
-                    for (index in 0 until documents.length()) {
-                        val doc = documents.optJSONObject(index) ?: continue
-                        val keys = doc.optJSONArray("chunks") ?: JSONArray()
-                        for (chunkIndex in 0 until keys.length()) {
-                            val key = keys.optString(chunkIndex)
-                            val chunk = vault.get(key).orEmpty()
-                            if (chunk.contains(needle, ignoreCase = true)) {
-                                val at = chunk.indexOf(needle, ignoreCase = true)
-                                matches.add("${doc.optString("name")}: " + chunk.substring((at - 100).coerceAtLeast(0), (at + needle.length + 180).coerceAtMost(chunk.length)))
+                else if (!searching) {
+                    searching = true
+                    scope.launch {
+                        val matches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val found = mutableListOf<String>()
+                            for (index in 0 until documents.length()) {
+                                val doc = documents.optJSONObject(index) ?: continue
+                                val keys = doc.optJSONArray("chunks") ?: JSONArray()
+                                for (chunkIndex in 0 until keys.length()) {
+                                    val key = keys.optString(chunkIndex)
+                                    val chunk = vault.get(key).orEmpty()
+                                    val at = chunk.indexOf(needle, ignoreCase = true)
+                                    if (at >= 0) {
+                                        found.add("${doc.optString("name")}: " + chunk.substring((at - 100).coerceAtLeast(0), (at + needle.length + 180).coerceAtMost(chunk.length)))
+                                    }
+                                }
                             }
+                            found
                         }
+                        result = if (matches.isEmpty()) "Yeh lafz indexed saved files mein nahi mila. Scanned image-only PDFs mein OCR text available nahi ho sakta." else matches.take(8).joinToString("\n\n")
+                        searching = false
                     }
-                    result = if (matches.isEmpty()) "Yeh lafz indexed saved files mein nahi mila. Scanned image-only PDFs mein OCR text available nahi ho sakta." else matches.take(8).joinToString("\n\n")
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Search saved files") }
+            }, enabled = !searching && !importing, modifier = Modifier.fillMaxWidth()) {
+                Text(if (searching) "Searching…" else "Search saved files")
+            }
             if (result.isNotBlank()) Text(result, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
         }
     }
