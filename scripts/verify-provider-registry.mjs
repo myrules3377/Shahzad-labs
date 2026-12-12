@@ -5,29 +5,21 @@ import { callDynamicProvider, selectRotatingProviders } from "../dynamic-ai-rout
 const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const providerUi = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminAiProviderRegistryCard.kt", import.meta.url), "utf8");
 const mainActivity = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8");
-assert.match(providerUi, /Text\("Provider: \$\{providerTypeLabel\(protocol\)\}"\)/, "provider selection must be a compact dropdown, not a third text field");
-assert.doesNotMatch(providerUi, /label = \{ Text\("Provider Name"\) \}/, "provider name must not be an extra setup field");
-assert.match(providerUi, /var enabled by remember \{ mutableStateOf\(true\) \}/, "new provider is enabled by default after the user configures its key and model");
-assert.match(providerUi, /label = \{ Text\("Model Name"\) \}/, "provider UI must expose the model name as a first-class field");
+const adminControl = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminControlCenter.kt", import.meta.url), "utf8");
+const dynamicRouter = await readFile(new URL("../dynamic-ai-router.js", import.meta.url), "utf8");
+assert.match(providerUi, /Text\("Provider: \$\{providerTypeLabel\(protocol\)\}"\)/, "provider selection must be a compact dropdown");
+assert.match(providerUi, /"GEMINI" to "Google Gemini"/, "Google Gemini remains configurable");
+assert.match(providerUi, /"XAI" to "xAI Grok"/, "xAI Grok remains configurable");
+assert.doesNotMatch(providerUi, /GROQ|OPENAI_COMPATIBLE|CUSTOM/, "unrequested providers must not appear in the API settings");
+assert.match(providerUi, /label = \{ Text\("Model Name"\) \}/, "provider UI must expose the model name");
 assert.match(providerUi, /label = \{ Text\(if \(providerId\.isBlank\(\)\) "API Key"/, "provider UI must expose a clear API key field");
-assert.match(providerUi, /Provider ID: Auto-generated after saving/, "provider ID must be automatic for ordinary setup");
-assert.match(providerUi, /Advanced settings/, "technical endpoint and quota fields must be hidden under Advanced settings");
+assert.match(providerUi, /Provider ID: Auto-generated after saving/, "provider ID must be automatic");
 assert.match(providerUi, /defaultProviderEndpoint\(protocol\)/, "standard provider endpoints must be prefilled");
-assert.match(providerUi, /vault\.put\("agent_key", apiKey\.trim\(\)\)/, "Gemini API key must also be saved to the encrypted local vault for direct AI Agent calls");
-assert.match(providerUi, /vault\.put\("agent_model", modelName\.trim\(\)\)/, "Gemini model must also be saved to the encrypted local vault");
-assert.match(mainActivity, /VaultCard\(section, vault, showSecrets\)/, "primary AI section must expose the direct API key and model card");
-assert.match(mainActivity, /Advanced AI settings/, "provider registry and backup models must be hidden under Advanced AI settings");
-const vaultCardStart = mainActivity.indexOf("private fun VaultCard(");
-assert.ok(vaultCardStart >= 0, "primary encrypted Vault card must exist");
-const vaultCard = mainActivity.slice(vaultCardStart, mainActivity.indexOf("@Composable", vaultCardStart + 20));
-assert.match(vaultCard, /Test Gemini connection/, "direct Gemini key must have a live connection test");
-assert.match(vaultCard, /status = "Active"/, "Gemini becomes Active only after a successful connection test");
-assert.match(vaultCard, /status = "Error"/, "failed live connection tests must show Error");
-assert.match(vaultCard, /status = "Not Set"/, "saved-but-unverified API keys must not be labelled Active");
-assert.doesNotMatch(vaultCard, /status = if \(keyValue\.isNotBlank\(\)\) "Active"/, "saving a key alone must not mark it Active");
-
-assert.match(mainActivity, /AdminAiProviderRegistryCard\(backendUrl, vault\.get\("session_admin_token"\)\.orEmpty\(\), vault\)/,
-  "simplified provider registry must be reachable from Admin AI settings");
+assert.match(providerUi, /"https:\/\/api\.x\.ai\/v1"/, "xAI Grok uses the official HTTPS endpoint");
+assert.match(adminControl, /AdminAiProviderRegistryCard\(baseUrl, adminAccessToken\)/, "provider registry must be reachable from the one Admin API tab");
+assert.match(adminControl, /API SETTINGS • CLOUDFLARE WORKER, GEMINI & XAI GROK/, "the API tab must retain Cloudflare Worker and both supported AI providers");
+assert.match(mainActivity, /AdminBackendSettingsCard/, "Cloudflare Worker endpoint settings must remain accessible");
+assert.match(dynamicRouter, /mode === "XAI" && host === "api\.x\.ai"/, "xAI endpoint must pass the native provider host allowlist");
 const routeAt = worker.indexOf("const providerTestMatch=");
 assert.ok(routeAt >= 0, "provider-specific test route must exist");
 const routeEnd = worker.indexOf("const providerDeleteMatch=", routeAt);
@@ -49,18 +41,17 @@ assert.match(registryGet, /keyConfigured/, "registry read must expose key presen
 assert.doesNotMatch(registryGet, /encrypted_api_key\s+AS\s+\w+/i, "registry read must never select ciphertext");
 assert.match(registryGet, /LEFT JOIN adaptive_provider_health/, "registry read must include provider health");
 
-const providers = Array.from({ length: 9 }, (_, i) => ({
+const providers = Array.from({ length: 6 }, (_, i) => ({
   provider_id: "provider-" + (i + 1),
-  protocol: i === 0 ? "GEMINI" : i === 1 ? "GROQ" : "OPENAI_COMPATIBLE",
-  endpoint_url: i === 0 ? "https://generativelanguage.googleapis.com/v1beta" :
-    i === 1 ? "https://api.groq.com/openai/v1" : "https://provider-" + (i + 1) + ".example.net/v1",
+  protocol: i % 2 === 0 ? "GEMINI" : "XAI",
+  endpoint_url: i % 2 === 0 ? "https://generativelanguage.googleapis.com/v1beta" : "https://api.x.ai/v1",
   model_name: "model-" + (i + 1),
   key: "test-secret-key-" + (i + 1)
 }));
-const allowlist = providers.slice(2).map(p => new URL(p.endpoint_url).hostname);
+const allowlist = [];
 const registry = new Map();
 for (const p of providers) registry.set(p.provider_id, { ...p, enabled: false, priority: 100, daily_request_capacity: 1000, daily_token_capacity: 100000 });
-assert.equal(registry.size, 9, "nine providers can be added");
+assert.equal(registry.size, 6, "six Gemini/Grok providers can be added");
 for (const p of providers) {
   const read = registry.get(p.provider_id);
   assert.equal(read.provider_id, p.provider_id, "provider can be read");
@@ -85,7 +76,7 @@ try {
     assert.equal(result.text, "OK", p.provider_id + " connectivity test succeeds against mock provider");
     assert.equal(result.text.includes(p.key), false, "provider key is not returned");
   }
-  assert.equal(seen.length, 9, "all nine providers were individually tested");
+  assert.equal(seen.length, 6, "all six Gemini/Grok provider fixtures were individually tested");
   for (let i = 0; i < providers.length; i++) {
     const header = providers[i].protocol === "GEMINI" ? seen[i].headers["x-goog-api-key"] : seen[i].headers.authorization;
     assert.equal(header, providers[i].protocol === "GEMINI" ? providers[i].key : "Bearer " + providers[i].key,
@@ -118,7 +109,7 @@ assert.equal(registry.size, 0, "all nine providers can be deleted");
     assert.equal(response?.text, "fallback OK", "third provider completes the fallback attempt");
   } finally { globalThis.fetch = previousFetch; }
 }
-console.log("Provider registry contract, 9-provider mock CRUD/connectivity, secret non-disclosure, and failover checks passed.");
+console.log("Gemini/Grok provider registry contract, mock CRUD/connectivity, secret non-disclosure, and failover checks passed.");
 
 
 import workerModule from "../worker.js";
@@ -279,7 +270,7 @@ for (const p of providers) {
   assert.equal(deleted.status,200,p.provider_id + " delete route succeeds");
   assert.equal(dbMock.providers.has(p.provider_id),false);
 }
-assert.equal(dbMock.providers.size,0,"all nine route-created providers were deleted");
+assert.equal(dbMock.providers.size,0,"all six route-created providers were deleted");
 {
   const simple = {
     displayName:"Google Gemini", modelName:"gemini-3.5-flash-lite",
