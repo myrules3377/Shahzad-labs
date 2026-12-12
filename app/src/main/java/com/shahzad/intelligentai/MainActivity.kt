@@ -3413,20 +3413,24 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
     var selectedMediaUri by remember { mutableStateOf<Uri?>(null) }
     var generatedMediaUri by remember { mutableStateOf<Uri?>(null) }
     var generatedMediaMime by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
             selectedMediaUri = uri
             generatedMediaUri = null
             generatedMediaMime = ""
             error = ""
+            scope.launch {
+                runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }.onFailure { error = "Selected media permission save nahi ho saki." }
+            }
         }
     }
     var privacyPendingInput by remember { mutableStateOf("") }
     var privacyConfirmedInput by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
     val section = sections[selectedSection]
     val tools = ToolRegistry.toolsFor(section.id)
     val selectedTool = tools.firstOrNull { it.id == selectedToolId } ?: tools.first()
@@ -3719,11 +3723,11 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                                 output = "Audio track extract ho gaya aur Music/ShahzadPremium mein save ho gaya."
                                                             }
                                                             23 -> {
-                                                                val mime = context.contentResolver.getType(mediaUri) ?: "audio/mp4"
-                                                                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                                val attachmentDetails = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                                    val mimeType = context.contentResolver.getType(mediaUri) ?: "audio/mp4"
                                                                     val stream = context.contentResolver.openInputStream(mediaUri)
                                                                         ?: throw IllegalStateException("Selected audio file read nahi ho saki.")
-                                                                    stream.use { source ->
+                                                                    val bytes = stream.use { source ->
                                                                         val sink = java.io.ByteArrayOutputStream()
                                                                         val buffer = ByteArray(64 * 1024)
                                                                         var total = 0
@@ -3736,7 +3740,10 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                                                         }
                                                                         sink.toByteArray()
                                                                     }
+                                                                    mimeType to bytes
                                                                 }
+                                                                val mime = attachmentDetails.first
+                                                                val bytes = attachmentDetails.second
                                                                 require(vault.has("audio_key")) {
                                                                     "Speech-to-text ke liye Audio API key save karein. Managed gateway par audio attachment processing enabled nahi hai."
                                                                 }
