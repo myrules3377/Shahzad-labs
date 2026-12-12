@@ -126,7 +126,7 @@ class PublicHtmlSearchTest {
         val pages = listOf(
             PublicPage("Pakistan", "https://en.wikipedia.org/wiki/Pakistan", "", "Pakistan overview."),
             PublicPage("Pakistan facts", "https://www.britannica.com/place/Pakistan", "", "Pakistan geography."),
-            PublicPage("Duplicate host", "https://www.wikipedia.org/wiki/Pakistan", "", "Duplicate."),
+            PublicPage("Duplicate host", "https://www.en.wikipedia.org/wiki/Pakistan", "", "Duplicate."),
             PublicPage("Government", "https://pakistan.gov.pk/", "", "Government information.")
         )
         val merged = PublicHtmlSearch.mergeUniquePages(pages, 12)
