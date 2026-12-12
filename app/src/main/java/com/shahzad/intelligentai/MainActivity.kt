@@ -3330,7 +3330,9 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
                                 val verifiedModel = GeminiClient.verifyConnection(
                                     keyValue.trim(),
                                     config.ifBlank { "gemini-3.5-flash-lite" },
-                                    configuredTextBackups(vault)
+                                    configuredTextBackups(vault),
+                                    connectTimeoutMs = 12_000,
+                                    readTimeoutMs = 30_000
                                 )
                                 connectionMessage = "Connection verified • $verifiedModel"
                                 status = "Active"
