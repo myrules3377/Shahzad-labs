@@ -1127,7 +1127,17 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             Text("Messages ke encrypted envelopes Worker se aate hain aur isi authorized Admin device ki SecureVault private key se locally decrypt hote hain. Worker ko plaintext private key nahi milti; message access audit hota hai.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
-                value = adminChatSearch, onValueChange = { adminChatSearch = it.take(80); selectedAdminChatId = "" },
+                value = adminChatSearch, onValueChange = {
+                    adminChatSearch = it.take(80)
+                    selectedAdminChatId = ""
+                    selectedUser = ""
+                    activity = null
+                    selectedUserSelfAwareness = null
+                    selectedUserMessages = emptyList()
+                    selectedUserLoading = false
+                    selectedUserLoadError = ""
+                    adminReplyDraft = ""
+                },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("Global search: VIP ID, name, chat ID or message text") }
             )
