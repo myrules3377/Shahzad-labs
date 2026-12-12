@@ -717,50 +717,6 @@ async function handle(req,env) {
     return json({version,acceptedVersion,rejectedVersion,rejected:rejectedVersion===version && version>0,hasPublishedPolicy,requiresAcceptance:!hasPublishedPolicy || acceptedVersion!==version});
   }
 
-  if(path==="/v1/admin/ai/providers" && method==="GET") {
-    adminOnly();
-    const gemini=await getAiProviderKey("gemini"), groq=await getAiProviderKey("groq");
-    const orderRaw=await setting(db,"ai_provider_order");
-    let order=["gemini","groq","cloudflare"];
-    try { const parsed=JSON.parse(orderRaw || "[]"); if(Array.isArray(parsed) && parsed.length===3 && new Set(parsed).size===3 && parsed.every(x=>["gemini","groq","cloudflare"].includes(x))) order=parsed; } catch {}
-    return json({
-      providers:{
-        gemini:{configured:!!gemini,model:await setting(db,"ai_model_gemini") || "gemini-3.5-flash-lite"},
-        groq:{configured:!!groq,model:await setting(db,"ai_model_groq") || "openai/gpt-oss-120b"},
-        cloudflare:{configured:typeof env.AI?.run==="function",model:await setting(db,"ai_model_cloudflare") || "@cf/meta/llama-3.3-70b-instruct-fp8-fast"}
-      },
-      order,
-      keyStorage:"AES-GCM encrypted in D1 using the Worker-only DRIVE_TOKEN_ENCRYPTION_KEY. Keys are never returned."
-    });
-  }
-  if(path==="/v1/admin/ai/providers" && method==="POST") {
-    adminOnly();
-    const b=await bodyJson(req);
-    for(const provider of ["gemini","groq"]) {
-      const keyName=provider+"ApiKey", clearName="clear"+provider.charAt(0).toUpperCase()+provider.slice(1);
-      const key=typeof b[keyName]==="string" ? b[keyName].trim() : "";
-      if(key.length>0) {
-        if(key.length<12 || key.length>512 || /\s/.test(key)) fail(provider+" API key format is invalid.",400);
-        await putSetting(db,"ai_key_"+provider+"_enc",await encryptSecret(key,env));
-      } else if(b[clearName]===true) {
-        await db.prepare("DELETE FROM app_settings WHERE key=?").bind("ai_key_"+provider+"_enc").run();
-      }
-    }
-    for(const provider of ["gemini","groq","cloudflare"]) {
-      const model=typeof b[provider+"Model"]==="string" ? b[provider+"Model"].trim() : "";
-      if(model) {
-        if(model.length>128 || !/^[A-Za-z0-9@._:/-]+$/.test(model)) fail(provider+" model ID is invalid.",400);
-        await putSetting(db,"ai_model_"+provider,model);
-      }
-    }
-    if(Array.isArray(b.order)) {
-      const order=b.order.map(x=>String(x));
-      if(order.length!==3 || new Set(order).size!==3 || order.some(x=>!["gemini","groq","cloudflare"].includes(x))) fail("Provider order must contain Gemini, Groq and Cloudflare exactly once.",400);
-      await putSetting(db,"ai_provider_order",JSON.stringify(order));
-    }
-    await audit(db,user.sub,"admin_ai_providers_updated",null,"Updated AI provider configuration without returning secrets","admin-ai");
-    return json({saved:true});
-  }
   if(path==="/v1/admin/ai/provider-registry" && method==="GET") {
     adminOnly();
     const rows=await db.prepare("SELECT p.provider_id AS providerId,p.display_name AS displayName,p.endpoint_url AS endpointUrl,p.model_name AS modelName,p.protocol,p.daily_request_capacity AS dailyRequestCapacity,p.daily_token_capacity AS dailyTokenCapacity,p.priority,p.enabled,CASE WHEN p.encrypted_api_key IS NULL THEN 0 ELSE 1 END AS keyConfigured,COALESCE(h.status,'UNKNOWN') AS healthStatus,COALESCE(h.consecutive_failures,0) AS consecutiveFailures,h.last_latency_ms AS lastLatencyMs,h.last_error_code AS lastErrorCode,h.last_checked_at AS lastCheckedAt,h.cooldown_until AS cooldownUntil,p.created_at AS createdAt,p.updated_at AS updatedAt FROM adaptive_provider_registry p LEFT JOIN adaptive_provider_health h ON h.provider_id=p.provider_id ORDER BY p.priority ASC,p.provider_id ASC").all();
@@ -775,17 +731,14 @@ async function handle(req,env) {
     const protocol=String(b.protocol || "GEMINI").toUpperCase();
     const defaultEndpoints={
       GEMINI:"https://generativelanguage.googleapis.com/v1beta",
-      GROQ:"https://api.groq.com/openai/v1",
-      XAI:"https://api.x.ai/v1",
-      OPENAI_COMPATIBLE:"https://api.openai.com/v1",
-      CUSTOM:""
+      XAI:"https://api.x.ai/v1"
     };
     const endpointUrl=String(b.endpointUrl || defaultEndpoints[protocol] || "").trim();
     const requestCapacity=Number(b.dailyRequestCapacity ?? 1000);
     const tokenCapacity=Number(b.dailyTokenCapacity ?? 1000000);
     const priority=Number(b.priority === undefined ? 100 : b.priority);
     if(!displayName || !modelName || modelName.length>160 || !/^[A-Za-z0-9@._:/-]+$/.test(modelName)) fail("Provider name or model is invalid.",400);
-    if(!["GEMINI","GROQ","XAI","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) fail("Unsupported provider protocol.",400);
+    if(!["GEMINI","XAI"].includes(protocol)) fail("Unsupported provider protocol.",400);
     let providerId=requestedProviderId;
     if(!providerId) {
       const normalizedBaseSlug=displayName.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,54) || "provider";
