@@ -3,6 +3,16 @@ import { readFile } from "node:fs/promises";
 import { callDynamicProvider, selectRotatingProviders } from "../dynamic-ai-router.js";
 
 const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+const providerUi = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/AdminAiProviderRegistryCard.kt", import.meta.url), "utf8");
+const mainActivity = await readFile(new URL("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt", import.meta.url), "utf8");
+assert.match(providerUi, /label = \\{ Text\\("Provider Name"\\) \\}/, "provider UI must expose a simple provider name field");
+assert.match(providerUi, /label = \\{ Text\\("Model Name"\\) \\}/, "provider UI must expose the model name as a first-class field");
+assert.match(providerUi, /label = \\{ Text\\(if \\(providerId\\.isBlank\\(\\)\\) "API Key"/, "provider UI must expose a clear API key field");
+assert.match(providerUi, /Provider ID: Auto-generated after saving/, "provider ID must be automatic for ordinary setup");
+assert.match(providerUi, /Advanced settings/, "technical endpoint and quota fields must be hidden under Advanced settings");
+assert.match(providerUi, /defaultProviderEndpoint\\(protocol\\)/, "standard provider endpoints must be prefilled");
+assert.match(mainActivity, /AdminAiProviderRegistryCard\\(backendUrl, vault\\.get\\("session_admin_token"\\)\\.orEmpty\\(\\)\\)/,
+  "simplified provider registry must be reachable from Admin AI settings");
 const routeAt = worker.indexOf("const providerTestMatch=");
 assert.ok(routeAt >= 0, "provider-specific test route must exist");
 const routeEnd = worker.indexOf("const providerDeleteMatch=", routeAt);
