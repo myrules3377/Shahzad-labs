@@ -740,7 +740,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
                 Text("Cloudflare Worker connection aur Advanced Chat ke AI providers yahin manage honge. API keys ka plaintext dobara display nahi hota.",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                AdminAiProviderRegistryCard(baseUrl, adminAccessToken, vault)
+                AdminAiProviderRegistryCard(baseUrl, adminAccessToken)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             }
