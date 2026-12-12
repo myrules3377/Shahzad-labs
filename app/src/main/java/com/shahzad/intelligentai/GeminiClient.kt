@@ -36,6 +36,35 @@ object GeminiClient {
         return id.takeIf { it.startsWith("gemini-") && it.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$")) }
     }
 
+    /** Tests the configured key/model directly without silently accepting an offline fallback. */
+    suspend fun verifyConnection(apiKey: String, model: String, backupModels: List<String> = emptyList()): String =
+        withContext(Dispatchers.IO) {
+            require(apiKey.isNotBlank()) { "Gemini API key is not set." }
+            val primary = normalizeModelName(model)
+            if (model.isNotBlank() && primary == null) {
+                throw IllegalArgumentException("Model Name invalid hai. Gemini model ID enter karein, endpoint URL nahi.")
+            }
+            val candidates = (listOf(primary ?: DEFAULT_MODEL) +
+                backupModels.mapNotNull(::normalizeModelName) + builtInBackupModels).distinct()
+            val deadline = System.nanoTime() + 30_000_000_000L
+            for ((index, candidate) in candidates.withIndex()) {
+                if (System.nanoTime() >= deadline) break
+                try {
+                    val response = request(apiKey, candidate, "Reply with exactly: OK")
+                    if (response.isNotBlank()) return@withContext candidate
+                } catch (failure: Exception) {
+                    val code = (failure as? GeminiRequestException)?.httpCode
+                    if (code == 400 || code == 401 || code == 403) break
+                    val transientFailure = failure is IOException || code == 429 || (code != null && code in 500..599)
+                    if (transientFailure && index < candidates.lastIndex) {
+                        val waitMs = retryBackoffMs(index)
+                        if (System.nanoTime() + waitMs * 1_000_000L < deadline) delay(waitMs)
+                    }
+                }
+            }
+            throw IllegalStateException("Gemini connection test failed. API key, model access, quota ya network check karein.")
+        }
+
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
     suspend fun ask(
         apiKey: String,
