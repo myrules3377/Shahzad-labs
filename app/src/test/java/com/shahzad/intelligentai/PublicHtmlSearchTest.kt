@@ -136,3 +136,4 @@ class PublicHtmlSearchTest {
             merged.map { java.net.URL(it.url).host }.toSet()
         )
     }
+}
