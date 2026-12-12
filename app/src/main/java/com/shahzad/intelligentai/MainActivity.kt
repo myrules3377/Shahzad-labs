@@ -2651,6 +2651,7 @@ private fun VaultScreen(vault: SecureVault, onOpenPersonalAi: () -> Unit = {}) {
     var decoyMessage by remember { mutableStateOf("") }
     var decoyWorkspaceStyle by remember { mutableStateOf(vault.get("decoy_workspace_style") ?: "sample") }
     var showSecrets by remember { mutableStateOf(false) }
+    var showTextFallbackModels by remember { mutableStateOf(false) }
     var privacyEnabled by remember { mutableStateOf(PrivacyFilter.enabled(vault)) }
     var expandedSection by remember { mutableStateOf("1. Admin Control Center") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2741,8 +2742,13 @@ private fun VaultScreen(vault: SecureVault, onOpenPersonalAi: () -> Unit = {}) {
         item {
             AdminSectionCard("2. AI & Text API", expandedSection == "2. AI & Text API",
                 { expandedSection = if (expandedSection == "2. AI & Text API") "" else "2. AI & Text API" }) {
-                AdminAiProviderRegistryCard(backendUrl, vault.get("session_admin_token").orEmpty())
-                sections.take(4).forEach { section -> VaultCard(section, vault, showSecrets) { refresh++ } }
+                AdminAiProviderRegistryCard(backendUrl, vault.get("session_admin_token").orEmpty(), vault)
+                TextButton(onClick = { showTextFallbackModels = !showTextFallbackModels }) {
+                    Text(if (showTextFallbackModels) "Hide advanced fallback models" else "Advanced: fallback models")
+                }
+                if (showTextFallbackModels) {
+                    sections.drop(1).take(3).forEach { section -> VaultCard(section, vault, showSecrets) { refresh++ } }
+                }
             }
         }
         }
