@@ -2336,6 +2336,24 @@ fun EncryptedHubScreen(vault: SecureVault, userId: String, accessToken: String?,
                     val chatWallpaper = vault.get("hub_chat_wallpaper_" + selectedChat!!.id).orEmpty()
                     val chatSurface = AdvanceChatTheme.ChatBackground
                     Column(Modifier.fillMaxSize().background(chatSurface), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            val directPeerId = selectedChat!!.members.firstOrNull { it != userId }.orEmpty()
+                            val directPeerName = contacts.firstOrNull { it.id == directPeerId }?.name
+                                ?: directoryUsers.firstOrNull { it.id == directPeerId }?.name
+                                ?: selectedChat!!.name.ifBlank { "Conversation" }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = AdvanceChatTheme.Card,
+                                border = AdvanceChatTheme.GoldBorder
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)) {
+                                    Text(directPeerName, color = AdvanceChatTheme.White, fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp, maxLines = 1)
+                                    Text(
+                                        if (selectedChat!!.type == "DIRECT" && directPeerId.isNotBlank()) "VIP ID: " + directPeerId else "Chat ID: " + selectedChat!!.id,
+                                        color = AdvanceChatTheme.GoldHighlight, fontSize = 10.sp
+                                    )
+                                }
+                            }
                             val customChatWallpaper = vault.get("hub_chat_wallpaper_uri_${selectedChat!!.id}")
                             if (!customChatWallpaper.isNullOrBlank()) {
                                 AsyncImage(model = Uri.parse(customChatWallpaper), contentDescription = "Custom chat wallpaper",
