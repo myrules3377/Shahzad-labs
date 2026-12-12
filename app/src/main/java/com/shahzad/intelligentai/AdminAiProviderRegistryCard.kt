@@ -86,7 +86,7 @@ internal fun AdminAiProviderRegistryCard(
     var requestCapacity by remember { mutableStateOf("1000") }
     var tokenCapacity by remember { mutableStateOf("1000000") }
     var priority by remember { mutableStateOf("100") }
-    var enabled by remember { mutableStateOf(false) }
+    var enabled by remember { mutableStateOf(true) }
     var advancedOpen by remember { mutableStateOf(false) }
     var typeMenuOpen by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
@@ -113,7 +113,7 @@ internal fun AdminAiProviderRegistryCard(
         requestCapacity = "1000"
         tokenCapacity = "1000000"
         priority = "100"
-        enabled = false
+        enabled = true
         advancedOpen = false
     }
 
@@ -136,7 +136,7 @@ internal fun AdminAiProviderRegistryCard(
         ) {
             Text("AI Provider Registry", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(
-                "Simple setup: provider name, model name aur API key. Provider ID aur standard endpoint automatically set hote hain.",
+                "Sirf do fields: API Key aur Model Name. Provider type dropdown se select karein; ID aur standard endpoint automatic hain.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp
             )
@@ -144,13 +144,6 @@ internal fun AdminAiProviderRegistryCard(
                 Text("Admin login aur valid HTTP Server URL set karne ke baad provider management available hogi.",
                     color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             } else {
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it.take(80) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Provider Name") }
-                )
                 Box {
                     OutlinedButton(onClick = { typeMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Provider: ${providerTypeLabel(protocol)}")
@@ -212,47 +205,28 @@ internal fun AdminAiProviderRegistryCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
-                    OutlinedTextField(
-                        value = requestCapacity,
-                        onValueChange = { requestCapacity = it.filter(Char::isDigit).take(7) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Daily Request Capacity") }
+                    Text(
+                        "Custom provider ke liye endpoint yahan set karein. Standard Gemini/Groq providers ka endpoint automatic hai.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp
                     )
-                    OutlinedTextField(
-                        value = tokenCapacity,
-                        onValueChange = { tokenCapacity = it.filter(Char::isDigit).take(10) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Daily Token Capacity") }
-                    )
-                    OutlinedTextField(
-                        value = priority,
-                        onValueChange = { priority = it.filter(Char::isDigit).take(6) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Priority (lower number = higher priority)") }
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Enable provider", modifier = Modifier.weight(1f), fontSize = 13.sp)
-                        Switch(checked = enabled, onCheckedChange = { enabled = it })
-                    }
                 } else {
                     Text(
-                        "Advanced endpoint, daily limits aur priority optional hain. Custom provider ke liye HTTPS endpoint Advanced settings mein dein.",
+                        "Advanced settings sirf custom HTTPS endpoint ke liye hain; normal Gemini/Groq setup mein zaroorat nahi.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
-                        enabled = !saving && !loading && displayName.isNotBlank() && modelName.isNotBlank() &&
+                        enabled = !saving && !loading && modelName.isNotBlank() &&
                             (apiKey.isNotBlank() || providerId.isNotBlank()),
                         onClick = {
                             scope.launch {
                                 saving = true
                                 message = ""
                                 try {
+                                    displayName = providerTypeLabel(protocol)
                                     val endpoint = endpointUrl.trim().ifBlank { defaultProviderEndpoint(protocol) }
                                     val idForSave = providerId.ifBlank { generatedProviderId(displayName, providers) }
                                     val payload = JSONObject()
@@ -313,7 +287,7 @@ internal fun AdminAiProviderRegistryCard(
                                         requestCapacity = item.optInt("dailyRequestCapacity", 1000).toString()
                                         tokenCapacity = item.optLong("dailyTokenCapacity", 1000000L).toString()
                                         priority = item.optInt("priority", 100).toString()
-                                        enabled = item.optInt("enabled", if (item.optBoolean("enabled", false)) 1 else 0) == 1
+                                        enabled = item.optInt("enabled", if (item.optBoolean("enabled", true)) 1 else 0) == 1
                                         apiKey = ""
                                         advancedOpen = true
                                         message = "Editing $id • existing API key stays saved unless replaced."
