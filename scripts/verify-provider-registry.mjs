@@ -17,6 +17,15 @@ assert.match(providerUi, /vault\.put\("agent_key", apiKey\.trim\(\)\)/, "Gemini 
 assert.match(providerUi, /vault\.put\("agent_model", modelName\.trim\(\)\)/, "Gemini model must also be saved to the encrypted local vault");
 assert.match(mainActivity, /VaultCard\(section, vault, showSecrets\)/, "primary AI section must expose the direct API key and model card");
 assert.match(mainActivity, /Advanced AI settings/, "provider registry and backup models must be hidden under Advanced AI settings");
+const vaultCardStart = mainActivity.indexOf("private fun VaultCard(");
+assert.ok(vaultCardStart >= 0, "primary encrypted Vault card must exist");
+const vaultCard = mainActivity.slice(vaultCardStart, mainActivity.indexOf("@Composable", vaultCardStart + 20));
+assert.match(vaultCard, /Test Gemini connection/, "direct Gemini key must have a live connection test");
+assert.match(vaultCard, /status = "Active"/, "Gemini becomes Active only after a successful connection test");
+assert.match(vaultCard, /status = "Error"/, "failed live connection tests must show Error");
+assert.match(vaultCard, /status = "Not Set"/, "saved-but-unverified API keys must not be labelled Active");
+assert.doesNotMatch(vaultCard, /status = if \(keyValue\.isNotBlank\(\)\) "Active"/, "saving a key alone must not mark it Active");
+
 assert.match(mainActivity, /AdminAiProviderRegistryCard\(backendUrl, vault\.get\("session_admin_token"\)\.orEmpty\(\), vault\)/,
   "simplified provider registry must be reachable from Admin AI settings");
 const routeAt = worker.indexOf("const providerTestMatch=");
