@@ -1640,22 +1640,6 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                     )
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = { showAgentSearch = !showAgentSearch; if (!showAgentSearch) agentSearchQuery = "" },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        if (showAgentSearch) Icons.Default.Close else Icons.Default.Search,
-                        contentDescription = if (showAgentSearch) "Close chat search" else "Search chat",
-                        tint = AdvanceChatTheme.GoldHighlight
-                    )
-                }
-            }
             if (showAgentSearch) {
                 OutlinedTextField(
                     value = agentSearchQuery,
