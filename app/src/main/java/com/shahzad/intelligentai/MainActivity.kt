@@ -398,7 +398,6 @@ private fun ShahzadApp(
                                     if (isAdmin) page = "More"
                                     else scope.launch { snackbarHostState.showSnackbar("Tools Hub is available to the administrator only.") }
                                 },
-                                ideas = { page = "Ideas" },
                                 archive = { page = "Archive" },
                                 displayName = current.displayName,
                                 userId = current.userId,
@@ -413,9 +412,9 @@ private fun ShahzadApp(
                                 }
                             )
                             when (page) {
-                                "Admin" -> if (isAdmin) VaultScreen(vault, onOpenPersonalAi = { page = "Admin AI" }) else RestrictedFeatureNotice("Admin")
-                                "Admin AI" -> if (isAdmin) AdminPersonalAiScreen(vault) { page = "Admin" } else RestrictedFeatureNotice("Admin Personal AI")
-                                "Settings" -> if (isAdmin) VaultScreen(vault, onOpenPersonalAi = { page = "Admin AI" }) else RestrictedFeatureNotice("API Vault")
+                                "Admin" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("Admin")
+                                
+                                "Settings" -> if (isAdmin) VaultScreen(vault) else RestrictedFeatureNotice("API Vault")
                                 "Personal Settings" -> PersonalSettingsScreen(
                                     vault = vault,
                                     userId = current.userId,
@@ -432,12 +431,8 @@ private fun ShahzadApp(
                                     },
                                     onProfileUpdated = { updated -> session = updated }
                                 )
-                                "Self Awareness" -> SelfAwarenessCenter(
-                                    vault.backendBaseUrl(),
-                                    current.accessToken ?: vault.get("session_access_token").orEmpty()
-                                )
+                                
                                 "Language Style" -> LanguageStyleScreen(vault) { languageStyle = it }
-                                "Ideas" -> IdeasScreen(vault, current.userId)
                                 "Explore" -> RestrictedFeatureNotice("Research is handled by the AI Agent in the background.")
                                 "Archive" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                                     Text("CHAT HISTORY", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
@@ -456,11 +451,6 @@ private fun ShahzadApp(
                                 ) {
                                     Text("SAVED STUDY FILES", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Accent)
                                     DriveLibraryCard(vault)
-                                }
-                                "Chat" -> ChatScreen(vault, manualSectionId, manualToolId, chatSessionStartedAt, current.userId,
-                                    current.accessToken ?: vault.get("session_access_token")) {
-                                    manualSectionId = null
-                                    manualToolId = null
                                 }
                                 "PolicyChecking" -> Column(
                                     Modifier.fillMaxSize().padding(24.dp),
@@ -590,7 +580,6 @@ private fun TopBar(
     toggleTheme: () -> Unit,
     settings: () -> Unit,
     tools: () -> Unit,
-    ideas: () -> Unit,
     archive: () -> Unit,
     displayName: String,
     userId: String,
@@ -641,8 +630,6 @@ private fun TopBar(
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(text = { Text("Chat & Community") }, leadingIcon = { Icon(Icons.Default.Chat, null) },
                     onClick = { menuExpanded = false; onHub() })
-                DropdownMenuItem(text = { Text("Ideas Lab") }, leadingIcon = { Icon(Icons.Default.Lightbulb, null) },
-                    onClick = { menuExpanded = false; ideas() })
                 DropdownMenuItem(text = { Text("Language Style") }, leadingIcon = { Icon(Icons.Default.TextFields, null) },
                     onClick = { menuExpanded = false; onLanguageChanged("Language Style") })
                 DropdownMenuItem(text = { Text("Chat History") }, leadingIcon = { Icon(Icons.Default.History, null) },
