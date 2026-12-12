@@ -153,7 +153,7 @@ private fun PremiumWelcomeSplash() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             CircularProgressIndicator(color = Accent, strokeWidth = 3.dp, modifier = Modifier.size(42.dp))
-            Text("Welcome to Your Premium App", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Welcome to your Premium", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Restoring your secure workspace…", color = Color(0xFFBCE8E4), fontSize = 12.sp)
         }
     }
@@ -168,11 +168,12 @@ private fun ShahzadApp(
 ) {
     var session by remember { mutableStateOf(LocalAuthStore.restore(vault)) }
     var showWelcomeSplash by remember { mutableStateOf(session != null) }
-    var showWalkthrough by remember { mutableStateOf(session?.let { it.role == AppRole.USER && !LocalAuthStore.walkthroughDone(vault, it.userId) } ?: false) }
+    var showWalkthrough by remember { mutableStateOf(false) }
     var dark by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf(when {
         !notificationChatId.isNullOrBlank() -> "Hub"
         session?.role == AppRole.ADMIN -> "Admin"
+        session?.role == AppRole.USER -> "Hub"
         else -> "Home"
     }) }
     var policyReturnPage by remember { mutableStateOf(if (notificationChatId.isNullOrBlank()) "Home" else "Hub") }
@@ -227,7 +228,7 @@ private fun ShahzadApp(
 
     LaunchedEffect(showWelcomeSplash) {
         if (showWelcomeSplash) {
-            kotlinx.coroutines.delay(3_000L)
+            kotlinx.coroutines.delay(2_000L)
             showWelcomeSplash = false
         }
     }
@@ -343,14 +344,13 @@ private fun ShahzadApp(
         when {
             session == null -> AuthGatewayScreen(vault) { authenticated ->
                 session = authenticated
-                showWelcomeSplash = false
-                showWalkthrough = authenticated.role == AppRole.USER &&
-                    !LocalAuthStore.walkthroughDone(vault, authenticated.userId)
+                showWelcomeSplash = true
+                showWalkthrough = false
                 unlocked = true
                 page = when {
                     !notificationChatId.isNullOrBlank() -> "Hub"
                     authenticated.role == AppRole.ADMIN -> "Admin"
-                    else -> "Home"
+                    else -> "Hub"
                 }
             }
             showWelcomeSplash -> PremiumWelcomeSplash()
