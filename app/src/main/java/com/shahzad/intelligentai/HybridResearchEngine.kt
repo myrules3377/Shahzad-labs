@@ -164,7 +164,7 @@ object HybridResearchEngine {
         if (online.isEmpty()) {
             warnings += "No readable, relevant page from the selected public websites could be verified. Search snippets were not used as evidence."
         }
-        warnings += "API-free mode: direct public HTTPS pages only; search-provider and managed research endpoints are disabled."
+        warnings += "API-free mode: public HTML search results are discovery leads; only independently fetched, readable, relevant HTTPS pages from the allowlist count as evidence. No search API key or managed research endpoint is used."
         val verifiedCount = online.count { it.sourceType == "public-web-verified" }
         if (verifiedCount >= maxOnlineSources) {
             warnings += "Full-page research target reached: ${verifiedCount}/${maxOnlineSources} unique, relevant, readable public websites."
