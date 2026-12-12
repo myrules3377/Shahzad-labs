@@ -3069,74 +3069,95 @@ private fun GitHubConnectCard(vault: SecureVault) {
 @Composable
 private fun DriveLibraryCard(vault: SecureVault, canUpload: Boolean = true) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var result by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
     val documents = remember(refresh) {
         runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val saved = runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
-        uris.forEach { uri ->
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val name = runCatching {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-            }.getOrNull() ?: uri.lastPathSegment ?: "Selected document"
-            val mime = context.contentResolver.getType(uri).orEmpty()
-            val id = System.currentTimeMillis().toString() + saved.length()
-            val chunkKeys = JSONArray()
-            val extractedText = runCatching {
-                when {
-                    mime == "application/pdf" || name.endsWith(".pdf", true) -> {
-                        PDFBoxResourceLoader.init(context.applicationContext)
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            PDDocument.load(stream).use { document ->
-                                val stripper = PDFTextStripper().apply {
-                                    startPage = 1
-                                    endPage = minOf(document.numberOfPages, 100)
+        if (uris.isNotEmpty() && !importing) {
+            importing = true
+            result = ""
+            scope.launch {
+                try {
+                    val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val saved = runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
+                        var failed = 0
+                        uris.forEach { uri ->
+                            try {
+                                runCatching {
+                                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                stripper.getText(document).take(1_500_000)
+                                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                                } ?: uri.lastPathSegment ?: "Selected document"
+                                val mime = context.contentResolver.getType(uri).orEmpty()
+                                val id = System.currentTimeMillis().toString() + saved.length()
+                                val chunkKeys = JSONArray()
+                                val extractedText = runCatching {
+                                    when {
+                                        mime == "application/pdf" || name.endsWith(".pdf", true) -> {
+                                            PDFBoxResourceLoader.init(context.applicationContext)
+                                            context.contentResolver.openInputStream(uri)?.use { stream ->
+                                                PDDocument.load(stream).use { document ->
+                                                    PDFTextStripper().apply {
+                                                        startPage = 1
+                                                        endPage = minOf(document.numberOfPages, 100)
+                                                    }.getText(document).take(1_500_000)
+                                                }
+                                            }.orEmpty()
+                                        }
+                                        mime.startsWith("text/") || name.endsWith(".md", true) || name.endsWith(".txt", true) -> {
+                                            context.contentResolver.openInputStream(uri)?.use { stream ->
+                                                val out = java.io.ByteArrayOutputStream()
+                                                val buffer = ByteArray(8192)
+                                                var total = 0
+                                                while (total < 1_500_000) {
+                                                    val count = stream.read(buffer, 0, minOf(buffer.size, 1_500_000 - total))
+                                                    if (count <= 0) break
+                                                    out.write(buffer, 0, count)
+                                                    total += count
+                                                }
+                                                out.toString(Charsets.UTF_8.name())
+                                            }.orEmpty()
+                                        }
+                                        else -> ""
+                                    }
+                                }.getOrDefault("")
+                                extractedText.chunked(3200).forEachIndexed { index, chunk ->
+                                    val key = "drive_doc_${id}_chunk_${index}"
+                                    vault.put(key, chunk)
+                                    chunkKeys.put(key)
+                                }
+                                saved.put(JSONObject()
+                                    .put("id", id)
+                                    .put("name", name)
+                                    .put("mime", mime)
+                                    .put("uri", uri.toString())
+                                    .put("extractedChars", extractedText.length)
+                                    .put("extractionStatus", if (extractedText.isNotBlank()) "indexed" else "not_extracted")
+                                    .put("chunks", chunkKeys))
+                            } catch (_: Exception) {
+                                failed++
                             }
-                        }.orEmpty()
+                        }
+                        vault.put("drive_docs", saved.toString())
+                        Pair(uris.size - failed, failed)
                     }
-                    mime.startsWith("text/") || name.endsWith(".md", true) || name.endsWith(".txt", true) -> {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            val out = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(8192)
-                            var total = 0
-                            while (total < 1_500_000) {
-                                val count = stream.read(buffer, 0, minOf(buffer.size, 1_500_000 - total))
-                                if (count <= 0) break
-                                out.write(buffer, 0, count)
-                                total += count
-                            }
-                            out.toString(Charsets.UTF_8.name())
-                        }.orEmpty()
-                    }
-                    else -> ""
+                    refresh++
+                    result = "${outcome.first} file(s) private library mein save ho gayi hain. Text-based PDFs aur notes ke searchable chunks device par index hue hain; scanned image-only PDFs ke liye OCR abhi supported nahi." +
+                        if (outcome.second > 0) " ${outcome.second} file(s) import nahi ho sakin." else ""
+                } catch (failure: Exception) {
+                    result = failure.message ?: "Files import nahi ho sakin."
+                } finally {
+                    importing = false
                 }
-            }.getOrDefault("")
-            extractedText.chunked(3200).forEachIndexed { index, chunk ->
-                val key = "drive_doc_${id}_chunk_${index}"
-                vault.put(key, chunk)
-                chunkKeys.put(key)
             }
-            saved.put(JSONObject()
-                .put("id", id)
-                .put("name", name)
-                .put("mime", mime)
-                .put("uri", uri.toString())
-                .put("extractedChars", extractedText.length)
-                .put("extractionStatus", if (extractedText.isNotBlank()) "indexed" else "not_extracted")
-                .put("chunks", chunkKeys))
         }
-        vault.put("drive_docs", saved.toString())
-        refresh++
-        result = if (uris.isEmpty()) "" else "${uris.size} file(s) private library mein save ho gayi hain. Text-based PDFs aur notes ke searchable chunks device par index hue hain; scanned image-only PDFs ke liye OCR abhi supported nahi."
     }
     Card(shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
