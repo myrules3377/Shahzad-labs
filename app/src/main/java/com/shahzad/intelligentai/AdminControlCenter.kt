@@ -324,17 +324,14 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
     val adminScrollState = rememberScrollState()
     val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
     var scrollContainerTop by remember { mutableIntStateOf(0) }
-    var activeAdminSection by remember { mutableStateOf("overview") }
+    var activeAdminSection by remember { mutableStateOf("api") }
     val adminSections = listOf(
         "api" to "API Settings",
         "conversations" to "User Conversations"
     )
     fun jumpToAdminSection(id: String) {
         activeAdminSection = id
-        scope.launch {
-            val target = sectionOffsets[id] ?: return@launch
-            adminScrollState.animateScrollTo(target.coerceAtLeast(0))
-        }
+        scope.launch { adminScrollState.animateScrollTo(0) }
     }
     var config by remember { mutableStateOf(JSONObject()) }
     var configDraftDirty by remember { mutableStateOf(false) }
@@ -738,104 +735,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                     }
                 }
             }
-            AdminPolicyEditor(vault, baseUrl, adminAccessToken, onTokenRefreshed = { adminAccessToken = it; refresh() }, modifier = Modifier.onGloballyPositioned { sectionOffsets["policy"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value })
-            HorizontalDivider()
-            Text("ADMIN CONTROL CENTER", Modifier.onGloballyPositioned {
-                sectionOffsets["overview"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value
-            }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("104 tools aur user features ke changes pehle draft mein Save hote hain; Deploy to Users ke baad hi active hote hain.",
-                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("SERVER STATUS", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        TextButton(enabled = !saving, onClick = {
-                            scope.launch {
-                                serverHealth = runCatching { HubApi.health(baseUrl) }
-                                    .getOrElse { JSONObject().put("error", it.message ?: "Server health check failed") }
-                                serverHealthChecked = true
-                            }
-                        }) { Text("Refresh") }
-                    }
-                    val serverActive = serverHealth.optBoolean("ok", false)
-                    val serverError = serverHealth.optString("error")
-                    val serverLabel = when {
-                        !serverHealthChecked -> "Not Tested"
-                        serverActive -> "Active"
-                        serverError.isNotBlank() -> "Error"
-                        else -> "Inactive"
-                    }
-                    Text(
-                        serverLabel + if (serverActive) " • Worker + D1 health check passed" else "",
-                        color = if (serverActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp
-                    )
-                    if (!serverActive) {
-                        Text(
-                            if (!serverHealthChecked) "Server health abhi check nahi hui."
-                            else serverError.ifBlank { "Worker ya D1 ne successful health response confirm nahi ki." },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 10.sp
-                        )
-                    } else {
-                        Text("Checked: " + serverHealth.optString("time", "time unavailable"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                    }
-                }
-            }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("ENCRYPTED MEDIA STORAGE", Modifier.onGloballyPositioned { sectionOffsets["media"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    val driveConnected = driveStatus.optBoolean("connected", false)
-                    Text(
-                        when {
-                            driveConnected -> "Google Drive: Connected • encrypted attachments can use cloud storage."
-                            driveStatus.optString("error").isNotBlank() -> "Google Drive status error: " + driveStatus.optString("error")
-                            driveStatus.optBoolean("oauthConfigured", false) -> "Google Drive credentials configured, but Admin authorization is not connected."
-                            else -> "Google Drive OAuth configuration is incomplete."
-                        },
-                        fontSize = 11.sp,
-                        color = if (driveConnected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = !saving && !loading && !driveConnected,
-                            onClick = {
-                                scope.launch {
-                                    saving = true
-                                    try {
-                                        val authorizationUrl = HubApi.adminDriveConnect(baseUrl, adminAccessToken)
-                                        uriHandler.openUri(authorizationUrl)
-                                        notice = "Google authorization browser mein open ho gaya. Consent complete kar ke yahan Refresh status dabayein."
-                                        error = ""
-                                    } catch (e: Exception) {
-                                        error = e.message ?: "Google Drive connection start nahi ho saka."
-                                    } finally { saving = false }
-                                }
-                            }
-                        ) { Text(if (driveConnected) "Drive Connected" else "Connect Google Drive") }
-                        TextButton(
-                            enabled = !saving,
-                            onClick = {
-                                scope.launch {
-                                    driveStatus = runCatching { HubApi.adminDriveStatus(baseUrl, adminAccessToken) }
-                                        .getOrElse { JSONObject().put("error", it.message ?: "Drive status unavailable") }
-                                }
-                            }
-                        ) { Text("Refresh status") }
-                    }
-                }
-            }
+            if (activeAdminSection == "api") {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("API SETTINGS • AI PROVIDERS", Modifier.onGloballyPositioned { sectionOffsets["api"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1006,110 +907,8 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         }, modifier = Modifier.fillMaxWidth()) { Text("Add Provider") }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("All Agent AI Tools", Modifier.onGloballyPositioned { sectionOffsets["agent"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.SemiBold)
-                    Text("Master switch: ON • locked (all 104 tools enabled)",
-                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(
-                    checked = true,
-                    enabled = false,
-                    onCheckedChange = { }
-                )
             }
-            HorizontalDivider()
-            Text("User Features", Modifier.onGloballyPositioned { sectionOffsets["features"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold)
-            featureRows.forEach { (key, label) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, Modifier.weight(1f), fontSize = 13.sp)
-                    Switch(
-                        checked = features.optBoolean(key, key !in setOf("app_builder", "ziauddin_academic_research", "self_awareness")),
-                        enabled = !saving && !loading,
-                        onCheckedChange = { save(JSONObject().put("features", JSONObject().put(key, it))) }
-                    )
-                }
-            }
-            HorizontalDivider()
-            Text(
-                when {
-                    configDraftDirty -> "Status: Unsaved changes"
-                    hasUndeployedChanges -> "Status: Saved draft • not deployed to users"
-                    else -> "Status: Deployed • active for all users"
-                },
-                fontSize = 10.sp,
-                color = if (configDraftDirty || hasUndeployedChanges) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
-            )
-            if (configNotice.isNotBlank()) Text(configNotice, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !saving && !loading && configDraftDirty,
-                    onClick = { saveConfigDraft() },
-                    modifier = Modifier.weight(1f)
-                ) { Text(if (saving) "Saving…" else "Save") }
-                Button(
-                    enabled = !saving && !loading && !configDraftDirty && hasUndeployedChanges,
-                    onClick = { deployConfig() },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (configDraftDirty || hasUndeployedChanges) androidx.compose.ui.graphics.Color(0xFFD32F2F) else androidx.compose.ui.graphics.Color.White,
-                        contentColor = if (configDraftDirty || hasUndeployedChanges) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
-                    )
-                ) { Text(if (hasUndeployedChanges || configDraftDirty) "Deploy to Users" else "Deployed ✓") }
-            }
-            HorizontalDivider()
-            Text("SELF-AWARENESS POLICY ENGINE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text("Sirf user ke khud likhe huay preferences. Private chats, listening history ya behavior ko scan/infer nahi kiya jata. Consent user ke control mein rahega; Admin policy consent ko bypass nahi kar sakti.",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(selfAwarenessPolicyNotice, fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-            val selfAwarenessOptions = listOf(
-                "likes" to "Things user likes",
-                "listensTo" to "Music / audio preferences",
-                "dislikes" to "Things user avoids",
-                "communicationPreferences" to "Communication preferences",
-                "learningPreferences" to "Learning preferences",
-                "interests" to "Interests",
-                "selfDescription" to "User-written self-description"
-            )
-            selfAwarenessOptions.forEach { (key, label) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, Modifier.weight(1f), fontSize = 11.sp)
-                    Checkbox(checked = key in selfAwarenessAllowedFields, onCheckedChange = { checked ->
-                        selfAwarenessAllowedFields = if (checked) selfAwarenessAllowedFields + key else selfAwarenessAllowedFields - key
-                    })
-                }
-            }
-            Button(
-                onClick = {
-                    scope.launch {
-                        saving = true
-                        runCatching {
-                            HubApi.updateAdminSelfAwarenessPolicy(
-                                baseUrl, adminAccessToken, features.optBoolean("self_awareness", false),
-                                JSONArray(selfAwarenessOptions.map { it.first }.filter { it in selfAwarenessAllowedFields })
-                            )
-                        }.onSuccess { result ->
-                            val updated = HubApi.adminConfig(baseUrl, adminAccessToken)
-                            config = updated
-                            hasUndeployedChanges = updated.optBoolean("hasUndeployedChanges", false)
-                            configDraftDirty = false
-                            selfAwarenessPolicyNotice = if (result.optBoolean("requiresDeploy")) "Policy draft saved • Deploy to Users to activate master switch changes." else "Policy saved."
-                            configNotice = if (hasUndeployedChanges) "Saved draft • Deploy to Users is still required." else "Policy saved • no pending deployment."
-                            error = ""
-                        }.onFailure { error = it.message ?: "Self-awareness policy save nahi hui." }
-                        saving = false
-                    }
-                },
-                enabled = !saving && selfAwarenessAllowedFields.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Save Self-Awareness Policy") }
-            HorizontalDivider()
-            Text("Individual tool controls are hidden here to keep the Admin panel focused.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-
-            HorizontalDivider()
+            if (activeAdminSection == "conversations") {
             Text("ADMIN MESSAGE REVIEW", Modifier.onGloballyPositioned { sectionOffsets["chat"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Messages ke encrypted envelopes Worker se aate hain aur isi authorized Admin device ki SecureVault private key se locally decrypt hote hain. Worker ko plaintext private key nahi milti; message access audit hota hai.",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1252,211 +1051,6 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
             }
             HorizontalDivider()
             HorizontalDivider()
-            Text("ADMIN LIVE UI & THEME CONTROL", Modifier.onGloballyPositioned { sectionOffsets["ui"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Shared controls Worker/D1 mein save hotay hain. Clients config refresh par apply karte hain.",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Screenshot protection (block capture)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    Text(
-                        (if (screenshotProtectionEnabled) "ON • Android FLAG_SECURE enabled app-wide" else "OFF • screenshots and screen recording may be allowed") +
-                            "\nThis blocks capture; it does not take screenshots or save screenshot history.",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = screenshotProtectionEnabled, onCheckedChange = {
-                    screenshotProtectionEnabled = it
-                    saveUiConfig()
-                })
-            }
-            val availablePresets = listOf("royal_emerald" to "Royal Emerald", "midnight_blue" to "Midnight Blue",
-                "champagne" to "Champagne Gold", "light_pearl" to "Light Pearl")
-            Text("SIGNUP GENDER DEFAULTS • Admin har category ka preset choose kar sakta hai. Users apni theme override kar sakte hain.",
-                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-            listOf(
-                "Male" to malePreset,
-                "Female" to femalePreset,
-                "Other / Non-binary" to otherGenderPreset,
-                "Prefer not to say" to undisclosedGenderPreset
-            ).forEach { (genderLabel, selectedPreset) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(genderLabel, Modifier.weight(1f), fontSize = 11.sp)
-                    Box {
-                        TextButton(onClick = { genderPresetMenu = genderLabel }) {
-                            Text(availablePresets.firstOrNull { it.first == selectedPreset }?.second ?: "Royal Emerald")
-                        }
-                        DropdownMenu(expanded = genderPresetMenu == genderLabel,
-                            onDismissRequest = { genderPresetMenu = "" }) {
-                            availablePresets.forEach { (value, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
-                                    when (genderLabel) {
-                                        "Male" -> malePreset = value
-                                        "Female" -> femalePreset = value
-                                        "Other / Non-binary" -> otherGenderPreset = value
-                                        else -> undisclosedGenderPreset = value
-                                    }
-                                    genderPresetMenu = ""
-                                })
-                            }
-                        }
-                    }
-                }
-            }
-            Text("Global fallback preset", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            listOf("royal_emerald" to "Royal Emerald", "midnight_blue" to "Midnight Blue",
-                "champagne" to "Champagne Gold", "light_pearl" to "Light Pearl").forEach { (value, label) ->
-                Row(Modifier.fillMaxWidth().clickable { uiPreset = value }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = uiPreset == value, onClick = { uiPreset = value })
-                    Text(label, fontSize = 12.sp)
-                }
-            }
-            Text("Bubble corner radius: ${bubbleRadius.toInt()} dp", fontSize = 11.sp)
-            Slider(value = bubbleRadius, onValueChange = { bubbleRadius = it }, valueRange = 10f..28f)
-            Text("Message spacing: ${messageSpacing.toInt()} dp", fontSize = 11.sp)
-            Slider(value = messageSpacing, onValueChange = { messageSpacing = it }, valueRange = 2f..16f)
-            Text("Chat icon vertical alignment: ${iconVerticalOffset.toInt()} dp", fontSize = 11.sp)
-            Slider(value = iconVerticalOffset, onValueChange = { iconVerticalOffset = it }, valueRange = -12f..12f)
-            listOf(
-                "Sender names" to showSenderName,
-                "Timestamps" to showTimestamps,
-                "Delivery status" to showDeliveryStatus
-            ).forEach { (label, enabled) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, Modifier.weight(1f), fontSize = 12.sp)
-                    Switch(checked = enabled, onCheckedChange = {
-                        when (label) {
-                            "Sender names" -> showSenderName = it
-                            "Timestamps" -> showTimestamps = it
-                            else -> showDeliveryStatus = it
-                        }
-                    })
-                }
-            }
-            Button(onClick = { saveUiConfig() }, enabled = !saving && !loading, modifier = Modifier.fillMaxWidth()) {
-                Text("Save & Sync Live UI")
-            }
-            HorizontalDivider()
-            Text("VIP WARNING & BAN CONTROL", Modifier.onGloballyPositioned { sectionOffsets["moderation"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            OutlinedTextField(moderationVipId, { moderationVipId = it.filter(Char::isDigit).take(7) },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Target 7-digit VIP ID") })
-            OutlinedTextField(moderationReason, { moderationReason = it.take(500) },
-                modifier = Modifier.fillMaxWidth(), minLines = 2, label = { Text("Reason (minimum 3 characters)") })
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { moderate("warn") },
-                    enabled = !saving && moderationVipId.length == 7 && moderationReason.trim().length >= 3,
-                    modifier = Modifier.weight(1f)) { Text("Warn") }
-                Button(onClick = { moderate("ban") },
-                    enabled = !saving && moderationVipId.length == 7 && moderationReason.trim().length >= 3,
-                    modifier = Modifier.weight(1f)) { Text("24h Ban") }
-                TextButton(onClick = { moderate("unban") },
-                    enabled = !saving && moderationVipId.length == 7 && moderationReason.trim().length >= 3,
-                    modifier = Modifier.weight(1f)) { Text("Unban") }
-            }
-            if (moderationNotice.isNotBlank()) Text(moderationNotice, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-            Text("Recent moderation records: ${restrictions.length()}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
-                for (i in 0 until restrictions.length()) {
-                    val row = restrictions.optJSONObject(i) ?: continue
-                    Text("${row.optString("type")} • ${row.optString("userId")} • ${row.optString("reason")} • expires ${row.optString("expiresAt")}",
-                        fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            HorizontalDivider()
-            Text("OPTIONAL INTEGRATIONS • HONEST STATUS", Modifier.onGloballyPositioned { sectionOffsets["integrations"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text("FCM push delivery: NOT CONFIGURED — token registration API is ready; Firebase project/service credentials and Android messaging SDK are still required.",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("WebRTC audio/video: UNVERIFIED — signaling, STUN/TURN and call-relay deployment are required.",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Voice: Android device TextToSpeech is available. Edge Neural voice provider is not connected.",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Translation: manual translation is available; real-time automatic translation remains a placeholder. Decoy PIN supports a separate local dummy workspace with sample or blank mode.",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HorizontalDivider()
-            Text("LIVE USAGE ANALYTICS", Modifier.onGloballyPositioned { sectionOffsets["analytics"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Aggregate counts directly from D1 • Active VIP IDs = last 24 hours", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val chartRows = listOf(
-                "Text messages" to analytics.optInt("textMessages"),
-                "Photo / Video uploads" to analytics.optInt("mediaUploads"),
-                "Statuses" to analytics.optInt("statuses"),
-                "AI tool uses" to analytics.optInt("aiToolUses"),
-                "Active VIP IDs (24h)" to analytics.optInt("activeVipIds24h")
-            )
-            val chartMax = (chartRows.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-            chartRows.forEach { (label, count) ->
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f), fontSize = 11.sp)
-                        Text(count.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    LinearProgressIndicator(progress = { (count.toFloat() / chartMax).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            Text("Updated: " + analytics.optString("generatedAt", "Not loaded"), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HorizontalDivider()
-            Text("SAFETY MONITOR", Modifier.onGloballyPositioned { sectionOffsets["safety"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Registered users aur activity metadata. Admin content review disclosed consent aur audit ke mutabiq hota hai.",
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Registered users: ${users.length()}", Modifier.weight(1f), fontSize = 12.sp)
-                TextButton(onClick = { refresh() }) { Text("Refresh") }
-            }
-
-            Text("BACKUP & DATA EXPORT", Modifier.onGloballyPositioned { sectionOffsets["export"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("Har user ki chat history uske apne phone par encrypted local storage mein save hoti hai. Admin export sirf account aur activity metadata deta hai—private message text, keys ya file contents nahi.", 
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(
-                onClick = {
-                    scope.launch {
-                        saving = true
-                        try {
-                            val export = HubApi.adminExport(baseUrl, adminAccessToken)
-                            pendingExport = export.toString(2)
-                            exportLauncher.launch("Shahzad-premium-users-metadata-${System.currentTimeMillis()}.json")
-                            error = ""
-                        } catch (e: Exception) {
-                            error = e.message ?: "Export tayyar nahi hua."
-                        } finally { saving = false }
-                    }
-                },
-                enabled = !saving && !loading,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Export to this device") }
-            OutlinedButton(
-                onClick = {
-                    scope.launch {
-                        saving = true
-                        try {
-                            val result = HubApi.adminExportToDrive(baseUrl, adminAccessToken)
-                            notice = if (result.optBoolean("saved")) "Encrypted metadata backup Google Drive mein save ho gaya." else "Drive backup confirm nahi hua."
-                            error = ""
-                        } catch (e: Exception) {
-                            error = e.message ?: "Drive backup nahi ho saka. Admin Google Drive connection check karein."
-                        } finally { saving = false }
-                    }
-                },
-                enabled = !saving && !loading,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Optional: Encrypted backup to Google Drive") }
-            Text("PRIVATE ADMIN-ONLY NEW JOINERS FEED", Modifier.onGloballyPositioned { sectionOffsets["new_members"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text("Har successful signup automatically appears here. This is not a public/user channel; data is loaded only through the Admin-authorized users endpoint. Refresh interval: 60 seconds.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("NEW JOINERS • " + users.length() + " registered accounts", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    for (i in 0 until minOf(users.length(), 20)) {
-                        val row = users.optJSONObject(i) ?: continue
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(row.optString("displayName", "User"), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                                Text("VIP ID " + row.optString("userId") + " • " + row.optString("gender", "Not set"), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Text(row.optString("createdAt", "Date unavailable").take(16).replace("T", " "), fontSize = 9.sp)
-                        }
-                        if (i < minOf(users.length(), 20) - 1) HorizontalDivider()
-                    }
-                    if (users.length() == 0) Text("Abhi koi registered user nahi.", fontSize = 10.sp)
-                }
-            }
             Text("USER DIRECTORY & ACCOUNT DETAILS", Modifier.onGloballyPositioned { sectionOffsets["users"] = it.positionInRoot().y.toInt() - scrollContainerTop + adminScrollState.value }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
@@ -1534,41 +1128,6 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                         }
                     }) { Text(if (selectedUserMessagesEnabled) "Turn OFF" else "Turn ON") }
                 }
-                selectedUserSelfAwareness?.let { insight ->
-                    Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("USER SELF-AWARENESS • CONSENT-BASED SUMMARY", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                            val account = insight.optJSONObject("account") ?: JSONObject()
-                            Text("${account.optString("displayName", "User")} • VIP ID ${account.optString("userId", selectedUser)} • Role ${account.optString("role", "USER")}",
-                                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Gender: ${account.optString("gender", "Not set")} • Created: ${account.optString("createdAt", "Unknown")} • Last seen: ${account.optString("lastSeen", "Unknown")}",
-                                fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (!insight.optBoolean("enabled", false)) {
-                                Text("Master switch OFF — profile summary is not available.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
-                            } else if (!insight.optBoolean("consented", false)) {
-                                Text("User ne abhi sharing consent nahi diya. Koi profile summary Admin ko visible nahi.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                val profile = insight.optJSONObject("profile") ?: JSONObject()
-                                val fields = profile.optJSONObject("fields") ?: JSONObject()
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    selfAwarenessOptions.forEach { (key, label) ->
-                                        val value = fields.optString(key)
-                                        if (value.isNotBlank()) {
-                                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                                                Column(Modifier.widthIn(min = 150.dp, max = 220.dp).padding(9.dp)) {
-                                                    Text(label, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
-                                                    Text(value, fontSize = 10.sp)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                Text("User-entered only • Updated: ${profile.optString("updatedAt")} • No private-chat analysis or personality inference.",
-                                    fontSize = 9.sp, color = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                    }
-                } ?: Text("Self-awareness summary is not loaded for this user.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val chats = data.optJSONArray("chats") ?: JSONArray()
                 val messages = data.optJSONArray("messages") ?: JSONArray()
                 val attachments = data.optJSONArray("attachments") ?: JSONArray()
@@ -1623,6 +1182,7 @@ internal fun AdminControlCenterCard(vault: SecureVault, baseUrl: String, token: 
                 }
                 Text("Encrypted content cannot be viewed as plaintext. User reports or consent-based review is required for content moderation.",
                     fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
+            }
             }
         }
     }
