@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
-    var enabled by remember { mutableStateOf(vault.get("advanced_web_research_enabled") == "true") }
+    var enabled by remember { mutableStateOf(vault.get("agent_internet_enabled") != "false") }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -33,7 +33,7 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
             Text("Advanced Web Research", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(
                 if (enabled) "ON • API-free direct public HTTPS research. Selected mode 12, 24, 50, 100 ya custom 200 unique websites ka target rakhta hai."
-                else "OFF • Advanced web research preference disabled hai; normal chat available rahegi.",
+                else "OFF • Agent public web research use nahi karega jab tak aap Internet ON na karein.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -42,6 +42,7 @@ internal fun AdvancedWebResearchSettingsCard(vault: SecureVault) {
                 Switch(checked = enabled, onCheckedChange = { next ->
                     enabled = next
                     vault.put("advanced_web_research_enabled", next.toString())
+                    vault.put("agent_internet_enabled", next.toString())
                 })
             }
             Text(
