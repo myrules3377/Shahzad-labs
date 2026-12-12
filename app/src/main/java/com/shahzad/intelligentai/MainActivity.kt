@@ -3249,7 +3249,6 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
     var keyValue by remember { mutableStateOf(vault.get(section.keyName) ?: "") }
     var config by remember { mutableStateOf("") }
     var modelKey by remember { mutableStateOf("") }
-    var provider by remember { mutableStateOf(vault.get("agent_provider") ?: "Google Gemini") }
     var status by remember {
         mutableStateOf(
             when {
@@ -3279,7 +3278,7 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
                 StatusPill(status, status == "Active")
             }
             if (section.keyName == "agent_key") {
-                OutlinedTextField(provider, { provider = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Provider (Phase 1: Google Gemini)") })
+                Text("Direct provider: Google Gemini", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             section.fields.forEachIndexed { index, field ->
                 if (index == 0) {
@@ -3298,7 +3297,6 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
                 saveError = ""
                 runCatching {
                     val entries = linkedMapOf(section.keyName to keyValue.trim())
-                    if (section.keyName == "agent_key") entries["agent_provider"] = provider.trim()
                     if (modelKey.isNotBlank()) entries[modelKey] = config.trim()
                     check(vault.putEncryptedBatchSync(entries)) {
                         "API Vault entries could not be saved securely."
