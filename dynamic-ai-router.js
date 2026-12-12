@@ -27,6 +27,7 @@ export function validateProviderEndpoint(raw, protocol, allowedHosts = []) {
   const protocolHostAllowed = !explicitlyUnsupportedNativeHost && (
     (mode === "GEMINI" && host === "generativelanguage.googleapis.com") ||
     (mode === "GROQ" && host === "api.groq.com") ||
+    (mode === "XAI" && host === "api.x.ai") ||
     ((mode === "OPENAI_COMPATIBLE" || mode === "CUSTOM") && approvedHosts.includes(host))
   );
   if (url.protocol !== "https:" || (url.port && url.port !== "443") ||
@@ -77,7 +78,7 @@ function extractText(data, protocol) {
 
 export async function callDynamicProvider(provider, apiKey, prompt, allowedHosts = [], attachment = null) {
   const protocol = String(provider.protocol || "").toUpperCase();
-  if (!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) throw new Error("PROVIDER_PROTOCOL_UNSUPPORTED");
+  if (!["GEMINI","GROQ","XAI","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) throw new Error("PROVIDER_PROTOCOL_UNSUPPORTED");
   const endpoint = validateProviderEndpoint(provider.endpoint_url, protocol, allowedHosts);
   const model = String(provider.model_name || "").trim();
   if (!model || model.length > 160) throw new Error("PROVIDER_MODEL_INVALID");
