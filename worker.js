@@ -294,13 +294,8 @@ function karachiDayKey(date = new Date()) {
   return values.year + "-" + values.month + "-" + values.day;
 }
 function quotaCategoryFor(path, body) {
-  if (path === "/v1/ai/summarize") return "CHAT_SUMMARIZE";
-  const toolNumber = Number(body.toolNumber || 0);
-  if ([3, 43, 79, 91].includes(toolNumber)) return "CHAT_SUMMARIZE";
-  if ([5, 75, 76, 85].includes(toolNumber)) return "MAIN_AI";
-  if (path === "/v1/ai/tool" || toolNumber > 0) return "OTHER_TOOLS";
   const prompt = String(body.prompt || "").toLowerCase();
-  if (/\b(summarize|summary|khulasa|condense|short summary)\b/.test(prompt)) return "CHAT_SUMMARIZE";
+  if (path === "/v1/ai/chat" && /\b(summarize|summary|khulasa|condense|short summary)\b/.test(prompt)) return "CHAT_SUMMARIZE";
   return "MAIN_AI";
 }
 async function quotaCoordinatorCall(env, dayKey, payload) {
@@ -333,11 +328,11 @@ async function adaptiveAiRequest(db, env, user, prompt, category, attachment = n
   const providers = (providerResult.results || []).filter(provider => {
     try {
       validateProviderEndpoint(provider.endpointUrl, provider.protocol, hostAllowlist);
-      if (attachment && attachment.mimeType === "application/pdf" && provider.protocol !== "GEMINI") return false;
+      if (attachment && provider.protocol !== "GEMINI") return false;
       return true;
     } catch { return false; }
   });
-  // A bounded text-only Workers AI fallback keeps the managed Agent usable when
+  // A bounded text-only Workers AI fallback keeps Advanced Chat usable when
   // no Admin provider has been configured. User-owned providers remain first.
   const workersAiFallback = !attachment && typeof env.AI?.run === "function" ? {
     providerId: "cloudflare-workers-ai",
@@ -878,12 +873,10 @@ async function handle(req,env) {
     return json({saved:true,userId:target,quotaCapEnabled:b.quotaCapEnabled,mainAiLimit:main,summarizeLimit:summary,otherToolsLimit:other});
   }
 
-  if((path==="/v1/ai/chat" || path==="/v1/ai/tool" || path==="/v1/ai/summarize" || path==="/v1/ai/attachment") && method==="POST") {
-    if(path==="/v1/ai/chat" && (await setting(db,"user_messages_enabled:"+user.sub))==="false") {
+  if((path==="/v1/ai/chat" || path==="/v1/ai/attachment") && method==="POST") {
+    if((await setting(db,"user_messages_enabled:"+user.sub))==="false") {
       fail("Messaging has been disabled for this account by Admin. Contact support if you think this is a mistake.",403);
     }
-    const aiFeature=await setting(db,"feature_enabled_chat_ai_tools");
-    if(aiFeature!=="true") failNoLocalFallback("AI tools are currently disabled by the administrator.",403);
     let b, attachment=null;
     if(path==="/v1/ai/attachment") {
       const declaredLength=Number(req.headers.get("Content-Length") || 0);
@@ -895,15 +888,6 @@ async function handle(req,env) {
     if(!b || typeof b!=="object" || Array.isArray(b)) fail("Invalid AI request body.",400);
     const prompt=String(b.prompt || "").trim();
     if(!prompt || prompt.length>20000) fail("AI prompt must contain 1–20,000 characters.",400);
-    const requestedTool=Number(b.toolNumber || 0);
-    const toolRouteRequiresAuthorization=path==="/v1/ai/tool" || path==="/v1/ai/summarize" ||
-      path==="/v1/ai/attachment" || requestedTool>0;
-    if(toolRouteRequiresAuthorization) {
-      if(!Number.isInteger(requestedTool) || requestedTool<1 || requestedTool>104) fail("A valid enabled tool number is required for this AI route.",400);
-      if(path==="/v1/ai/summarize" && ![3,43,79,91].includes(requestedTool)) fail("This tool is not authorized for the summarize endpoint.",400);
-      await requireToolEnabled(requestedTool);
-    }
-    // Check tool permission before decoding or validating a potentially large attachment.
     if(path==="/v1/ai/attachment") {
       try { attachment=validateAiAttachment(b.mimeType,b.data,MAX_AI_ATTACHMENT); }
       catch(error) {
@@ -913,62 +897,7 @@ async function handle(req,env) {
         fail("AI attachment data or file signature is invalid.",400);
       }
     }
-    if(env.ADAPTIVE_QUOTA_ENABLED==="true") return await adaptiveAiRequest(db,env,user,prompt,quotaCategoryFor(path,b),attachment);
-    if(attachment) fail("Quota-routed attachment AI is not enabled yet.",503);
-    let order=["gemini","groq","cloudflare"];
-    try {
-      const parsed=JSON.parse((await setting(db,"ai_provider_order")) || "[]");
-      if(Array.isArray(parsed) && parsed.length===3 && new Set(parsed).size===3 && parsed.every(x=>["gemini","groq","cloudflare"].includes(x))) order=parsed;
-    } catch {}
-    const failures=[];
-    for(const provider of order) {
-      const model=await setting(db,"ai_model_"+provider) || (provider==="gemini" ? "gemini-3.5-flash-lite" : provider==="groq" ? "openai/gpt-oss-120b" : "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-      let key="";
-      if(provider==="gemini" || provider==="groq") {
-        try { key=await getAiProviderKey(provider); }
-        catch { failures.push(provider+"_key_unavailable"); continue; }
-      }
-      if(provider==="gemini" && !key) { failures.push("gemini_not_configured"); continue; }
-      if(provider==="groq" && !key) { failures.push("groq_not_configured"); continue; }
-      if(provider==="cloudflare" && typeof env.AI?.run!=="function") { failures.push("cloudflare_ai_binding_missing"); continue; }
-      for(let attempt=0;attempt<2;attempt++) {
-        try {
-          let answer="";
-          if(provider==="gemini") {
-            const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
-              method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
-              body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}]}),
-              signal:AbortSignal.timeout(12000)
-            });
-            const data=await response.json().catch(()=>({}));
-            if(!response.ok) throw Object.assign(new Error("Gemini provider request failed"),{status:response.status});
-            answer=(data.candidates?.[0]?.content?.parts || []).map(p=>p.text || "").join("\n").trim();
-          } else if(provider==="groq") {
-            const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-              method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-              body:JSON.stringify({model,messages:[{role:"user",content:prompt}],temperature:0.3,max_tokens:4096}),
-              signal:AbortSignal.timeout(12000)
-            });
-            const data=await response.json().catch(()=>({}));
-            if(!response.ok) throw Object.assign(new Error("Groq provider request failed"),{status:response.status});
-            answer=String(data.choices?.[0]?.message?.content || "").trim();
-          } else {
-            const data=await env.AI.run(model,{messages:[{role:"user",content:prompt}]});
-            answer=String(data?.response || data?.result?.response || "").trim();
-          }
-          if(!answer) throw new Error("Provider returned an empty answer");
-          await audit(db,user.sub,"ai_provider_success",provider,"AI request completed through configured provider","ai");
-          return json({text:answer,provider,model});
-        } catch(error) {
-          const status=Number(error.status || 0);
-          failures.push(provider+"_attempt_"+(attempt+1)+(status ? "_http_"+status : "_error"));
-          if(attempt===0 && (status===0 || status===408 || status===429 || status>=500)) await new Promise(resolve=>setTimeout(resolve,350));
-          else break;
-        }
-      }
-    }
-    await audit(db,user.sub,"ai_provider_exhausted",null,"All configured AI providers failed or were not configured","ai");
-    fail("No enabled AI provider is available. Admin must add a provider in the AI Registry, save its API key, run Test, enable it, then retry.",503);
+    return await adaptiveAiRequest(db,env,user,prompt,quotaCategoryFor(path,b),attachment);
   }
 
   const assertRoomActive=async chatId=>{
