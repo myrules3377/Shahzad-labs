@@ -193,9 +193,8 @@ internal fun PremiumBottomNavigation(selectedPage: String, onSelect: (String) ->
     val premiumGreen = MaterialTheme.colorScheme.secondary
     val items = buildList {
         add(Triple("Home", "⌂", "Home"))
-        add(Triple("Chat", "✉", "AI Agent"))
         add(Triple("Library", "▤", "Library"))
-        add(Triple("Hub", "☏", "Chat & Community"))
+        add(Triple("Hub", "✉", "Advanced Chat"))
         if (isAdmin) add(Triple("Admin", "⚙", "Admin"))
     }
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 10.dp) {
