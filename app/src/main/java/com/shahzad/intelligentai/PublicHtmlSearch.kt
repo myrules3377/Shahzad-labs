@@ -89,7 +89,14 @@ object PublicHtmlSearch {
         val deadlineNanos = System.nanoTime() + boundedTimeoutMs * 1_000_000L
         val candidates = linkedMapOf<String, Pair<String, String>>()
 
-        // Try a direct public article first for short subject-only prompts such as
+        // Discover relevant article URLs first. Search results are leads only; each page is
+        // independently opened and verified before it is accepted as research evidence.
+        val searchDiscoveryDeadline = minOf(deadlineNanos, System.nanoTime() + 3_000_000_000L)
+        discoverSearchCandidates(query, searchDiscoveryDeadline).forEach { candidate ->
+            candidates.putIfAbsent(candidate.url, candidate.title to candidate.snippet)
+        }
+
+        // Try a direct public article when the search provider returns no allowlisted lead.
         // "Pakistan". Previously this fallback ran only after crawling dozens of
         // homepages, so the shared response deadline could expire before it ran.
         val directSubjectPages = mutableListOf<PublicPage>()
@@ -97,7 +104,7 @@ object PublicHtmlSearch {
         directArticleUrl(query)
             ?.takeIf { PublicSourceRegistry.contains(it.host) }
             ?.let { directSubjectCandidates[it.toString()] = query to "" }
-        if (directSubjectCandidates.isNotEmpty()) {
+        if (directSubjectCandidates.isNotEmpty() && candidates.isEmpty()) {
             directSubjectPages += fetchCandidatePages(
                 directSubjectCandidates,
                 relevanceQuery,
