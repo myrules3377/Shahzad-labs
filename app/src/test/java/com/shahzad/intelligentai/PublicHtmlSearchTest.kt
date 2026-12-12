@@ -133,7 +133,7 @@ class PublicHtmlSearchTest {
         assertEquals(3, merged.size)
         assertEquals(
             setOf("en.wikipedia.org", "britannica.com", "pakistan.gov.pk"),
-            merged.map { java.net.URL(it.url).host }.toSet()
+            merged.mapNotNull { ResearchSourceIdentity.hostKey(it.url) }.toSet()
         )
     }
 }
