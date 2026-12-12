@@ -792,7 +792,8 @@ async function handle(req,env) {
     if(!["GEMINI","GROQ","OPENAI_COMPATIBLE","CUSTOM"].includes(protocol)) fail("Unsupported provider protocol.",400);
     let providerId=requestedProviderId;
     if(!providerId) {
-      const baseSlug=displayName.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,54) || "provider";
+      const normalizedBaseSlug=displayName.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,54) || "provider";
+      const baseSlug=normalizedBaseSlug.length<2 ? "provider-"+normalizedBaseSlug : normalizedBaseSlug;
       for(let suffix=1;suffix<=100;suffix++) {
         const candidate=suffix===1 ? baseSlug : baseSlug.slice(0,Math.max(2,63-String(suffix).length-1))+"-"+suffix;
         const existing=await db.prepare("SELECT provider_id AS providerId FROM adaptive_provider_registry WHERE provider_id=?").bind(candidate).first();
