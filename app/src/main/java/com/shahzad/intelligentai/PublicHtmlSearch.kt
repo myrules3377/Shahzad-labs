@@ -39,7 +39,7 @@ object PublicHtmlSearch {
         val queries = rawQueries.map { it.replace(Regex("\\s+"), " ").trim().take(200) }
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase(java.util.Locale.ROOT) }
-            .take(4)
+            .take(2)
         if (queries.isEmpty()) return emptyList()
         val limit = maxResults.coerceIn(1, AdvancedResearchPolicy.CUSTOM_MAX_SOURCES)
         val boundedBudget = timeoutMs.coerceIn(1_000, (AdvancedResearchPolicy.MAX_TOTAL_RESEARCH_SECONDS * 1_000L).toInt())
@@ -54,7 +54,7 @@ object PublicHtmlSearch {
             // Give a short subject's direct article lookup enough time before splitting
             // the remaining budget across broader query angles.
             val queryBudgetMs = if (queryIndex == 0 && directArticleUrl(query) != null) {
-                minOf(remainingMs, 10_000)
+                minOf(remainingMs, 12_000)
             } else {
                 (remainingMs / queriesLeft).coerceAtLeast(1_000)
             }
@@ -91,7 +91,7 @@ object PublicHtmlSearch {
 
         // Search results are prioritized over generic homepages. They are discovery leads only;
         // each destination is independently fetched and verified before it becomes evidence.
-        val searchDiscoveryDeadline = minOf(deadlineNanos, System.nanoTime() + 3_000_000_000L)
+        val searchDiscoveryDeadline = minOf(deadlineNanos, System.nanoTime() + 5_000_000_000L)
         discoverSearchCandidates(query, searchDiscoveryDeadline).forEach { candidate ->
             searchCandidates.putIfAbsent(candidate.url, candidate.title to candidate.snippet)
         }
@@ -223,7 +223,7 @@ object PublicHtmlSearch {
         val bingUrl = runCatching {
             URL("https://www.bing.com/search?format=rss&q=" + URLEncoder.encode(query, "UTF-8"))
         }.getOrNull() ?: return emptyList()
-        if (!robotsAllows(bingUrl, mutableMapOf())) return emptyList()
+        if (!robotsAllows(bingUrl, mutableMapOf(), callTimeoutSeconds = 1)) return emptyList()
         val bingResponse = fetch(bingUrl, 1_000_000, callTimeoutSeconds = 2) ?: return emptyList()
         if (bingResponse.status !in 200..299 ||
             !(bingResponse.contentType.contains("xml", true) || bingResponse.contentType.contains("rss", true))) {
@@ -475,11 +475,11 @@ object PublicHtmlSearch {
         return matches >= required
     }
 
-    private fun robotsAllows(target: URL, cache: MutableMap<String, String?>): Boolean {
+    private fun robotsAllows(target: URL, cache: MutableMap<String, String?>, callTimeoutSeconds: Int = 3): Boolean {
         val cacheKey = "${target.host.lowercase()}:${target.port}"
         val rules = if (cache.containsKey(cacheKey)) cache[cacheKey] else {
             val robotsUrl = URL(target.protocol, target.host, target.port, "/robots.txt")
-            val response = fetch(robotsUrl, 100_000, callTimeoutSeconds = 3)
+            val response = fetch(robotsUrl, 100_000, callTimeoutSeconds = callTimeoutSeconds)
             val text = when {
                 response == null -> null
                 response.status == 404 || response.status == 410 -> ""
