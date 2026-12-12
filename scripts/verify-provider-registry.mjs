@@ -273,6 +273,12 @@ assert.equal(dbMock.providers.size,0,"all nine route-created providers were dele
   assert.equal(duplicate.body.providerId,"google-gemini-2","generated provider IDs remain unique");
   await workerRequest("/v1/admin/ai/provider-registry/google-gemini","DELETE",undefined,adminAuth.token);
   await workerRequest("/v1/admin/ai/provider-registry/google-gemini-2","DELETE",undefined,adminAuth.token);
+  const shortName = await workerRequest("/v1/admin/ai/provider-registry","POST",{
+    displayName:"X", modelName:"gemini-3.5-flash-lite", apiKey:"test-short-name-provider-key"
+  },adminAuth.token);
+  assert.equal(shortName.status,200,"short provider names still receive a valid ID");
+  assert.equal(shortName.body.providerId,"provider-x","one-character names receive a valid generated ID");
+  await workerRequest("/v1/admin/ai/provider-registry/provider-x","DELETE",undefined,adminAuth.token);
 }
 
 console.log("Worker route integration with D1 mock passed: Admin auth, 9-provider add/read/update/test/delete, ciphertext non-disclosure, and health writes.");
