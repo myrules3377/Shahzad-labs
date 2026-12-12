@@ -37,7 +37,13 @@ object GeminiClient {
     }
 
     /** Tests the configured key/model directly without silently accepting an offline fallback. */
-    suspend fun verifyConnection(apiKey: String, model: String, backupModels: List<String> = emptyList()): String =
+    suspend fun verifyConnection(
+        apiKey: String,
+        model: String,
+        backupModels: List<String> = emptyList(),
+        connectTimeoutMs: Int = 2_000,
+        readTimeoutMs: Int = 5_000
+    ): String =
         withContext(Dispatchers.IO) {
             require(apiKey.isNotBlank()) { "Gemini API key is not set." }
             val primary = normalizeModelName(model)
@@ -47,12 +53,15 @@ object GeminiClient {
             val candidates = (listOf(primary ?: DEFAULT_MODEL) +
                 backupModels.mapNotNull(::normalizeModelName) + builtInBackupModels).distinct()
             val deadline = System.nanoTime() + 30_000_000_000L
+            var lastFailure: Exception? = null
             for ((index, candidate) in candidates.withIndex()) {
                 if (System.nanoTime() >= deadline) break
                 try {
-                    val response = request(apiKey, candidate, "Reply with exactly: OK")
+                    val response = request(apiKey, candidate, "Reply with exactly: OK",
+                        connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs)
                     if (response.isNotBlank()) return@withContext candidate
                 } catch (failure: Exception) {
+                    lastFailure = failure
                     val code = (failure as? GeminiRequestException)?.httpCode
                     if (code == 400 || code == 401 || code == 403) break
                     val transientFailure = failure is IOException || code == 429 || (code != null && code in 500..599)
@@ -62,7 +71,9 @@ object GeminiClient {
                     }
                 }
             }
-            throw IllegalStateException("Gemini connection test failed. API key, model access, quota ya network check karein.")
+            val detail = lastFailure?.message?.take(220)
+            throw IllegalStateException(detail?.takeIf { it.isNotBlank() }
+                ?: "Gemini connection test failed. API key, model access, quota ya network check karein.")
         }
 
     /** Bounded retries and model fallback; public unauthenticated research is the final fallback. */
@@ -79,7 +90,9 @@ object GeminiClient {
         toolNumber: Int? = null,
         allowPublicWebFallback: Boolean = true,
         retrievedSources: List<ResearchSource> = emptyList(),
-        preferRetrievedSources: Boolean = false
+        preferRetrievedSources: Boolean = false,
+        connectTimeoutMs: Int = 2_000,
+        readTimeoutMs: Int = 5_000
     ): String = withContext(Dispatchers.IO) {
         // Live-research mode requires actual retrieved website evidence. Never answer
         // from a model's general knowledge or bundled offline facts when none was found.
@@ -158,7 +171,8 @@ object GeminiClient {
             for ((attemptIndex, candidate) in models.withIndex()) {
                 if (System.nanoTime() >= deadline) break
                 try {
-                    return@withContext request(apiKey, candidate, preparedPrompt, attachmentMimeType, attachmentBytes)
+                    return@withContext request(apiKey, candidate, preparedPrompt, attachmentMimeType, attachmentBytes,
+                        connectTimeoutMs, readTimeoutMs)
                 } catch (failure: Exception) {
                     val code = (failure as? GeminiRequestException)?.httpCode
                     if (code == 401 || code == 403 || code == 400) break
@@ -334,7 +348,9 @@ Verified answer: $answer
         model: String,
         prompt: String,
         attachmentMimeType: String? = null,
-        attachmentBytes: ByteArray? = null
+        attachmentBytes: ByteArray? = null,
+        connectTimeoutMs: Int = if (attachmentBytes == null) 2_000 else 15_000,
+        readTimeoutMs: Int = if (attachmentBytes == null) 5_000 else 60_000
     ): String {
         val safeModel = normalizeModelName(model) ?: DEFAULT_MODEL
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent"
@@ -350,8 +366,8 @@ Verified answer: $answer
         )).toString()
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = if (attachmentBytes == null) 2_000 else 15_000
-            readTimeout = if (attachmentBytes == null) 5_000 else 60_000
+            connectTimeout = connectTimeoutMs.coerceIn(1_000, 60_000)
+            readTimeout = readTimeoutMs.coerceIn(1_000, 120_000)
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("x-goog-api-key", apiKey)
