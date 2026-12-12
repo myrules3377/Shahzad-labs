@@ -1184,12 +1184,6 @@ async function handle(req,env) {
     return json({confirmed:true,approvalId,executionStarted:false,workflowAvailable:false,
       message:"Plan approval recorded. Build execution is not configured; no repository or build action was performed."});
   }
-  // Function declaration is hoisted because Admin provider routes call this
-  // helper before the later research/AI route section is reached.
-  async function getAiProviderKey(provider) {
-    const packed=await setting(db,"ai_key_"+provider+"_enc");
-    return packed ? await decryptSecret(packed,env) : "";
-  }
   async function requireFeature(name) {
     if(!(await featureEnabled(name))) {
       const label=({web_research:"Web Research Engine",ziauddin_academic_research:"Ziauddin Board Academic Research",self_awareness:"Self-Awareness",app_builder:"App Builder"})[name] || name.replace(/_/g," ");
