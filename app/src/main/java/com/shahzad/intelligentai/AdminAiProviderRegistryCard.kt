@@ -211,6 +211,10 @@ internal fun AdminAiProviderRegistryCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Enable provider", modifier = Modifier.weight(1f), fontSize = 13.sp)
+                        Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    }
                 } else {
                     Text(
                         "Advanced settings sirf custom HTTPS endpoint ke liye hain; normal Gemini/Groq setup mein zaroorat nahi.",
