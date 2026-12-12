@@ -3634,12 +3634,14 @@ private fun ToolsScreen(vault: SecureVault, manualSectionId: String?, manualTool
                                         } else {
                                             scope.launch {
                                                 try {
-                                                    val attachment = imageUri?.let { uri ->
+                                                    val attachmentDetails = imageUri?.let { uri ->
                                                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                            readBoundedAttachment(context, uri, 15 * 1024 * 1024)
+                                                            readBoundedAttachment(context, uri, 15 * 1024 * 1024) to
+                                                                context.contentResolver.getType(uri).orEmpty()
                                                         }
                                                     }
-                                                    val mime = imageUri?.let { context.contentResolver.getType(it) }.orEmpty()
+                                                    val attachment = attachmentDetails?.first
+                                                    val mime = attachmentDetails?.second.orEmpty()
                                                     require(mime.startsWith("image/")) { "Selected file supported image format mein honi chahiye." }
                                                     require(vault.has("image_key")) {
                                                         "Image analysis ke liye Image API key save karein. Managed gateway par image attachment processing enabled nahi hai."
