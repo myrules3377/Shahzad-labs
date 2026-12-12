@@ -9,10 +9,9 @@ function assertOffMainThread(pattern, label, lookback = 18, startAt = 0) {
   lines.forEach((line, index) => { if (index >= startAt && pattern.test(line)) matches.push(index); });
   assert.ok(matches.length > 0, label + " must remain present");
   for (const index of matches) {
-    const from = Math.max(0, index - lookback);
-    const context = lines.slice(from, index + 1).join("\n");
+    const context = lines.slice(Math.max(0, index - lookback), index + 1).join("\n");
     assert.match(context, /withContext\(kotlinx\.coroutines\.Dispatchers\.(?:IO|Default)\)/,
-      label + " at MainActivity.kt:" + (index + 1) + " must execute on IO/Default, not Compose Main");
+      label + " at MainActivity.kt:" + (index + 1) + " must execute away from Compose Main");
   }
 }
 
@@ -28,19 +27,24 @@ for (const item of localToolCalls) {
 assertOffMainThread(/PDDocument\.load\(/, "PDF parsing");
 assertOffMainThread(/ZipInputStream\(/, "DOCX decompression");
 assertOffMainThread(/CameraAttachmentEncoder\.encodeJpeg\(/, "camera JPEG encoding");
+
 const toolsScreenAt = lines.findIndex(line => line.includes("private fun ToolsScreen("));
 assert.ok(toolsScreenAt >= 0, "manual tools screen must exist");
-assertOffMainThread(/MediaToolEngine\\.(?:analyzeVideoSource|buildSrt|bitrateSuggestion)\\(/, "manual media CPU processing", 18, toolsScreenAt);
+assertOffMainThread(/MediaToolEngine\.(?:analyzeVideoSource|buildSrt|bitrateSuggestion)\(/,
+  "manual media CPU processing", 18, toolsScreenAt);
+
+const boundedReaderLine = lines.findIndex(line => line.includes("internal fun readBoundedAttachment("));
 for (const [index, line] of lines.entries()) {
-  if (index === lines.findIndex(item => item.includes("internal fun readBoundedAttachment("))) continue;
-  if (/contentResolver\\.(?:getType|query|openInputStream|takePersistableUriPermission)\\(/.test(line)) {
-    const context = lines.slice(Math.max(0, index - 18), index + 1).join("\\n");
-    assert.match(context, /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/,
+  if (index === boundedReaderLine) continue;
+  if (/contentResolver\.(?:getType|query|openInputStream|takePersistableUriPermission)\(/.test(line)) {
+    const context = lines.slice(Math.max(0, index - 18), index + 1).join("\n");
+    assert.match(context, /withContext\(kotlinx\.coroutines\.Dispatchers\.IO\)/,
       "ContentResolver I/O at line " + (index + 1) + " must not run on Compose Main");
   }
 }
+
 assert.match(main, /val researchDeferred\s*=\s*scope\.async/,
   "Agent research must be launched asynchronously");
 assert.match(main, /GeminiClient\.ask\(/, "Agent must retain the shared AI request pipeline");
 
-console.log("Main-thread regression checks passed: local tools, PDF/DOCX parsing, camera encoding, media CPU work and Agent async research are dispatched away from Compose Main.");
+console.log("Main-thread regression checks passed: local tools, PDF/DOCX parsing, camera encoding, media CPU work and ContentResolver I/O are dispatched away from Compose Main.");
