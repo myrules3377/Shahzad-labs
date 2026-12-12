@@ -469,10 +469,13 @@ object PublicHtmlSearch {
         val terms = Regex("[a-z0-9]{3,}").findAll(query.lowercase())
             .map { it.value }.filterNot { it in stop }.toSet()
         if (terms.isEmpty()) return true
-        val text = "$title $snippet $extract".lowercase()
-        val matches = terms.count { text.contains(it) }
+        // Search snippets help rank discovery, but they must never make an unrelated
+        // destination page count as evidence. The fetched page itself must match the topic.
+        val pageText = "$title $extract".lowercase()
+        val pageMatches = terms.count { pageText.contains(it) }
+        val snippetMatches = terms.count { snippet.lowercase().contains(it) }
         val required = if (terms.size <= 2) 1 else (terms.size + 1) / 2
-        return matches >= required
+        return pageMatches >= required || (pageMatches > 0 && snippetMatches >= required)
     }
 
     private fun robotsAllows(target: URL, cache: MutableMap<String, String?>, callTimeoutSeconds: Int = 3): Boolean {
