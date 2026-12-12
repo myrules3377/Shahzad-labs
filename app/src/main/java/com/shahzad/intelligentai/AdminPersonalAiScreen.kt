@@ -329,23 +329,52 @@ Administrator says: $question
                         val gatewayBaseUrl = vault.backendBaseUrl()
                         val gatewayToken = vault.get("session_access_token").orEmpty()
                         val hasManagedAiSession = gatewayBaseUrl.isNotBlank() && gatewayToken.isNotBlank()
+                        // Search only the administrator's current question. Private chat history is never sent to public search.
+                        val researchEnabled = vault.get("agent_internet_enabled") != "false" &&
+                            PublicResearchIntent.shouldSearchPublicly(question)
+                        val research = if (researchEnabled) {
+                            HybridResearchEngine.research(question, vault, allowOnlineSearch = true)
+                        } else null
+                        val sourceBlock = research?.onlineSources.orEmpty().takeIf { it.isNotEmpty() }?.let { sources ->
+                            buildString {
+                                appendLine()
+                                appendLine("Sources used:")
+                                sources.forEachIndexed { index, source ->
+                                    appendLine("[W" + (index + 1) + "] " + source.title + ": " + source.location)
+                                    appendLine(source.excerpt.take(500))
+                                }
+                            }
+                        }.orEmpty()
+                        val researchNote = if (researchEnabled && research?.onlineSources.isNullOrEmpty()) {
+                            "\n\nLive web research was attempted, but no relevant readable website page could be verified."
+                        } else ""
+                        val researchPrompt = if (research != null) {
+                            prompt + "\n\n" + research.toPromptContext()
+                        } else prompt
                         if (savedGeminiKey.isBlank() && !hasManagedAiSession) {
-                            // Keep private Admin AI memory off public search when no authenticated AI provider is configured.
-                            BrainAnswerPipeline.answerOffline(prompt, "")
+                            if (researchEnabled && research != null) {
+                                BrainAnswerPipeline.answerFromSources(question, research.onlineSources, "") +
+                                    sourceBlock + researchNote
+                            } else {
+                                BrainAnswerPipeline.answerOffline(prompt, "")
+                            }
                         } else {
                             GeminiClient.ask(
                                 apiKey = savedGeminiKey,
                                 model = vault.get("agent_model").orEmpty().ifBlank { "gemini-3.5-flash-lite" },
-                                prompt = prompt,
+                                prompt = researchPrompt,
                                 responseLanguage = "",
                                 gatewayBaseUrl = gatewayBaseUrl,
                                 gatewayToken = gatewayToken,
                                 allowPublicWebFallback = false,
+                                retrievedSources = research?.onlineSources.orEmpty(),
+                                preferRetrievedSources = !research?.onlineSources.isNullOrEmpty(),
+                                retrievedSourceLimit = AdvancedResearchPolicy.maxSources("Normal"),
                                 connectTimeoutMs = 12_000,
                                 readTimeoutMs = 30_000,
                                 backupModels = listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
                                     .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
-                            )
+                            ) + sourceBlock + researchNote
                         }
                     }
                     messages.add(AdminAiMessage("assistant", answer))
