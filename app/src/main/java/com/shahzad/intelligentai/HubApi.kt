@@ -696,8 +696,12 @@ object HubApi {
         request(baseUrl, token, "GET", "/v1/user/messaging-status").optBoolean("enabled", false)
 
     suspend fun authorizeTool(baseUrl: String, token: String, toolNumber: Int): Boolean =
-        request(baseUrl, token, "POST", "/v1/tools/authorize",
-            JSONObject().put("toolNumber", toolNumber)).optBoolean("allowed", false)
+        request(
+            baseUrl, token, "POST", "/v1/tools/authorize",
+            JSONObject().put("toolNumber", toolNumber),
+            connectTimeoutMs = 4_000,
+            readTimeoutMs = 8_000
+        ).optBoolean("allowed", false)
 
     suspend fun updateAdminConfig(baseUrl: String, token: String, changes: JSONObject): JSONObject =
         request(baseUrl, token, "PATCH", "/v1/admin/config", changes)
