@@ -104,8 +104,8 @@ object BrainAnswerPipeline {
             .distinctBy { it.text.lowercase(Locale.ROOT) }
             .sortedWith(compareByDescending<EvidenceSentence> { it.score }.thenBy { it.sourceIndex })
             .groupBy { it.sourceIndex }
-            .flatMap { (_, items) -> items.take(2) }
-            .take(18)
+            .flatMap { (_, items) -> items.take(3) }
+            .take(30)
 
         val answer = buildString {
             append(if (responseLanguage.equals("English", true)) "According to the selected websites: " else "Selected websites ke mutabiq: ").append(query)
