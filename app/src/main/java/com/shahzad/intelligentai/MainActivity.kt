@@ -1016,11 +1016,9 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
     val context = LocalContext.current
     suspend fun authorizeRoutedTool(toolNumber: Int) {
         val policyToken = accessToken?.takeIf { it.isNotBlank() } ?: vault.get("session_access_token")
-        if (!policyToken.isNullOrBlank()) {
-            val enabled = HubApi.userMessagingEnabled(vault.backendBaseUrl(), policyToken)
-            check(enabled) { "Admin ne is account ki messaging OFF kar di hai. Aap abhi message nahi bhej sakte." }
-        }
         if (policyToken.isNullOrBlank()) return
+        // Community messaging controls user-to-user chat only. AI Agent tool use has
+        // its own authorization route and must not wait on an unrelated status request.
         try {
             HubApi.authorizeTool(vault.backendBaseUrl(), policyToken, toolNumber)
         } catch (failure: HubApiException) {
