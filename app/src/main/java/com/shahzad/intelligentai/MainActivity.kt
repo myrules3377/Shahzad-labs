@@ -638,44 +638,6 @@ private fun TopBar(
 }
 
 
-private fun configuredTextBackups(vault: SecureVault): List<String> =
-    listOf("agent_backup_model_1", "agent_backup_model_2", "agent_backup_model_3")
-        .mapNotNull { vault.get(it)?.takeIf(String::isNotBlank) }
-
-private fun searchSavedStudyFiles(vault: SecureVault, input: String): String {
-    val documents = runCatching { JSONArray(vault.get("drive_docs") ?: "[]") }.getOrElse { JSONArray() }
-    if (documents.length() == 0) return "Abhi Google Drive & Study Files mein koi document save nahi hai. (+) se book, PDF ya notes add karein."
-    val terms = QuestionText.extract(input).lowercase()
-        .split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.length >= 3 }
-        .distinct()
-    if (terms.isEmpty()) return "Saved files mein search karne ke liye ek wazeh keyword ya topic likhein."
-    val matches = mutableListOf<Pair<Int, String>>()
-    for (docIndex in 0 until documents.length()) {
-        val doc = documents.optJSONObject(docIndex) ?: continue
-        val chunks = doc.optJSONArray("chunks") ?: JSONArray()
-        for (chunkIndex in 0 until chunks.length()) {
-            val chunk = vault.get(chunks.optString(chunkIndex)).orEmpty()
-            if (chunk.isBlank()) continue
-            val lower = chunk.lowercase()
-            val score = terms.count { lower.contains(it) }
-            if (score > 0) {
-                val first = terms.firstOrNull { lower.contains(it) } ?: continue
-                val at = lower.indexOf(first)
-                val excerpt = chunk.substring((at - 160).coerceAtLeast(0), (at + first.length + 260).coerceAtMost(chunk.length))
-                matches += score to "${doc.optString("name")}: $excerpt"
-            }
-        }
-    }
-    return if (matches.isEmpty()) {
-        "Aapke saved aur indexed documents mein is sawal ka matching text nahi mila. Main isay file ka fact keh kar guess nahi karunga."
-    } else {
-        "Aapke saved documents mein yeh relevant text mila:\n\n" +
-            matches.sortedByDescending { it.first }.take(6).joinToString("\n\n") { it.second }
-    }
-}
-
-
 internal fun readBoundedAttachment(context: android.content.Context, uri: Uri, maxBytes: Int): ByteArray {
     val input = context.contentResolver.openInputStream(uri)
         ?: throw IllegalStateException("Selected file read nahi ho saki.")
@@ -860,17 +822,6 @@ private fun runLocalTool(tool: ToolDefinition, input: String, vault: SecureVault
     }.getOrElse { languageUnavailableMessage(targetLanguage) }
 }
 
-private fun languageUnavailableMessage(target: String): String = when (target.lowercase()) {
-    "roman urdu" -> "Maazrat, is waqt tarjuma service dastiyab nahi. Is liye jawab ko ghalat zaban mein dikhane ke bajaye rok diya gaya hai."
-    "urdu" -> "معذرت، اس وقت ترجمہ سروس دستیاب نہیں۔ غلط زبان میں جواب دکھانے کے بجائے اسے روک دیا گیا ہے۔"
-    "hindi" -> "क्षमा करें, अभी अनुवाद सेवा उपलब्ध नहीं है। गलत भाषा में उत्तर दिखाने के बजाय इसे रोक दिया गया है।"
-    "arabic" -> "عذراً، خدمة الترجمة غير متاحة حالياً. تم إيقاف الرد بدلاً من عرضه بلغة غير مطلوبة."
-    "spanish" -> "Lo sentimos, el servicio de traducción no está disponible. Se retuvo la respuesta para evitar mostrarla en el idioma incorrecto."
-    "french" -> "Désolé, le service de traduction est indisponible. La réponse a été retenue plutôt que présentée dans la mauvaise langue."
-    else -> "Translation service is unavailable right now; the response was withheld rather than shown in the wrong language."
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun VideoPreview(url: String, context: Context) {
     var playing by remember(url) { mutableStateOf(false) }
