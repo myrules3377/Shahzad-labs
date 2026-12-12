@@ -1056,7 +1056,14 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                                     while (entry != null) {
                                         if (entry.name == "word/document.xml") {
                                             val output = java.io.ByteArrayOutputStream()
-                                            zip.copyTo(output)
+                                            val buffer = ByteArray(8192)
+                                            var total = 0
+                                            while (total < 1_000_000) {
+                                                val count = zip.read(buffer, 0, minOf(buffer.size, 1_000_000 - total))
+                                                if (count <= 0) break
+                                                output.write(buffer, 0, count)
+                                                total += count
+                                            }
                                             xml = output.toString("UTF-8")
                                             break
                                         }
@@ -3103,14 +3110,13 @@ private fun DriveLibraryCard(vault: SecureVault, canUpload: Boolean = true) {
                                     when {
                                         mime == "application/pdf" || name.endsWith(".pdf", true) -> {
                                             PDFBoxResourceLoader.init(context.applicationContext)
-                                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                                PDDocument.load(stream).use { document ->
-                                                    PDFTextStripper().apply {
-                                                        startPage = 1
-                                                        endPage = minOf(document.numberOfPages, 100)
-                                                    }.getText(document).take(1_500_000)
-                                                }
-                                            }.orEmpty()
+                                            val bytes = readBoundedAttachment(context, uri, 25 * 1024 * 1024)
+                                            PDDocument.load(bytes).use { document ->
+                                                PDFTextStripper().apply {
+                                                    startPage = 1
+                                                    endPage = minOf(document.numberOfPages, 100)
+                                                }.getText(document).take(1_500_000)
+                                            }
                                         }
                                         mime.startsWith("text/") || name.endsWith(".md", true) || name.endsWith(".txt", true) -> {
                                             context.contentResolver.openInputStream(uri)?.use { stream ->
