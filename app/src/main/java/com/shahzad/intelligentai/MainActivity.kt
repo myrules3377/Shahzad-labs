@@ -3259,6 +3259,9 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
         )
     }
     var saveError by remember { mutableStateOf("") }
+    var testingConnection by remember { mutableStateOf(false) }
+    var connectionMessage by remember { mutableStateOf("") }
+    val vaultScope = rememberCoroutineScope()
     LaunchedEffect(section.keyName) {
         keyValue = vault.get(section.keyName) ?: ""
         val entryState = vault.entryStatus(section.keyName)
@@ -3293,6 +3296,40 @@ private fun VaultCard(section: VaultSection, vault: SecureVault, show: Boolean, 
                 }
             }
             Text(section.note, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (section.keyName == "agent_key") {
+                OutlinedButton(
+                    onClick = {
+                        connectionMessage = ""
+                        testingConnection = true
+                        vaultScope.launch {
+                            try {
+                                val verifiedModel = GeminiClient.verifyConnection(
+                                    keyValue.trim(),
+                                    config.ifBlank { "gemini-3.5-flash-lite" },
+                                    configuredTextBackups(vault)
+                                )
+                                connectionMessage = "Connection verified • $verifiedModel"
+                            } catch (failure: Exception) {
+                                connectionMessage = failure.message ?: "Gemini connection test failed."
+                            } finally {
+                                testingConnection = false
+                            }
+                        }
+                    },
+                    enabled = !testingConnection && keyValue.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (testingConnection) "Testing Gemini connection…" else "Test Gemini connection")
+                }
+                if (connectionMessage.isNotBlank()) {
+                    Text(
+                        connectionMessage,
+                        color = if (connectionMessage.startsWith("Connection verified")) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp
+                    )
+                }
+            }
             Button(onClick = {
                 saveError = ""
                 runCatching {
