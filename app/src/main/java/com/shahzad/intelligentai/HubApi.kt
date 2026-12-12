@@ -693,7 +693,11 @@ object HubApi {
             JSONObject(plan.toString()).put("confirmed", true))
 
     suspend fun userMessagingEnabled(baseUrl: String, token: String): Boolean =
-        request(baseUrl, token, "GET", "/v1/user/messaging-status").optBoolean("enabled", false)
+        request(
+            baseUrl, token, "GET", "/v1/user/messaging-status",
+            connectTimeoutMs = 4_000,
+            readTimeoutMs = 8_000
+        ).optBoolean("enabled", false)
 
     suspend fun authorizeTool(baseUrl: String, token: String, toolNumber: Int): Boolean =
         request(
