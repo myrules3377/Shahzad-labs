@@ -348,15 +348,17 @@ Administrator says: $question
                         val researchNote = if (researchEnabled && research?.onlineSources.isNullOrEmpty()) {
                             "\n\nLive web research was attempted, but no relevant readable website page could be verified."
                         } else ""
-                        val researchPrompt = if (research != null) {
-                            prompt + "\n\n" + research.toPromptContext()
-                        } else prompt
+                        // GeminiClient adds the verified evidence exactly once; do not duplicate
+                        // the full research context in the administrator prompt.
+                        val researchPrompt = prompt
                         if (savedGeminiKey.isBlank() && !hasManagedAiSession) {
                             if (researchEnabled && research != null) {
                                 BrainAnswerPipeline.answerFromSources(question, research.onlineSources, "") +
                                     sourceBlock + researchNote
                             } else {
-                                BrainAnswerPipeline.answerOffline(prompt, "")
+                                MathQuestionSolver.solve(prompt, "")
+                                    ?: GeneralKnowledgeEngine.answer(prompt, "")
+                                    ?: "Admin AI ke liye AI provider configure karein, ya Internet research ON karein."
                             }
                         } else {
                             GeminiClient.ask(
@@ -368,7 +370,7 @@ Administrator says: $question
                                 gatewayToken = gatewayToken,
                                 allowPublicWebFallback = false,
                                 retrievedSources = research?.onlineSources.orEmpty(),
-                                preferRetrievedSources = !research?.onlineSources.isNullOrEmpty(),
+                                preferRetrievedSources = researchEnabled,
                                 retrievedSourceLimit = AdvancedResearchPolicy.maxSources("Normal"),
                                 connectTimeoutMs = 12_000,
                                 readTimeoutMs = 30_000,
