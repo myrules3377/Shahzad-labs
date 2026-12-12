@@ -44,6 +44,8 @@ jobs:
         run: node scripts/verify-google-drive-diagnostics.mjs
       - name: Verify Admin and all 104 tool registry/routing integrity
         run: node scripts/verify-admin-agent-integrity.mjs
+      - name: Verify Android main-thread ANR regression safeguards
+        run: node scripts/verify-main-thread-work.mjs
       - name: Verify Admin configuration and user activation runtime contracts
         run: node --experimental-default-type=module scripts/verify-admin-config-deploy.mjs
       - name: Verify AI provider registry, secret handling and failover contracts
