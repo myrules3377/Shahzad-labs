@@ -1543,22 +1543,23 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
             modifier = Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .imePadding()
-                .heightIn(max = 300.dp)
+                .heightIn(max = 184.dp)
                 .verticalScroll(rememberScrollState())
                 .background(AdvanceChatTheme.Card)
         ) {
-            SectionTitle("AI AGENT CHAT")
             OutlinedTextField(
                 value = prompt,
                 onValueChange = { prompt = it },
                 modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                placeholder = { Text("Ask Shahzad premium...") },
-                shape = RoundedCornerShape(18.dp)
+                minLines = 1,
+                maxLines = 4,
+                placeholder = { Text("Message Shahzad premium…", fontSize = 14.sp) },
+                shape = RoundedCornerShape(24.dp),
+                textStyle = MaterialTheme.typography.bodyMedium
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1607,7 +1608,7 @@ private fun ChatScreen(vault: SecureVault, manualSectionId: String?, manualToolI
                             }
                         }
                     }
-                    Text("Add files, photos, camera or research options", color = AdvanceChatTheme.SecondaryText, fontSize = 11.sp)
+                    Text("Attach • Research", color = AdvanceChatTheme.SecondaryText, fontSize = 10.sp)
                 }
                 if (contentName.isNotBlank()) {
                     Row(
