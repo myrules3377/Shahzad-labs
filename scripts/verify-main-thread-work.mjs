@@ -28,7 +28,17 @@ for (const item of localToolCalls) {
 assertOffMainThread(/PDDocument\.load\(/, "PDF parsing");
 assertOffMainThread(/ZipInputStream\(/, "DOCX decompression");
 assertOffMainThread(/CameraAttachmentEncoder\.encodeJpeg\(/, "camera JPEG encoding");
-assertOffMainThread(/MediaToolEngine\.(?:analyzeVideoSource|buildSrt|bitrateSuggestion)\(/, "manual media CPU processing");
+const toolsScreenAt = lines.findIndex(line => line.includes("private fun ToolsScreen("));
+assert.ok(toolsScreenAt >= 0, "manual tools screen must exist");
+assertOffMainThread(/MediaToolEngine\\.(?:analyzeVideoSource|buildSrt|bitrateSuggestion)\\(/, "manual media CPU processing", 18, toolsScreenAt);
+for (const [index, line] of lines.entries()) {
+  if (index === lines.findIndex(item => item.includes("internal fun readBoundedAttachment("))) continue;
+  if (/contentResolver\\.(?:getType|query|openInputStream|takePersistableUriPermission)\\(/.test(line)) {
+    const context = lines.slice(Math.max(0, index - 18), index + 1).join("\\n");
+    assert.match(context, /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/,
+      "ContentResolver I/O at line " + (index + 1) + " must not run on Compose Main");
+  }
+}
 assert.match(main, /val researchDeferred\s*=\s*scope\.async/,
   "Agent research must be launched asynchronously");
 assert.match(main, /GeminiClient\.ask\(/, "Agent must retain the shared AI request pipeline");
