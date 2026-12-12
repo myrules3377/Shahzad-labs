@@ -72,34 +72,5 @@ object InternetAssistant {
             .replace(Regex("\\s+"), " ").trim()
     }
 
-    fun appGuide(): String {
-        val sectionLines = ToolRegistry.sections.mapNotNull { section ->
-            val numbers = ToolRegistry.allTools
-                .filter { it.sectionId == section.id }
-                .map { it.number }
-                .distinct()
-                .sorted()
-            if (numbers.isEmpty()) return@mapNotNull null
-            val ranges = mutableListOf<String>()
-            var first = numbers.first()
-            var last = first
-            for (number in numbers.drop(1)) {
-                if (number == last + 1) {
-                    last = number
-                } else {
-                    ranges += if (first == last) "$first" else "$first–$last"
-                    first = number
-                    last = number
-                }
-            }
-            ranges += if (first == last) "$first" else "$first–$last"
-            "${section.title} (${ranges.joinToString(", ")})"
-        }
-        return """
-Shahzad premium ek Android smart-workspace app hai. Is app ke owner aur creator Shahzad hain. Iska maqsad study, writing, code, media, visual aur workflow madad ko ek jagah rakhna hai. Ismein ${ToolRegistry.sections.size} sections aur ${ToolRegistry.allTools.size} tool entries hain:
-${sectionLines.mapIndexed { index, line -> "${index + 1}. $line" }.joinToString("\n")}
 
-SmartToolRouter relevant tool suggest karta hai aur manual selection bhi available hai. Admin-managed AI providers configure hon to text requests secure Worker gateway se Gemini → Groq → Cloudflare Workers AI fallback use karti hain. Image/file analysis ke liye supported local Gemini configuration abhi bhi use ho sakti hai; keys ko APK mein hard-code nahi kiya jata. Kuch tools ke adapters abhi pending ho sakte hain; status ko Active tabhi samjhein jab service verify ho.
-        """.trimIndent()
-    }
 }
