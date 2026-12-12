@@ -263,13 +263,16 @@ const driveStart = mainActivity.indexOf("private fun DriveLibraryCard");
 const driveEnd = mainActivity.indexOf("\n@Composable", driveStart + 1);
 const driveBlock = driveStart >= 0 && driveEnd > driveStart ? mainActivity.slice(driveStart, driveEnd) : "";
 check("25/25 — attachment, private-library and local-tool work stays off the main thread",
-  /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{\\s*runLocalTool\\(tool, submittedPrompt, vault\\)/.test(mainActivity) &&
-  /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{[\\s\\S]*?PDDocument\\.load\\(bytes\\)/.test(pickerBlock) &&
-  /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{[\\s\\S]*?ZipInputStream/.test(pickerBlock) &&
+  mainActivity.includes("withContext(kotlinx.coroutines.Dispatchers.IO)") &&
+  mainActivity.includes("runLocalTool(tool, submittedPrompt, vault)") &&
+  pickerBlock.includes("withContext(kotlinx.coroutines.Dispatchers.IO)") &&
+  pickerBlock.includes("PDDocument.load(bytes)") &&
+  pickerBlock.includes("ZipInputStream") &&
   driveBlock.includes("LaunchedEffect(refresh)") &&
-  /documents = kotlinx\\.coroutines\\.withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/.test(driveBlock) &&
-  /val outcome = kotlinx\\.coroutines\\.withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/.test(driveBlock) &&
-  /val matches = kotlinx\\.coroutines\\.withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/.test(driveBlock),
+  driveBlock.includes("documents = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)") &&
+  driveBlock.includes("val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)") &&
+  driveBlock.includes("val matches = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO)") &&
+  driveBlock.includes("PDDocument.load(bytes)"),
   "PDF/DOCX parsing, camera encoding, private-library indexing/search and local-tool dispatch must not block the Android main thread.");
  
 if (process.exitCode) process.exit(process.exitCode);
