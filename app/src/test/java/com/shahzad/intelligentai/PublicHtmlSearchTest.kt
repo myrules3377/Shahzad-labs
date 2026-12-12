@@ -104,4 +104,35 @@ class PublicHtmlSearchTest {
         assertTrue(PublicRobotsPolicy.allows(robots, "/private/admin/settings"))
     }
 
-}
+    @Test
+    fun relevanceUsesOriginalTopicInsteadOfExpandedQueryAngle() {
+        val relevantText = "Police are responsible for public safety and law enforcement. Officers help communities."
+        assertTrue(PublicHtmlSearch.isRelevantPage(
+            "What is police?",
+            "Public safety overview",
+            "",
+            relevantText
+        ))
+        assertFalse(PublicHtmlSearch.isRelevantPage(
+            "What is police?",
+            "Cooking guide",
+            "",
+            "A recipe explains how to prepare a meal with vegetables and spices."
+        ))
+    }
+
+    @Test
+    fun mergingDirectAndDiscoveredPagesKeepsMultipleIndependentHosts() {
+        val pages = listOf(
+            PublicPage("Pakistan", "https://en.wikipedia.org/wiki/Pakistan", "", "Pakistan overview."),
+            PublicPage("Pakistan facts", "https://www.britannica.com/place/Pakistan", "", "Pakistan geography."),
+            PublicPage("Duplicate host", "https://www.wikipedia.org/wiki/Pakistan", "", "Duplicate."),
+            PublicPage("Government", "https://pakistan.gov.pk/", "", "Government information.")
+        )
+        val merged = PublicHtmlSearch.mergeUniquePages(pages, 12)
+        assertEquals(3, merged.size)
+        assertEquals(
+            setOf("en.wikipedia.org", "www.britannica.com", "pakistan.gov.pk"),
+            merged.map { java.net.URL(it.url).host }.toSet()
+        )
+    }
