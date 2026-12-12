@@ -256,5 +256,21 @@ check("22/22 — offline chat mode and selector are removed",
   !mainActivity.includes('ChatEngineModeSelector('),
   "Chat must not expose or execute an offline Algorithm-only conversation mode.");
 
+const pickerStart = mainActivity.indexOf("val contentPicker = rememberLauncherForActivityResult");
+const pickerEnd = mainActivity.indexOf("var activeSpeechId", pickerStart);
+const pickerBlock = pickerStart >= 0 && pickerEnd > pickerStart ? mainActivity.slice(pickerStart, pickerEnd) : "";
+const driveStart = mainActivity.indexOf("private fun DriveLibraryCard");
+const driveEnd = mainActivity.indexOf("\n@Composable", driveStart + 1);
+const driveBlock = driveStart >= 0 && driveEnd > driveStart ? mainActivity.slice(driveStart, driveEnd) : "";
+check("25/25 — attachment, private-library and local-tool work stays off the main thread",
+  /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{\\s*runLocalTool\\(tool, submittedPrompt, vault\\)/.test(mainActivity) &&
+  /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{[\\s\\S]*?PDDocument\\.load\\(bytes\\)/.test(pickerBlock) &&
+  /withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)\\s*\\{[\\s\\S]*?ZipInputStream/.test(pickerBlock) &&
+  driveBlock.includes("LaunchedEffect(refresh)") &&
+  /documents = kotlinx\\.coroutines\\.withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/.test(driveBlock) &&
+  /val outcome = kotlinx\\.coroutines\\.withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/.test(driveBlock) &&
+  /val matches = kotlinx\\.coroutines\\.withContext\\(kotlinx\\.coroutines\\.Dispatchers\\.IO\\)/.test(driveBlock),
+  "PDF/DOCX parsing, camera encoding, private-library indexing/search and local-tool dispatch must not block the Android main thread.");
+ 
 if (process.exitCode) process.exit(process.exitCode);
-console.log("All twenty-four source-integrity checks passed.");
+console.log("All twenty-five source-integrity checks passed.");
