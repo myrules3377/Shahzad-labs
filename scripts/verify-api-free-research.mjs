@@ -20,7 +20,7 @@ assert.match(search, /robotsAllows\(target, robotsCache\)/);
 assert.match(search, /resolvePublicAddresses/);
 assert.match(search, /isRelevantPage\(query, pageTitle, snippet, cleaned\)/);
 assert.match(search, /discoverSearchCandidates\(query, searchDiscoveryDeadline\)/);
-assert.match(search, /parseSearchResults\(html, baseUrl\)/);
+assert.match(search, /parseSearchResults\(response\.body, response\.finalUrl\)/);
 assert.match(search, /html\.duckduckgo\.com\/html/);
 assert.match(search, /parseBingRssResults/);
 assert.match(search, /www\.bing\.com\/search\?format=rss/);
