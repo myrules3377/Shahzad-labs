@@ -2712,6 +2712,7 @@ private fun VaultScreen(vault: SecureVault, onOpenPersonalAi: () -> Unit = {}) {
         item {
             AdminSectionCard("2. AI & Text API", expandedSection == "2. AI & Text API",
                 { expandedSection = if (expandedSection == "2. AI & Text API") "" else "2. AI & Text API" }) {
+                AdminAiProviderRegistryCard(backendUrl, vault.get("session_admin_token").orEmpty())
                 sections.take(4).forEach { section -> VaultCard(section, vault, showSecrets) { refresh++ } }
             }
         }
