@@ -89,21 +89,18 @@ object PublicHtmlSearch {
         // Try a direct public article first for short subject-only prompts such as
         // "Pakistan". Previously this fallback ran only after crawling dozens of
         // homepages, so the shared response deadline could expire before it ran.
+        val directSubjectPages = mutableListOf<PublicPage>()
         val directSubjectCandidates = linkedMapOf<String, Pair<String, String>>()
         directArticleUrl(query)
             ?.takeIf { PublicSourceRegistry.contains(it.host) }
             ?.let { directSubjectCandidates[it.toString()] = query to "" }
         if (directSubjectCandidates.isNotEmpty()) {
-            val directSubjectPages = fetchCandidatePages(
+            directSubjectPages += fetchCandidatePages(
                 directSubjectCandidates,
-                query,
+                relevanceQuery,
                 sourceLimit,
                 deadlineNanos
             )
-            directSubjectPages.forEach { page ->
-                val host = ResearchSourceIdentity.hostKey(page.url) ?: return@forEach
-                candidates.putIfAbsent(page.url, page.title to page.snippet)
-            }
         }
 
         val retrievedCandidatePages = mutableListOf<PublicPage>()
