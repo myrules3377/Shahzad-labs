@@ -73,12 +73,13 @@ private fun providerTypeLabel(protocol: String): String = when (protocol) {
 @Composable
 internal fun AdminAiProviderRegistryCard(
     backendUrl: String,
-    adminToken: String
+    adminToken: String,
+    vault: SecureVault
 ) {
     val scope = rememberCoroutineScope()
     var providers by remember { mutableStateOf(emptyList<JSONObject>()) }
     var displayName by remember { mutableStateOf("") }
-    var modelName by remember { mutableStateOf("") }
+    var modelName by remember { mutableStateOf(vault.get("agent_model").orEmpty()) }
     var apiKey by remember { mutableStateOf("") }
     var providerId by remember { mutableStateOf("") }
     var protocol by remember { mutableStateOf("GEMINI") }
@@ -242,6 +243,10 @@ internal fun AdminAiProviderRegistryCard(
                                     if (apiKey.isNotBlank()) payload.put("apiKey", apiKey.trim())
                                     val saved = HubApi.saveAdminAiProvider(backendUrl, adminToken, payload)
                                     providerId = saved.optString("providerId", idForSave)
+                                    if (protocol == "GEMINI") {
+                                        if (apiKey.isNotBlank()) vault.put("agent_key", apiKey.trim())
+                                        vault.put("agent_model", modelName.trim())
+                                    }
                                     apiKey = ""
                                     message = "Saved • Provider ID: $providerId"
                                     reloadProviders()
