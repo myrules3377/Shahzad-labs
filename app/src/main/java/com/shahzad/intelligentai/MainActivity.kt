@@ -2742,11 +2742,14 @@ private fun VaultScreen(vault: SecureVault, onOpenPersonalAi: () -> Unit = {}) {
         item {
             AdminSectionCard("2. AI & Text API", expandedSection == "2. AI & Text API",
                 { expandedSection = if (expandedSection == "2. AI & Text API") "" else "2. AI & Text API" }) {
-                AdminAiProviderRegistryCard(backendUrl, vault.get("session_admin_token").orEmpty(), vault)
+                sections.firstOrNull { it.keyName == "agent_key" }?.let { section ->
+                    VaultCard(section, vault, showSecrets) { refresh++ }
+                }
                 TextButton(onClick = { showTextFallbackModels = !showTextFallbackModels }) {
-                    Text(if (showTextFallbackModels) "Hide advanced fallback models" else "Advanced: fallback models")
+                    Text(if (showTextFallbackModels) "Hide advanced AI settings" else "Advanced AI settings")
                 }
                 if (showTextFallbackModels) {
+                    AdminAiProviderRegistryCard(backendUrl, vault.get("session_admin_token").orEmpty(), vault)
                     sections.drop(1).take(3).forEach { section -> VaultCard(section, vault, showSecrets) { refresh++ } }
                 }
             }
