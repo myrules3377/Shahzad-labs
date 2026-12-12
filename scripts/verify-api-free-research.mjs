@@ -7,6 +7,9 @@ const search = read("../app/src/main/java/com/shahzad/intelligentai/PublicHtmlSe
 const internet = read("../app/src/main/java/com/shahzad/intelligentai/InternetAssistant.kt");
 const gemini = read("../app/src/main/java/com/shahzad/intelligentai/GeminiClient.kt");
 const brain = read("../app/src/main/java/com/shahzad/intelligentai/BrainAnswerPipeline.kt");
+const main = read("../app/src/main/java/com/shahzad/intelligentai/MainActivity.kt");
+const admin = read("../app/src/main/java/com/shahzad/intelligentai/AdminPersonalAiScreen.kt");
+const settings = read("../app/src/main/java/com/shahzad/intelligentai/AdvancedWebResearchSettingsCard.kt");
 
 assert.doesNotMatch(hybrid, /HubApi\.request|\/v1\/research|HubApi\.research/);
 assert.match(hybrid, /API-free research contract/);
@@ -19,6 +22,17 @@ assert.match(search, /isRelevantPage\(query, pageTitle, snippet, cleaned\)/);
 assert.match(search, /discoverSearchCandidates\(query, searchDiscoveryDeadline\)/);
 assert.match(search, /parseSearchResults\(html, baseUrl\)/);
 assert.match(search, /html\.duckduckgo\.com\/html/);
+assert.match(search, /parseBingRssResults/);
+assert.match(search, /www\.bing\.com\/search\?format=rss/);
+assert.match(search, /fetchRelevantPage\(candidate\.first, candidate\.second, candidate\.third, query\)/);
+assert.match(main, /agent_internet_enabled"\) != "false"/);
+assert.match(main, /Text\(source\.excerpt\.replace/);
+assert.match(main, /retrievedSourceLimit = AdvancedResearchPolicy\.maxSources\(selectedResearchMode\)/);
+assert.match(admin, /PublicResearchIntent\.shouldSearchPublicly\(question\)/);
+assert.match(admin, /preferRetrievedSources = researchEnabled/);
+assert.match(admin, /val researchPrompt = prompt/);
+assert.match(settings, /vault\.put\("agent_internet_enabled", next\.toString\(\)\)/);
+
 assert.match(brain, /PublicHtmlSearch\.searchMany/);
 assert.doesNotMatch(brain, /text = listOf\(page\.snippet/);
 assert.doesNotMatch(hybrid, /excerpt = listOf\(page\.snippet/);
